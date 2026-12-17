@@ -38,6 +38,7 @@ import {
   type ProcessMemoryRow,
 } from "../src/domain/host-memory-watch.js";
 import { HostMemoryWatchService, type TimerHandle } from "../src/domain/host-memory-watch-service.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { formatPsLstart } from "../src/domain/process-start-clock.js";
 import { ProcessTableTooLargeError, ProcessTableUnavailableError, type ProcessTable } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -581,7 +582,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(NOW_MS),
+      clock: { now: () => instantOf(new Date(NOW_MS)) },
       log: vi.fn(),
     });
     const out = await service.runOnce("hourly");
@@ -803,7 +804,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(NOW_MS),
+      clock: { now: () => instantOf(new Date(NOW_MS)) },
       log: vi.fn(),
     });
 
@@ -857,7 +858,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: (fn): TimerHandle => { deferCb = fn; return { cancel: loadCancel }; },
       scheduleInterval: (fn): TimerHandle => { intervalCb = fn; return { cancel: intervalCancel }; },
-      now: () => new Date(NOW_MS),
+      clock: { now: () => instantOf(new Date(NOW_MS)) },
       log: vi.fn(),
     });
 
@@ -928,7 +929,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         },
         defer: () => ({ cancel: vi.fn() }),
         scheduleInterval: () => ({ cancel: vi.fn() }),
-        now: () => new Date(nowMs),
+        clock: { now: () => instantOf(new Date(nowMs)) },
         log: vi.fn(),
       });
 
@@ -975,7 +976,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       alertSink: { file: (n) => { freeFiled.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(nowMs),
+      clock: { now: () => instantOf(new Date(nowMs)) },
       log: vi.fn(),
     });
     await freeService.runOnce("hourly");
@@ -1018,7 +1019,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(nowMs),
+      clock: { now: () => instantOf(new Date(nowMs)) },
       log: vi.fn(),
     });
 
@@ -1061,7 +1062,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(nowMs),
+      clock: { now: () => instantOf(new Date(nowMs)) },
       log: (line) => { logs.push(line); },
     });
 
@@ -1267,7 +1268,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
         defer: () => ({ cancel: vi.fn() }),
         scheduleInterval: () => ({ cancel: vi.fn() }),
-        now: () => new Date(NOW_MS),
+        clock: { now: () => instantOf(new Date(NOW_MS)) },
         log: vi.fn(),
         signaler: {
           reverifyAndSignal: (t, sig) => {
@@ -1446,7 +1447,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       alertSink: { file: () => Promise.resolve() },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(NOW_MS),
+      clock: { now: () => instantOf(new Date(NOW_MS)) },
       log: vi.fn(),
     });
     const out = await service.runOnce("load");

@@ -18,7 +18,9 @@ import {
   withHeldDirectory,
 } from "./held-directory.js";
 import type { DarwinHeldDirAddon } from "./darwin-held-dir.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { nodeZlibInflater } from "./node-zlib-inflater.js";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
 
 export interface ConfinedRepositoryFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
@@ -201,17 +203,17 @@ export const GIT_READ_LIMITS: GitReadLimits = {
 export function runConfinedGitRead(
   workspaceRootReal: string,
   argv: readonly string[],
-  opts: ConfinedRepositoryFilesOptions & { readonly now?: (() => number) | undefined; readonly limits?: Partial<GitReadLimits> } = {},
+  opts: ConfinedRepositoryFilesOptions & { readonly clock?: MonotonicClock | undefined; readonly limits?: Partial<GitReadLimits> } = {},
 ): GitReadResult {
   const limits: GitReadLimits = { ...GIT_READ_LIMITS, ...opts.limits };
-  const now = opts.now ?? Date.now;
+  const clock = opts.clock ?? nodeMonotonicClock;
   const files = ConfinedRepositoryFiles.open(workspaceRootReal, opts);
   const repo = Repository.open(files, {
     maxObjectBytes: limits.maxObjectBytes,
     maxDeltaDepth: limits.maxDeltaDepth,
     maxBytesRead: limits.maxBytesRead,
-    deadlineMs: now() + limits.timeoutMs,
-    now,
+    deadlineMs: clock.nowMs() + limits.timeoutMs,
+    clock,
   }, nodeZlibInflater);
   return runGitRead({ repo, workTree: workspaceRootReal, workTreeFiles: new ConfinedWorkTreeFiles(workspaceRootReal, opts) }, argv);
 }

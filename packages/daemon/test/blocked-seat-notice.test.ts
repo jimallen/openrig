@@ -22,6 +22,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2031-03-04T09:00:00.000Z");
@@ -44,7 +45,7 @@ describe("blocked-seat notices (the domain)", () => {
   const notices = () => new BlockedSeatNotices({
     store: { openBySeat: () => seats, sendersWaiting: (seat) => senders[seat] ?? [] },
     teller: { tell: (note) => { if (failing) return Promise.reject(new Error("queue down")); told.push(note); return Promise.resolve(); } },
-    human: HUMAN, afterMs: AFTER, clock: () => now, log: () => undefined,
+    human: HUMAN, afterMs: AFTER, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
   });
   beforeEach(() => {
     seats = [summary()];
@@ -157,7 +158,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run("2031-03-04T09:00:00.000Z", "routine");
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, message_pause_reason = ? WHERE outbox_id = ?")
       .run("2031-03-04T09:01:00.000Z", "seat_stopped", "urgent");
-    await new BlockedSeatNotices({ store, teller: new QueueBlockedSeatTeller(queue()), human: HUMAN, clock: () => T0 + AFTER + 60_000 }).pass();
+    await new BlockedSeatNotices({ store, teller: new QueueBlockedSeatTeller(queue()), human: HUMAN, clock: { now: () => instantOf(new Date(T0 + AFTER + 60_000)) } }).pass();
     const body = items()[0]?.["body"];
     expect(body).toContain("head (urgent, accepted 2031-03-04T09:01:00.000Z)");
     expect(body).not.toContain("oldest (urgent");

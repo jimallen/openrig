@@ -1,6 +1,5 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
-import { instantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -29,6 +28,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -104,7 +104,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     });
     pump = new MessagePump({
       store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: store.headOf(SEAT)?.occupantGeneration ?? null }) }), held: { status: () => "held" },
-      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
+      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
     });
     wall0 = Date.now();
     store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "build-ux@eztrack", body: "CoS: stop the guard run" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));

@@ -4,6 +4,7 @@ import { pickLatestByOrdering, type ActivityHistoryProvenance } from "./agent-ac
 import { endsTheSeat, type IdleSeatFacts } from "./idle-seat-alert.js";
 import { parseHandoverSource } from "./seat-handover-planner.js";
 import { blockingChecks, type RelaunchChecks } from "./relaunch-checks.js";
+import type { Clock } from "./time-values.js";
 
 /** Preserve the distinction between an unregistered runtime and a registered one without a reader. */
 export async function renewalBackgroundJobs(runtime: string | null, registered: boolean, read: () => Promise<number | null>): Promise<{ jobs: number | null; backgroundEvidence: RenewalBackgroundEvidence }> {
@@ -83,7 +84,7 @@ export async function requestPendingRenewal(input: {
     | { ok: false; code: string; message: string }
   >;
   create: ((row: PendingRenewal) => void) | null;
-  now(): Date;
+  readonly clock: Clock;
   newId(): string;
 }): Promise<{ ok: true; renewal: PendingRenewal } | { ok: false; code: string; message: string }> {
   if (input.dryRun || input.despite.length > 0) return { ok: false, code: "invalid_deferred_options", message: "A deferred handover cannot use --dry-run or --despite." };
@@ -99,11 +100,11 @@ export async function requestPendingRenewal(input: {
   if (!("plan" in plan) || !plan.plan.currentOccupant || plan.plan.currentStatus.sessionStatus !== "running") return { ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." };
   if (!plan.plan.reason.trim()) return { ok: false, code: "missing_reason", message: "Missing required option: --reason <reason>" };
   if (!ports.create) return { ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." };
-  const requestedAt = ports.now();
+  const requestedAt = ports.clock.now();
   const trimmedRequestedBy = input.requestedBy?.trim();
   const trimmedOperator = plan.plan.operator?.trim();
-  const renewal: PendingRenewal = { id: ports.newId(), seat: plan.plan.currentOccupant, requestedAt: requestedAt.toISOString(),
-    expiresAt: new Date(requestedAt.getTime() + withinMs).toISOString(), source: parsed.source.raw, reason: plan.plan.reason,
+  const renewal: PendingRenewal = { id: ports.newId(), seat: plan.plan.currentOccupant, requestedAt,
+    expiresAt: new Date(Date.parse(requestedAt) + withinMs).toISOString(), source: parsed.source.raw, reason: plan.plan.reason,
     requestedBy: (trimmedRequestedBy !== undefined && trimmedRequestedBy.length > 0 ? trimmedRequestedBy : undefined) ?? (trimmedOperator !== undefined && trimmedOperator.length > 0 ? trimmedOperator : undefined) ?? "operator", state: "pending" };
   ports.create(renewal);
   return { ok: true, renewal };
@@ -124,7 +125,7 @@ export interface RenewalObservation {
 }
 export interface PendingRenewalPorts {
   pending(): readonly PendingRenewal[];
-  now(): Date;
+  readonly clock: Clock;
   expireDue(now: string): void;
   observe(row: PendingRenewal): Promise<RenewalObservation | null>;
   hold(row: PendingRenewal): Promise<string | null>;
@@ -249,13 +250,13 @@ export class PendingRenewalSweep {
     if (this.running) return;
     this.running = true;
     try {
-      this.ports.expireDue(this.ports.now().toISOString());
+      this.ports.expireDue(this.ports.clock.now());
       for (const row of this.ports.pending()) {
         const first = await this.ports.observe(row);
         const firstEval = evaluateRenewalObservation(first);
         if (firstEval.waitReason !== null || first === null) {
           this.consecutiveIdle.delete(row.id);
-          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), firstEval.waitReason ?? "the seat was not found running"));
+          this.ports.defer(row.id, waitingDetail(this.ports.clock.now(), firstEval.waitReason ?? "the seat was not found running"));
           continue;
         }
         const noIdleSpell = !firstEval.hasIdleSpell;
@@ -266,7 +267,7 @@ export class PendingRenewalSweep {
               ? "idle once; waiting for a second idle sweep (background jobs cannot be observed because the runtime is not recorded)"
               : `idle once; waiting for a second idle sweep (${first.facts.seat.runtime} background jobs cannot be observed)`)
             : "idle once; waiting for a second idle sweep (no idle spell on record yet)";
-          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), secondSweepReason));
+          this.ports.defer(row.id, waitingDetail(this.ports.clock.now(), secondSweepReason));
           continue;
         }
         const claimState = { claimed: false };
@@ -282,12 +283,12 @@ export class PendingRenewalSweep {
                   ?? (inside === null ? "the seat was not found running"
                     : insideNoIdleSpell && !noIdleSpell ? "no idle spell on record yet"
                     : "background evidence changed");
-                this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), `final check: ${finalReason}`));
+                this.ports.defer(row.id, waitingDetail(this.ports.clock.now(), `final check: ${finalReason}`));
                 return false;
               }
               const held = await this.ports.hold(row);
               if (held) { this.ports.defer(row.id, held); return false; }
-              const checkedAt = this.ports.now().toISOString();
+              const checkedAt = this.ports.clock.now();
               this.ports.expireDue(checkedAt);
               claimState.claimed = this.ports.claim(row.id, checkedAt);
               if (claimState.claimed) this.consecutiveIdle.delete(row.id);

@@ -1,6 +1,7 @@
 import type { LogicalId } from "../logical-id.js";
 import type { RigChiefOfStaff } from "../rig-chief-of-staff.js";
 import type { RigId } from "../rig-id.js";
+import type { Clock } from "../time-values.js";
 import { MESSAGE_STUCK_AFTER_MS } from "./message-health.js";
 import type { SeatMessages } from "./message-store.js";
 
@@ -59,7 +60,7 @@ export interface RunnerHeldEscalationsDeps {
   readonly firstBoundMs?: number;
   /** Second re-notification bound in ms (default: 60 min = `RUNNER_HELD_SECOND_ESCALATION_MS`). */
   readonly secondBoundMs?: number;
-  readonly clock?: () => number;
+  readonly clock: Clock;
   readonly log?: (line: string) => void;
 }
 
@@ -75,7 +76,7 @@ export class RunnerHeldEscalations {
   /** One pass over every seat with open messages. Never throws: failed deliveries retry on the next pass. */
   async pass(): Promise<void> {
     const { store, teller, seatRef, chiefOfStaff, human } = this.deps;
-    const now = (this.deps.clock ?? Date.now)();
+    const now = Date.parse(this.deps.clock.now());
     const firstBound = this.deps.firstBoundMs ?? RUNNER_HELD_FIRST_ESCALATION_MS;
     const secondBound = Math.max(firstBound + 1, this.deps.secondBoundMs ?? RUNNER_HELD_SECOND_ESCALATION_MS);
     const secondBoundMinutes = Math.round(secondBound / 60_000);

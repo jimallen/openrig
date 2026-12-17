@@ -98,11 +98,11 @@ describe("a wake on a seat the pump serves", () => {
     store = new MessageStore(db);
     const obligations = new MessageObligations();
     pump = new MessagePump({
-      store, ports, obligations, clock: () => nowMs,
+      store, ports, obligations, clock: { now: () => instantOf(new Date(nowMs)) },
       retiredTargets: {
-        settle: (message, unwanted, fate) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, () => nowMs).settle(message, unwanted, fate),
-        cancel: (id, reason, at, actor) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, () => nowMs).cancel(id, reason, at, actor),
-        receive: (record, version) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, () => nowMs).receive(record, version),
+        settle: (message, unwanted, fate) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, { now: () => instantOf(new Date(nowMs)) }).settle(message, unwanted, fate),
+        cancel: (id, reason, at, actor) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, { now: () => instantOf(new Date(nowMs)) }).cancel(id, reason, at, actor),
+        receive: (record, version) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, { now: () => instantOf(new Date(nowMs)) }).receive(record, version),
         sweep: () => undefined,
       },
       directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat)) },

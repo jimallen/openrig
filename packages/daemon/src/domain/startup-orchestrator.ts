@@ -1010,7 +1010,7 @@ export class StartupOrchestrator {
   /** Is the resumed runtime still in this pane? See paneForegroundState. `memo` lives on one startup's deliveries (R5). */
   private foregroundState(binding: NodeBinding, runtime: NativeRuntime, memo?: PresentMemo): Promise<PaneForegroundState> {
     return paneForegroundState(runtime, { session: binding.tmuxSession, pane: registeredPaneOf(binding), tmux: this.tmuxAdapter,
-      listProcesses: this.listProcesses, ...(memo ? { memo, now: () => this.monotonicClock.nowMs() } : {}) });
+      listProcesses: this.listProcesses, clock: this.monotonicClock, ...(memo ? { memo } : {}) });
   }
 
   /** The last non-empty lines of the pane, for a failure that should quote what the runtime itself said. Redacted: the

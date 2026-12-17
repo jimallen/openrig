@@ -11,6 +11,7 @@ import {
 import { HostInotifyWatchService } from "../src/domain/host-inotify-watch-service.js";
 import { HOST_MEMORY_WATCH_HUMAN, type HostMemoryNotice, type RigChiefOfStaffResult } from "../src/domain/host-memory-watch.js";
 import { formatPsLstart } from "../src/domain/process-start-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 
 const NOW_MS = Date.parse("2026-12-18T04:00:00Z");
@@ -101,7 +102,7 @@ describe("one inotify condition, one row, one coordinator", () => {
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: () => undefined }),
       scheduleInterval: () => ({ cancel: () => undefined }),
-      now: () => new Date(nowMs),
+      clock: { now: () => instantOf(new Date(nowMs)) },
       log: () => undefined,
     });
     expect(await svc.runOnce()).toMatchObject({ ran: true, delivered: ["exec-cos@openrig"] });

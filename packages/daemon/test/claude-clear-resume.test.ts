@@ -17,6 +17,7 @@ import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { claudeConversationFilePath, claudeProjectSlug } from "../src/adapters/node-resume-metadata-files.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -86,6 +87,7 @@ describe("Claude current conversation at shutdown", () => {
       sessionRecords: registry.sessionRecords, tmuxAdapter: tmux, homeDir: root,
       claudeConfigDir: configDir, listClaudeProcesses, probeClaudeResume: probe,
       ...(seatHome ? { seatClaudeConfigDir: (s: { sessionId: string }) => (s.sessionId === session.id ? seatHome : null) } : {}),
+      clock: systemClock,
     });
     const file = path.join(seatHome ?? configDir, "sessions", "901.json");
     fs.mkdirSync(path.dirname(file), { recursive: true });

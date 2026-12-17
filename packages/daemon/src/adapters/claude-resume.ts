@@ -15,6 +15,7 @@ import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.j
 import { assessNativeResumeProbe, classifyEndedResumeTerminal, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
 import { claudeChromeIntroductionRemedy } from "../domain/provider/claude/claude-chrome-introduction.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { launchedProcessOf, validateClaudeSingleTokenFlag, verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
@@ -238,7 +239,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     // OF-167: the poll's first "resumed" read can be taken while `claude --resume` is still starting, before it prints
     // "No conversation found" and exits. Believe it only if Claude is still there after the settle window.
     const held = await holdResumedPoll("claude-code", result, { session: tmuxSessionName, tmux: this.tmux,
-      listProcesses: this.options.listProcesses, sleep: this.options.sleep ?? sleep, settleMs: this.options.settleMs });
+      listProcesses: this.options.listProcesses, sleep: this.options.sleep ?? sleep, settleMs: this.options.settleMs, clock: nodeMonotonicClock });
     if (!held.ok) return held;
     const warnings = [...codeModeWarnings, ...lspWarnings, ...(held.warnings ?? [])];
     return { ...held, appliedLaunch, ...(warnings.length > 0 ? { warnings } : {}) };

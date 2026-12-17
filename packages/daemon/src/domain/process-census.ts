@@ -15,6 +15,7 @@
 //     caches NOTHING, and the next call retries — failure never becomes
 //     cached success.
 import type { ProcessRow } from "./model-divergence/ports.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 
 export interface ProcessCensusOpts {
@@ -22,33 +23,33 @@ export interface ProcessCensusOpts {
   list?: () => Promise<ProcessRow[]>;
   /** Reuse window for a successful census. Default 2000ms. */
   freshnessMs?: number;
-  /** Injectable clock (tests). */
-  now?: () => number;
+  /** Outbound monotonic clock for the freshness window. */
+  clock: MonotonicClock;
 }
 
 export class ProcessCensus {
   private readonly listFn: () => Promise<ProcessRow[]>;
   private readonly freshnessMs: number;
-  private readonly now: () => number;
+  private readonly clock: MonotonicClock;
   private inFlight: Promise<ProcessRow[]> | null = null;
   private lastRows: ProcessRow[] | null = null;
   private lastAt = -Infinity;
 
-  constructor(opts: ProcessCensusOpts = {}) {
+  constructor(opts: ProcessCensusOpts) {
     this.listFn = opts.list ?? censusListerOf(UNAVAILABLE_PROCESS_TABLE);
     this.freshnessMs = opts.freshnessMs ?? 2_000;
-    this.now = opts.now ?? Date.now;
+    this.clock = opts.clock;
   }
 
   async list(): Promise<ProcessRow[]> {
-    if (this.lastRows && this.now() - this.lastAt <= this.freshnessMs) {
+    if (this.lastRows && this.clock.nowMs() - this.lastAt <= this.freshnessMs) {
       return this.lastRows;
     }
     if (this.inFlight) return this.inFlight;
     this.inFlight = this.listFn().then(
       (rows) => {
         this.lastRows = rows;
-        this.lastAt = this.now();
+        this.lastAt = this.clock.nowMs();
         this.inFlight = null;
         return rows;
       },

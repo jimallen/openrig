@@ -1,4 +1,3 @@
-import type { Clock } from "./time-values.js";
 import { createHash } from "node:crypto";
 import type { QueueRepository } from "./queue-repository.js";
 import { QUESTION_DIALOG_TOOL, type AgentActivityStore } from "./agent-activity-store.js";
@@ -16,7 +15,7 @@ import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHU
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import { instantOf, storedInstantOf, type Instant, type StoredTime } from "./time-values.js";
+import { instantOf, storedInstantOf, type Clock, type Instant, type StoredTime } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
@@ -220,7 +219,7 @@ export class SeatQuestionRefusal extends Error {
 
 export interface SeatQuestionServiceDeps {
   store: SeatQuestionRepository;
-  now: () => Date;
+  clock: Clock;
   sleep: (ms: number) => Promise<void>;
   resolveSeat: (input: { sessionName: string | null; nodeId: NodeId | null }) => { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null;
   /** Whether the seat's newest activity is still this open dialog: the question_dialog reason, in this generation. */
@@ -262,10 +261,10 @@ export class SeatQuestionService {
 
   async wait(req: SeatQuestionRequest): Promise<SeatQuestionReply> {
     if (this.stopped) return { action: "wait" };
-    const { now } = this.deps;
+    const { clock } = this.deps;
     // The start time is the hook's own claim. One that is not a time, or older than any live hook could be, is refused: it would make the wait
     // end at once. A start in the future counts from now.
-    if (!Number.isFinite(req.askedAtMs) || req.askedAtMs <= 0 || now().getTime() - req.askedAtMs > MAX_AUTO_ANSWER_MINUTES * 60_000 + QUESTION_ASKED_AT_MARGIN_MS) {
+    if (!Number.isFinite(req.askedAtMs) || req.askedAtMs <= 0 || Date.parse(clock.now()) - req.askedAtMs > MAX_AUTO_ANSWER_MINUTES * 60_000 + QUESTION_ASKED_AT_MARGIN_MS) {
       throw new SeatQuestionRefusal(400, "invalid_question_request", "askedAtMs is not the start time of a live hook");
     }
     const seat = this.deps.resolveSeat({ sessionName: req.sessionName, nodeId: req.nodeId });
@@ -282,14 +281,14 @@ export class SeatQuestionService {
   }
 
   private async serve(req: SeatQuestionRequest, seat: { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null }): Promise<SeatQuestionReply> {
-    const { store, now } = this.deps;
+    const { store, clock } = this.deps;
     const id = SeatQuestionService.rowId(seat.nodeId, req.requestId);
     let row = store.get(id);
     if (!row) {
       const rigWait = store.rigWaitMinutes(seat.rigId);
       if (rigWait !== null && typeof rigWait === "object") return { action: "none", why: rigWait.unavailable };
       const waitMs = autoAnswerWaitMs(rigWait);
-      const askedAt = instantOf(new Date(Math.min(req.askedAtMs, now().getTime())));
+      const askedAt = instantOf(new Date(Math.min(req.askedAtMs, Date.parse(clock.now()))));
       const plan = planAnswer(req.toolInput);
       if (waitMs === 0) return { action: "none", why: "this rig does not auto-answer" };
       if (!this.deps.stillAsking(seat.nodeId, req.generation)) this.deps.recordAsking(seat, req.generation, askedAt, questionKeyOf(req.toolInput));
@@ -307,8 +306,8 @@ export class SeatQuestionService {
   }
 
   private async hold(first: SeatQuestionRow): Promise<SeatQuestionReply> {
-    const { store, now } = this.deps;
-    const until = now().getTime() + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
+    const { store, clock } = this.deps;
+    const until = Date.parse(clock.now()) + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
     for (;;) {
       if (this.stopped) return { action: "wait" };
       const row = store.get(first.id);
@@ -321,16 +320,16 @@ export class SeatQuestionService {
       }
       if (row.state !== "waiting") return { action: "none", why: `the question is ${row.state}` };
       const due = row.dueAt ? Date.parse(row.dueAt.text) : Number.NaN;
-      if (Number.isFinite(due) && now().getTime() >= due) return this.take(row);
-      if (now().getTime() >= until) return { action: "wait" };
-      const untilDue = Number.isFinite(due) ? due - now().getTime() : 1000;
-      await this.deps.sleep(Math.max(1, Math.min(1000, untilDue, until - now().getTime())));
+      if (Number.isFinite(due) && Date.parse(clock.now()) >= due) return this.take(row);
+      if (Date.parse(clock.now()) >= until) return { action: "wait" };
+      const untilDue = Number.isFinite(due) ? due - Date.parse(clock.now()) : 1000;
+      await this.deps.sleep(Math.max(1, Math.min(1000, untilDue, until - Date.parse(clock.now()))));
     }
   }
 
   private async take(row: SeatQuestionRow): Promise<SeatQuestionReply> {
-    const { store, now } = this.deps;
-    const atIso = instantOf(now());
+    const { store, clock } = this.deps;
+    const atIso = clock.now();
     // The rig's setting now, not the one the question was asked under: a rig that turned the policy off while this waited gets no answer.
     const rigWait = store.rigWaitMinutes(row.rigId);
     if (rigWait !== null && typeof rigWait === "object") {
@@ -382,7 +381,7 @@ export class SeatQuestionService {
 
   private async write(row: SeatQuestionRow): Promise<void> {
     const chosen = Object.entries(row.answers ?? {}).map(([question, picked]) => ({ question, chosen: picked }));
-    const takenAt = row.settledAt?.text ?? this.deps.now().toISOString();
+    const takenAt = row.settledAt?.text ?? this.deps.clock.now();
     const waitedMs = Math.max(0, Date.parse(takenAt) - Date.parse(row.askedAt.text));
     const waitConfiguredMs = row.dueAt ? Date.parse(row.dueAt.text) - Date.parse(row.askedAt.text) : waitedMs;
     // The note to the human first, then the event, then (in the caller) the answer. The note is filed once (noted_at); a note that cannot be filed throws,
@@ -395,11 +394,11 @@ export class SeatQuestionService {
         summary: `${row.sessionName}: unanswered question took its recommended answer`,
         body: `${row.sessionName} asked a question and nobody answered it within ${String(Math.round(waitConfiguredMs / 60_000))} min, so OpenRig sent the (Recommended) answer at ${takenAt}:\n${lines}\n\nHow to override: ${this.deps.howToOverride(row.sessionName)}`,
       });
-      this.deps.store.markNoted(row.id, instantOf(this.deps.now()));
+      this.deps.store.markNoted(row.id, this.deps.clock.now());
     }
     if (row.loggedAt === null) {
       this.deps.emit({ type: "seat.question_auto_answered", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt.text, takenAt, waitedMs, waitConfiguredMs, questions: chosen });
-      this.deps.store.markLogged(row.id, instantOf(this.deps.now()));
+      this.deps.store.markLogged(row.id, this.deps.clock.now());
     }
   }
 }

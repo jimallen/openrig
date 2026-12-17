@@ -48,6 +48,7 @@ import {
 } from "./host-memory-watch.js";
 import { withTrueStartTimes } from "./process-start-clock.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
+import type { Clock, Instant } from "./time-values.js";
 import type { TimerHandle } from "./timer-edge.js";
 import type { ProcessCwds } from "./worktree-sweep.js";
 
@@ -68,7 +69,7 @@ export interface HostMemoryWatchPorts {
   readonly scheduleInterval: (run: () => void, ms: number) => TimerHandle;
   readonly intervalMs?: number;
   readonly loadDelayMs?: number;
-  readonly now: () => Date;
+  readonly clock: Clock;
   readonly log: (line: string) => void;
   /** U2 kill authority ports (optional so U1 report-only tests stay clean without a signaler). */
   readonly signaler?: VerifiedProcessSignaler;
@@ -138,7 +139,7 @@ export class HostMemoryWatchService {
     if (this.stopped) return { ran: false, reason: "stopped" };
     if (this.running) return { ran: false, reason: "already_running" };
     this.running = true;
-    const startMs = this.ports.now().getTime();
+    const startMs = Date.parse(this.ports.clock.now());
     const killMode: HostMemoryKillMode = !this.ports.signaler
       ? "report_only"
       : this.ports.killEnabled === false
@@ -177,7 +178,7 @@ export class HostMemoryWatchService {
           cwdsByPid,
           rowsByPid,
         };
-        const evalNowMs = this.ports.now().getTime();
+        const evalNowMs = Date.parse(this.ports.clock.now());
 
         const evaluated = evaluateHostMemoryProcesses({
           nowMs: evalNowMs,
@@ -234,8 +235,8 @@ export class HostMemoryWatchService {
         }
       }
 
-      const nowDate = this.ports.now();
-      const nowMs = nowDate.getTime();
+      const nowIso = this.ports.clock.now();
+      const nowMs = Date.parse(nowIso);
       const prevState = this.readAlertStateSafe();
       const plannedPressure = planHostMemoryAlerts({
         nowMs,
@@ -263,7 +264,7 @@ export class HostMemoryWatchService {
       const deliveredKinds: Set<string> = new Set();
       const plannedKinds: Set<string> = new Set(plannedPressure.alerts.map((a) => a.kind));
       for (const alert of plannedPressure.alerts) {
-        const filedRecipients = await this.fileAlertRecipients(alert, nowDate);
+        const filedRecipients = await this.fileAlertRecipients(alert, nowIso);
         if (filedRecipients.length > 0) {
           deliveredKinds.add(alert.kind);
           alertsSent.push({
@@ -277,7 +278,7 @@ export class HostMemoryWatchService {
       // Executed kill attempts always alert; every refusal kind alerts with dedup for standing repeats.
       const deliveredRefusalKeys: Set<string> = new Set();
       for (const killAlert of plannedKillAlerts) {
-        const filedRecipients = await this.fileAlertRecipients(killAlert, nowDate);
+        const filedRecipients = await this.fileAlertRecipients(killAlert, nowIso);
         if (filedRecipients.length > 0) {
           if (killAlert.dedupKey) deliveredRefusalKeys.add(killAlert.dedupKey);
           alertsSent.push({
@@ -316,7 +317,7 @@ export class HostMemoryWatchService {
       this.writeAlertStateSafe(nextSavedState);
 
       const report: HostMemoryWatchReport = {
-        ts: nowDate.toISOString(),
+        ts: nowIso,
         host: this.ports.hostname,
         platform: this.ports.platform,
         trigger,
@@ -411,7 +412,7 @@ export class HostMemoryWatchService {
     expectedUid: number,
   ): Promise<KillTargetPid[]> {
     let stillAlive = [...targets];
-    const deadlineMs = this.ports.now().getTime() + this.killGraceMs;
+    const deadlineMs = Date.parse(this.ports.clock.now()) + this.killGraceMs;
     while (stillAlive.length > 0) {
       const nextAlive: KillTargetPid[] = [];
       for (const target of stillAlive) {
@@ -420,7 +421,7 @@ export class HostMemoryWatchService {
       }
       stillAlive = nextAlive;
       if (stillAlive.length === 0) break;
-      const remainingMs = deadlineMs - this.ports.now().getTime();
+      const remainingMs = deadlineMs - Date.parse(this.ports.clock.now());
       if (remainingMs <= 0) break;
       await this.sleep(Math.min(this.killPollIntervalMs, remainingMs));
     }
@@ -429,7 +430,7 @@ export class HostMemoryWatchService {
 
   private async fileAlertRecipients(
     alert: { readonly kind: string; readonly recipients: readonly string[]; readonly summary: string; readonly body: string },
-    nowDate: Date,
+    nowIso: Instant,
   ): Promise<string[]> {
     const filedRecipients: string[] = [];
     for (const recipient of alert.recipients) {
@@ -439,7 +440,7 @@ export class HostMemoryWatchService {
           destinationSession: recipient,
           summary: alert.summary,
           body: alert.body,
-          evidenceRef: `${HOST_MEMORY_WATCH_TAG}:${this.ports.hostname}:${alert.kind}:${nowDate.toISOString()}`,
+          evidenceRef: `${HOST_MEMORY_WATCH_TAG}:${this.ports.hostname}:${alert.kind}:${nowIso}`,
           tags: [HOST_MEMORY_WATCH_TAG, alert.kind],
           nudge: false,
         });

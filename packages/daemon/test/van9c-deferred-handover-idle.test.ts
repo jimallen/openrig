@@ -188,7 +188,7 @@ function unitFixture(opts: {
 
   const ports = {
     pending: (): readonly PendingRenewal[] => (state === "pending" ? [{ ...row, state }] : []),
-    now: (): Date => clock,
+    clock: { now: () => instantOf(clock) },
     expireDue: (at: string): void => {
       if (state === "pending" && row.expiresAt <= at) state = "expired";
     },

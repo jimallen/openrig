@@ -125,7 +125,7 @@ export function testBudget(overrides: Partial<GitReadBudget> = {}): GitReadBudge
     maxDeltaDepth: 50,
     maxBytesRead: 256 * 1024 * 1024,
     deadlineMs: Number.MAX_SAFE_INTEGER,
-    now: () => 0,
+    clock: { nowMs: () => 0 },
     ...overrides,
   };
 }

@@ -99,7 +99,7 @@ describe("SeatQuestionService", () => {
 
   const asked = (over: Record<string, unknown> = {}) => ({ requestId: "req-aaaaaaaa", sessionName, nodeId, generation: "gen-1", toolInput: single(), askedAtMs: T0, ...over });
   const build = (chunkMs = 5 * MIN, over: Partial<SeatQuestionServiceDeps> = {}) => new SeatQuestionService({
-    store, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); },
+    store, clock: { now: () => instantOf(new Date(clock)) }, sleep: (ms) => { clock += ms; return Promise.resolve(); },
     resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
     emit: (e) => { events.push(e); },
     tell: (n) => { told.push(n); return Promise.resolve(); },

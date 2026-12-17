@@ -11,6 +11,7 @@ import type { CodexSeatResume } from "../domain/seat-resume-ports.js";
 import { assessNativeResumeProbe, buildCodexResumeCore, classifyEndedResumeTerminal } from "../domain/native-resume-probe.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { shellQuote } from "./shell-quote.js";
@@ -196,7 +197,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
     // OF-167: the poll's first "resumed" read can be taken while `codex resume` is still starting, before it prints
     // "No saved session found" and exits. Believe it only if Codex is still under the pane after the settle window.
     const held = await holdResumedPoll("codex", result, { session: tmuxSessionName, tmux: this.tmux,
-      listProcesses: this.options.listProcesses, sleep: this.options.sleep ?? sleep, settleMs: this.options.settleMs });
+      listProcesses: this.options.listProcesses, sleep: this.options.sleep ?? sleep, settleMs: this.options.settleMs, clock: nodeMonotonicClock });
     return held.ok ? { ...held, appliedLaunch } : held;
   }
 

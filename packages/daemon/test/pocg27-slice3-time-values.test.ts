@@ -14,6 +14,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { InvalidTimeValueError, instantOf, parseInstant } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => {
@@ -119,6 +120,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
         directory: { fate: () => ({ kind: "gone", reason: "stub" }) },
         held: { status: () => "held" },
         senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
+        clock: systemClock,
       });
       return new PumpHandOff(store, pump, ports);
     };
@@ -231,6 +233,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
             directory: { fate: () => ({ kind: "gone", reason: "stub" }) },
             held: { status: () => "held" },
             senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
+            clock: systemClock,
           });
           return new PumpHandOff(store, pump, ports);
         };
@@ -263,7 +266,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
       directory: { fate: () => ({ kind: "gone", reason: "stub" }) },
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
-      clock: () => Date.parse(cancelIso),
+      clock: { now: () => parseInstant(cancelIso) },
     });
 
     const id = messageId("m-pump-cancel");

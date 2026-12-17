@@ -3,6 +3,7 @@
 // Zero node:fs, zero fs.Stats, zero errno strings, zero process.env reads.
 import path from "node:path";
 import { setOff } from "../../active-occupant.js";
+import type { Clock } from "../../time-values.js";
 import { PI_PROVIDER_ENV_VARS, providerFromModel } from "./pi-provider-env.js";
 
 /** Domain-words outcome of reading one Pi metadata file (auth.json, models.json, settings.json). */
@@ -265,12 +266,12 @@ export function piCredentialEvidenceWith(opts: {
   agentDir: string;
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
-  now: () => number;
+  clock: Clock;
   statId: (file: string) => string;
   listDir: (dir: string) => string[];
   readMetadata: PiMetadataReader;
 }): PiCredentialEvidence {
-  const at = opts.now();
+  const at = Date.parse(opts.clock.now());
   const files = ["auth.json", "models.json", "settings.json"].map((name) => path.join(opts.agentDir, name))
     .concat(path.join(opts.cwd, ".pi", "settings.json"));
   const dirs = [path.join(opts.agentDir, "extensions"), path.join(opts.cwd, ".pi", "extensions")];

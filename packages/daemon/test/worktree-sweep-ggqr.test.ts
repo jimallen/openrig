@@ -21,6 +21,7 @@ import {
   type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
 import { must } from "./helpers/must.js";
@@ -120,7 +121,7 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
       file: (n) => { filed.push(n); return Promise.resolve(); },
       subscribe: () => () => { return; },
       defer: (run) => { run(); return { cancel: () => { return; } }; },
-      now: () => new Date("2026-12-08T20:35:00.000Z"),
+      clock: { now: () => parseInstant("2026-12-08T20:35:00.000Z") },
       log: () => { return; },
     };
 

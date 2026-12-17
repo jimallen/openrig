@@ -1,4 +1,5 @@
 import { PendingRenewalSweep, type PendingRenewalPorts, type PendingRenewalStore, type RenewalObservation, type PendingRenewal } from "../domain/seat-pending-renewal.js";
+import { systemClock } from "./system-clock.js";
 
 /** A daemon-owned timer. An unbound executor does nothing, rather than inventing a handover path. */
 export class PendingRenewalRunner {
@@ -15,7 +16,7 @@ export class PendingRenewalRunner {
 
   bind(ports: Pick<PendingRenewalPorts, "hold" | "handover">): void {
     this.sweep = new PendingRenewalSweep({
-      pending: () => this.store.pending(), now: () => new Date(), expireDue: (now) => { this.store.expireDue(now); }, observe: this.observe,
+      pending: () => this.store.pending(), clock: systemClock, expireDue: (now) => { this.store.expireDue(now); }, observe: this.observe,
       hold: ports.hold, handover: ports.handover,
       claim: (id, now) => this.store.claim(id, now), defer: (id, detail) => { this.store.defer(id, detail); }, failPending: (id, detail) => { this.store.failPending(id, detail); },
       finish: (id, state, detail) => { this.store.finish(id, state, detail); },

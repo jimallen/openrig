@@ -16,6 +16,7 @@
 // the echo of our own posts, which comes back as an event on a healthy connection. A failed
 // signal replaces the connection: a new one opens first, then the old one goes.
 
+import type { Clock } from "../../time-values.js";
 import { openSocketConnection, type SlackTransport } from "./slack-api.js";
 import { handleEnvelope, type InboundRouter, type SocketEnvelope } from "./inbound.js";
 import type { InboundReceiptStore, InboundReceiptStatus } from "./state-store.js";
@@ -47,7 +48,7 @@ export interface SocketInboundTimer {
 }
 
 export interface SocketInboundTimePort {
-  now(): number;
+  readonly clock: Clock;
   defer(run: () => void, ms: number): SocketInboundTimer;
   repeat(run: () => void, ms: number): SocketInboundTimer;
 }
@@ -171,7 +172,8 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   const pendingFinish = (): void => undefined;
   let finish: () => void = pendingFinish;
   const status: SocketInboundStatus = { generation: 0, reconnects: 0, state: "disconnected", delivery: "unknown" };
-  const stamp = () => new Date(time.now()).toISOString();
+  const nowMs = (): number => Date.parse(time.clock.now());
+  const stamp = (): string => time.clock.now();
   const cancelTimer = (timer: SocketInboundTimer | undefined): void => { timer?.cancel(); };
   const unref = (timer: SocketInboundTimer): void => { timer.unref(); };
   /** While a replacement is opening, the old connection may still be up: status follows it. */
@@ -212,14 +214,15 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   // be the draining one's. A later undici that names the socket credits only that one.
   const onPing = (message: unknown): void => {
     const target = (message as { websocket?: unknown } | null)?.websocket;
-    const now = time.now();
+    const nowIso = time.clock.now();
+    const now = Date.parse(nowIso);
     const open = [...conns].filter((conn) => !conn.closed && conn.opened);
     for (const conn of open) {
       if (target !== undefined ? target !== conn.ws : open.length !== 1) continue;
       conn.lastPingAt = now;
       conn.pingArmed = true;
       if (conn !== current) continue;
-      status.lastServerPingAt = new Date(now).toISOString();
+      status.lastServerPingAt = nowIso;
       // Pings resumed on a connection whose replacement the five-minute limit held back: the ping
       // failure and the held-back reconnect are over. Delivery is unconfirmed until the next echo,
       // and events-missing, which a ping does not answer, stays.
@@ -236,7 +239,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
    *  open connection, so the old one keeps handling until it closes. */
   const replace = (reason: string, slackRequested = false): void => {
     if (stopped || disabledBySlack || replacing || !current) return;
-    const now = time.now();
+    const now = nowMs();
     if (!slackRequested && lastAutoReplaceAt && now - lastAutoReplaceAt < minAutoReplaceIntervalMs) {
       const until = new Date(lastAutoReplaceAt + minAutoReplaceIntervalMs).toISOString();
       if (status.autoReconnectSuppressedUntil !== until) log(`automatic reconnect (${reason}) held back until ${until}: at most one per ${String(minAutoReplaceIntervalMs / 60_000)} min`);
@@ -258,7 +261,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   const livenessTimer = time.repeat(() => {
     const conn = current;
     if (stopped || disabledBySlack || !conn || conn.closed || !conn.opened || conn.retired) return;
-    const now = time.now();
+    const now = nowMs();
     if (conn.pingArmed && now - conn.lastPingAt > serverPingTimeoutMs) {
       status.delivery = "no-server-pings";
       replace("no-server-pings");
@@ -280,7 +283,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     conn.ws.onopen = conn.ws.onmessage = conn.ws.onclose = conn.ws.onerror = null;
     conn.closed = true;
     conns.delete(conn);
-    lastClosedByUsAt = time.now();
+    lastClosedByUsAt = nowMs();
     try {
       conn.ws.close();
     } catch {
@@ -408,7 +411,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           status.numConnections = helloCount;
           status.otherConnections = Math.max(0, helloCount - ours);
           status.otherConnectionsMayBeOurs = status.otherConnections > 0 &&
-            (conn.generation === 1 || time.now() - lastClosedByUsAt <= JUST_CLOSED_MS);
+            (conn.generation === 1 || nowMs() - lastClosedByUsAt <= JUST_CLOSED_MS);
           if (status.otherConnections > 0) {
             log(`Slack reports ${String(helloCount)} open connections for this app, ${String(ours)} of them ours; ${status.otherConnectionsMayBeOurs
               ? "the rest may be a connection of ours closed moments ago, or another consumer"
@@ -429,7 +432,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           }
         }
         if (ev?.ts) {
-          const now = time.now();
+          const now = nowMs();
           recentEvents.set(ev.ts, { at: now, conn, seq: registrations });
           for (const [ts, seen] of recentEvents) if (now - seen.at > 5 * 60_000) recentEvents.delete(ts);
           const post = expected.get(ev.ts);
@@ -536,7 +539,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       // The echo beat the registration: it counts for the connection that received it, and
       // forgives only posts registered before it arrived, not ones registered since.
       if (early) { echoed(early.conn, early.seq); return; }
-      expected.set(messageTs, { at: time.now(), seq: ++registrations });
+      expected.set(messageTs, { at: nowMs(), seq: ++registrations });
     },
   };
 }

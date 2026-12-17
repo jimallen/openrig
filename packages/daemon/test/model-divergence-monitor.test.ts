@@ -14,6 +14,7 @@ import {
 } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { SPEC_VALIDATION_CAPABILITIES } from "../src/domain/rigspec-schema.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -76,7 +77,7 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
     // The production census: one enumeration underneath, cycle-scoped per pass, with a freshness
     // window (default 2s). Inject the clock so the second pass sits PAST freshness and must re-scan —
     // otherwise the freshness reuse would (correctly) collapse two nearby passes onto one scan too.
-    const census = new ProcessCensus({ list: () => { scans += 1; return Promise.resolve([]); }, now: () => clock });
+    const census = new ProcessCensus({ list: () => { scans += 1; return Promise.resolve([]); }, clock: { nowMs: () => clock } });
     const { monitor } = makeMonitor({
       listPinnedSeats: () => seats,
       processCensus: census,
@@ -102,7 +103,7 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
 
   it("checkOnce threads a poll-scoped cycle to every seat when a processCensus is present (load-bearing wiring)", async () => {
     let everySeatGotACycle = true;
-    const census = new ProcessCensus({ list: () => Promise.resolve([]) });
+    const census = new ProcessCensus({ list: () => Promise.resolve([]), clock: nodeMonotonicClock });
     const { monitor } = makeMonitor({
       listPinnedSeats: () => [{ ...SEAT }, { ...SEAT, nodeId: mintNodeId("n2"), sessionName: mintSessionName("b@r"), generation: "g2" }],
       processCensus: census,

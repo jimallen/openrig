@@ -8,13 +8,15 @@
 // the node adapter as plain functions (no installed default, no setter), so the
 // CLI's call sites stay as they were. The daemon's own callers get the shelf from startup.ts.
 import { createNodeSeatRecapShelf } from "./adapters/node-seat-recap-shelf.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { listRecapChain as listChain, writeSeatRecap as writeRecap } from "./domain/context-packs/seat-recap-store.js";
+import type { Clock } from "./domain/time-values.js";
 
 export { validateRecapContract, RECAP_FILENAME, RecapWriteError } from "./domain/context-packs/seat-recap-store.js";
 export type { RecapChainEntry, RecapContractFinding } from "./domain/context-packs/seat-recap-store.js";
 
-export function writeSeatRecap(opts: { seatDir: string; content: string; now?: () => number }): void {
-  writeRecap(createNodeSeatRecapShelf(), opts);
+export function writeSeatRecap(opts: { seatDir: string; content: string; clock?: Clock }): void {
+  writeRecap(createNodeSeatRecapShelf(), { seatDir: opts.seatDir, content: opts.content, clock: opts.clock ?? systemClock });
 }
 
 export function listRecapChain(seatDir: string): ReturnType<typeof listChain> {

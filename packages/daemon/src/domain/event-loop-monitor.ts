@@ -1,4 +1,5 @@
 import type { MonotonicClock } from "./monotonic-clock.js";
+import type { Clock } from "./time-values.js";
 
 /**
  * OPR.0.4.3.21 — daemon event-loop health instrumentation.
@@ -114,8 +115,8 @@ export interface EventLoopMonitorOptions {
   probe: EventLoopProbe;
   /** Outbound monotonic elapsed-time clock for tick intervals. */
   monotonicClock: MonotonicClock;
-  /** Injectable wall clock for deterministic tests. Defaults to Date.now. */
-  now?: () => number;
+  /** Outbound wall clock for `lastTickAt` / `lastTickAgeMs` (grows across host stalls). */
+  clock: Clock;
   /** lastTick refresh interval (ms). Defaults to {@link EVENT_LOOP_TICK_INTERVAL_MS}. */
   tickIntervalMs?: number;
   /**
@@ -130,7 +131,7 @@ export interface EventLoopMonitorOptions {
 export class EventLoopMonitor {
   private readonly probe: EventLoopProbe;
   private readonly monotonicClock: MonotonicClock;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly tickIntervalMs: number;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTickAt: number;
@@ -141,11 +142,11 @@ export class EventLoopMonitor {
   constructor(opts: EventLoopMonitorOptions) {
     this.probe = opts.probe;
     this.monotonicClock = opts.monotonicClock;
-    this.now = opts.now ?? Date.now;
+    this.clock = opts.clock;
     this.monotonicTick = this.monotonicClock.nowMs();
     this.onTick = opts.onTick;
     this.tickIntervalMs = opts.tickIntervalMs ?? EVENT_LOOP_TICK_INTERVAL_MS;
-    this.lastTickAt = this.now();
+    this.lastTickAt = Date.parse(this.clock.now());
     if (opts.autoStart !== false) this.start();
   }
 
@@ -154,7 +155,7 @@ export class EventLoopMonitor {
     if (this.started) return;
     this.started = true;
     this.probe.start();
-    this.lastTickAt = this.now();
+    this.lastTickAt = Date.parse(this.clock.now());
     this.monotonicTick = this.monotonicClock.nowMs();
     this.timer = setInterval(() => { this.recordTick(); }, this.tickIntervalMs);
     // A monitor tick must never keep the daemon alive on its own.
@@ -163,7 +164,7 @@ export class EventLoopMonitor {
 
   /** Refresh the last-tick timestamp. Exposed for deterministic tests. */
   recordTick(): void {
-    this.lastTickAt = this.now();
+    this.lastTickAt = Date.parse(this.clock.now());
     const previous = this.monotonicTick;
     this.monotonicTick = this.monotonicClock.nowMs();
     try { this.onTick?.(this.monotonicTick, previous); } catch { /* Health never depends on diagnostics. */ }
@@ -174,7 +175,7 @@ export class EventLoopMonitor {
     const lagMeanMs = Number.isFinite(delay.meanMs) ? delay.meanMs : 0;
     const lagP99Ms = Number.isFinite(delay.p99Ms) ? delay.p99Ms : 0;
     const utilization = this.probe.readUtilization();
-    const lastTickAgeMs = Math.max(0, this.now() - this.lastTickAt);
+    const lastTickAgeMs = Math.max(0, Date.parse(this.clock.now()) - this.lastTickAt);
     return {
       lagMeanMs,
       lagP99Ms,

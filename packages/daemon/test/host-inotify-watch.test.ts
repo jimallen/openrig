@@ -17,6 +17,7 @@ import {
   type InotifyWatchReport,
 } from "../src/domain/host-inotify-watch.js";
 import { HostInotifyWatchService, type HostInotifyWatchPorts } from "../src/domain/host-inotify-watch-service.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type { AttributionContext, HostMemoryNotice, ProcessMemoryRow } from "../src/domain/host-memory-watch.js";
 import { rigId } from "../src/domain/rig-id.js";
 
@@ -200,7 +201,7 @@ describe("HostInotifyWatchService", () => {
       alertSink: { file: (n) => (over.failSink ? Promise.reject(new Error("queue down")) : (filed.push(n), Promise.resolve())) },
       defer: () => ({ cancel: () => undefined }),
       scheduleInterval: () => ({ cancel: () => undefined }),
-      now: () => new Date(1_000_000),
+      clock: { now: () => instantOf(new Date(1_000_000)) },
       log: (line) => logs.push(line),
       ...over,
     });
@@ -242,7 +243,7 @@ describe("HostInotifyWatchService", () => {
     const run = service({
       reader: { read: () => Promise.resolve(ok(1000, [[7, counts[i++ % counts.length] ?? 0]])) },
       ownerLookup: { snapshot: () => { lookups.push(i); return Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }); }, chiefOfStaff: noCos },
-      now: () => new Date(clock),
+      clock: { now: () => instantOf(new Date(clock)) },
     });
     return { ...run, lookups, tick: async () => { await run.svc.runOnce(); clock += 5 * 60_000; } };
   }

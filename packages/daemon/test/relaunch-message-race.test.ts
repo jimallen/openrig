@@ -1,7 +1,7 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -173,7 +173,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
-      clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
+      clock: { now: () => instantOf(new Date(now)) }, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
   });
@@ -534,7 +534,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
     const pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
-      clock: () => Date.now(), log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
+      clock: systemClock, log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
     });
     const obligations = new MessageObligations();
     queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, () => new OutboxHandler(db));

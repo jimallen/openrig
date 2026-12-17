@@ -33,6 +33,7 @@ import {
   piLedgerChargeOf,
   piLedgerFactOf,
 } from "../src/domain/provider/pi/pi-usage-ledger.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import type { AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
@@ -273,7 +274,7 @@ describe("workspaces-pocg.37: provider bounded-context debt (F611, F613, F616, F
       agentDir: "/state/seats/s1/agent",
       cwd: "/work",
       env: { OPENROUTER_API_KEY: "k" },
-      now: () => 1_700_000_000_000,
+      clock: { now: () => instantOf(new Date(1_700_000_000_000)) },
       statId: () => "absent",
       listDir: () => [],
       readMetadata: () => ({ kind: "absent" }),

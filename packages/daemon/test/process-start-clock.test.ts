@@ -15,6 +15,7 @@ import { listNativeProcesses } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { isClaudeSidecarFromEarlierProcess } from "../src/domain/resume-token-capture.js";
 import { readNativeEffort } from "../src/domain/seat-effort.js";
 import { readNodeTranscriptTail } from "../src/adapters/node-seat-effort-reader.js";
@@ -161,7 +162,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = must(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)).startedAt);
-    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(false), logStore: sqliteCodexThreadLogStore }).resolve(PID, identity)).toBeUndefined();
+    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(false), logStore: sqliteCodexThreadLogStore, clock: systemClock }).resolve(PID, identity)).toBeUndefined();
   });
 
   it("still resolves the new process's own thread, written after its true start", async () => {
@@ -169,7 +170,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = must(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)).startedAt);
     expect(lstartToMinTs(identity)).toBe(Math.floor(TRUE_START_MS / 1000));
-    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true), logStore: sqliteCodexThreadLogStore }).resolve(PID, identity)).toBe("current-thread");
+    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true), logStore: sqliteCodexThreadLogStore, clock: systemClock }).resolve(PID, identity)).toBe("current-thread");
   });
 
   it("gates a transcript turn and a status-line sample against the true start", async () => {

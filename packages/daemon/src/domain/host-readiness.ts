@@ -17,6 +17,7 @@ import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, c
 export type SpecRootsTrust = Pick<SpecSourceTrust, "roots" | "exactDepthRoot" | "runningInstall">;
 import type { SeatRuntimeProbe } from "./rigspec-preflight.js";
 import type { ProbeFailureDescriber } from "./runtime-probe-failure.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import { programOf, RUNTIMES } from "./runtime.js";
 
 /** One row, in `rig doctor`'s shape. */
@@ -337,7 +338,7 @@ export interface HostReadinessIo {
   readText(path: string): string | null;
   removeDir(path: string): void;
   sleep(ms: number): Promise<void>;
-  now(): number;
+  readonly clock: MonotonicClock;
   shell(): string;
   redact(text: string): string;
 }
@@ -452,17 +453,17 @@ export class HostReadinessService {
         // Typed the way a seat's launch is: a short invocation of a private script, sourced in a POSIX shell.
         const sent = await terminal.sendShellCommand(name, probeScript(dir, nonce), undefined, { sourceInPane: true });
         if (!sent.ok) return { kind: "unavailable", reason: `${sent.code}: ${sent.message}` };
-        const began = io.now();
+        const began = io.clock.nowMs();
         while (io.readText(nodePath.join(dir, "started")) === null) {
-          if (io.now() - began >= startMs) {
+          if (io.clock.nowMs() - began >= startMs) {
             const screen = (await terminal.capturePaneContent(name, 20)) ?? "";
-            return { kind: "did_not_run", shell, waitedMs: io.now() - began, paneTail: io.redact(screen.trimEnd()) };
+            return { kind: "did_not_run", shell, waitedMs: io.clock.nowMs() - began, paneTail: io.redact(screen.trimEnd()) };
           }
           await io.sleep(POLL_MS);
         }
         let facts: string | null;
         while ((facts = io.readText(nodePath.join(dir, "facts"))) === null) {
-          if (io.now() - began >= startMs + finishMs) return { kind: "unavailable", reason: "the probe started but did not finish writing what it found" };
+          if (io.clock.nowMs() - began >= startMs + finishMs) return { kind: "unavailable", reason: "the probe started but did not finish writing what it found" };
           await io.sleep(POLL_MS);
         }
         const parsed = parseShellFacts(facts, nonce);

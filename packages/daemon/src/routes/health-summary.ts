@@ -21,6 +21,7 @@ import {
   computeNodeHealthSummary,
 } from "../domain/steering/health-summary.js";
 import { getDaemonVersion } from "../adapters/node-daemon-version.js";
+import { systemClock } from "../adapters/system-clock.js";
 
 export interface HealthSummaryRoutesDeps {
   rigRepo: RigRepository;
@@ -51,7 +52,7 @@ export function healthSummaryRoutes(): Hono {
     if (!deps) return c.json({ error: "health_summary_unavailable" }, 503);
     const samples = contextSamplesOf(c);
     if (!samples) return c.json({ error: "health_summary_unavailable" }, 503);
-    return c.json(computeContextHealthSummary({ samples, now: Date.now }));
+    return c.json(computeContextHealthSummary({ samples, clock: systemClock }));
   });
 
   // No deps: the running version is a read of the daemon's own package.json.

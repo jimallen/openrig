@@ -1,7 +1,7 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -134,7 +134,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   const senders: SenderReturn = { returnToSender: (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return Promise.resolve({ kind: "returned", qitemId: mintQitemId("qitem-back") }); } };
   const held: HeldMessages = { status: () => "held" };
   const pumpWith = (hasGate: boolean, lastHop: LastHop = hop, retiredTargets?: RetiredTargetHandler) => new MessagePump({
-    store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: () => now, log: () => undefined,
+    store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
     retiredTargets,
     ports: { gateFor: () => (hasGate ? gate : null), hopFor: () => (hasGate ? lastHop : null) },
   });
@@ -219,7 +219,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     removeSeat();
     const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    const retired = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue, () => now);
+    const retired = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue, { now: () => instantOf(new Date(now)) });
     expect(retired.settle(must(store.headOf(SEAT)), null, { kind: "removed", reason: "replaced" })).toBe("settled");
     expect(store.recordUndeliverable(messageId("cohort-last"), "ended", null, parseInstant("2026-12-12T00:00:00.000Z"), "target_replaced")).toBe(true);
     await pumpWith(false, hop, retired).tick();
@@ -236,7 +236,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const retired = new ComposedRetiredTargetHandler(store, { receiptOf: (query) => {
       const record = gate.seen.get(query.id);
       return record ? { kind: "received", family: "hook", record } : { kind: "unknown", cause: "missing" };
-    } }, new SqliteReplacementReturns(db), queue, () => now);
+    } }, new SqliteReplacementReturns(db), queue, { now: () => instantOf(new Date(now)) });
     await pumpWith(hasGate, hop, retired).tick();
     expect(returned).toEqual([]);
     expect(row(db, "received-before-replacement")["message_state"]).not.toBe("undeliverable");
@@ -290,7 +290,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       accept({ id: messageId(`wake-intent-${item.qitemId}`), seat: SEAT, sender: "lead@eztrack@foreign", body: "old wake", auditPointer: item.qitemId, messageClass: "nudge" });
       removeSeat(); addSuccessor();
       const pump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held,
-        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queue), () => "local", queue), clock: () => now, log: () => undefined,
+        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queue), () => "local", queue), clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
         ports: { gateFor: () => gate, hopFor: () => hop } });
       db.exec("CREATE TRIGGER reject_adopted_wake_note BEFORE INSERT ON queue_transitions WHEN NEW.transition_note LIKE 'Wake target replaced:%' BEGIN SELECT RAISE(ABORT, 'transition unavailable'); END");
       await pump.tick();
@@ -707,7 +707,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
         reachedNodes.push(guard.target(message.seat).nodeId);
         return Promise.resolve({ kind: "sent" as const });
       }, message.expectedNodeId, message.nodeAddressed) };
-      const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "ambiguous" }) }, held, senders, clock: () => now, log: () => undefined,
+      const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "ambiguous" }) }, held, senders, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
         ports: { gateFor: () => gate, hopFor: () => guardedHop } });
       await pump.tick();
       expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);

@@ -83,7 +83,7 @@ class World {
   };
   deps(store: MessageStore): MessagePumpDeps {
     return {
-      store, directory: this.directory, held: this.held, senders: this.senders, clock: () => this.now, log: () => undefined,
+      store, directory: this.directory, held: this.held, senders: this.senders, clock: { now: () => instantOf(new Date(this.now)) }, log: () => undefined,
       ports: { gateFor: (s) => (this.ungated.has(s) ? null : this.gate), hopFor: (s) => (this.ungated.has(s) ? null : this.hop) },
     };
   }

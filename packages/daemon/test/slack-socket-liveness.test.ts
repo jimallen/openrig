@@ -11,6 +11,7 @@ import { startTestSocketInbound as startSocketInbound } from "./helpers/slack-so
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
@@ -126,7 +127,7 @@ describe("Socket Mode liveness", () => {
         return ws;
       },
       pingChannel,
-      time: { now: () => now, defer, repeat },
+      time: { clock: { now: () => instantOf(new Date(now)) }, defer, repeat },
     });
     await openSocket(1);
     ping();

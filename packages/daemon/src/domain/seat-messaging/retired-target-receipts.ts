@@ -1,5 +1,5 @@
 import type { GateRecord, MessageId } from "./ports.js";
-import type { Instant } from "../time-values.js";
+import type { Clock, Instant } from "../time-values.js";
 import { SEEN_RETENTION_MS } from "./seen-retention.js";
 
 /** Gate identity is saved while the original target is still present. */
@@ -49,11 +49,11 @@ export interface RetiredEvidenceReader {
 /** The rule for when a retired target's evidence proves a message received, proves it absent, or proves neither. */
 export class RetiredReceiptJudge implements RetiredTargetReceipts {
   private readonly evidence: RetiredEvidenceReader;
-  private readonly now: () => number;
+  private readonly clock: Clock;
 
-  constructor(evidence: RetiredEvidenceReader, now: () => number) {
+  constructor(evidence: RetiredEvidenceReader, clock: Clock) {
     this.evidence = evidence;
-    this.now = now;
+    this.clock = clock;
   }
 
   receiptOf(row: RetiredTargetReceiptQuery): RetiredReceipt {
@@ -66,7 +66,7 @@ export class RetiredReceiptJudge implements RetiredTargetReceipts {
     if (!row.attempted && !row.writeUncertain) return { kind: "absent" };
     if (found.unavailable) return { kind: "unknown", cause: "insufficient_evidence" };
     // Absence is provable only while a receipt would still be kept, from a readable admission time that is not in the future.
-    const age = row.admittedAt === null ? Number.NaN : this.now() - Date.parse(row.admittedAt);
+    const age = row.admittedAt === null ? Number.NaN : Date.parse(this.clock.now()) - Date.parse(row.admittedAt);
     if (row.writeUncertain || (row.gateFamily === "pi" && found.piLogMissing) || !Number.isFinite(age) || age < 0 || age >= SEEN_RETENTION_MS) {
       return { kind: "unknown", cause: "insufficient_evidence" };
     }

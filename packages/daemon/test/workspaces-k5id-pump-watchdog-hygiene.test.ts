@@ -36,6 +36,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
@@ -102,7 +103,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     directory: directory(),
     held,
     senders,
-    clock: () => now,
+    clock: { now: () => instantOf(new Date(now)) },
     log: () => undefined,
     ports: { gateFor: () => (hasGate ? new NeverSeenGate() : null), hopFor: () => (hasGate ? hop : null) },
   });
@@ -329,7 +330,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
       directory: directory(),
       held,
       senders,
-      clock: () => now,
+      clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
       ports: { gateFor: () => removeDuringMemberGate, hopFor: () => hop },
     });

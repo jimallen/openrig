@@ -8,7 +8,7 @@ import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatM
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
 import type { Supersession } from "./supersession.js";
-import { instantOf } from "../time-values.js";
+import type { Clock } from "../time-values.js";
 import { WAKE_INTENT_PREFIX } from "../outbox-handler.js";
 import { ATTEMPT_BACKOFF_MS, PUMP_PAUSE_RECHECK_MS, PUMP_TICK_MS } from "./pump-timing.js";
 
@@ -36,7 +36,7 @@ export interface MessagePumpDeps {
   /** Absent: every message is wanted until a gate records it. */
   obligations?: MessageObligations | undefined;
   retiredTargets?: import("./retired-target-handler.js").RetiredTargetHandler | undefined;
-  clock?: () => number;
+  clock: Clock;
   timing?: Partial<MessagePumpTiming> | undefined;
   log?: (line: string) => void;
 }
@@ -66,7 +66,7 @@ export interface PumpAccepted {
 export class MessagePump {
   private readonly deps: MessagePumpDeps;
   private readonly timing: MessagePumpTiming;
-  private readonly clock: () => number;
+  private readonly clock: Clock;
   private readonly log: (line: string) => void;
   /** Seats with a pass running, and how it ends. It guards this process only: across a restart, the row's committed next time does the same job. */
   private readonly inFlight: Map<string, Promise<void>> = new Map();
@@ -78,8 +78,12 @@ export class MessagePump {
   constructor(deps: MessagePumpDeps) {
     this.deps = deps;
     this.timing = { tickMs: PUMP_TICK_MS, pauseRecheckMs: PUMP_PAUSE_RECHECK_MS, backoffMs: ATTEMPT_BACKOFF_MS, ...deps.timing };
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
     this.log = deps.log ?? ((line) => { console.warn(`[message-pump] ${line}`); });
+  }
+
+  private nowMs(): number {
+    return Date.parse(this.clock.now());
   }
 
   /** At boot: a pass at once, then the one timer. It does not keep the process alive. */
@@ -111,11 +115,11 @@ export class MessagePump {
 
   /** Waits up to `waitMs` for the message to end, then says where it stands. `open` is not a failure: the pump goes on. */
   async awaitReceived(id: MessageId, waitMs: number): Promise<MessageOutcome> {
-    const deadline = this.clock() + waitMs;
+    const deadline = this.nowMs() + waitMs;
     for (;;) {
       const outcome = this.deps.store.outcomeOf(id);
-      if (outcome !== "open" || this.clock() >= deadline) return outcome;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_MS, Math.max(deadline - this.clock(), 1))));
+      if (outcome !== "open" || this.nowMs() >= deadline) return outcome;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_MS, Math.max(deadline - this.nowMs(), 1))));
     }
   }
 
@@ -123,7 +127,7 @@ export class MessagePump {
   cancel(id: MessageId, reason: string, actor: string | null = null): boolean {
     const seat = this.deps.store.seatOf(id);
     const head = seat === null ? null : this.deps.store.headOf(seat);
-    const at = instantOf(new Date(this.clock()));
+    const at = this.clock.now();
     const cancelled = this.deps.retiredTargets ? this.deps.retiredTargets.cancel(id, reason, at, actor) : this.deps.store.cancel(id, reason, at, actor);
     if (cancelled && seat !== null && head?.id === id) this.forgetText(seat, head.targetNode);
     return cancelled;
@@ -182,7 +186,7 @@ export class MessagePump {
    *  (removed from a live rig per workspaces-k5id / Jim 2026-12-07, its rig archived, replaced, or never present on a live rig).
    *  A seat with no gate keeps its held rows while it lives, as it keeps everything else. */
   private rejoinHeld(): void {
-    const at = instantOf(new Date(this.clock()));
+    const at = this.clock.now();
     for (const held of this.deps.store.listHeld()) {
       const admitted: TargetNode | undefined = held.binding ? { kind: "node", nodeId: held.binding.nodeId } : undefined;
       const fate = this.deps.directory.fate(held.seat, held.binding ? { generation: held.binding.occupant, acceptedAt: null, admitted } : undefined);
@@ -285,7 +289,7 @@ export class MessagePump {
   }
 
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
-    const visitNow = this.clock();
+    const visitNow = this.nowMs();
     const retiredBeforeGate = this.settleRetired(message);
     if (retiredBeforeGate !== null) return retiredBeforeGate;
     const gate = this.deps.ports.gateFor(message.seat, message.targetNode);
@@ -304,7 +308,7 @@ export class MessagePump {
       if (fate?.kind === "gone") return this.end(message, fate.reason);
       // Null may mean an ambiguous name rather than a gateless seat. Hold that seat without ending or returning its rows.
       if (fate?.kind === "ambiguous" || this.deps.directory.fate(message.seat).kind === "ambiguous") {
-        this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, "target_ambiguous");
+        this.deps.store.recordGateUnavailable(message.id, this.nowMs() + this.timing.pauseRecheckMs, "target_ambiguous");
       }
       return "stop";
     }
@@ -322,7 +326,7 @@ export class MessagePump {
     let fullChecked = attemptDue;
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
     if (lookup.kind === "ended") return this.end(message, lookup.reason);
-    if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, instantOf(new Date(this.clock()))) ? "next" : "stop";
+    if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, this.clock.now()) ? "next" : "stop";
     if (lookup.kind === "seen") {
       // Read first: the seat was sent the whole group, and a blocked repeat in its composer is that text.
       const sent = message.attempts > 1 ? this.deps.store.groupOf(message) : [];
@@ -340,7 +344,7 @@ export class MessagePump {
       const retired = this.settleRetired(message);
       if (retired !== null) return retired;
       if (lookup.kind === "ended") return this.end(message, lookup.reason);
-      if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, instantOf(new Date(this.clock()))) ? "next" : "stop";
+      if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, this.clock.now()) ? "next" : "stop";
       if (lookup.kind === "seen") {
         const sent = message.attempts > 1 ? this.deps.store.groupOf(message) : [];
         if (!this.recordReceived(lookup.record, gate.version)) return "stop";
@@ -349,11 +353,11 @@ export class MessagePump {
         return "next";
       }
       if (lookup.kind === "unavailable") {
-        this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs);
+        this.deps.store.recordGateUnavailable(message.id, this.nowMs() + this.timing.pauseRecheckMs);
         return "stop";
       }
       if (lookup.kind === "waiting") {
-        this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, lookup.reason);
+        this.deps.store.recordGateUnavailable(message.id, this.nowMs() + this.timing.pauseRecheckMs, lookup.reason);
         return "stop";
       }
       return null;
@@ -385,7 +389,7 @@ export class MessagePump {
         }
         return this.end(message, UNBOUND_REMOTE_CLOSED_REASON, false, "far_unbound");
       }
-      this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs,
+      this.deps.store.recordGateUnavailable(message.id, this.nowMs() + this.timing.pauseRecheckMs,
         lookup.kind === "waiting" ? lookup.reason : "gate_unavailable");
       return "stop";
     }
@@ -462,11 +466,11 @@ export class MessagePump {
       return this.end(message, fate.reason);
     }
     if (lookup.kind === "unavailable") {
-      this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs);
+      this.deps.store.recordGateUnavailable(message.id, this.nowMs() + this.timing.pauseRecheckMs);
       return "stop";
     }
     if (lookup.kind === "waiting") {
-      this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, lookup.reason);
+      this.deps.store.recordGateUnavailable(message.id, this.nowMs() + this.timing.pauseRecheckMs, lookup.reason);
       return "stop";
     }
     if (message.lane === MESSAGE_LANES.content && this.contentLaneHolds.has(message.seat)) {
@@ -475,7 +479,7 @@ export class MessagePump {
     }
     // A legacy unknown row has no safe expiry; start a full cap from its first observation.
     if (message.lastRefusal === "delivery_outcome_unknown" && this.canBoundUnknown(message)) {
-      this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+      this.deps.store.recordUnknown(message.id, this.nowMs() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
       return "uncertain";
     }
     // A part arrived: the next one is due now, on a fresh backoff, not at the end of the last one's.
@@ -565,7 +569,7 @@ export class MessagePump {
       if (retiredAfterGate === "stop") return null;
       if (retiredAfterGate === "next") continue;
       if (lookup.kind === "unavailable") {
-        this.deps.store.recordGateUnavailable(head.id, this.clock() + this.timing.pauseRecheckMs);
+        this.deps.store.recordGateUnavailable(head.id, this.nowMs() + this.timing.pauseRecheckMs);
         return null;
       }
       if (lookup.kind === "seen") this.recordReceived(lookup.record, gate.version);
@@ -588,7 +592,7 @@ export class MessagePump {
     if (!fullChecked) return "stop";
     const rows = await this.rowsToSend(gate, message);
     if (rows === null || rows.length === 0) return "stop";
-    const custody = this.deps.store.claimAttempts(rows, this.clock() + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs));
+    const custody = this.deps.store.claimAttempts(rows, this.nowMs() + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs));
     if (!custody) return "stop";
     let result: LastHopResult;
     try {
@@ -612,7 +616,7 @@ export class MessagePump {
         if (result.carried && !result.carried.includes(id)) this.deps.store.releaseClaim(id);
         else this.deps.store.recordSent(id, result.delivery, row.state === "accepted" && row.attempts === 0 && row.pauseReason === null && row.partsDone === 0, result.pauseReason);
       } else if (result.kind === "refused") {
-        if (result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) this.deps.store.recordUnknown(id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+        if (result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) this.deps.store.recordUnknown(id, this.nowMs() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
         else this.deps.store.recordRefusal(id, result.reason);
       }
       // What only a person on the far host can change — or a message already held in a seat's native queue — is asked again at the cap, not every recheck.
@@ -624,7 +628,7 @@ export class MessagePump {
           if (cap === undefined) throw new Error("timing.backoffMs must not be empty");
           delayMs = cap;
         }
-        this.deps.store.recordHopPause(id, result.reason, this.clock() + delayMs);
+        this.deps.store.recordHopPause(id, result.reason, this.nowMs() + delayMs);
         if (result.socketRefusal !== undefined) this.deps.store.recordRefusal(id, result.socketRefusal);
       }
     }
@@ -668,7 +672,7 @@ export class MessagePump {
       this.log(`message ${message.id} could not go back to ${message.sender} now: ${(error as Error).message}`);
       return "stop";
     }
-    const at = instantOf(new Date(this.clock()));
+    const at = this.clock.now();
     const closed = returned.kind === "returned"
       ? this.deps.store.recordUndeliverable(message.id, reason, returned.qitemId, at, evidence)
       : this.deps.store.recordUndeliverable(message.id, `${reason}; not returned: ${returned.reason}`, null, at, evidence);

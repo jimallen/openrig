@@ -33,6 +33,7 @@ import {
   type ProcessMemoryRow,
 } from "../src/domain/host-memory-watch.js";
 import { HostMemoryWatchService } from "../src/domain/host-memory-watch-service.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { formatPsLstart, withTrueStartTimes } from "../src/domain/process-start-clock.js";
 import { ProcessTableUnavailableError } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -775,7 +776,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(fakeNow),
+      clock: { now: () => instantOf(new Date(fakeNow)) },
       log: vi.fn(),
       signaler: {
         reverifyAndSignal: (t, signal) => {
@@ -881,7 +882,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(fakeNow),
+      clock: { now: () => instantOf(new Date(fakeNow)) },
       log: vi.fn(),
       signaler: fakeSignaler,
       killEnabled: opts.killEnabled,
@@ -1217,7 +1218,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
         defer: () => ({ cancel: vi.fn() }),
         scheduleInterval: () => ({ cancel: vi.fn() }),
-        now: () => new Date(NOW_MS),
+        clock: { now: () => instantOf(new Date(NOW_MS)) },
         log: (line) => { logs.push(line); },
         signaler: {
           reverifyAndSignal: (target, signal) => {

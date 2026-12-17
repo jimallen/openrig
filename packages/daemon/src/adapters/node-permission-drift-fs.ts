@@ -3,6 +3,7 @@ import nodePath from "node:path";
 import type { HostEnvVars } from "../domain/host-environment.js";
 import type { PermissionDriftFs } from "../domain/permission-drift.js";
 import { ClaudePermissionModeCache } from "../domain/permission-drift-observer.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { readResultOf } from "./node-file-io.js";
 
 export type AccessSync = (path: string, mode?: number) => void;
@@ -28,7 +29,7 @@ export function createNodePermissionDriftFs(input: {
   accessSync?: AccessSync;
 }): PermissionDriftFs {
   // Never warmed here, so its loader is never asked: a cache that cannot be read is UNKNOWN.
-  const permissionModes = input.permissionModes ?? new ClaudePermissionModeCache(() => Promise.resolve(null));
+  const permissionModes = input.permissionModes ?? new ClaudePermissionModeCache(() => Promise.resolve(null), nodeMonotonicClock);
   const accessSync = input.accessSync ?? ((path: string, mode?: number) => {
     fs.accessSync(path, mode);
   });

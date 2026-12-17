@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
 import { computeContextHealthSummary } from "../src/domain/steering/health-summary.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
 describe("pocg.9.24 review fixes", () => {
@@ -31,7 +32,7 @@ describe("pocg.9.24 review fixes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     try {
-      const summary = computeContextHealthSummary({ now: Date.now, samples: { allCurrent: () => [
+      const summary = computeContextHealthSummary({ clock: systemClock, samples: { allCurrent: () => [
         { usedPercentage: 50, sampledAt: storedTimeOf("2025-12-31T21:58:00-02:00") },
       ] } });
       expect(summary.byFreshness).toEqual({ fresh: 0, stale: 0, none: 1 });

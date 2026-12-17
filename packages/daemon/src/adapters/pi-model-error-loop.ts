@@ -18,6 +18,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { RunnerRuntime, PiModelErrorLoop } from "./pi-runner-protocol.js";
 import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
 import { ModelErrorLoopState } from "../domain/model-error-loop-state.js";
+import type { Clock } from "../domain/time-values.js";
 
 /** Pi marks a non-final agent_end with willRetry:true (its retry's own agent_start/agent_end follow). */
 export function isFinalAgentEnd(event: PiModelEventRecord, runtime: string = "pi"): boolean {
@@ -39,9 +40,9 @@ export class ModelErrorLoopTracker {
   private readonly runtime: RunnerRuntime;
   private readonly state: ModelErrorLoopState;
 
-  constructor(runtime: RunnerRuntime, now: () => string) {
+  constructor(runtime: RunnerRuntime, clock: Clock) {
     this.runtime = runtime;
-    this.state = new ModelErrorLoopState({ now });
+    this.state = new ModelErrorLoopState(clock);
   }
 
   get current(): PiModelErrorLoop | null { return this.state.current; }

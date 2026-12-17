@@ -13,6 +13,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { nodeResumeMetadataFiles } from "../src/adapters/node-resume-metadata-files.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -67,6 +68,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
     probeClaudeResume: vi.fn(() => Promise.resolve("resumable" as const)),
     contextUsageStore: { readSidecar: () => (site === "sidecar" ? { ok: true as const, data: { session_id: observed } } : { ok: false as const, reason: "missing_sidecar" }) },
     sleep: () => Promise.resolve(),
+    clock: systemClock,
   });
   const session = { sessionId: successor.id, sessionName: SEAT, runtime: "claude-code", resumeType: null, resumeToken: null, cwd: root };
   const token = (id: string) => (db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(id) as { resume_token: string | null }).resume_token;

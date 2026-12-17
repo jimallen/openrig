@@ -25,6 +25,7 @@ import { join } from "node:path";
 import type { SeatRecapShelf } from "./seat-recap-ports.js";
 import { validateMarkdownAddressability, parseMarkdownSections } from "../markdown-address.js";
 import { parseSessionName } from "../session-name.js";
+import type { Clock } from "../time-values.js";
 
 export const RECAP_FILENAME = "RECAP.md";
 const CHAIN_DIRNAME = "recap-superseded";
@@ -52,7 +53,7 @@ export function archiveName(stamp: string, counter: number): string {
 
 /** Write the seat's current recap, superseding any existing one into the
  *  chain. The gate is ADDRESSABILITY only — never prose shape. */
-export function writeSeatRecap(shelf: SeatRecapShelf, opts: { seatDir: string; content: string; now?: () => number }): void {
+export function writeSeatRecap(shelf: SeatRecapShelf, opts: { seatDir: string; content: string; clock: Clock }): void {
   const findings = validateMarkdownAddressability(opts.content);
   if (findings.length > 0) {
     throw new RecapWriteError(
@@ -61,14 +62,13 @@ export function writeSeatRecap(shelf: SeatRecapShelf, opts: { seatDir: string; c
         `Fix the structure (duplicate header paths / unterminated fences); prose shape is never gated.`,
     );
   }
-  const now = opts.now ?? Date.now;
   // The clock is read once, and only when a recap is actually superseded.
   let stamp: string | undefined;
   shelf.publishCurrent(opts.seatDir, opts.content, {
     currentName: RECAP_FILENAME,
     chainDirName: CHAIN_DIRNAME,
     archiveNameFor: (attempt) => {
-      stamp ??= String(now()).padStart(15, "0");
+      stamp ??= String(Date.parse(opts.clock.now())).padStart(15, "0");
       return archiveName(stamp, attempt);
     },
   });

@@ -1,5 +1,3 @@
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -21,6 +19,8 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { hasReturnQueue } from "../src/domain/queue-repository.js";
 import { QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.js";
 import { FarDaemons, OriginPollsSenderReturn, crossHostMessageId } from "../src/domain/seat-messaging/far-daemon.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
@@ -383,6 +383,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       selfHost: () => STU_HOST_ID,
       credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/unused/hosts.yaml",
+      clock: nodeMonotonicClock,
       loadRegistry: () => ({
         ok: true,
         registry: { version: 1, hosts: [{ id: "sparky", transport: "http", url: "http://127.0.0.1:7433" }] },
@@ -425,6 +426,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       directory: new DbSeatDirectory(recv.db, new SqliteSessionRecords(recv.db)),
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
+      clock: systemClock,
     });
     recv.tmux.messageHandOff = new PumpHandOff(store, pump, ports);
 
@@ -510,6 +512,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)),
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
+      clock: systemClock,
     });
     tmux.messageHandOff = new PumpHandOff(store, f1Pump, f1Ports);
     const legacyFarId = crossHostMessageId(STU_HOST_ID, "f1-xh-legacy");

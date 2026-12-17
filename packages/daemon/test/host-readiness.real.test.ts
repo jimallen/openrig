@@ -17,6 +17,7 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { describeRuntimeProbeFailure } from "../src/adapters/node-runtime-probe-failure.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { must } from "./helpers/must.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
@@ -55,7 +56,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
       removeDir: (p) => { fs.rmSync(p, { recursive: true, force: true }); },
       // The daemon's own run: this process's PATH, without the folder the seat's .profile adds.
       sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-      now: () => Date.now(),
+      clock: nodeMonotonicClock,
       shell: () => "/bin/sh",
       redact: redactPaneText,
     };
@@ -156,7 +157,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
       readText: (p) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
       removeDir: (p) => { fs.rmSync(p, { recursive: true, force: true }); },
       sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-      now: () => Date.now(),
+      clock: nodeMonotonicClock,
       shell: () => zsh,
       redact: redactPaneText,
     };

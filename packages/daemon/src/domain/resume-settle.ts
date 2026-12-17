@@ -7,6 +7,7 @@ import { nativePaneOccupancy, type NativeProcessLister, type NativeRuntime } fro
 import { isShellForeground } from "./shell-classifier.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
 import { joinedPaneEvidence, captureLaunchOutput, launchOutputObserved } from "./terminal/ports.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 
 /** How long a resumed runtime is given to exit. Unmeasured: a heuristic window, so typing also re-checks. */
@@ -33,7 +34,7 @@ export async function paneForegroundState(runtime: NativeRuntime, input: {
   tmux: PaneReader;
   listProcesses?: NativeProcessLister | undefined;
   memo?: PresentMemo;
-  now?: () => number;
+  clock: MonotonicClock;
 }): Promise<PaneForegroundState> {
   if (!input.session) return "unreadable";
   try {
@@ -42,10 +43,9 @@ export async function paneForegroundState(runtime: NativeRuntime, input: {
     // shell with no runtime under it before). A host that cannot say, or a core that cannot be asked, still reads unreadable.
     if (!command) return (await runnerTerminalEnded(input.tmux, input.session)) ? "gone" : "unreadable";
     if (!isShellForeground(command.trim().toLowerCase())) return "runtime";
-    const clock = input.now ?? Date.now;
-    if (input.memo?.presentUntil !== undefined && clock() < input.memo.presentUntil) return "runtime";
+    if (input.memo?.presentUntil !== undefined && input.clock.nowMs() < input.memo.presentUntil) return "runtime";
     const occupancy = await nativePaneOccupancy(runtime, { target: input.pane ?? input.session, tmux: input.tmux, listProcesses: input.listProcesses });
-    if (occupancy === "present" && input.memo) input.memo.presentUntil = clock() + PRESENT_MEMO_TTL_MS;
+    if (occupancy === "present" && input.memo) input.memo.presentUntil = input.clock.nowMs() + PRESENT_MEMO_TTL_MS;
     return occupancy === "present" ? "runtime" : occupancy === "absent" ? "gone" : "unreadable";
   } catch { return "unreadable"; }
 }
@@ -70,6 +70,7 @@ export async function settleResume(runtime: NativeRuntime, input: {
   listProcesses?: NativeProcessLister | undefined;
   sleep: (ms: number) => Promise<void>;
   settleMs?: number | undefined;
+  clock: MonotonicClock;
 }): Promise<SettledResume> {
   try {
     await input.sleep(input.settleMs ?? RESUME_SETTLE_MS);
@@ -99,7 +100,7 @@ export async function settleResume(runtime: NativeRuntime, input: {
     if (!isResumeGoneCode(runtime, probe.code) && !shellForeground) return { outcome: "held" };
     // The phrase also appears in a healthy pane whose repainted history mentions it, so it counts only when the
     // foreground is a shell with no process of the runtime beneath it.
-    const state = await paneForegroundState(runtime, { session: input.session, tmux: input.tmux, listProcesses: input.listProcesses });
+    const state = await paneForegroundState(runtime, { session: input.session, tmux: input.tmux, listProcesses: input.listProcesses, clock: input.clock });
     if (state === "unreadable") return { outcome: "unreadable", reason: `the pane foreground could not be read at the settle check (${probe.code})` };
     if (state === "runtime") return { outcome: "held" };
     const tail = paneContent.split("\n").map((l) => l.trim()).filter(Boolean).slice(-4).join(" | ").slice(0, 400);

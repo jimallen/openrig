@@ -18,6 +18,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
 
@@ -74,7 +75,7 @@ describe("43k2.68: the thread of a Codex process is read in that process's own C
       state.prepare("INSERT INTO threads (id, source, rollout_path) VALUES (?, 'cli', ?)").run(thread, path.join(home, "rollout.jsonl"));
       state.close();
       const resolver = new CodexThreadIdResolver({
-        host: fixedHostEnvironment(), defaultHome: daemonHome(), resolveHomeDirByPid: homeResolverOf(createNodeProcessTable()), logStore: sqliteCodexThreadLogStore,
+        host: fixedHostEnvironment(), defaultHome: daemonHome(), resolveHomeDirByPid: homeResolverOf(createNodeProcessTable()), logStore: sqliteCodexThreadLogStore, clock: systemClock,
       });
       expect(await resolver.resolve(legacyPid, legacyStart)).toBe(thread);
     } finally {
@@ -86,7 +87,7 @@ describe("43k2.68: the thread of a Codex process is read in that process's own C
     const table = createNodeProcessTable();
     const resolver = new CodexThreadIdResolver({
       host: fixedHostEnvironment(), defaultHome: daemonHome(), resolveHomeDirByPid: homeResolverOf(table), resolveCodexHomeByPid: codexHomeResolverOf(table),
-      logStore: sqliteCodexThreadLogStore,
+      logStore: sqliteCodexThreadLogStore, clock: systemClock,
     });
     expect(await resolver.resolve(pid, startedAt)).toBe(THREAD);
   });
@@ -97,7 +98,7 @@ describe("43k2.68: the thread of a Codex process is read in that process's own C
     const table = createNodeProcessTable();
     const resolver = new CodexThreadIdResolver({
       host: fixedHostEnvironment(), defaultHome: daemonHome(), codexHome: shared, resolveHomeDirByPid: homeResolverOf(table),
-      resolveCodexHomeByPid: codexHomeResolverOf(table), logStore: sqliteCodexThreadLogStore,
+      resolveCodexHomeByPid: codexHomeResolverOf(table), logStore: sqliteCodexThreadLogStore, clock: systemClock,
     });
     expect(await resolver.resolve(pid, startedAt)).toBe(THREAD);
   });

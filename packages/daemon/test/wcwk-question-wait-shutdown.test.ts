@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { closeHttpServer, createDaemonShutdown, trackHttpServerResponses } from "../src/daemon-shutdown.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf, storedInstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // workspaces-wcwk: every release restart on Sparky and stu timed out in phase=connections. A Claude seat with an open AskUserQuestion dialog
 // holds POST /api/activity/question-wait for 55 s at a time (OF-278) and the shutdown waited for it. The hook asks again after a `wait` or a
@@ -42,7 +43,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
 
   const asked = (over: Record<string, unknown> = {}) => ({ requestId: "req-aaaaaaaa", sessionName, nodeId, generation: "gen-1", toolInput: single(), askedAtMs: clock, ...over });
   const build = (over: Partial<SeatQuestionServiceDeps> = {}) => new SeatQuestionService({
-    store, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); },
+    store, clock: { now: () => instantOf(new Date(clock)) }, sleep: (ms) => { clock += ms; return Promise.resolve(); },
     resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
     emit: (e) => { events.push(e); }, tell: (n) => { told.push(n); return Promise.resolve(); },
     howToOverride: (seat) => `rig send ${seat} "<answer>"`, chunkMs: 5 * MIN, ...over,
@@ -87,7 +88,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
   it("a daemon shutdown with a question-wait held open is clean: the hook hears `wait` and the connections phase ends (the reported timeout)", async () => {
     clock = Date.now();
     dialogOpens();
-    const svc = build({ now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), chunkMs: 30_000 });
+    const svc = build({ clock: systemClock, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), chunkMs: 30_000 });
     const server = createServer((req, res) => {
       void svc.wait(asked({ askedAtMs: Date.now() })).then((reply) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ ok: true, ...reply })); });
       req.resume();

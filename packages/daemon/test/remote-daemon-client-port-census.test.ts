@@ -11,6 +11,7 @@ import type { HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js
 import type { RemoteDaemonClient, RemoteHostOperation, RemoteHostAnswer } from "../src/domain/hosts/remote-daemon-client.js";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { FarDaemons } from "../src/domain/seat-messaging/far-daemon.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { aggregateAttention } from "../src/domain/feed/attention-aggregator.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
@@ -77,7 +78,7 @@ describe("workspaces-o9o.161: the domain reaches another daemon only through its
 
   it("far daemons: the capability read uses a named operation through the port", async () => {
     const remote = fakeRemote(() => ({ ok: true, payload: { ok: true } }));
-    const far = new FarDaemons({ selfHost: () => "near", hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, remoteDaemons: remote.client,
+    const far = new FarDaemons({ selfHost: () => "near", hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, remoteDaemons: remote.client, clock: nodeMonotonicClock,
       loadRegistry: () => ({ ok: true, registry: { hosts: [HOST] } }) });
     await far.capability("vps-b");
     expect(remote.calls).toEqual([{ hostId: "vps-b", operation: { kind: "read-far-capability", deadlineMs: 10_000 } }]);

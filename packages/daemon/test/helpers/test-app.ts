@@ -1,6 +1,4 @@
-import { systemClock } from "../../src/adapters/system-clock.js";
 import { transcriptTestClock } from "./transcript-test-clock.js";
-import { nodeMonotonicClock } from "../../src/adapters/node-monotonic-clock.js";
 import { c5MonotonicClock, c5ClockFromDate } from "./c5-real-clocks.js";
 import { nodeRequirementsProbe } from "../../src/adapters/node-requirements-probe.js";
 import { nodeLoopYield } from "../../src/adapters/node-loop-yield.js";
@@ -234,6 +232,8 @@ import { nativeProcessListerOf } from "../../src/domain/native-process-lineage.j
 import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../../src/adapters/sqlite-codex-thread-log-store.js";
 import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.js";
+import { nodeMonotonicClock } from "../../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../../src/adapters/system-clock.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
@@ -630,8 +630,8 @@ export function createTestApp(
     ...(opts?.seatCredentialEnforce ? { seatCredentialEnforce: opts.seatCredentialEnforce } : {}),
     queueRepo, // workspaces-8en0: the queue routes read it from the context (server.ts), so a test app can drive them
     listProcesses, resolveHomeDirByPid,
-    generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
-    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore }),
+    generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable), clock: nodeMonotonicClock }),
+    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock }),
     authProbe: testAuthProbe,
     telemetryHistory: (queue?: QueueTransitionTelemetry) => new SqliteTelemetryHistoryFacts(db, queue),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },

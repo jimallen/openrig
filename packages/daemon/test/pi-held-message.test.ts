@@ -21,6 +21,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
@@ -84,7 +85,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     });
     pump = new MessagePump({
       store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: null }) }), held: { status: () => "held" },
-      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
+      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
     });
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });

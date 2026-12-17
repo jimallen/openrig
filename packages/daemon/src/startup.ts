@@ -1,6 +1,5 @@
 import { collectAllowlistedProviderAuthEnv } from "./domain/provider/provider-credential-forwarding.js";
 import { installedProcessStartClock } from "./domain/process-start-clock.js";
-import { systemClock } from "./adapters/system-clock.js";
 import { resolveRigReference } from "./domain/rig-ref.js";
 import { nodeRequirementsProbe } from "./adapters/node-requirements-probe.js";
 import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
@@ -294,6 +293,7 @@ import { SqliteStreamItems } from "./adapters/sqlite-stream-items.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "./adapters/slow-op-worker-sink.js";
 import { nodeMonotonicClock } from "./adapters/node-monotonic-clock.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { createNodeEventLoopProbe } from "./adapters/node-event-loop-probe.js";
 import { nodeLoopYield } from "./adapters/node-loop-yield.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
@@ -800,8 +800,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // 43k2.68: a Codex process's own Codex home (its CODEX_HOME, else its HOME/.codex), for every read of its thread by pid.
   const resolveCodexHomeByPid = codexHomeResolverOf(processTable);
   // The generation receipts' census (coalesces concurrent receipts, rechecks each later read) and thread-id resolver (its cache outlives a request; CODEX_HOME is read once, as it was at load).
-  const generationCensus = new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) });
-  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: nonEmptyEnv(process.env["CODEX_HOME"]), resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore });
+  const generationCensus = new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable), clock: nodeMonotonicClock });
+  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: nonEmptyEnv(process.env["CODEX_HOME"]), resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock });
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
@@ -1819,8 +1819,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     claudeComposerStyle: new HcClaudeComposerStyle(new HcViewer({ client: hcClient, opener: new HcAttach(hcClient.socketPath) })),
     clock: systemClock,
   }) : NO_SEAT_MESSAGING_PORTS);
-  const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });
-  const realSeatMessagingPorts = withFarSeats(localSeatMessagingPorts, farDaemons, (id) => seatMessages.senderOf(id));
+  const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient(), clock: nodeMonotonicClock });
+  const realSeatMessagingPorts = withFarSeats(localSeatMessagingPorts, farDaemons, (id) => seatMessages.senderOf(id), systemClock);
   const seatMessagingPorts = opts?.wrapSeatMessagingPorts?.(realSeatMessagingPorts) ?? realSeatMessagingPorts;
   const heldMessages = new GuardHeldMessages(deliveryGuard);
   const { SeatLostHealthSource, inventoryOfLiveRigs } = await import("./domain/seat-lost-health.js");
@@ -1871,7 +1871,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // #421 — the pane's current Claude process start time; a sidecar sampled earlier is not this
   // process's, so capture and null-fill skip it.
   const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter, listProcesses: nativeListProcesses });
-  const resumeMetadataRefresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env["CLAUDE_CONFIG_DIR"], listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
+  const resumeMetadataRefresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env["CLAUDE_CONFIG_DIR"], listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome, clock: systemClock,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
@@ -2110,7 +2110,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       timer.unref();
       return { cancel: () => { clearTimeout(timer); } };
     },
-    now: () => new Date(),
+    clock: systemClock,
     log: (line) => { console.warn(line); },
   });
   // workspaces-goc1 U1+U2: host-wide memory/swap watch (load + hourly; narrow kill authority on by default, OPENRIG_HOST_MEMORY_WATCH_KILL=0 disables).
@@ -2212,7 +2212,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       timer.unref();
       return { cancel: () => { clearInterval(timer); } };
     },
-    now: () => new Date(),
+    clock: systemClock,
     log: (line) => { console.warn(line); },
   });
   // workspaces-rpg53: host inotify WATCH headroom (load + every 5 min, report-only): warns the top holders' seats and their rigs'
@@ -2238,7 +2238,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       timer.unref();
       return { cancel: () => { clearInterval(timer); } };
     },
-    now: () => new Date(),
+    clock: systemClock,
     log: (line) => { console.warn(line); },
   });
   // workspaces-l6g3 (b): the rig's Chief of Staff and the operator are told once when a seat's pane is gone and a Claude background session holds a conversation in
@@ -2267,7 +2267,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const seatQuestions = new SeatQuestionService({
     store: seatQuestionStore,
-    now: () => new Date(),
+    clock: systemClock,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     resolveSeat: (input) => agentActivityStore.resolveSession(input),
     ...activityBackedPorts(agentActivityStore),
@@ -2344,7 +2344,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       readText: (p: string) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
       removeDir: (p: string) => { removeOwnedTemp(p); },
       sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-      now: () => Date.now(),
+      clock: nodeMonotonicClock,
       shell: () => nonEmptyEnv(process.env["SHELL"]) ?? "/bin/sh",
       redact: redactPaneText,
     },
@@ -3378,7 +3378,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     let messagePump: MessagePump | undefined;
     const replacementReturns = new SqliteReplacementReturns(db);
     queueRepoInstance.attachReplacementReturns(replacementReturns);
-    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new RetiredReceiptJudge(new FileRetiredEvidence(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), piStateRoot), Date.now), replacementReturns, queueRepoInstance);
+    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new RetiredReceiptJudge(new FileRetiredEvidence(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), piStateRoot), systemClock), replacementReturns, queueRepoInstance);
     // workspaces-pocg.34 Q605: a cancel settles the message's replacement return whether or not the pump runs (the pump's hand-off cancels through
     // the same handler); without this, the pump-off cancel routes ended the row and left its cohort unsealed until the next boot's sweep.
     tmuxAdapter.messageCancel = (id, reason, actor) => retiredTargets.cancel(id, reason, instantOf(new Date()), actor);
@@ -3387,6 +3387,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
         retiredTargets,
+        clock: systemClock,
       });
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
       queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, () => new OutboxHandler(db));
@@ -3415,6 +3416,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // workspaces-7w59 (c): a seat held by a pause only someone can end is pushed to its senders and the human inbox, once per head.
       const blockedSeatNotices = new BlockedSeatNotices({
         store: seatMessages, teller: new QueueBlockedSeatTeller(queueRepoInstance), human: LOCAL_HUMAN_INBOX_ADDRESS,
+        clock: systemClock,
         log: (line) => { console.warn(`[seat-messaging] ${line}`); },
       });
       setInterval(() => { blockedSeatNotices.pass().catch((err: unknown) => { console.warn(`[seat-messaging] blocked-seat notices: ${err instanceof Error ? err.message : String(err)}`); }); }, 60_000).unref();
@@ -3422,7 +3424,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const runnerHeldEscalations = new RunnerHeldEscalations({
         store: seatMessages, teller: new QueueRunnerHeldEscalationTeller(queueRepoInstance),
         seatRef: seatMessagingSeatRef, chiefOfStaff: (rigId) => rigChiefOfStaff(rigTopologyFacts, rigId),
-        human: LOCAL_HUMAN_INBOX_ADDRESS, log: (line) => { console.warn(`[seat-messaging] ${line}`); },
+        human: LOCAL_HUMAN_INBOX_ADDRESS, clock: systemClock, log: (line) => { console.warn(`[seat-messaging] ${line}`); },
       });
       setInterval(() => { runnerHeldEscalations.pass().catch((err: unknown) => { console.warn(`[seat-messaging] runner-held escalations: ${err instanceof Error ? err.message : String(err)}`); }); }, 60_000).unref();
     }
@@ -3671,8 +3673,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // OPR.0.5.3.10 — ONE shared census + ONE PID-home resolver for the whole
       // divergence surface: no more `ps -Ao` per seat per poll, no more `ps eww`
       // per pid (default-home-first + bounded PID cache).
-      const divergenceCensus = new ProcessCensus({ list: censusListerOf(processTable) });
-      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore });
+      const divergenceCensus = new ProcessCensus({ list: censusListerOf(processTable), clock: nodeMonotonicClock });
+      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock });
       const currentGenDeps = {
         getPanePid: async (sessionTarget: string) => tmuxAdapter.getPanePid(sessionTarget),
         listProcesses: () => divergenceCensus.list(),
@@ -3908,7 +3910,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OPR.0.3.4.9 — periodic snapshot scheduler (crash-insurance floor).
   const { PeriodicSnapshotScheduler } = await import("./domain/periodic-snapshot-scheduler.js");
   // OPR.0.5.3.10 — the snapshot tick shares ONE census across all rigs/seats.
-  const snapshotProcessCensus = new ProcessCensus({ list: censusListerOf(processTable) });
+  const snapshotProcessCensus = new ProcessCensus({ list: censusListerOf(processTable), clock: nodeMonotonicClock });
   const periodicSnapshotScheduler = new PeriodicSnapshotScheduler({
     snapshotTargets: sessionRecords, snapshotCapture, snapshotRepo,
     // OPR.0.4.3.20 FR-4 — refresh live tokens before each periodic snapshot serializes.
@@ -3929,6 +3931,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const eventLoopMonitor = new EventLoopMonitor({
     probe: createNodeEventLoopProbe(),
     monotonicClock: nodeMonotonicClock,
+    clock: systemClock,
     onTick: (at, previous) => requestPhaseObserver?.tick(at, previous),
   });
   const routeTimingRecorder = new RouteTimingRecorder();
@@ -3947,7 +3950,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // the boot boundary (not inside createApp) is what keeps test-built apps
   // from ever shelling `claude --help`.
   const { PermissionDriftObserver, ClaudePermissionModeCache, loadClaudePermissionModes } = await import("./domain/permission-drift-observer.js");
-  const permissionModes = new ClaudePermissionModeCache(() => loadClaudePermissionModes(cliProbe));
+  const permissionModes = new ClaudePermissionModeCache(() => loadClaudePermissionModes(cliProbe), nodeMonotonicClock);
   permissionModes.warm();
   deps.permissionDriftObserver = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), fs: createNodePermissionDriftFs({ env: process.env, permissionModes }), clock: systemClock });
 

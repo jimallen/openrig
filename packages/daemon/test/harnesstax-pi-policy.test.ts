@@ -1,8 +1,8 @@
-import { instantOf } from "../src/domain/time-values.js";
 import { describe, expect, it } from "vitest";
 import { classifyPiAssistantMessage, isProviderPolicyRefusal } from "../src/domain/model-error-loop-rule.js";
 import { PI_HARNESS_GUARD_POLICY_FILENAME, piHarnessGuardPolicyPath, resolvePiExtensions } from "../src/domain/provider/pi/pi-extension-policy.js";
 import { ModelErrorLoopTracker } from "../src/adapters/pi-model-error-loop.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { PI_INCOMPLETE_CONTINUE_PROMPT, PI_TRANSPORT_CONTINUE_PROMPT, transportRecoveryFor } from "../src/adapters/pi-transport-recovery.js";
@@ -105,7 +105,7 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
 
   it("length, empty stop, pending, and deferred never clear an active modelErrorLoop", () => {
     let t = T0;
-    const tracker = new ModelErrorLoopTracker("pi", () => { t += 1000; return new Date(t).toISOString(); });
+    const tracker = new ModelErrorLoopTracker("pi", { now: () => { t += 1000; return instantOf(new Date(t)); } });
     const failEvent = { type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "terminated", content: [] } };
     for (let i = 0; i < 3; i++) {
       tracker.observe({ type: "agent_start" });

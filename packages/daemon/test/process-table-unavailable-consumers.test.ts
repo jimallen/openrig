@@ -19,6 +19,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { deriveResumeToken } from "../src/domain/resume-token-capture.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { observeClaudePaneStartedAt } from "../src/domain/native-process-lineage.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { ProcessTableUnavailableError, type NativeProcessLister } from "../src/domain/native-process-lineage.js";
@@ -142,7 +143,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() }),
-        tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt,
+        tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt, clock: systemClock,
       });
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null }]);
       expect(writeResumeToken.mock.calls.length > 0).toBe(writes);
@@ -155,7 +156,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       const restampResumeFreshness = vi.fn(() => true);
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness }),
-        tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt,
+        tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt, clock: systemClock,
       });
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });
       expect(restampResumeFreshness.mock.calls.length > 0).toBe(stamps);

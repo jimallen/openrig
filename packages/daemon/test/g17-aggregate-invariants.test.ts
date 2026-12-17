@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-d8uw2 (43k2 G17): messaging and queue aggregate invariants enforced in domain authorities.
@@ -24,6 +23,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -216,6 +216,7 @@ describe("workspaces-d8uw2 F502: SessionTransport enforces admitReplaceKeySender
       directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)),
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
+      clock: systemClock,
     });
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true),

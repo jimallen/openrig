@@ -26,6 +26,7 @@ import { HANDOVER_PACKET_WAIT_MS } from "../src/domain/seat-handover-service.js"
 import { SeatHandoverService } from "./helpers/seat-services.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump, PUMP_PAUSE_RECHECK_MS } from "../src/domain/seat-messaging/message-pump.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -93,7 +94,7 @@ describe("handover packets through the pump", () => {
       pump = new MessagePump({
         store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
         senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none in this test" }) },
-        timing: { tickMs: 5, pauseRecheckMs: 60_000, backoffMs: [backoffMs] }, log: () => undefined,
+        clock: systemClock, timing: { tickMs: 5, pauseRecheckMs: 60_000, backoffMs: [backoffMs] }, log: () => undefined,
       });
       pump.start();
     };

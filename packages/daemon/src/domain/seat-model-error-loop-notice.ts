@@ -34,7 +34,6 @@ export interface ModelErrorLoopNoticeDeps {
   inventory(): readonly NodeInventoryEntry[];
   /** The runner's flag for a seat: `observed` is false when its sidecar is no answer (not live, not ready), which is neither looping nor recovered. */
   read(runtime: "pi", sessionName: SessionName): { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };
-  now?: () => Date;
   log?: (line: string) => void;
   intervalMs?: number;
 }

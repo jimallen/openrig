@@ -85,10 +85,10 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9a git reader caps", () => {
 
   it("refuses a read that outlasts timeoutMs on the injected clock, and reads on a stopped clock", () => {
     let tick = 0;
-    const moving = (): number => (tick += 1);
-    expect(outcome(() => runConfinedGitRead(repo.root, ["log", "-p"], { now: moving, limits: { timeoutMs: 20 } }))).toBe("git_budget_exceeded");
+    const moving = { nowMs: (): number => (tick += 1) };
+    expect(outcome(() => runConfinedGitRead(repo.root, ["log", "-p"], { clock: moving, limits: { timeoutMs: 20 } }))).toBe("git_budget_exceeded");
     expect(tick).toBeGreaterThan(20);
-    expect(outcome(() => runConfinedGitRead(repo.root, ["log", "-p"], { now: () => 1_000, limits: { timeoutMs: 20 } }))).toBe("ok");
+    expect(outcome(() => runConfinedGitRead(repo.root, ["log", "-p"], { clock: { nowMs: () => 1_000 }, limits: { timeoutMs: 20 } }))).toBe("ok");
   });
 
   describe("packed", () => {

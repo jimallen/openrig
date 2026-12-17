@@ -18,6 +18,7 @@ import { messageId, type LastHop, type LastHopResult } from "../src/domain/seat-
 import type { SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const SEAT = "exec-cos@eztrack";
 const T0 = 1_700_000_000_000;
@@ -92,7 +93,7 @@ function setupWorld() {
         return Promise.resolve({ kind: "returned", qitemId: mintQitemId("qitem-ret") });
       },
     },
-    clock: () => now,
+    clock: { now: () => instantOf(new Date(now)) },
     log: () => undefined,
   });
 

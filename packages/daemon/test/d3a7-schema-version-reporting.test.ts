@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { EventLoopMonitor } from "../src/domain/event-loop-monitor.js";
 import { createNodeEventLoopProbe } from "../src/adapters/node-event-loop-probe.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import {
   createAppliedSchemaVersion,
   snapshotSchemaVersionReader,
@@ -251,7 +252,7 @@ describe("workspaces-d3a7: daemon reports applied schema version and logs migrat
     const fakeReader: SchemaVersionReader = {
       readAppliedSchema: () => createAppliedSchemaVersion("099_fake.sql", 99),
     };
-    const monitor = new EventLoopMonitor({ probe: createNodeEventLoopProbe(), monotonicClock: nodeMonotonicClock });
+    const monitor = new EventLoopMonitor({ probe: createNodeEventLoopProbe(), monotonicClock: nodeMonotonicClock, clock: systemClock });
     try {
       // Unwired: omitted (additive legacy contract)
       const legacy = createTestApp(db);

@@ -18,6 +18,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
 
@@ -59,7 +60,7 @@ function fixture() {
     return Response.json({ ok: true, messages, has_more: matches.length > messages.length });
   });
   const recovery = (token: string | null = "fixture-token", channel = "C1") => {
-    const r = new ChannelRecovery({ token, channel, stateDir: "/s", store, router, transport, now: () => now });
+    const r = new ChannelRecovery({ token, channel, stateDir: "/s", store, router, transport, clock: { now: () => instantOf(new Date(now)) } });
     r.initialize(); closes.push(() => { r.stop(); }); return r;
   };
   return { db, repo, files, fsops, seen, receipts, dead, store, router, deps, queries, transport, recovery, history,

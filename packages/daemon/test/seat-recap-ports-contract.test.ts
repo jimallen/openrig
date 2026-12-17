@@ -9,6 +9,7 @@ import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "
 import { buildRebuildPrimingChain } from "../src/domain/rebuild-priming-chain.js";
 import type { RecapLayout, SeatRecapShelf } from "../src/domain/context-packs/seat-recap-ports.js";
 import { archiveName, listRecapChain, RECAP_FILENAME, resolveAuthoredRecapPointer, writeSeatRecap } from "../src/domain/context-packs/seat-recap-store.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { FakeRestorePendingMarkers, FakeSeatRecapShelf } from "./helpers/seat-recap-fakes.js";
 import { must } from "./helpers/must.js";
 
@@ -106,10 +107,10 @@ describe("the store's functions driven through the in-memory shelf alone", () =>
   it("supersedes a recap into the chain with the injected clock's stamp, read once", () => {
     const shelf = new FakeSeatRecapShelf();
     let reads = 0;
-    const now = () => { reads++; return 42; };
-    writeSeatRecap(shelf, { seatDir: "/s", content: GOOD, now });
+    const clock = { now: () => { reads++; return instantOf(new Date(42)); } };
+    writeSeatRecap(shelf, { seatDir: "/s", content: GOOD, clock });
     expect(reads).toBe(0);
-    writeSeatRecap(shelf, { seatDir: "/s", content: `${GOOD}\nmore`, now });
+    writeSeatRecap(shelf, { seatDir: "/s", content: `${GOOD}\nmore`, clock });
     expect(reads).toBe(1);
     expect(listRecapChain(shelf, "/s")).toEqual([{ path: "/s/recap-superseded/RECAP-000000000000042.md", supersededAtMs: 42, sequence: 1 }]);
     expect(shelf.files.get("/s/recap-superseded/RECAP-000000000000042.md")).toBe(GOOD);
@@ -117,7 +118,7 @@ describe("the store's functions driven through the in-memory shelf alone", () =>
 
   it("refuses an unaddressable recap before the shelf is asked, leaving the seat untouched", () => {
     const shelf = new FakeSeatRecapShelf();
-    expect(() => { writeSeatRecap(shelf, { seatDir: "/s", content: "## Same\na\n## Same\nb" }); }).toThrow(/not addressable/);
+    expect(() => { writeSeatRecap(shelf, { seatDir: "/s", content: "## Same\na\n## Same\nb", clock: { now: () => instantOf(new Date(0)) } }); }).toThrow(/not addressable/);
     expect(shelf.files.size).toBe(0);
   });
 

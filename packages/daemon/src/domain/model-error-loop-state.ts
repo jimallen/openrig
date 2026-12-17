@@ -10,12 +10,12 @@
 //           refusing the request (a non-retryable 4xx), with reason PROVIDER_REJECTED_REASON;
 //   keep    when the runtime gives up (a run ends on a model error), the flag stays, with `gaveUpAt`;
 //   clear   only when a turn completes with no model error in it and an answer (a retry that got through is not a clean turn).
-// Clock readings are taken as they come: a reading earlier than a remembered failure keeps that failure in the window; a reading no parser can
-// read empties the window (it is never inside it) and is carried as the flag's time as it was read.
+// Clock readings are taken as they come: a reading earlier than a remembered failure keeps that failure in the window.
 import {
   MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, PROVIDER_REJECTED_REASON, isProviderRejection,
   type PiAssistantTurnOutcome,
 } from "./model-error-loop-rule.js";
+import type { Clock } from "./time-values.js";
 
 /** A flagged seat. `count` is the failed requests inside the window at `lastAt`; `total` the failed requests since the flag was raised
  *  (`since` = the first failure of that window, or of the run of failed turns); `lastError` the latest error text; `gaveUpAt` when the runtime
@@ -25,15 +25,10 @@ export interface ModelErrorLoopFlag {
   reason?: typeof PROVIDER_REJECTED_REASON;
 }
 
-/** Where the state machine reads the time: an ISO-8601 instant as text. */
-export interface ModelErrorLoopClock {
-  now(): string;
-}
-
 const MAX_REMEMBERED_FAILURES = 64;
 
 export class ModelErrorLoopState {
-  private readonly clock: ModelErrorLoopClock;
+  private readonly clock: Clock;
   private failures: number[] = [];
   private loop: ModelErrorLoopFlag | null = null;
   private turnOpen = false;
@@ -48,7 +43,7 @@ export class ModelErrorLoopState {
   private runSince: string | null = null;
   private lastFailure: { at: string; error: string } | null = null;
 
-  constructor(clock: ModelErrorLoopClock) {
+  constructor(clock: Clock) {
     this.clock = clock;
   }
 

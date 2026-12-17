@@ -17,6 +17,7 @@ import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTable
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
+import type { Clock } from "./time-values.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle;
@@ -94,6 +95,8 @@ interface ResumeMetadataRefresherDeps {
   files?: ResumeMetadataFiles;
   /** SQLite/FS port for reading Codex thread logs (production: adapters/sqlite-codex-thread-log-store.ts). */
   codexThreadLogStore?: CodexThreadLogStore;
+  /** Outbound wall clock forwarded to CodexThreadIdResolver. */
+  clock: Clock;
 }
 
 export class ResumeMetadataRefresher {
@@ -133,6 +136,7 @@ export class ResumeMetadataRefresher {
       ...(deps.resolveCodexHomeByPid ? { resolveCodexHomeByPid: deps.resolveCodexHomeByPid } : {}),
       resolveHomeDirByPid: this.resolveHomeDirByPid,
       ...(deps.codexThreadLogStore ? { logStore: deps.codexThreadLogStore } : {}),
+      clock: deps.clock,
     });
     // S10 follow-on: identity is REQUIRED on resolve(); an identity-less read routes EXPLICITLY
     // through the named ungated escape hatch — never a silent fallback (r1 owed item 3).

@@ -17,6 +17,7 @@ import type { ContextUsageSamples } from "../context-usage-samples.js";
 import type { RigRepository } from "../rig-repository.js";
 import type { SeatInventory } from "../node-inventory.js";
 import { contextUrgency } from "../context-urgency.js";
+import type { Clock } from "../time-values.js";
 
 export interface NodeHealthSummary {
   /** Total nodes across all rigs. */
@@ -65,14 +66,14 @@ export function computeNodeHealthSummary(deps: { rigRepo: RigRepository; invento
 }
 
 /** Reduce current context samples into urgency and freshness buckets. */
-export function computeContextHealthSummary(deps: { samples: ContextUsageSamples; now: () => number }): ContextHealthSummary {
+export function computeContextHealthSummary(deps: { samples: ContextUsageSamples; clock: Clock }): ContextHealthSummary {
   const samples = deps.samples.allCurrent();
   const byUrgency: Record<string, number> = { critical: 0, warning: 0, low: 0, unknown: 0 };
   const byFreshness: Record<string, number> = { fresh: 0, stale: 0, none: 0 };
   let critical = 0;
   let warning = 0;
   let stale = 0;
-  const now = deps.now();
+  const now = Date.parse(deps.clock.now());
   for (const sample of samples) {
     const used = sample.usedPercentage;
     const urgencyKey = contextUrgency(typeof used === "number" ? used : null);

@@ -15,7 +15,7 @@ function fixture() {
   const facts = { seat: { sessionName: seat, logicalId: logicalId("build.impl"), runtime: "claude-code", running: true }, history, ownedWork: 0, liveState: "idle" as "idle" | "working" | "needs_input" | "unknown", backgroundJobs: 0 as number | null, orchestrator: "operator", now, thresholdMinutes: 0 };
   const ports = {
     pending: () => row.state === "pending" ? [row] : [],
-    now: () => now,
+    clock: { now: () => instantOf(now) },
     expireDue: (at: string) => { if (row.state === "pending" && row.expiresAt <= at) row.state = "expired"; },
     observe: (): Promise<RenewalObservation> => Promise.resolve({ facts, backgroundEvidence: "observed" }),
     hold: () => Promise.resolve(null as string | null),

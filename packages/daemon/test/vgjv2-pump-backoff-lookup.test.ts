@@ -29,6 +29,7 @@ import {
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../src/transport-budget.js";
 import { messageId, type GateLookupMode, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
@@ -124,7 +125,7 @@ function setupWorld(opts?: {
       },
     },
     obligations: opts?.obligations,
-    clock: () => now,
+    clock: { now: () => instantOf(new Date(now)) },
     log: () => undefined,
   });
 
@@ -394,7 +395,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
       directory: { fate: () => ({ kind: "live", occupantGeneration: null }) },
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("qitem-c") }) },
-      clock: () => now,
+      clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
     });
 

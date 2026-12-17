@@ -12,6 +12,7 @@ import {
   escapeSweepField, extractSweepNoticeKey, nextCommand, normalizeSweepFingerprint, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
+import type { Clock } from "./time-values.js";
 import type { KeepReason } from "./worktree/ports.js";
 
 export const WORKTREE_SWEEP_SOURCE = "daemon@kernel";
@@ -86,7 +87,7 @@ export interface WorktreeSweepPorts {
   file(notice: SweepNotice): Promise<void>;
   subscribe(listener: (event: SweepTriggerEvent) => void): () => void;
   defer(run: () => void, ms: number): { cancel(): void };
-  now(): Date;
+  readonly clock: Clock;
   log(line: string): void;
 }
 
@@ -262,7 +263,7 @@ export class WorktreeSweepService {
     const note = recipient.ok
       ? `Sent to ${recipient.session} as ${RECIPIENT_RULE} (found by ${recipient.basis}).`
       : `Sent to ${WORKTREE_SWEEP_HUMAN}: the rig has no Chief of Staff by ${RECIPIENT_RULE} (${recipient.reason}).`;
-    const at = this.ports.now().toISOString();
+    const at = this.ports.clock.now();
     const rendered = renderSweep(report, trigger, at, note);
     const last = this.ports.ledger.lastFiled(rigId);
     const lastNormalized = last === null ? "" : normalizeSweepFingerprint(last);

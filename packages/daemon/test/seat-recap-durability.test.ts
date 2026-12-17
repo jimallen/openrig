@@ -44,11 +44,13 @@ vi.mock("node:fs", async () => {
 });
 import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
 import { listRecapChain as listChain, writeSeatRecap as writeRecap } from "../src/domain/context-packs/seat-recap-store.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const shelf = createNodeSeatRecapShelf();
 const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => { writeRecap(shelf, opts); };
 const listRecapChain = (dir: string) => listChain(shelf, dir);
+const atMs = (ms: number) => ({ now: () => instantOf(new Date(ms)) });
 
 let seatDir: string | undefined;
 afterEach(() => { fault.phase = ""; fault.linkCode = ""; if (seatDir) rmSync(seatDir, { recursive: true, force: true }); });
@@ -94,8 +96,8 @@ function runProbe(script: string, args: string[], readyLine: string): Promise<Pr
 
 function seed() {
   seatDir = mkdtempSync(join(tmpdir(), "recap-durability-"));
-  writeSeatRecap({ seatDir, content: "## Decisions\nfirst recap", now: () => 1 });
-  writeSeatRecap({ seatDir, content: "## Decisions\ncurrent recap", now: () => 2 });
+  writeSeatRecap({ seatDir, content: "## Decisions\nfirst recap", clock: atMs(1) });
+  writeSeatRecap({ seatDir, content: "## Decisions\ncurrent recap", clock: atMs(2) });
   return seatDir;
 }
 
@@ -148,7 +150,7 @@ describe("recap publication durability", () => {
   it.each(["EOPNOTSUPP", "ENOTSUP", "EPERM", "EXDEV"])("archives exclusively when links fail with %s", (code) => {
     const dir = seed();
     fault.linkCode = code;
-    writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 2 });
+    writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", clock: atMs(2) });
     expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\nnew recap");
     expect(listRecapChain(dir).map(e => readFileSync(e.path, "utf8"))).toEqual(["## Decisions\nfirst recap", "## Decisions\ncurrent recap"]);
     expect(readdirSync(join(dir, "recap-superseded"))).toHaveLength(2);
@@ -160,7 +162,7 @@ describe("recap publication durability", () => {
     const chain = listRecapChain(dir);
     fault.linkCode = "EOPNOTSUPP";
     fault.phase = phase;
-    expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 2 }); }).toThrow();
+    expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", clock: atMs(2) }); }).toThrow();
     expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
     expect(listRecapChain(dir)).toEqual(chain);
     expect(readFileSync(must(chain[0]).path, "utf8")).toBe("## Decisions\nfirst recap");
@@ -172,7 +174,7 @@ describe("recap publication durability", () => {
     const dir = seed();
     const chain = listRecapChain(dir);
     fault.phase = "source";
-    expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 2 }); }).toThrow("unreadable archive source");
+    expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", clock: atMs(2) }); }).toThrow("unreadable archive source");
     expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
     expect(listRecapChain(dir)).toEqual(chain);
     expect(readFileSync(must(chain[0]).path, "utf8")).toBe("## Decisions\nfirst recap");
@@ -184,7 +186,7 @@ describe("recap publication durability", () => {
       const dir = seed();
       const chain = listRecapChain(dir);
       fault.phase = phase;
-      expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 3 }); }).toThrow();
+      expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", clock: atMs(3) }); }).toThrow();
       expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
       expect(listRecapChain(dir)).toEqual(chain);
       expect(readFileSync(must(chain[0]).path, "utf8")).toBe("## Decisions\nfirst recap");
@@ -194,7 +196,7 @@ describe("recap publication durability", () => {
   }
   it("publishes all new bytes and archives precisely the previous current", () => {
     const dir = seed();
-    writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 3 });
+    writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", clock: atMs(3) });
     expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\nnew recap");
     expect(listRecapChain(dir).map(e => readFileSync(e.path, "utf8"))).toEqual(["## Decisions\nfirst recap", "## Decisions\ncurrent recap"]);
   });

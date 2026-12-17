@@ -23,6 +23,7 @@ import {
   type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -66,7 +67,7 @@ function makeService(repoDir: string) {
     file: (n) => { filed.push(n); return Promise.resolve(); },
     subscribe: () => () => { return; },
     defer: (run) => { run(); return { cancel: () => { return; } }; },
-    now: () => new Date("2026-12-09T08:00:00.000Z"),
+    clock: { now: () => parseInstant("2026-12-09T08:00:00.000Z") },
     log: () => { return; },
   };
   return { id, filed, ledger, service: new WorktreeSweepService(ports) };
@@ -472,7 +473,7 @@ describe("workspaces-weaq: pure branch glob validator, matcher, and notice rende
       file: () => Promise.resolve(),
       subscribe: () => () => { return; },
       defer: (run) => { run(); return { cancel: () => { return; } }; },
-      now: () => new Date("2026-12-09T08:00:00.000Z"),
+      clock: { now: () => parseInstant("2026-12-09T08:00:00.000Z") },
       log: () => { return; },
     });
     const out = await service.sweepAndFile(rig, "seat launch");

@@ -1,8 +1,9 @@
 import type { SocketInboundTimePort, SocketInboundTimer } from "../domain/gateway/slack/socket-inbound.js";
+import { systemClock } from "./system-clock.js";
 
 /** Node clock and timer adapter for the Socket Mode loop. */
 export const nodeSlackSocketTime: SocketInboundTimePort = {
-  now: () => Date.now(),
+  clock: systemClock,
   defer: (run, ms): SocketInboundTimer => {
     const timer = setTimeout(run, ms);
     return { cancel: () => { clearTimeout(timer); }, unref: () => { timer.unref(); } };

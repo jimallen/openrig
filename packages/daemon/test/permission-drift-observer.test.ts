@@ -10,6 +10,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission, observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { ClaudePermissionModeCache, PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createNodePermissionDriftFs } from "../src/adapters/node-permission-drift-fs.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -60,7 +61,7 @@ describe("PermissionDriftObserver", () => {
 
   it("never blocks a request on a cold or slow Claude help process", async () => {
     let resolve!: (modes: string[] | null) => void;
-    const cache = new ClaudePermissionModeCache(() => new Promise((done) => { resolve = done; }));
+    const cache = new ClaudePermissionModeCache(() => new Promise((done) => { resolve = done; }), nodeMonotonicClock);
     cache.warm();
     expect(cache.read()).toBeNull();
     resolve(["acceptEdits", "manual"]);
@@ -71,7 +72,7 @@ describe("PermissionDriftObserver", () => {
     let now = 1;
     let modes = ["acceptEdits", "manual"];
     const load = vi.fn(() => Promise.resolve(modes));
-    const cache = new ClaudePermissionModeCache(load, 10, () => now);
+    const cache = new ClaudePermissionModeCache(load, { nowMs: () => now }, 10);
     cache.warm();
     await vi.waitFor(() => { expect(cache.read()).toEqual(["acceptEdits", "manual"]); });
 

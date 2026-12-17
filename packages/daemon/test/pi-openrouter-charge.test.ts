@@ -337,7 +337,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
 
   it("R4-F1: a credential-free models.json OpenRouter entry (models only) keeps the forwarded key, and charges continue", () => {
     const files: Record<string, string> = {};
-    const base = { agentDir: "/agent", cwd: "/work", env: { OPENROUTER_API_KEY: "k" }, now: () => 5,
+    const base = { agentDir: "/agent", cwd: "/work", env: { OPENROUTER_API_KEY: "k" }, clock: { now: () => instantOf(new Date(5)) },
       statId: (f: string) => {
         if (!(f in files)) return "absent";
         const content = files[f];
@@ -594,7 +594,7 @@ describe("contract pieces", () => {
   it("piCredentialEvidence: extensions from Pi's discovery places, settings entries, and a fingerprint that moves with the files", () => {
     const files: Record<string, string> = {};
     const dirs: Record<string, string[]> = {};
-    const base = { agentDir: "/agent", cwd: "/work", env: { OPENROUTER_API_KEY: "k" }, now: () => 5,
+    const base = { agentDir: "/agent", cwd: "/work", env: { OPENROUTER_API_KEY: "k" }, clock: { now: () => instantOf(new Date(5)) },
       statId: (f: string) => {
         if (!(f in files)) return "absent";
         const content = files[f];

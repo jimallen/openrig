@@ -5,18 +5,19 @@
 import { describe, expect, it } from "vitest";
 import { ModelErrorLoopTracker } from "../src/adapters/pi-model-error-loop.js";
 import { ModelErrorLoopState } from "../src/domain/model-error-loop-state.js";
+import { InvalidTimeValueError, instantOf, parseInstant, type Instant } from "../src/domain/time-values.js";
 
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
 const MIN = 60_000;
-const iso = (ms: number) => new Date(ms).toISOString();
+const iso = (ms: number): Instant => instantOf(new Date(ms));
 
 function tracker() {
-  let clock: string = iso(T0);
-  const t = new ModelErrorLoopTracker("pi", () => clock);
+  let clock: Instant = iso(T0);
+  const t = new ModelErrorLoopTracker("pi", { now: () => clock });
   return {
     t,
-    /** Set the clock to T0 + minutes, or to a raw reading. */
-    at(when: number | string) { clock = typeof when === "number" ? iso(T0 + when * MIN) : when; return this; },
+    /** Set the clock to T0 + minutes. */
+    at(when: number) { clock = iso(T0 + when * MIN); return this; },
     feed(...events: Record<string, unknown>[]) { return events.map((e) => t.observe(e)); },
   };
 }
@@ -133,28 +134,11 @@ describe("a clock that goes backwards", () => {
   });
 });
 
-describe("a clock reading no parser can read", () => {
-  it("a failure at an unreadable time empties the window: three such failures never raise the window flag", () => {
-    const w = tracker();
-    w.at(0).feed(start, error());
-    w.at("not-a-time").feed(error(), error());
-    expect(w.t.current).toBeNull();
-    w.at(1).feed(error());
-    expect(w.t.current).toBeNull(); // the unreadable entries never survive a later reading either
-  });
-
-  it("does not throw, and a flag already raised records the unreadable reading as its last failure with a count of one", () => {
-    const w = tracker();
-    w.at(0).feed(start, error(), error(), error());
-    expect(() => w.at("not-a-time").feed(error("late"))).not.toThrow();
-    expect(w.t.current).toEqual({ count: 1, total: 4, since: iso(T0), lastAt: "not-a-time", lastError: "late" });
-  });
-
-  it("two failed turns at unreadable times still raise the given-up flag, carrying the readings as they were", () => {
-    const w = tracker();
-    w.at("bad-1").feed(start, error(), finalEnd);
-    w.at("bad-2").feed(start, error(), finalEnd);
-    expect(w.t.current).toEqual({ count: 1, total: 2, since: "bad-1", lastAt: "bad-2", lastError: "terminated", gaveUpAt: "bad-2" });
+describe("the shared Clock boundary refuses unreadable readings before they reach the state machine", () => {
+  it("parseInstant refuses non-ISO clock text with InvalidTimeValueError", () => {
+    expect(() => parseInstant("not-a-time")).toThrow(InvalidTimeValueError);
+    expect(() => parseInstant("bad-1")).toThrow(InvalidTimeValueError);
+    expect(() => parseInstant("bad-2")).toThrow(InvalidTimeValueError);
   });
 });
 

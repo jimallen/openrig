@@ -36,6 +36,7 @@ import {
   evaluateClaudeConversationFile,
   type ResumeMetadataFiles,
 } from "../src/domain/resume-metadata-refresher.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -164,6 +165,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => path.join(tmpRoot, "daemon-cwd"),
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     const teardown = new RigTeardownOrchestrator({
       platform: process.platform,
@@ -241,6 +243,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     await refresher.refresh([{ sessionId: session.id, sessionName: name, runtime: "claude-code", resumeType: "claude_id", resumeToken: TOKEN, cwd }]);
     expect(rec.spawned).toEqual([]);
@@ -261,6 +264,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
 
     const before = must(sessionRegistry.getSessionsForRig(rig.id).find((s) => s.id === session.id));
@@ -296,6 +300,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
 
     const before = must(sessionRegistry.getSessionsForRig(rig.id).find((s) => s.id === session.id));
@@ -326,6 +331,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     await refresher1.refresh([{ sessionId: dirSeat.session.id, sessionName: dirSeat.name, runtime: "claude-code", resumeType: "claude_id", resumeToken: dirToken, cwd: seatCwd }]);
     expect(rec1.spawned).toEqual([]);
@@ -347,6 +353,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: unreadablePort,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     await refresher2.refresh([{ sessionId: eaccesSeat.session.id, sessionName: eaccesSeat.name, runtime: "claude-code", resumeType: "claude_id", resumeToken: "eacces-tok", cwd: seatCwd }]);
     expect(rec2.spawned).toEqual([]);
@@ -430,6 +437,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     await refresher.refresh([{ sessionId: session.id, sessionName: name, runtime: "claude-code", resumeType: "claude_id", resumeToken: fifoToken, cwd: seatCwd }]);
     expect(rec.spawned).toEqual([]);
@@ -467,6 +475,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation },
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
 
     await refresher.refresh([{ sessionId: session.id, sessionName: name, runtime: "claude-code", resumeType: "claude_id", resumeToken: "../escape", cwd: tmpRoot }]);
@@ -483,6 +492,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       claudeConfigDir: path.join(tmpRoot, "claude"),
       workingDirectory: () => tmpRoot,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     await refresherNoPort.refresh([{ sessionId: noPortSeat.session.id, sessionName: noPortSeat.name, runtime: "claude-code", resumeType: "claude_id", resumeToken: TOKEN, cwd: tmpRoot }]);
     expect(rec.spawned).toEqual([]);
@@ -512,6 +522,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       workingDirectory: () => tmpRoot,
       files: nodeResumeMetadataFiles,
       sleep: () => Promise.resolve(),
+      clock: systemClock,
     });
     const teardown = new RigTeardownOrchestrator({
       platform: process.platform,

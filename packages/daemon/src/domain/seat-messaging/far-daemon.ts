@@ -2,7 +2,8 @@ import { parseFarSeat } from "./far-seat.js";
 export { farSeatName, parseFarSeat } from "./far-seat.js";
 import { createHash } from "node:crypto";
 import { nodeId as mintNodeId, type NodeId } from "../node-id.js";
-import { instantOf } from "../time-values.js";
+import type { MonotonicClock } from "../monotonic-clock.js";
+import type { Clock } from "../time-values.js";
 import { extractNonSeatLabel, isNonSeatSender } from "./non-seat-sender.js";
 import type { RemoteDaemonClient } from "../hosts/ports.js";
 import { loadHostRegistry, resolveHost, type HostRegistryLoadResult, type HttpHostEntry } from "../hosts/ports.js";
@@ -62,21 +63,21 @@ export interface FarDaemonsDeps {
   hostRegistryPath: () => string;
   /** workspaces-o9o.161: the far daemons, through the domain's port. */
   remoteDaemons: RemoteDaemonClient;
-  clock?: () => number;
+  clock: MonotonicClock;
   capabilityTtlMs?: number;
 }
 
 /** One client of the far daemons, shared by the route and the pump's two ports. */
 export class FarDaemons {
   private readonly deps: FarDaemonsDeps;
-  private readonly clock: () => number;
+  private readonly clock: MonotonicClock;
   private readonly capabilityTtlMs: number;
   private readonly capabilities: Map<string, { capable: boolean; readAtMs: number }> = new Map();
   private readonly urgentAcknowledgements: Set<string> = new Set();
 
   constructor(deps: FarDaemonsDeps) {
     this.deps = deps;
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
     this.capabilityTtlMs = deps.capabilityTtlMs ?? CAPABILITY_TTL_MS;
   }
 
@@ -102,13 +103,13 @@ export class FarDaemons {
     const host = this.httpHost(hostId);
     if (!host) return "legacy";
     const known = this.capabilities.get(hostId);
-    if (known && this.clock() - known.readAtMs < this.capabilityTtlMs) return known.capable ? "capable" : "legacy";
+    if (known && this.clock.nowMs() - known.readAtMs < this.capabilityTtlMs) return known.capable ? "capable" : "legacy";
     const res = await this.deps.remoteDaemons.exchange(host, { kind: "read-far-capability", deadlineMs: FAR_REQUEST_TIMEOUT_MS });
     if (!res.ok) return known ? (known.capable ? "capable" : "legacy") : "unknown";
     const payload = res.payload;
     if (payload && typeof payload === "object" && !Array.isArray(payload) && Object.keys(payload).length === 1 && "status" in payload) return "unknown";
     const capable = (res.payload as { messaging?: unknown } | null | undefined)?.messaging === MESSAGING_CAPABILITY;
-    this.capabilities.set(hostId, { capable, readAtMs: this.clock() });
+    this.capabilities.set(hostId, { capable, readAtMs: this.clock.nowMs() });
     return capable ? "capable" : "legacy";
   }
 
@@ -188,9 +189,9 @@ function originSender(sender: string, selfHost: string): string {
 /** Reads the far row each time and remembers nothing here, so a crash between the far commit and the local one costs one read. */
 export class RemoteDaemonGate implements SeatGate {
   private readonly far: FarDaemons;
-  private readonly clock: () => number;
+  private readonly clock: Clock;
   readonly version = 1;
-  constructor(far: FarDaemons, clock: () => number = Date.now) {
+  constructor(far: FarDaemons, clock: Clock) {
     this.far = far;
     this.clock = clock;
   }
@@ -208,7 +209,7 @@ export class RemoteDaemonGate implements SeatGate {
     if (state === "unverifiable") return { kind: "unverifiable", reason: `${parsed.hostId} cannot determine whether ${parsed.seat} received it` };
     if (state === "open") return { kind: "waiting", reason: "far_held" };
     if (state === "unreported") return { kind: "waiting", reason: "far_no_state" };
-    const recordedAt = instantOf(new Date(this.clock()));
+    const recordedAt = this.clock.now();
     return { kind: "seen", record: { id, recordedAt, recordedAtText: recordedAt, nonce: null, evidence: "far_received" } };
   }
 }
@@ -253,8 +254,8 @@ export class RemoteDaemonHop implements LastHop {
 }
 
 /** A far seat has its two ports; every other seat is as it was. */
-export function withFarSeats(ports: SeatMessagingPorts, far: FarDaemons, senderOf: (id: MessageId) => string | null): SeatMessagingPorts {
-  const gate = new RemoteDaemonGate(far);
+export function withFarSeats(ports: SeatMessagingPorts, far: FarDaemons, senderOf: (id: MessageId) => string | null, clock: Clock): SeatMessagingPorts {
+  const gate = new RemoteDaemonGate(far, clock);
   const hop = new RemoteDaemonHop(far, senderOf);
   return {
     gateFor: (seat, target) => (parseFarSeat(seat) ? gate : ports.gateFor(seat, target)),

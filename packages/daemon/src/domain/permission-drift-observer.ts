@@ -1,4 +1,5 @@
 import type { CliProbe } from "./cli-probe.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { PermissionDriftFacts } from "./permission-drift-facts.js";
 import {
   diagnoseRuntimePosture,
@@ -24,30 +25,30 @@ export async function loadClaudePermissionModes(probe: CliProbe): Promise<string
 /** Warmed outside request handling; cold reads are immediate UNKNOWN. */
 export class ClaudePermissionModeCache {
   private readonly load: () => Promise<string[] | null>;
+  private readonly clock: MonotonicClock;
   private readonly ttlMs: number;
-  private readonly now: () => number;
   private value: string[] | null = null;
   private loading = false;
   private loadedAt = 0;
 
   constructor(
     load: () => Promise<string[] | null>,
+    clock: MonotonicClock,
     ttlMs = 60_000,
-    now: () => number = Date.now,
   ) {
     this.load = load;
+    this.clock = clock;
     this.ttlMs = ttlMs;
-    this.now = now;
   }
 
   warm(): void {
-    if (this.loading || (this.loadedAt > 0 && this.now() - this.loadedAt < this.ttlMs)) return;
+    if (this.loading || (this.loadedAt > 0 && this.clock.nowMs() - this.loadedAt < this.ttlMs)) return;
     this.loading = true;
     void this.load()
       .then((value) => { this.value = value; })
       .catch(() => { this.value = null; })
       .finally(() => {
-        this.loadedAt = this.now();
+        this.loadedAt = this.clock.nowMs();
         this.loading = false;
       });
   }

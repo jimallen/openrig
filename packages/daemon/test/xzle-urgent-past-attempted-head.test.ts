@@ -14,6 +14,7 @@ import { CodexSeatHop, PASTE_LIMIT, type HopGuard } from "../src/adapters/seat-h
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ATTEMPT_BACKOFF_MS, MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type { LastHop, SeatGate, SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -71,7 +72,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     });
     const gate: SeatGate = { version: 1, lookup: (_seat, id) => { onLookup(); return Promise.resolve(gateMode === "unavailable" ? { kind: "unavailable", cause: "gate down" } : gateSeen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2031-03-04T10:00:00.000Z") } : { kind: "not_seen" }); } };
     return new MessagePump({
-      store, ports: { gateFor: () => gateMode === "absent" ? null : gate, hopFor: () => hopAvailable() ? wrap(hop) : null }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: () => now,
+      store, ports: { gateFor: () => gateMode === "absent" ? null : gate, hopFor: () => hopAvailable() ? wrap(hop) : null }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: { now: () => instantOf(new Date(now)) },
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => { return; },
     });
   }

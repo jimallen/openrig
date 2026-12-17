@@ -6,6 +6,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { ResumeMetadataRefresher, type ClaudeConversationProbeTarget } from "../src/domain/resume-metadata-refresher.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
@@ -449,6 +450,7 @@ describe("workspaces-nh8w: a code_mode seat's resumability check reads its conve
         },
         sleep: () => Promise.resolve(),
         sessionCodeMode: () => codeMode,
+        clock: systemClock,
       });
       await refresher.refresh([
         { sessionId: "sess-cm", sessionName: mintSessionName(SEAT), runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/repo" },
@@ -535,7 +537,7 @@ describe("the refresher hands the probe the session's code_mode only when its co
     const db = createFullTestDb();
     const probe = vi.fn<(n: string, t: string, c?: string | null, h?: string | null, m?: boolean) => Promise<"resumable">>(() => Promise.resolve("resumable" as const));
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
-      sleep: () => Promise.resolve(), sessionCodeMode: () => declared });
+      sleep: () => Promise.resolve(), sessionCodeMode: () => declared, clock: systemClock });
     await refresher.refresh([session]);
     // An undeclared seat's call is exactly the four arguments it always was; a declared one adds `true`.
     expect(probe.mock.calls).toEqual([declared ? ["dev-impl@r", "abc-123", "/repo", null, true] : ["dev-impl@r", "abc-123", "/repo", null]]);

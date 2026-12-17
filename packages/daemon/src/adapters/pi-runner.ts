@@ -456,7 +456,7 @@ export class RunnerCore {
     // instance's own sidecar writes never regress it to undefined before a
     // newer entry supersedes it.
     this.lastEntryId = opts.catchUpSince;
-    this.modelErrorLoop = new ModelErrorLoopTracker(opts.runtime ?? "pi", () => this.io.clock.now());
+    this.modelErrorLoop = new ModelErrorLoopTracker(opts.runtime ?? "pi", this.io.clock);
   }
   /** Runner readiness is the sidecar's acknowledged get_state, not RPC transport ready. */
   isReady(): boolean { return this.ready; }
@@ -1418,9 +1418,8 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     extraNames: args.envPassthrough,
   });
   const readMetadata = piSeatMetadataReader(args.operatorLoginDir); // workspaces-o9o.151: auth.json/models.json under the credential rule
-  const credentialNow = (): number => Date.parse(systemClock.now());
   const credentialEvidence = (): PiCredentialEvidence => piCredentialEvidence({
-    agentDir: paths.agentDir, cwd: args.cwd, env: childEnv, now: credentialNow, readFile: readMetadata,
+    agentDir: paths.agentDir, cwd: args.cwd, env: childEnv, clock: systemClock, readFile: readMetadata,
     statId: (file) => {
       try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }
       catch (error) { if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return "absent"; throw error; }

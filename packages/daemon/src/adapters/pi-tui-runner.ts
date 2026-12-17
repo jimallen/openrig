@@ -677,12 +677,11 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   // OF-279: Credential launch gate (exact parity with pi-runner.ts).
   // A launch with no credential for the provider the spec names is refused (exit 78) before Pi spawns.
   const readMetadata = piSeatMetadataReader(args.operatorLoginDir);
-  const credentialNow = (): number => Date.parse(systemClock.now());
   const credentialEvidence = (): PiCredentialEvidence => piCredentialEvidence({
     agentDir: paths.agentDir,
     cwd: args.cwd,
     env: plan.env,
-    now: credentialNow,
+    clock: systemClock,
     readFile: readMetadata,
     statId: (file) => {
       try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }

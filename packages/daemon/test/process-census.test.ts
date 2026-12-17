@@ -9,7 +9,7 @@ describe("ProcessCensus", () => {
   it("coalesces concurrent callers onto ONE in-flight enumeration", async () => {
     let release!: (rows: typeof ROWS) => void;
     const list = vi.fn(() => new Promise<typeof ROWS>((r) => { release = r; }));
-    const census = new ProcessCensus({ list, now: () => 0 });
+    const census = new ProcessCensus({ list, clock: { nowMs: () => 0 } });
     const a = census.list();
     const b = census.list();
     release(ROWS);
@@ -21,7 +21,7 @@ describe("ProcessCensus", () => {
   it("reuses a recent SUCCESSFUL census inside the freshness window; refetches after it", async () => {
     let t = 0;
     const list = vi.fn(() => Promise.resolve(ROWS));
-    const census = new ProcessCensus({ list, freshnessMs: 1000, now: () => t });
+    const census = new ProcessCensus({ list, freshnessMs: 1000, clock: { nowMs: () => t } });
     await census.list();
     t = 900;
     await census.list();
@@ -38,7 +38,7 @@ describe("ProcessCensus", () => {
       if (calls === 1) return Promise.reject(new Error("ps ENOMEM"));
       return Promise.resolve(ROWS);
     });
-    const census = new ProcessCensus({ list, freshnessMs: 60_000, now: () => 0 });
+    const census = new ProcessCensus({ list, freshnessMs: 60_000, clock: { nowMs: () => 0 } });
     const a = census.list();
     const b = census.list();
     await expect(a).rejects.toThrow("ps ENOMEM");
@@ -50,7 +50,7 @@ describe("ProcessCensus", () => {
 
   it("cycleLister: at most one underlying census for the cycle, lazily — an idle cycle spawns nothing", async () => {
     const list = vi.fn(() => Promise.resolve(ROWS));
-    const census = new ProcessCensus({ list, freshnessMs: 0, now: (() => { let t = 0; return () => (t += 10_000); })() });
+    const census = new ProcessCensus({ list, freshnessMs: 0, clock: { nowMs: (() => { let t = 0; return () => (t += 10_000); })() } });
     census.cycleLister(); // never invoked — no census
     expect(list).toHaveBeenCalledTimes(0);
     const cycle = census.cycleLister();

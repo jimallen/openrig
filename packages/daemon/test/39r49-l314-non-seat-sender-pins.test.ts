@@ -1,5 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { requirePresent } from "./helpers/require-present.js";
 // 39r49 L314 (workspaces-utzs F1/F2 fix): three pins for non-seat sender attribution that no test reached.
 //  - V10: a far send replayed under its deliveryId is the same message when both senders are non-seat attributions (routes/messages.ts send-far).
@@ -19,6 +17,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { FarDaemons, FarSeatDirectory, withFarSeats } from "../src/domain/seat-messaging/far-daemon.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
@@ -76,11 +76,11 @@ function side(opts: { gated: boolean; far?: FarDaemons }): Side {
   const hop: LastHop = { attempt: (m) => { seen.add(m.ids[0]); return Promise.resolve({ kind: "sent" }); } };
   const store = new MessageStore(db);
   const own: SeatMessagingPorts = opts.gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
-  const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id)) : own;
+  const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id), systemClock) : own;
   const inner = new DbSeatDirectory(db, new SqliteSessionRecords(db));
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
-    senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST,
+    senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST,
   });
   const tmuxAdapter = tmuxStub({
     hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -107,7 +107,7 @@ describe("39r49 L314 V10: a far replay under one deliveryId from a non-seat send
     const farSide = side({ gated: true });
     farSide.pump.start();
     const far = new FarDaemons({
-      hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, capabilityTtlMs: 0,
+      hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, capabilityTtlMs: 0, clock: nodeMonotonicClock,
       remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: async (input, init) => farSide.app.fetch(new Request(input instanceof Request ? input.url : String(input), init)) }),
     });
     const near = side({ gated: false, far });

@@ -32,6 +32,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -125,7 +126,7 @@ for (const mode of ["code", "plain"] as const) {
       questions = new SqliteSeatQuestionStore(db);
       const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(clock)), onActivityRecorded: settleQuestionsOnActivity(questions, c1SystemClock) });
       const service = new SeatQuestionService({
-        store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
+        store: questions, clock: { now: () => instantOf(new Date(clock)) }, sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
         resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
         emit: () => { return; }, tell: async () => { await Promise.resolve(); }, howToOverride: (seat) => `rig send ${seat}`,
       });

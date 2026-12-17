@@ -63,7 +63,7 @@ describe("retired target receipt evidence", () => {
 
   it("keeps missing, uncertain and expired evidence distinct from absence", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "retired-receipt-")); roots.push(root);
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root, () => Date.parse("2026-12-12T00:00:00Z"));
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root, { now: () => parseInstant("2026-12-12T00:00:00.000Z") });
     const row = { id: messageId("message-1"), seat: "dev-test@rig", nonce: "nonce", gateFamily: "hook" as const,
       attempted: true, writeUncertain: false, admittedAt: parseInstant("2026-12-11T00:00:00.000Z") };
     expect(receipts.receiptOf(row).kind).toBe("unknown");

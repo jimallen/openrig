@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -28,6 +27,7 @@ import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -115,7 +115,7 @@ describe("startup text through the pump", () => {
       pump = new MessagePump({
         store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
         senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none in this test" }) },
-        timing: { tickMs, pauseRecheckMs: 20, backoffMs: [100_000] }, log: () => undefined,
+        clock: systemClock, timing: { tickMs, pauseRecheckMs: 20, backoffMs: [100_000] }, log: () => undefined,
       });
       pump.start();
       if (tmux) tmux.messageHandOff = new PumpHandOff(store, pump, ports);

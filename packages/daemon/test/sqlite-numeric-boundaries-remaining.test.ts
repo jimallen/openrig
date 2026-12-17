@@ -210,7 +210,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
           emit: (event) => { emitted.push(event); },
           tell: () => Promise.resolve(),
           howToOverride: () => "reply",
-          now: () => new Date(nowMs),
+          clock: { now: () => instantOf(new Date(nowMs)) },
           sleep: () => Promise.resolve(),
         });
         const reply = await service.wait({
@@ -250,7 +250,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
         emit: (event) => { emittedTake.push(event); },
         tell: () => Promise.resolve(),
         howToOverride: () => "reply",
-        now: () => new Date(dueNow),
+        clock: { now: () => instantOf(new Date(dueNow)) },
         sleep: () => Promise.resolve(),
       });
       const takeReply = await serviceTake.wait({

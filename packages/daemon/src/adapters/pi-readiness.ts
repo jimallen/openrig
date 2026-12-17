@@ -1,6 +1,7 @@
 // Thin Node/errno adapter shim over `domain/provider/pi/pi-credential-gate.ts` (workspaces-pocg.37, F620).
 // Translates throwing `readFile` (ENOENT -> absent, other errors -> unreadable) into the domain `PiMetadataReader` port
 // and re-exports the pure domain credential classification, launch gate, taint, and charge provenance functions.
+import type { Clock } from "../domain/time-values.js";
 import {
   piCredentialEvidenceWith,
   piCredentialNoticeWith,
@@ -75,7 +76,7 @@ export function piCredentialEvidence(opts: {
   agentDir: string;
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
-  now: () => number;
+  clock: Clock;
   statId: (file: string) => string;
   listDir: (dir: string) => string[];
   readFile: (file: string) => string;
@@ -84,7 +85,7 @@ export function piCredentialEvidence(opts: {
     agentDir: opts.agentDir,
     cwd: opts.cwd,
     env: opts.env,
-    now: opts.now,
+    clock: opts.clock,
     statId: opts.statId,
     listDir: opts.listDir,
     readMetadata: adaptReadFile(opts.readFile),

@@ -192,7 +192,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       }),
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
-      clock: () => now,
+      clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
     });
     queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
@@ -221,7 +221,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       seatRef: (seat) => (seat === SEAT ? { rigId: ezRig.id, logicalId: mintLogicalId("build.impl") } : null),
       chiefOfStaff: (rigId) => rigChiefOfStaff(topology, rigId),
       human: HUMAN,
-      clock: () => now,
+      clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
     });
 
@@ -356,7 +356,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
         seatRef: (s) => (s === SEAT || s === COS ? { rigId: mintRigId("r-1"), logicalId: mintLogicalId("build.impl") } : null),
         chiefOfStaff: () => cosResult,
         human: HUMAN,
-        clock: () => clockMs,
+        clock: { now: () => instantOf(new Date(clockMs)) },
         log: (line) => { logs.push(line); },
       });
 

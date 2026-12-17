@@ -214,7 +214,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
       directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: occupantGen }) }),
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
-      clock: () => now,
+      clock: { now: () => instantOf(new Date(now)) },
       log: (line) => { throw new Error(`unexpected pump log: ${line}`); },
     });
   });

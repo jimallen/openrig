@@ -53,7 +53,7 @@ import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { watchdogWakeObligation } from "../src/domain/watchdog-delivery-status.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
@@ -219,7 +219,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
       held: { status: () => "lifted" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "unused" }) },
       obligations,
-      clock: () => now,
+      clock: { now: () => instantOf(new Date(now)) },
       timing: { tickMs: 40, pauseRecheckMs: 80, backoffMs: [60_000] },
       log: (line) => { logged.push(line); },
     });

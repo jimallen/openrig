@@ -390,7 +390,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
       seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null,
       source: typeof body["source"] === "string" ? body["source"] : null, operator: typeof body["operator"] === "string" ? body["operator"] : null,
       requestedBy: transportSenderSession(c) ?? null, dryRun: body["dryRun"] === true, despite, withinMs: body["withinMs"],
-    }, { preflight: (input) => service.handover(input), create: store ? (row) => { store.create(row); } : null, now: () => new Date(), newId: randomUUID });
+    }, { preflight: (input) => service.handover(input), create: store ? (row) => { store.create(row); } : null, clock: systemClock, newId: randomUUID });
     if (result.ok) return c.json(seatWireResult(result), 202);
     if (result.code === "renewal_unavailable") return c.json(seatWireResult(result), 503);
     if (result.code === "seat_ambiguous" || result.code === "rig_archived" || result.code === "seat_not_running") return c.json(seatWireResult(result), 409);

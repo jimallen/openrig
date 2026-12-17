@@ -1,3 +1,4 @@
+import type { Clock } from "../time-values.js";
 import { MESSAGE_STUCK_AFTER_MS } from "./message-health.js";
 import type { SeatMessages } from "./message-store.js";
 
@@ -40,7 +41,7 @@ export interface BlockedSeatNoticesDeps {
   readonly human: string;
   /** How long the head has waited before anyone is told. Default: the age at which health calls a message stuck. */
   readonly afterMs?: number;
-  readonly clock?: () => number;
+  readonly clock: Clock;
   readonly log?: (line: string) => void;
 }
 
@@ -55,7 +56,7 @@ export class BlockedSeatNotices {
   /** One look at every seat with an open message. Never throws: a notice that could not be carried is tried again on the next pass. */
   async pass(): Promise<void> {
     const { store, teller, human } = this.deps;
-    const now = (this.deps.clock ?? Date.now)();
+    const now = Date.parse(this.deps.clock.now());
     const after = this.deps.afterMs ?? MESSAGE_STUCK_AFTER_MS;
     const heads: Set<string> = new Set();
     try {

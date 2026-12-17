@@ -60,7 +60,7 @@ describe("RetiredReceiptJudge", () => {
   const notFound = { kind: "not_found", unavailable: false, bodyUnconfirmed: false, piLogMissing: false } as const;
   const judge = (evidence: RetiredEvidence) => {
     const evidenceOf = vi.fn(() => evidence);
-    return { judge: new RetiredReceiptJudge({ evidenceOf }, () => NOW), evidenceOf };
+    return { judge: new RetiredReceiptJudge({ evidenceOf }, { now: () => instantOf(new Date(NOW)) }), evidenceOf };
   };
 
   it("refuses an attempted multi-part message and a missing nonce before reading anything", () => {

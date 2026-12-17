@@ -8,6 +8,7 @@ import {
   SWEEP_SETTLE_MS, WORKTREE_SWEEP_HUMAN, WORKTREE_SWEEP_SOURCE, WorktreeSweepService, describeTriggers,
   type SweepNotice, type SweepRecipient, type SweepRig, type SweepTriggerEvent, type WorktreeSweepPorts,
 } from "../src/domain/worktree-sweep-service.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const RIG = rigId("rig-1");
@@ -49,7 +50,7 @@ function harness(over: Partial<WorktreeSweepPorts> = {}) {
       timers.push(t);
       return { cancel: () => { t.cancelled = true; } };
     },
-    now: () => new Date("2026-11-25T20:00:00.000Z"),
+    clock: { now: () => parseInstant("2026-11-25T20:00:00.000Z") },
     log: (line) => { logs.push(line); },
     ...over,
   };

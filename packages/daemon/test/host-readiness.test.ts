@@ -286,7 +286,7 @@ function fakeIo(files: Map<string, string>, clock = { t: 0 }): HostReadinessIo &
     readText: (p) => files.get(p) ?? null,
     removeDir: (p) => { removed.push(p); },
     sleep: (ms) => { clock.t += ms; return Promise.resolve(); },
-    now: () => clock.t,
+    clock: { nowMs: () => clock.t },
     shell: () => "/bin/zsh",
     redact: (text) => { redacted.push(text); return text.replace("SECRET", "[redacted]"); },
   };

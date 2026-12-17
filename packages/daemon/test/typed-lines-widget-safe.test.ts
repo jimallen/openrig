@@ -4,6 +4,7 @@ import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { tmuxAttachCommand } from "../src/adapters/tmux-server.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
@@ -166,7 +167,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: "/claude", host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: h.tmux,
         files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation: () => check },
-        sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp",
+        sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp", clock: systemClock,
       });
       const fn: unknown = Reflect.get(refresher, "defaultProbeClaudeResume");
       if (typeof fn !== "function") throw new Error("missing defaultProbeClaudeResume");

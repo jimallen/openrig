@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
@@ -26,13 +27,13 @@ function fixture() {
     thread: (id: string, source = "cli") => state.prepare("INSERT INTO threads VALUES (?,?,?)").run(id, source, `${home}/${id}.jsonl`),
     finish: (threadSources?: readonly string[]) => {
       logs.close(); state.close();
-      return new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => home, logStore: sqliteCodexThreadLogStore, ...(threadSources ? { threadSources } : {}) });
+      return new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => home, logStore: sqliteCodexThreadLogStore, clock: systemClock, ...(threadSources ? { threadSources } : {}) });
     },
     close: () => { logs.close(); state.close(); },
     /** workspaces-kox5: a resolver over an explicit Codex home (the in-place restart's form), optionally with other thread sources. */
     finishHome: (threadSources?: readonly string[]) => {
       logs.close(); state.close();
-      return new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: path.join(home, ".codex"), logStore: sqliteCodexThreadLogStore, ...(threadSources ? { threadSources } : {}) });
+      return new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: path.join(home, ".codex"), logStore: sqliteCodexThreadLogStore, clock: systemClock, ...(threadSources ? { threadSources } : {}) });
     },
   };
 }

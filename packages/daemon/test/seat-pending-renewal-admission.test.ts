@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { requestPendingRenewal, type PendingRenewal } from "../src/domain/seat-pending-renewal.js";
 import { parseHandoverSource } from "../src/domain/seat-handover-planner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const input = { seatRef: "dev-impl@rig", reason: "refresh", source: null, operator: null, requestedBy: null, dryRun: false, despite: [] as string[], withinMs: undefined };
 const setup = () => {
   const rows: PendingRenewal[] = [];
   const preflight = vi.fn(() => Promise.resolve({ ok: true as const, plan: { currentOccupant: "dev-impl@rig", currentStatus: { sessionStatus: "running" }, reason: "refresh", operator: null } }));
-  const deps = { preflight, create: (row: PendingRenewal) => { rows.push(row); }, now: () => new Date("2026-12-12T12:00:00.000Z"), newId: () => "renewal-1" };
+  const deps = { preflight, create: (row: PendingRenewal) => { rows.push(row); }, clock: { now: () => parseInstant("2026-12-12T12:00:00.000Z") }, newId: () => "renewal-1" };
   return { rows, preflight, deps };
 };
 

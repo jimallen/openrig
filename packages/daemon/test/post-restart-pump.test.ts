@@ -1,4 +1,3 @@
-import { instantOf } from "../src/domain/time-values.js";
 // S4b: the post-restart wake on a seat the pump serves. The row commits at the restore, and from then on it is the pump's: this notifier
 // keeps no loop, no window and no row-after-send for such a seat. The hand-off, store and pump are real; the gate and hop are fakes.
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,6 +9,7 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { PostRestartNotifier, postRestartDeliveryId, POST_RESTART_SENDER, type PostRestartDeps } from "../src/domain/post-restart-notifier.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
@@ -47,7 +47,7 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
   const obligations = new MessageObligations();
   const clock = { t: T0 };
   const pump = new MessagePump({
-    store, ports, obligations, clock: () => clock.t, log: () => undefined,
+    store, ports, obligations, clock: { now: () => instantOf(new Date(clock.t)) }, log: () => undefined,
     directory: { fate: () => ({ kind: "live", occupantGeneration: live.generation }) },
     held: { status: () => "held" },
     senders: { returnToSender: (message) => { returned.push(message.id); return Promise.resolve({ kind: "no_return_path", reason: "none" }); } },

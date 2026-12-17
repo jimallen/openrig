@@ -1,6 +1,4 @@
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { parseInstant } from "../src/domain/time-values.js";
@@ -28,6 +26,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MESSAGE_MAX_BYTES, SessionTransport } from "../src/domain/session-transport.js";
 import { MESSAGE_NOT_FOUND, OriginPollsSenderReturn, crossHostMessageId, FarDaemons, FarSeatDirectory, farSeatName, parseFarSeat, withFarSeats } from "../src/domain/seat-messaging/far-daemon.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
@@ -93,12 +93,12 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const hop: LastHop = { attempt: (m) => { hopCalls.push(m.ids[0]); if (opts.seatTakes !== false) seen.add(m.ids[0]); return Promise.resolve({ kind: "sent" }); } };
   const store = new MessageStore(db);
   const own: SeatMessagingPorts = opts.gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
-  const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id)) : own;
+  const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id), systemClock) : own;
   // The real directory, as the daemon builds it: a row is bound to the occupant the database names, and the pump reads the same one.
   const inner = new DbSeatDirectory(db, new SqliteSessionRecords(db));
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
-    senders: opts.senders ?? { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST,
+    senders: opts.senders ?? { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST,
   });
   const tmuxAdapter = tmuxStub({
     hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -485,7 +485,7 @@ describe("an arrival from another host", () => {
 describe("the sender's daemon", () => {
   const registry: HostRegistryLoadResult = { ok: true, registry: { hosts: [{ id: "sparky", transport: "http", url: "http://far:1" }] } };
   let farSide: Side; let near: Side; let farDown: boolean; let requests: string[];
-  const daemons = (fetchImpl: typeof fetch) => new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), capabilityTtlMs: 0 });
+  const daemons = (fetchImpl: typeof fetch) => new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: nodeMonotonicClock, capabilityTtlMs: 0 });
   const bridge = (app: () => Hono): typeof fetch => async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     requests.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
@@ -524,7 +524,7 @@ describe("the sender's daemon", () => {
     const attempt = vi.fn(() => Promise.resolve({ kind: "sent" as const }));
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => ({ attempt }) }, directory,
-      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST });
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST });
     await pump.tick();
     expect(rowOf(near.db, "old-unbound-hop")).toMatchObject({ message_state: "undeliverable", attempts: 0 });
     expect(attempt).not.toHaveBeenCalled();
@@ -547,7 +547,7 @@ describe("the sender's daemon", () => {
     const directory = new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db)));
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "waiting", reason: "far_held" }) };
     const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => null }, directory,
-      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST });
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST });
     await pump.tick();
     expect(rowOf(near.db, "old-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });
     expect(rowOf(near.db, "compat-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });
@@ -794,7 +794,7 @@ describe("the sender's daemon", () => {
     const node = farSide.db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
     const message = { ids: [messageId("m3")] as [ReturnType<typeof messageId>], seat: farSeatName("sparky", FAR_SEAT), body: "b", messageClass: "content" as const, lane: 2 as const, expectedNodeId: mintNodeId(node.id) };
     near.store.accept({ messageClass: "content", id: messageId("m3"), seat: message.seat, sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));
-    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), (id) => near.store.senderOf(id));
+    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), (id) => near.store.senderOf(id), systemClock);
     const hop = must(ports.hopFor(message.seat));
     expect(await hop.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "sent" });
     expect(await hop.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "sent" });
@@ -841,7 +841,7 @@ describe("the sender's daemon", () => {
   it("an old body at a new healthz is not `not seen` either: only the route's own answer is", async () => {
     const proxy = new Hono();
     proxy.get("/healthz", (c) => c.json({ status: "ok", messaging: 1 }));  // a 404 with no route behind it
-    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => proxy)), () => LOCAL_SENDER);
+    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => proxy)), () => LOCAL_SENDER, systemClock);
     const seat = farSeatName("sparky", FAR_SEAT);
     expect((await must(ports.gateFor(seat)).lookup(seat, messageId("m6"))).kind).toBe("unavailable");
     near.pump.stop();
@@ -851,7 +851,7 @@ describe("the sender's daemon", () => {
     farSide = side({ gated: true, pumpOff: true });
     const seat = farSeatName("sparky", FAR_SEAT);
     expect((await farSide.app.fetch(new Request(`http://far/api/messages/${FAR_ID("m18")}`))).status).toBe(404);
-    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER);
+    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER, systemClock);
     expect((await must(ports.gateFor(seat)).lookup(seat, messageId("m18"))).kind).toBe("unavailable");
     near.pump.stop();
   });
@@ -873,7 +873,7 @@ describe("the sender's daemon", () => {
     const request = { seat: farSeatName("sparky", FAR_SEAT), id: "legacy-boundary", operator: "operator@near", sharesRig: () => false };
     expect(readQueuedBody(reader, { ...request, actor: "other@near" })).toEqual({ kind: "forbidden" });
     expect(readQueuedBody(reader, { ...request, actor: "operator@near" })).toEqual({ kind: "body", body: "the text" });
-    expect(new SeatMessagingHealthSource(local.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => oldFar)), () => LOCAL_SENDER), systemClock).coverage().map((c) => JSON.stringify(c)).join(" ")).toContain("far_unbound");
+    expect(new SeatMessagingHealthSource(local.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => oldFar)), () => LOCAL_SENDER, systemClock), systemClock).coverage().map((c) => JSON.stringify(c)).join(" ")).toContain("far_unbound");
     local.pump.start();
     await until(() => requests.includes("POST /api/messages/accept"), "legacy accept attempt");
     expect(acceptedBytes.length).toBeGreaterThan(0);
@@ -912,7 +912,7 @@ describe("the sender's daemon", () => {
 
   it("pauses the legacy hop itself when a receiver has upgraded", async () => {
     const seat = farSeatName("sparky", FAR_SEAT);
-    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER);
+    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER, systemClock);
     const message = { ids: [messageId("legacy-hop")] as [ReturnType<typeof messageId>], seat, body: "old text", messageClass: "content" as const,
       lane: 2 as const, farBindingMode: "far_unbound" as const };
     expect(await must(ports.hopFor(seat)).attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "paused", reason: "far_unbound" });
@@ -988,7 +988,7 @@ describe("the sender's daemon", () => {
 
   it("answers far_legacy for an ssh host and for text the pump can't carry", async () => {
     const ssh: HostRegistryLoadResult = { ok: true, registry: { hosts: [{ id: "sparky", transport: "ssh", target: "s" }] } };
-    const local = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => ssh, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: bridge(() => farSide.app) }) }) });
+    const local = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => ssh, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: bridge(() => farSide.app) }), clock: nodeMonotonicClock }) });
     expect(await (await sendFar({ deliveryId: "m10" }, local.app)).json()).toMatchObject({ outcome: "far_legacy" });
     expect(await (await sendFar({ deliveryId: "m11", text: "/compact" })).json()).toMatchObject({ outcome: "far_legacy" });
     expect(rowCount(local.db) + rowCount(near.db)).toBe(0);
@@ -1109,7 +1109,7 @@ describe("the sender's daemon reads its far daemon", () => {
 
   it("treats a status-only health response as unknown, never legacy, and does not cache it", async () => {
     const { fetchImpl, requests } = answering((app) => { app.get("/healthz", (c) => c.json({ status: "ok" })); });
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: nodeMonotonicClock });
     expect(await far.capability("sparky")).toBe("unknown");
     expect(await far.capability("sparky")).toBe("unknown");
     expect(requests).toEqual(["/healthz", "/healthz"]);
@@ -1118,7 +1118,7 @@ describe("the sender's daemon reads its far daemon", () => {
   it("reads the capability once per TTL", async () => {
     const { fetchImpl, requests } = answering(capable);
     let now = 0;
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: () => now, capabilityTtlMs: 1000 });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: { nowMs: () => now }, capabilityTtlMs: 1000 });
     expect(await far.capability("sparky")).toBe("capable");
     now = 999;
     expect(await far.capability("sparky")).toBe("capable");
@@ -1130,12 +1130,12 @@ describe("the sender's daemon reads its far daemon", () => {
 
   it("this host with no id yet carries nothing: the send is far_legacy, the gate cannot say, the hop refuses", async () => {
     const { fetchImpl, requests } = answering(capable);
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => null, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => null, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: nodeMonotonicClock });
     const near = side({ gated: false, far });
     const res = await post(near.app, "/api/messages/send-far", { host: "sparky", session: FAR_SEAT, text: "x" });
     expect(await res.json()).toMatchObject({ outcome: "far_legacy" });
     expect(rowCount(near.db)).toBe(0);
-    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER);
+    const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER, systemClock);
     const seat = farSeatName("sparky", FAR_SEAT);
     expect((await must(ports.gateFor(seat)).lookup(seat, messageId("m"))).kind).toBe("unavailable");
     expect((await must(ports.hopFor(seat)).attempt({ ids: [messageId("m")], seat, body: "b", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m")]))).kind).toBe("refused");
@@ -1147,21 +1147,21 @@ describe("the sender's daemon reads its far daemon", () => {
       capable(app);
       app.get("/api/messages/takes", (c) => c.json({ takes: true, seat: "canon@far" }));
     });
-    const near = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) }) });
+    const near = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: nodeMonotonicClock }) });
     await post(near.app, "/api/messages/send-far", { host: "sparky", session: "short", text: "x", deliveryId: "m1", waitMs: 0 });
     expect(rowOf(near.db, "m1")?.["destination_session"]).toBe(farSeatName("sparky", "canon@far"));
   });
 
   it("health names a far seat's held message and why, once it is stuck", async () => {
     const down: typeof fetch = () => { return Promise.reject(new Error("connection refused")); };
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: down }) });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: down }), clock: nodeMonotonicClock });
     const near = side({ gated: false, far });
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ messageClass: "content", id: messageId("m1"), seat, sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));
     await near.pump.tick();
     expect(rowOf(near.db, "m1")).toMatchObject({ message_state: "attempting", message_pause_reason: "gate_unavailable" });
     const later = new Date(Date.now() + MESSAGE_STUCK_AFTER_MS + 120_000);
-    const reasons = new SeatMessagingHealthSource(near.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER), clockFromDate(() => later)).coverage().map((row) => (row as { reason: string }).reason);
+    const reasons = new SeatMessagingHealthSource(near.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER, systemClock), clockFromDate(() => later)).coverage().map((row) => (row as { reason: string }).reason);
     expect(reasons).toEqual([expect.stringContaining(`to ${seat} not received`)]);
     expect(reasons[0]).toContain("paused: gate_unavailable");
   });

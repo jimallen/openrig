@@ -14,11 +14,13 @@ import { tmpdir } from "node:os";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
 import { writeSeatRecap as writeRecap, listRecapChain as listChain, validateRecapContract } from "../src/domain/context-packs/seat-recap-store.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const shelf = createNodeSeatRecapShelf();
 const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => { writeRecap(shelf, opts); };
 const listRecapChain = (dir: string) => listChain(shelf, dir);
+const atMs = (ms: number | (() => number)) => ({ now: () => instantOf(new Date(typeof ms === "function" ? ms() : ms)) });
 
 const GOOD_RECAP = [
   "## Recent Decisions",
@@ -34,9 +36,9 @@ afterEach(() => { rmSync(seatDir, { recursive: true, force: true }); });
 
 describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", () => {
   it.each(["##", "##\n### Child\nchild prose", "###", "#", "#\n### Next\n## Next"])("retains a recap containing the blank heading boundary %j", (heading) => {
-    writeSeatRecap({ seatDir, content: GOOD_RECAP, now: () => 1 });
+    writeSeatRecap({ seatDir, content: GOOD_RECAP, clock: atMs(1) });
     const content = `## Recent Decisions\nOwned decision\n${heading}\nUnaddressed prose\n`;
-    writeSeatRecap({ seatDir, content, now: () => 2 });
+    writeSeatRecap({ seatDir, content, clock: atMs(2) });
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe(content);
     const chain = listRecapChain(seatDir);
     expect(chain).toHaveLength(1);
@@ -44,17 +46,17 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
   });
 
   it("still refuses a named unaddressable heading after a blank boundary", () => {
-    writeSeatRecap({ seatDir, content: GOOD_RECAP, now: () => 1 });
-    expect(() => { writeSeatRecap({ seatDir, content: "##\n### ???\nunaddressable title", now: () => 2 }); }).toThrow(/unaddressable-header/);
+    writeSeatRecap({ seatDir, content: GOOD_RECAP, clock: atMs(1) });
+    expect(() => { writeSeatRecap({ seatDir, content: "##\n### ???\nunaddressable title", clock: atMs(2) }); }).toThrow(/unaddressable-header/);
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe(GOOD_RECAP);
     expect(listRecapChain(seatDir)).toHaveLength(0);
   });
 
   it("first write creates RECAP.md; a second write supersedes the first INTO the chain, byte-preserved", () => {
     let t = 1000;
-    writeSeatRecap({ seatDir, content: "## Recent Decisions\nfirst era", now: () => t });
+    writeSeatRecap({ seatDir, content: "## Recent Decisions\nfirst era", clock: atMs(() => t) });
     t = 2000;
-    writeSeatRecap({ seatDir, content: GOOD_RECAP, now: () => t });
+    writeSeatRecap({ seatDir, content: GOOD_RECAP, clock: atMs(() => t) });
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe(GOOD_RECAP);
     const chain = listRecapChain(seatDir);
     expect(chain).toHaveLength(1);
@@ -67,7 +69,7 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
   it("three eras: the chain lists oldest-first and the current file is always the newest", () => {
     let t = 1;
     for (const era of ["one", "two", "three"]) {
-      writeSeatRecap({ seatDir, content: `## Recent Decisions\n${era}`, now: () => t++ });
+      writeSeatRecap({ seatDir, content: `## Recent Decisions\n${era}`, clock: atMs(() => t++) });
     }
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toContain("three");
     const chain = listRecapChain(seatDir);
@@ -81,13 +83,13 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
     // r1's constructed break: renameSync onto an existing path REPLACES it, so
     // two supersessions in one millisecond overwrote the first chain entry —
     // the retention contract (byte-preserved, cleaned only by lifecycle)
-    // inverted, silently. now is INJECTABLE, so programmatic callers collide
+    // inverted, silently. clock is INJECTABLE, so programmatic callers collide
     // deterministically, not rarely.
     let t = 5000;
-    writeSeatRecap({ seatDir, content: "## Decisions\nv1", now: () => t });
+    writeSeatRecap({ seatDir, content: "## Decisions\nv1", clock: atMs(() => t) });
     t = 7777;
-    writeSeatRecap({ seatDir, content: "## Decisions\nv2", now: () => t });
-    writeSeatRecap({ seatDir, content: "## Decisions\nv3", now: () => t }); // same ms
+    writeSeatRecap({ seatDir, content: "## Decisions\nv2", clock: atMs(() => t) });
+    writeSeatRecap({ seatDir, content: "## Decisions\nv3", clock: atMs(() => t) }); // same ms
     const chain = listRecapChain(seatDir);
     expect(chain).toHaveLength(2);
     const bodies = chain.map((c) => readFileSync(c.path, "utf-8"));
@@ -97,8 +99,8 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
   });
 
   it("r1 bonus property (pinned at their ask): a write that FAILS the gate leaves the current recap AND the chain untouched", () => {
-    writeSeatRecap({ seatDir, content: "## Decisions\nstanding era", now: () => 1 });
-    expect(() => { writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", now: () => 2 }); }).toThrow();
+    writeSeatRecap({ seatDir, content: "## Decisions\nstanding era", clock: atMs(1) });
+    expect(() => { writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", clock: atMs(2) }); }).toThrow();
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe("## Decisions\nstanding era");
     expect(listRecapChain(seatDir)).toHaveLength(0);
   });
@@ -108,7 +110,7 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
     // cannot resolve would fail every handover profile downstream, silently
     // late. This is the one non-advisory gate, and it is structural, not
     // prose-shaped: duplicate header paths / unterminated fences.
-    expect(() => { writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", now: () => 1 }); })
+    expect(() => { writeSeatRecap({ seatDir, content: "## Same\na\n## Same\nb", clock: atMs(1) }); })
       .toThrow(/duplicate|addressab/i);
   });
 });

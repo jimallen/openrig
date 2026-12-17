@@ -14,6 +14,7 @@ import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // workspaces-ulss: a fresh launch re-delivered 75 messages, four days of them, because the seat's HANDOVER.md had been written early in
 // an occupant's tenure (reported by exec-cos@eztrack, stu, 2026-11-21: "taken since 2026-11-17T21:45:38Z, when
@@ -171,7 +172,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("q") }) },
-      clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
+      clock: { now: () => instantOf(new Date(now)) }, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
   });

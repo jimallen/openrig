@@ -2,6 +2,8 @@
 // relative to the workspace's own `.git` directory and never sees an absolute path. The adapter opens every file through the
 // confined opener (C4), so each file read is proved inside the workspace root whatever changes on disk during the call.
 
+import type { MonotonicClock } from "../../monotonic-clock.js";
+
 /** A path relative to `.git`, made only by the reader itself: slash-separated, no empty, "." or ".." component. */
 export type GitRelPath = string;
 
@@ -23,13 +25,13 @@ export interface FileTime {
   readonly nsec: number;
 }
 
-/** Per-call limits. `now` is the caller's clock (milliseconds), so the domain reads no ambient time. */
+/** Per-call limits. `clock` is the caller's monotonic clock, so the domain reads no ambient time. */
 export interface GitReadBudget {
   readonly maxObjectBytes: number;
   readonly maxDeltaDepth: number;
   readonly maxBytesRead: number;
   readonly deadlineMs: number;
-  readonly now: () => number;
+  readonly clock: MonotonicClock;
 }
 
 const COMPONENT = /^[^/\0]+$/;

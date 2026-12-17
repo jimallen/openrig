@@ -1,5 +1,5 @@
 import { hasReturnQueue, type QueueRepository } from "../domain/queue-repository.js";
-import { instantOf } from "../domain/time-values.js";
+import type { Clock } from "../domain/time-values.js";
 import type { SeatMessages, StoredMessage } from "../domain/seat-messaging/message-store.js";
 import type { SeatFate } from "../domain/seat-messaging/pump-ports.js";
 import type { RetiredTargetHandler } from "../domain/seat-messaging/retired-target-handler.js";
@@ -10,6 +10,7 @@ import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { HOOK_GATE_VERSION } from "./hook-gate-version.js";
 import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
 import { sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
+import { systemClock } from "./system-clock.js";
 
 /** Composes receipt evidence, the message aggregate and Queue without sharing their storage details in the domain rule. */
 export class ComposedRetiredTargetHandler implements RetiredTargetHandler {
@@ -17,13 +18,13 @@ export class ComposedRetiredTargetHandler implements RetiredTargetHandler {
   private readonly receipts: RetiredTargetReceipts;
   private readonly returns: ReplacementReturns;
   private readonly queue: QueueRepository;
-  private readonly now: () => number;
-  constructor(store: SeatMessages, receipts: RetiredTargetReceipts, returns: ReplacementReturns, queue: QueueRepository, now: () => number = Date.now) {
+  private readonly clock: Clock;
+  constructor(store: SeatMessages, receipts: RetiredTargetReceipts, returns: ReplacementReturns, queue: QueueRepository, clock: Clock = systemClock) {
     const db = sqliteDbFor(store);
     if (!db || !sqliteConnectionOf(returns).sharesConnectionWith(db) || !sqliteConnectionOf(queue).sharesConnectionWith(db)) {
       throw new Error("Retired target settlement requires one shared database connection");
     }
-    this.store = store; this.receipts = receipts; this.returns = returns; this.queue = queue; this.now = now;
+    this.store = store; this.receipts = receipts; this.returns = returns; this.queue = queue; this.clock = clock;
   }
   settle(message: StoredMessage, unwantedReason: string | null, fate: SeatFate): "settled" | "hold" | "fallback" {
     const action = decideRetiredTarget({ messageId: message.id, unwantedReason, fate, senderHasReturnQueue: hasReturnQueue(message.sender), receipt: () => {
@@ -32,7 +33,7 @@ export class ComposedRetiredTargetHandler implements RetiredTargetHandler {
     } });
     if (action.kind === "hold") return "hold";
     if (action.kind === "fallback") return "fallback";
-    const at = instantOf(new Date(this.now()));
+    const at = this.clock.now();
     const pending: { item: ReplacementReturnItem; event: PersistedEvent }[] = [];
     const create = (item: ReplacementReturnItem) => {
       const event = this.queue.createReplacementReturnWithinTransaction(item);

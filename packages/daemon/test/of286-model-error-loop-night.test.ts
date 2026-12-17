@@ -78,7 +78,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
     };
     const at: { t: string; id: string }[] = [];
     const n = new SeatModelErrorLoopNotifier({ topology: new SqliteRigTopologyFacts(db), queue: { create: async (i) => { const r = await queue.create(i); at.push({ t: new Date(now).toISOString().slice(11, 19), id: r.qitemId }); return r; } },
-      inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
+      inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => read(s), log: () => undefined });
     for (; now < Date.parse(T("10:00:00")); now += 30_000) await n.tick();
     const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as { qitem_id: string; tags: string; body: string }[];
     const byId = new Map(rows.map((r) => [r.qitem_id, r]));

@@ -27,6 +27,7 @@ import {
   type InotifyWatchReport,
 } from "./host-inotify-watch.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
+import type { Clock } from "./time-values.js";
 
 export interface HostInotifyWatchPorts {
   readonly hostname: string;
@@ -40,7 +41,7 @@ export interface HostInotifyWatchPorts {
   readonly scheduleInterval: (run: () => void, ms: number) => TimerHandle;
   readonly intervalMs?: number;
   readonly loadDelayMs?: number;
-  readonly now: () => Date;
+  readonly clock: Clock;
   readonly log: (line: string) => void;
 }
 
@@ -117,7 +118,8 @@ export class HostInotifyWatchService {
       const used = observation.holders.reduce((sum, holder) => sum + holder.watches, 0);
       const quiet = previous.level === "ok" && inotifyWatchLevel(used, observation.maxUserWatches) === "ok";
       const report = evaluateInotifyWatch(observation, quiet ? EMPTY_ATTRIBUTION : await this.attributionContext());
-      const nowMs = this.ports.now().getTime();
+      const nowIso = this.ports.clock.now();
+      const nowMs = Date.parse(nowIso);
       const planned = planInotifyAlert({
         report,
         previous,
@@ -135,7 +137,7 @@ export class HostInotifyWatchService {
               destinationSession: recipient,
               summary: planned.alert.summary,
               body: planned.alert.body,
-              evidenceRef: `${HOST_INOTIFY_WATCH_TAG}:${this.ports.hostname}:${planned.alert.kind}:${new Date(nowMs).toISOString()}`,
+              evidenceRef: `${HOST_INOTIFY_WATCH_TAG}:${this.ports.hostname}:${planned.alert.kind}:${nowIso}`,
               tags: [HOST_INOTIFY_WATCH_TAG, planned.alert.kind],
               nudge: false,
             });

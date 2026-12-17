@@ -10,8 +10,10 @@ import {
   type LoopDelaySample,
 } from "../src/domain/event-loop-monitor.js";
 import type { MonotonicClock } from "../src/domain/monotonic-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { createNodeEventLoopProbe } from "../src/adapters/node-event-loop-probe.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
 
 function createFakeProbe(initial: { delay?: LoopDelaySample; utilization?: number } = {}) {
@@ -89,7 +91,7 @@ describe("EventLoopMonitor — domain boundary and in-memory fakes", () => {
     const monitor = new EventLoopMonitor({
       probe: fakeProbe.probe,
       monotonicClock: fakeMono.clock,
-      now: () => wall,
+      clock: { now: () => instantOf(new Date(wall)) },
       autoStart: true,
       tickIntervalMs: 60_000,
       onTick: (at, previous) => ticks.push([at, previous]),
@@ -148,7 +150,7 @@ describe("EventLoopMonitor — last-tick age grows while the loop does not tick"
     const monitor = new EventLoopMonitor({
       probe: fakeProbe.probe,
       monotonicClock: fakeMono.clock,
-      now: () => clock,
+      clock: { now: () => instantOf(new Date(clock)) },
       autoStart: false,
     });
     monitor.recordTick(); // tick recorded at clock=1000
@@ -173,6 +175,7 @@ describe("EventLoopMonitor — last-tick age grows while the loop does not tick"
     const monitor = new EventLoopMonitor({
       probe: createNodeEventLoopProbe(),
       monotonicClock: nodeMonotonicClock,
+      clock: systemClock,
       autoStart: false,
     });
     const snap = monitor.snapshot();
@@ -189,6 +192,7 @@ describe("EventLoopMonitor — real histogram captures a synthetic block", () =>
     const monitor = new EventLoopMonitor({
       probe: createNodeEventLoopProbe(),
       monotonicClock: nodeMonotonicClock,
+      clock: systemClock,
     });
     // Block the loop synchronously so the histogram's internal timer fires late.
     const until = Date.now() + 200;

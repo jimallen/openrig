@@ -1,5 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -36,6 +34,8 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -431,8 +431,8 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     inventory = inventoryOver(db);
     const store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
-    const generationCensus = new ProcessCensus({ freshnessMs: 0 });
-    const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment() });
+    const generationCensus = new ProcessCensus({ freshnessMs: 0, clock: nodeMonotonicClock });
+    const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock });
     app = new Hono<GenerationEnv>();
     app.use("*", sessionRecordsContext(registry.sessionRecords));
     app.use("*", async (c, next) => {
@@ -918,8 +918,8 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
         setContextValue(c, "sessionRegistry", registry2);
         setContextValue(c, "tmuxAdapter", { getPanePid: () => Promise.resolve(10) });
         c.set("seatInventory", inventory2);
-        c.set("generationCensus", new ProcessCensus({ freshnessMs: 0 }));
-        c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment() }));
+        c.set("generationCensus", new ProcessCensus({ freshnessMs: 0, clock: nodeMonotonicClock }));
+        c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock }));
         await next();
       });
       authed.route("/api/sessions", sessionAdminRoutes);

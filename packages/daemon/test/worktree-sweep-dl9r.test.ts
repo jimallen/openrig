@@ -11,6 +11,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { extractSweepNoticeKey, renderSweep, SWEEP_ROWS_MAX, sweepRepo, type ProcessCwds, type RepoListing, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
 import { must } from "./helpers/must.js";
@@ -119,7 +120,7 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       file: (n) => { filed.push(n); return Promise.resolve(); },
       subscribe: () => () => { return; },
       defer: (run) => { run(); return { cancel: () => { return; } }; },
-      now: () => new Date("2026-12-06T00:00:00.000Z"),
+      clock: { now: () => parseInstant("2026-12-06T00:00:00.000Z") },
       log: () => { return; },
     };
 

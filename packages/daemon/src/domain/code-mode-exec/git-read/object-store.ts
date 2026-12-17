@@ -53,7 +53,7 @@ export class ObjectStore {
     if (this.bytesRead > this.budget.maxBytesRead) {
       throw new GitReadError("git_budget_exceeded", `the read needs more than ${String(this.budget.maxBytesRead)} bytes of repository data`);
     }
-    if (this.budget.now() > this.budget.deadlineMs) throw new GitReadError("git_budget_exceeded", "the read ran past its time budget");
+    if (this.budget.clock.nowMs() > this.budget.deadlineMs) throw new GitReadError("git_budget_exceeded", "the read ran past its time budget");
   }
 
   private loosePath(id: ObjectId): string {

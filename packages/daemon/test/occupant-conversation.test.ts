@@ -19,6 +19,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
@@ -162,7 +163,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       now = 7_000_000;
       pump = new MessagePump({
         store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
-        clock: () => now, log: () => undefined, ports: { gateFor: () => new StubGate(), hopFor: () => hop },
+        clock: { now: () => instantOf(new Date(now)) }, log: () => undefined, ports: { gateFor: () => new StubGate(), hopFor: () => hop },
       });
     });
 

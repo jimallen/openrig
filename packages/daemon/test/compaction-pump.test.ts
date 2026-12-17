@@ -94,7 +94,7 @@ describe("compaction through the pump", () => {
     store = new MessageStore(db);
     const activePump = new MessagePump({
       store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: generation }) }, held: { status: () => "held" },
-      senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: () => clock, timing: { backoffMs: [60_000] },
+      senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: { now: () => instantOf(new Date(clock)) }, timing: { backoffMs: [60_000] },
     });
     pump = activePump;
     const tmuxAdapter = tmuxStub({
