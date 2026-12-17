@@ -27,9 +27,8 @@ type SendCallback = (err?: Error) => void;
 
 /** ws supports an omitted options argument; Hono's socket port models that call explicitly. */
 class HonoSocket extends WebSocket {
-  override send(data: SendData, callback?: SendCallback): void;
+  override send(data: SendData, optionsOrCallback?: SendCallback | { compress?: boolean }): void;
   override send(data: SendData, options: SendOptions, callback?: SendCallback): void;
-  override send(data: SendData, options?: { compress?: boolean }): void;
   override send(data: SendData, options?: SendOptions | SendCallback, callback?: SendCallback): void {
     if (typeof options === "function") super.send(data, options);
     else if (options === undefined) super.send(data, callback);

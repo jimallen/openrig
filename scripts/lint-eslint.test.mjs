@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES, UNIFIED_SIGNATURES_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -2877,6 +2877,26 @@ test("oi4t.23.98+: no-unnecessary-type-parameters is enabled at error on cohort 
   const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
   assert.equal(severity(cfgForSample.rules[ruleName]), 2);
   const [res] = await eslint.lintText("export function _probeTypeParam<T>(x: T): void { void x; }", { filePath: join(ROOT, sample) });
+  assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
+});
+
+
+test("oi4t.23.103: unified-signatures is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/unified-signatures";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(UNIFIED_SIGNATURES_FILES.length >= 1);
+  const slice_workspaces_oi4t_23_103_files = [
+    "packages/daemon/src/adapters/node-websocket.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_103_files) {
+    assert.ok(UNIFIED_SIGNATURES_FILES.includes(relPath), `workspaces-oi4t.23.103 file missing from UNIFIED_SIGNATURES_FILES: ${relPath}`);
+  }
+  const sample = UNIFIED_SIGNATURES_FILES[0];
+  const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
+  assert.equal(severity(cfgForSample.rules[ruleName]), 2);
+  const [res] = await eslint.lintText("function _probeUnified(a: string): void; function _probeUnified(a: number): void; function _probeUnified(_a: string | number): void {}", { filePath: join(ROOT, sample) });
   assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
 });
 
