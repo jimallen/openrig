@@ -85,8 +85,8 @@ function mockFs() {
     readFile: (p: string) => store[p] ?? "",
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
-    copyFile: () => {},
+    mkdirp: () => { return; },
+    copyFile: () => { return; },
     listFiles: () => [],
   };
 }
@@ -172,7 +172,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     const claudeAdapter = new ClaudeCodeAdapter({
       tmux,
       fsOps: mockFs(),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       sessionIdFactory: () => "sess-123",
     });
 
@@ -314,7 +314,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       tmux: codexTmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const launchResult = await codexAdapter.launchHarness({
@@ -459,7 +459,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     const claudeAdapter = new ClaudeCodeAdapter({
       tmux,
       fsOps: mockFs(),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       sessionIdFactory: () => "sess-1",
     });
 

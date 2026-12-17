@@ -25,7 +25,7 @@ async function fakeCore(onSend: (id: number, socket: Socket) => void): Promise<{
     sockets.add(socket);
     let buffer = "";
     socket.setEncoding("utf8");
-    socket.on("error", () => {});
+    socket.on("error", () => { return; });
     socket.on("close", () => { closed += 1; });
     socket.on("data", (chunk: string) => {
       buffer += chunk;
@@ -80,7 +80,7 @@ describe("HcClient.call with a hold", () => {
   });
 
   it("without a hold, the caller's timeout closes the connection (the control: this is what drops a waiting send on measured cores)", async () => {
-    const core = await fakeCore(() => {});
+    const core = await fakeCore(() => { return; });
     await expect(new HcClient(core.path).call("terminal.send", {}, { timeoutMs: 120 })).rejects.toBeInstanceOf(HcOutcomeUnknownError);
     await sleep(100);
     expect(core.closed()).toBe(1);
@@ -120,7 +120,7 @@ describe("HcClient.call with a hold", () => {
   });
 
   it("past the cap with no answer the hold ends as `cap` and the connection is closed (a recorded outcome, never silence)", async () => {
-    const core = await fakeCore(() => {});
+    const core = await fakeCore(() => { return; });
     const r = recorder();
     await expect(new HcClient(core.path).call("terminal.send", {}, { timeoutMs: 100, hold: r.hold(250) })).rejects.toBeInstanceOf(HcOutcomeUnknownError);
     await sleep(500);
@@ -236,7 +236,7 @@ describe("HcInput.submitText and the holds", () => {
   });
 
   it("a send that finds the bound of holds reached is not held: it says so (heldLost) and carries no heldId, and the core's connection closes as before", async () => {
-    const core = await fakeCore(() => {});
+    const core = await fakeCore(() => { return; });
     const sends = new HeldSends(Date.now, 1_000, 0);
     const result = await input(core.path, sends).submitText("qa@rig", "hello");
     expect(result).toMatchObject({ ok: false, code: "delivery_outcome_unknown" });
@@ -256,7 +256,7 @@ describe("HcInput.submitText and the holds", () => {
   });
 
   it("heldSendState answers from the registry the input was given, and `unknown` for an id it never held", async () => {
-    const core = await fakeCore(() => {});
+    const core = await fakeCore(() => { return; });
     const sends = new HeldSends();
     const target = input(core.path, sends);
     const result = await target.submitText("qa@rig", "hello");

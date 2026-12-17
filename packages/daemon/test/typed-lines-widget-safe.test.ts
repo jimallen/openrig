@@ -119,7 +119,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
 
   describe("claude-code fallback without a seat launch environment", () => {
     const adapter = (h: ReturnType<typeof harness>) => new ClaudeCodeAdapter(stubOf<ConstructorParameters<typeof ClaudeCodeAdapter>[0]>({
-      tmux: h.tmux, listProcesses: () => Promise.resolve([]), sleep: async () => {}, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111",
+      tmux: h.tmux, listProcesses: () => Promise.resolve([]), sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111",
     }));
 
     it.each<readonly [string, Parameters<ClaudeCodeAdapter["launchHarness"]>[1]]>([
@@ -137,7 +137,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   describe("claude-resume fallback without a seat launch environment", () => {
     it("types only the staged-script source line", async () => {
       const h = harness();
-      await new ClaudeResumeAdapter(h.tmux, { sleep: async () => {} }).resume(mintSessionName("seat@rig"), "claude_id", "tok'en (1)", "/work").catch(() => undefined);
+      await new ClaudeResumeAdapter(h.tmux, { sleep: async () => { await Promise.resolve(); } }).resume(mintSessionName("seat@rig"), "claude_id", "tok'en (1)", "/work").catch(() => undefined);
       expectOnlySafeTyping(h, /^\. \/tmp\/of65-\d+\.txt$/);
       expect(h.scriptFor(must(h.typed()[0]))).toContain("--resume 'tok'\"'\"'en (1)'");
     });
@@ -147,8 +147,8 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
     it("types only `/bin/sh <path>`, the runner command stays in the script", async () => {
       const h = harness();
       const stub = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(),
-        tmux: h.tmux, runtime: "stub", runnerEntryPath: "/opt/rig/stub (runner).js", sleep: async () => {},
-        fsOps: { exists: () => true, readFile: () => { throw new Error("no sidecar"); }, writeFile: () => {}, mkdirp: () => {} },
+        tmux: h.tmux, runtime: "stub", runnerEntryPath: "/opt/rig/stub (runner).js", sleep: async () => { await Promise.resolve(); },
+        fsOps: { exists: () => true, readFile: () => { throw new Error("no sidecar"); }, writeFile: () => { return; }, mkdirp: () => { return; } },
       });
       await stub.launchHarness(binding({ cwd: "/work [x]" }), { name: mintSessionName("seat") });
       expectOnlySafeTyping(h, /^\/bin\/sh \/tmp\/of65-\d+\.txt$/);
@@ -160,7 +160,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   describe("resume-metadata refresher claude probe", () => {
     const probe = (h: ReturnType<typeof harness>, seat = "seat@rig") => {
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
+        sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: h.tmux, sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp",
       });
       const fn: unknown = Reflect.get(refresher, "defaultProbeClaudeResume");
       if (typeof fn !== "function") throw new Error("missing defaultProbeClaudeResume");

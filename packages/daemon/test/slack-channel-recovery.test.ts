@@ -27,7 +27,7 @@ function fixture() {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: p => { if (!files.has(p)) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return must(files.get(p)); },
     writeFileSync: (p, d) => { files.set(p, d); }, appendFileSync: (p, d) => { files.set(p, (files.get(p) ?? "") + d); },
-    rename: (from, to) => { files.set(to, must(files.get(from))); files.delete(from); }, mkdirp: () => {},
+    rename: (from, to) => { files.set(to, must(files.get(from))); files.delete(from); }, mkdirp: () => { return; },
   };
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
@@ -69,7 +69,7 @@ it.each([undefined, "thread_broadcast"])("recovers %s messages on connect, repea
   vi.useFakeTimers(); const f = fixture(); const recovery = f.recovery();
   const sockets: WsLike[] = [];
   const h = startSocketInbound("fixture-app", f.router, { transport: f.transport, recovery, retryIntervalMs: 100,
-    wsFactory: () => { const ws: WsLike = { send: vi.fn(), close: () => {}, onopen: null, onclose: null, onmessage: null, onerror: null }; sockets.push(ws); return ws; } });
+    wsFactory: () => { const ws: WsLike = { send: vi.fn(), close: () => { return; }, onopen: null, onclose: null, onmessage: null, onerror: null }; sockets.push(ws); return ws; } });
   closes.unshift(() => { h.stop(); });
   for (let wake = 1; wake <= 4; wake++) {
     f.history.push(event(`${String(1000 + wake)}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) })); f.settledThrough((1001 + wake) * 1000);
@@ -93,7 +93,7 @@ it("marks recovered rows visibly with original time; ordinary live rows retain t
   expect(row.body).toContain("Recovered after a gap"); expect(row.body).toContain("1970-01-01T00:16:41.123Z");
   expect(row.body).toContain("1001.123456"); expect(row.sourceSession).toBe("human-fixture@external"); expect(row.destinationSession).toBe("owner@test");
   const live = await f.router.route(event("1003.000001")); expect(must(f.repo.getById(must(live.qitemId))).body).not.toContain("Recovered");
-  await handleEnvelope({type:"events_api",payload:{event:event("1003.000001",{recoveredAfterGap:true})}},()=>{},f.router);
+  await handleEnvelope({type:"events_api",payload:{event:event("1003.000001",{recoveredAfterGap:true})}},()=>{ return; },f.router);
   await r.run(); expect(f.repo.list({ limit: 100 })).toHaveLength(2);
 });
 
@@ -137,7 +137,7 @@ it.each(["open", "closed", "superseded", "unmapped"])("recovers broadcast replie
   expect(must(rows[0]).tags).toContain(state === "unmapped" ? "unrouted-signal" : "thread");
   if (state === "open" || state === "closed") expect(must(rows[0]).body).toContain("In reply to: q-original");
   else expect(must(rows[0]).body).not.toContain("In reply to:");
-  const live = await handleEnvelope({ envelope_id: "replay", type: "events_api", payload: { event: reply } }, () => {}, f.router);
+  const live = await handleEnvelope({ envelope_id: "replay", type: "events_api", payload: { event: reply } }, () => { return; }, f.router);
   expect(live).toMatchObject({ status: "ignored", reason: "dup" });
   expect(f.repo.list({ limit: 100 })).toHaveLength(1);
   expect(r.status().coverage?.coveredThrough).toBe("1002.000000");
@@ -147,7 +147,7 @@ it("recovers broadcast replies in page order around live duplicates without admi
   const f = fixture(); const r = f.recovery();
   const broadcast = (ts: string, extra: Partial<SlackEvent> = {}) => event(ts, { subtype: "thread_broadcast", thread_ts: "900.1", ...extra });
   const live = broadcast("1002.1");
-  await handleEnvelope({ type: "events_api", payload: { event: live } }, () => {}, f.router);
+  await handleEnvelope({ type: "events_api", payload: { event: live } }, () => { return; }, f.router);
   f.history.push(broadcast("1003.1"), live, broadcast("1001.1"),
     broadcast("1004.1", { bot_id: "B1" }), broadcast("1005.1", { user: "unknown" }),
     broadcast("1006.1", { thread_ts: undefined }), broadcast("1007.1", { thread_ts: "1007.1" }),

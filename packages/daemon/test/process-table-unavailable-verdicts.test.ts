@@ -72,7 +72,7 @@ function tmux(command: string): Pick<TmuxAdapter, "listSessions" | "getPanePid" 
 
 describe("o9o.67 review: an unreadable process table never becomes a false identity verdict", () => {
   it("a live Codex seat gets process_table_unavailable, never a mismatch, when ps exits 1", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     installPs("echo 'fixture ps failure' >&2\nexit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
@@ -83,7 +83,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
   });
 
   it("a live Claude seat with a stored conversation behind a shell gets process_table_unavailable, never a mismatch", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     installPs("exit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
@@ -120,7 +120,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
     ["claude-code", "bash", false],
     ["claude-code", "claude", true],
   ] as const)("%s behind %s (strict=%s): process_table_unavailable and an honest refusal when ps exits 1", async (runtime, command, strict) => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     installPs("exit 1");
     const { result, verdict } = await rebind(runtime, command, strict);
     expect(verdict?.verdict).toBe("process_table_unavailable");
@@ -130,7 +130,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
 
 describe("o9o.67 review: the two consumers that read [] as unknown keep today's behaviour", () => {
   it("the Codex runtime adapter's default lister (fresh thread-id capture) answers [] rather than failing a launch that ran", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     installPs("echo 'codex capture fixture' >&2\nexit 1"); // its own reason: the warning is logged once per reason
     expect(await lineage.listNativeProcessesBestEffort(createNodeProcessTable())).toEqual([]);
     expect(warn.mock.calls.map((c) => String(c[0])).some((m) => m.includes("could not read the process table"))).toBe(true);
@@ -151,7 +151,7 @@ describe("o9o.67 review: a hung ps settles within the timeout", () => {
   });
 
   it("both default listers and the per-pid ps eww read settle by their default bounds against a ps that hangs", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     installPs("exec /bin/sleep 60");
     const started = Date.now();
     const [native, strict, home] = await Promise.allSettled([

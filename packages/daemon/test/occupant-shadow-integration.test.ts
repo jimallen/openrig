@@ -29,7 +29,7 @@ import { must } from "./helpers/must.js";
 const config:ShadowConfig={destination:"/unused/private/shadow.jsonl",maxRecords:10,maxBytes:100_000,capacity:10,maxQueuedBytes:100_000,maxObservationBytes:10_000};
 function terminal(capture?:ShadowCapture) {
   let pane="%7", occupant="old", probes=0, captures=0, pastes=0, enters=0, verify=0;
-  let hook:()=>void=()=>{};
+  let hook:()=>void=()=>{ return; };
   const db={
     transaction:(fn:()=>unknown)=>fn,
     prepare:(sql:string)=>({
@@ -47,7 +47,7 @@ function terminal(capture?:ShadowCapture) {
   const tmux=stubOf<TmuxAdapter>({hasSession:()=>Promise.resolve(true),probeSession:()=>{probes++;return Promise.resolve({state:"present"});},
     capturePaneContent:(_session:string,lines?:number)=>{captures++;hook();return Promise.resolve(lines===20?"idle\n❯ ":++verify%2?"before\n❯ ":"before\nhello world\n❯ ");},
     get sendMessage() { return senderAlias(this, "sendText"); }, sendText:()=>{pastes++;return Promise.resolve({ok:true});},get submitInput() { return submitAlias(this); }, sendKeys:()=>{enters++;return Promise.resolve({ok:true});},getPaneCommand:()=>Promise.resolve(null)});
-  const transport=new SessionTransport(stubOf<ConstructorParameters<typeof SessionTransport>[0]>({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),rigRepo:stubOf<ConstructorParameters<typeof SessionTransport>[0]["rigRepo"]>({}), sessionRecords: stubOf<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]>({ sessionNameLookup: stubOf<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]["sessionNameLookup"]>({ latest: (sessionName: string) => stubOf<NonNullable<ReturnType<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]["sessionNameLookup"]["latest"]>>>({ id: "session", nodeId: mintNodeId("node"), sessionName: mintSessionName(sessionName) }), absenceTarget: () => undefined, deliveryMeta: () => ({runtime:"codex",attachmentType:"tmux",nodeId:mintNodeId("node"),bindingSession:mintSessionName("seat@rig"),pane,occupant,resumeToken:null,rotation:null}) }) }),tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}}));
+  const transport=new SessionTransport(stubOf<ConstructorParameters<typeof SessionTransport>[0]>({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),rigRepo:stubOf<ConstructorParameters<typeof SessionTransport>[0]["rigRepo"]>({}), sessionRecords: stubOf<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]>({ sessionNameLookup: stubOf<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]["sessionNameLookup"]>({ latest: (sessionName: string) => stubOf<NonNullable<ReturnType<ConstructorParameters<typeof SessionTransport>[0]["sessionRecords"]["sessionNameLookup"]["latest"]>>>({ id: "session", nodeId: mintNodeId("node"), sessionName: mintSessionName(sessionName) }), absenceTarget: () => undefined, deliveryMeta: () => ({runtime:"codex",attachmentType:"tmux",nodeId:mintNodeId("node"),bindingSession:mintSessionName("seat@rig"),pane,occupant,resumeToken:null,rotation:null}) }) }),tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{ await Promise.resolve(); }}));
   return {db,tmux,transport,mutate:()=>{pane="%99";occupant="new";},setHook:(fn:()=>void)=>{hook=fn;},counts:()=>({probes,captures,pastes,enters})};
 }
 describe("disabled-by-default production observer ports",()=>{
@@ -67,7 +67,7 @@ describe("disabled-by-default production observer ports",()=>{
     expect(await shadow.stop()).toEqual(status);expect(closes).toBe(1);
   });
   it("public stop requires an actor, drains retained observations, and cannot enable an absent collector",async()=>{
-    const rows:Observation[]=[];const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{}}));
+    const rows:Observation[]=[];const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{ await Promise.resolve(); }}));
     const f=terminal(shadow);await f.transport.send("seat@rig","hello world",{verify:true});
     const app=new Hono();app.use("*",async(c,next)=>{setContextValue(c,"shadowCapture",shadow);await next();});app.route("/",projectsRoutes());
     expect((await app.request("/shadow/stop",{method:"POST"})).status).toBe(400);expect(shadow.status().enabled).toBe(true);
@@ -87,7 +87,7 @@ describe("disabled-by-default production observer ports",()=>{
   });
   it("transport entry snapshots node/occupant/pane before awaits and uses only existing captures",async()=>{
     const rows:Observation[]=[];
-    const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{}}));
+    const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{ await Promise.resolve(); }}));
     const f=terminal(shadow);f.setHook(f.mutate);
     expect((await f.transport.send("seat@rig","hello world",{verify:true})).outcome).toBe("delivered");
     expect(rows).toHaveLength(0);await shadow.drain();
@@ -97,7 +97,7 @@ describe("disabled-by-default production observer ports",()=>{
     expect(must(rows.find(x=>x.seam==="send_verify")).regexResult).toMatchObject({outcome:"delivered"});
   });
   it("separate inventory probe uses the same entry snapshot; cheap inventory takes no capture",async()=>{
-    const rows:Observation[]=[];const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{}}));
+    const rows:Observation[]=[];const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{ await Promise.resolve(); }}));
     const f=terminal(shadow);let release!:(x:boolean)=>void;
     f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=> { resolve(x?{state:"present" as const}:{state:"absent" as const}); };});
     const entry={nodeId:mintNodeId("node"),canonicalSessionName:mintSessionName("seat@rig"),runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
@@ -111,7 +111,7 @@ describe("disabled-by-default production observer ports",()=>{
     let release!:()=>void, entered!:()=>void;
     const started: Promise<void>=new Promise(resolve=>{entered=resolve;});
     const shadow=new ShadowCapture({...config,capacity:2,maxRecords:kind==="full"?1:10,maxObservationBytes:kind==="bytes"?10:10000},()=>Promise.resolve({
-      append:async()=>{entered();if(kind==="error")throw Error("sink failed");if(kind==="slow")await new Promise<void>(resolve=>{release=resolve;});},close:async()=>{}}));
+      append:async()=>{entered();if(kind==="error")throw Error("sink failed");if(kind==="slow")await new Promise<void>(resolve=>{release=resolve;});},close:async()=>{ await Promise.resolve(); }}));
     const f=terminal(shadow);await f.transport.send("seat@rig","hello world",{verify:true});
     const drain=shadow.drain();
     if(kind==="slow")await started;

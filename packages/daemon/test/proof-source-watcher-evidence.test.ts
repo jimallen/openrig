@@ -46,7 +46,7 @@ function host() {
 function watch(missions: string, procSelf?: string): ProofSourceWatch {
   const db = createDb();
   migrate(db, [eventsSchema]);
-  const w = watchProofSources(missions, () => {}, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("linux", procSelf) });
+  const w = watchProofSources(missions, () => { return; }, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("linux", procSelf) });
   open.push(w);
   return w;
 }
@@ -113,7 +113,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     fs.mkdirSync(path.join(dir, "nested"), { recursive: true });
     const adapter = nodeSourceTreeWatcher("linux");
     const events: string[] = [];
-    const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => {});
+    const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => { return; });
     try {
       expect(await settle(adapter, h.missions), "positive control: the first tree is armed").toEqual([]);
       const rounds: { gaps: string[]; editSeen: boolean }[] = [];
@@ -137,7 +137,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     fs.symlinkSync(must(targets[0]), link);
     const adapter = nodeSourceTreeWatcher("linux");
     const events: string[] = [];
-    const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => {});
+    const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => { return; });
     try {
       expect(await settle(adapter, h.missions), "positive control: the first link is armed").toEqual([]);
       const rounds: { gaps: string[]; editSeen: boolean }[] = [];
@@ -172,7 +172,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     for (const i of ["0", "1", "2", "3", "4"]) fs.mkdirSync(path.join(tree, `d${i}`), { recursive: true });
     let w: { close(): void } | undefined;
     try {
-      w = nodeSourceTreeWatcher("linux").watch(tree, { recursive: true }, () => {}, () => {});
+      w = nodeSourceTreeWatcher("linux").watch(tree, { recursive: true }, () => { return; }, () => { return; });
       expect(opened.size, "positive control: the root and its five directories are watched").toBe(6);
       for (const i of ["0", "1", "2", "3", "4"]) fs.rmSync(path.join(tree, `d${i}`), { recursive: true });
       await expect.poll(() => opened.size, { timeout: 2000 }).toBe(1);
@@ -189,7 +189,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const h = host();
     const db = createDb();
     migrate(db, [eventsSchema]);
-    const w = watchProofSources(h.missions, () => {}, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("darwin") });
+    const w = watchProofSources(h.missions, () => { return; }, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("darwin") });
     open.push(w);
     const obs = w.observation();
     expect(obs, unlessWatching(obs)).toMatchObject({ state: "watching", verified: false });

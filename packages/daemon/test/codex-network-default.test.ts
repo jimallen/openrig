@@ -170,7 +170,7 @@ function mockTmux(): TmuxAdapter {
   }));
 }
 const mockFs = (): CodexAdapterFsOps => ({
-  readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [],
+  readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [],
 });
 const sentCommands = (tmux: TmuxAdapter) => (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));
 
@@ -182,12 +182,12 @@ describe("#275 every Codex launch site adds the override only when the reader ap
     posture: "floor" | "full_bypass" = "floor", profile?: string) {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({
-      tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
+      tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => { await Promise.resolve(); },
       verifyProfilePreflight: (name) => Promise.resolve({ ok: true, profile: name }), resolveGitAddDirs: () => Promise.resolve([]),
       ...(read ? { readNetworkDefault: read } : {}),
     });
     const restore = new CodexResumeAdapter(tmux, {
-      sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve(""), ...(read ? { readNetworkDefault: read } : {}),
+      sleep: async () => { await Promise.resolve(); }, maxWaitMs: 0, exec: () => Promise.resolve(""), ...(read ? { readNetworkDefault: read } : {}),
     });
     const binding: NodeBinding = {
       id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,

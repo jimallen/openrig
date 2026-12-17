@@ -252,7 +252,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       getPanePid: vi.fn(() => Promise.resolve(null)), listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
     }));
-    const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+    const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: () => Promise.resolve(), resolveGitAddDirs: () => Promise.resolve([]),
       verifyProfilePreflight: (n) => Promise.resolve({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST });
     const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
@@ -510,7 +510,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     it("every launch that renders it on a sandboxed posture logs the warning; a full_bypass launch does not", async () => {
       const s = seat("eztrack");
       await service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "on", reason: "pilot", actor: "a@r" });
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
       try {
         const floor = await launchFresh(s, "floor");
         expect(floor.ok).toBe(true);
@@ -812,7 +812,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       getPanePid: vi.fn(() => Promise.resolve(null)), listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
     }));
-    const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+    const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: () => Promise.resolve(), resolveGitAddDirs: () => Promise.resolve([]),
       verifyProfilePreflight: (n) => Promise.resolve({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST });
     for (const s of [eztrack, openrig]) {

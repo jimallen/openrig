@@ -69,7 +69,7 @@ class FakeManagedLaunch extends ClaudeManagedLaunch {
   override knownSeatHomes(): string[] { return []; }
   override configPaths(): { configDir: string; statePath: string } { return { configDir: this.home ?? "/fixture", statePath: this.statePath }; }
   override prepare() {
-    return Promise.resolve({ assertCurrent: () => {}, configDir: this.home ?? "/fixture", executable: "/opt/claude.exe",
+    return Promise.resolve({ assertCurrent: () => { return; }, configDir: this.home ?? "/fixture", executable: "/opt/claude.exe",
       command: (args: readonly string[], env?: Readonly<Record<string, string>>) => { this.envs.push(env); return `claude ${args.join(" ")}`; } });
   }
 }
@@ -92,7 +92,7 @@ function memFs(initial: Record<string, string> = {}, links: Record<string, strin
     },
     exists: (p: string) => files.has(follow(p)) || link.has(p),
     lstat: (p: string) => link.has(p) ? "symlink" : files.has(p) ? "file" : null,
-    mkdirp: () => {}, copyFile: () => {}, listFiles: () => [],
+    mkdirp: () => { return; }, copyFile: () => { return; }, listFiles: () => [],
     homedir: "/home/u",
   };
   return { files, ops };
@@ -376,7 +376,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
     for (const chrome of [false, true]) {
       const tmux = mockTmux();
       const managed = isManaged ? new FakeManagedLaunch(null, "/fixture/.claude.json") : undefined;
-      const adapter = new ClaudeResumeAdapter(tmux, { ...(managed ? { claudeManagedLaunch: managed } : {}), pollMs: 1, maxWaitMs: 1, sleep: async () => {}, settleMs: 0 });
+      const adapter = new ClaudeResumeAdapter(tmux, { ...(managed ? { claudeManagedLaunch: managed } : {}), pollMs: 1, maxWaitMs: 1, sleep: async () => { await Promise.resolve(); }, settleMs: 0 });
       await adapter.resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, isManaged ? "bypassPermissions" : undefined, mintNodeId("n1"), undefined, undefined, undefined, undefined, undefined, undefined, undefined, chrome);
       expect(sent(tmux).split(/\s+/).includes("--chrome")).toBe(chrome);
     }
@@ -398,7 +398,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
 
   it("restore: a pre-answer that throws is logged and the restore still goes ahead", async () => {
     const tmux = mockTmux();
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const result = await new ClaudeResumeAdapter(tmux, { settleMs: 1, prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("state unreadable"));
     error.mockRestore();
