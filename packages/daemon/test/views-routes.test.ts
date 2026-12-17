@@ -294,7 +294,7 @@ describe("views routes (PL-004 Phase B)", () => {
       }
     } finally {
       // Cancel via the reader (releases the stream lock cleanly).
-      await reader.cancel().catch(() => {});
+      await reader.cancel().catch(() => { return; });
     }
 
     expect(observed).toBe(true);
@@ -370,7 +370,7 @@ describe("views routes (PL-004 Phase B)", () => {
         }
       }
     } finally {
-      await reader.cancel().catch(() => {});
+      await reader.cancel().catch(() => { return; });
     }
 
     expect(observed).toBe(true);

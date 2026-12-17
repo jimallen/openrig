@@ -19,7 +19,7 @@ function memFs(): StateFsOps {
       files.set(to, files.get(from) ?? "");
       files.delete(from);
     },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 
@@ -52,7 +52,7 @@ function event(channel: string): SlackEvent {
 function deliver(router: InboundRouter, ev: SlackEvent) {
   return handleEnvelope(
     { envelope_id: `env-${ev.channel ?? "undefined"}`, type: "events_api", payload: { event: ev } },
-    () => {},
+    () => { return; },
     router,
   );
 }

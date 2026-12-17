@@ -17,7 +17,7 @@ function memFs(): StateFsOps {
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 
@@ -62,7 +62,7 @@ describe("#300 Slack file-upload title", () => {
       delivered: new SeenStore("/del.jsonl", fsx, clock), attempted: new SeenStore("/att.jsonl", fsx, clock),
       outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
       readLocalImage: (p) => (p === "/tmp/shot.png" ? { bytes: new Uint8Array(16), filename: "shot.png" } : null),
-      log: () => {},
+      log: () => { return; },
     });
     const out = await deliver({
       kind: "outbound_decision", decisionId: "d-300", op: "post_message", entityBindingRef: "mike#slack",

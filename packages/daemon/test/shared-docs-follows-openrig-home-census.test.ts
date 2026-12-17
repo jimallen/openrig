@@ -101,7 +101,7 @@ describe("o9o.46: a box with a non-default home and its tree still at ~/.openrig
     vi.resetModules();
     const { resolveSharedDocsRoot } = await import("../src/openrig-compat.js");
     const before = fs.readdirSync(path.join(operatorHome, ".openrig", "shared-docs"), { recursive: true }).sort();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     expect(resolveSharedDocsRoot()).toBe(path.join(instanceHome, "shared-docs"));
     resolveSharedDocsRoot();
     expect(warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("OPENRIG_SHARED_DOCS_ROOT"))).toHaveLength(1);
@@ -120,7 +120,7 @@ describe("o9o.46 (review): a shared-docs root variable that is not absolute is n
     vi.stubEnv(name, "relative-docs");
     vi.resetModules();
     const { resolveSharedDocsRoot } = await import("../src/openrig-compat.js");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     expect(resolveSharedDocsRoot()).toBe(path.join(instanceHome, "shared-docs"));
     resolveSharedDocsRoot();
     // Exactly one "not used" notice for the variable (the legacy-tree notice may also name OPENRIG_SHARED_DOCS_ROOT as the remedy).

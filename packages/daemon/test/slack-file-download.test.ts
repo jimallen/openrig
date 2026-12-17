@@ -9,7 +9,7 @@ describe("Slack private-file download host gate", () => {
     const spyFetch: typeof fetch = Object.assign(() => {
       calls += 1;
       return Promise.resolve(new Response("body", { status: 200, headers: { "content-type": "application/octet-stream" } }));
-    }, { preconnect: () => {} });
+    }, { preconnect: () => { return; } });
     const r = await downloadPrivateFile(
       "https://evilslack.com/files-pri/T1-FX/steal.png",
       "xox" + "b-test-token",
@@ -28,7 +28,7 @@ describe("Slack private-file download host gate", () => {
     const spyFetch: typeof fetch = Object.assign(() => {
       calls += 1;
       return Promise.resolve(new Response("body", { status: 200 }));
-    }, { preconnect: () => {} });
+    }, { preconnect: () => { return; } });
     const r = await downloadPrivateFile("http://files.slack.com/files-pri/T1/x", "xox" + "b-test-token", slackTransportFromFetch(spyFetch), 5_000, 32_768);
     expect(r.ok).toBe(false);
     expect(calls).toBe(0);

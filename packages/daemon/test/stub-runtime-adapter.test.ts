@@ -89,7 +89,7 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
   async function stub(tmux: ReturnType<typeof tmuxWith>) {
     const mod = await import(STUB_ADAPTER_MODULE) as { StubRuntimeAdapter: new (deps: unknown) => {
       deliverStartup(files: unknown[], b: unknown, send?: (text: string) => Promise<void>): Promise<{ delivered: number; failed: { path: string; error: string }[] }> } };
-    return new mod.StubRuntimeAdapter({ tmux, fsOps: memFs({ "/work/startup/pack.md": "text" }), sleep: async () => {} });
+    return new mod.StubRuntimeAdapter({ tmux, fsOps: memFs({ "/work/startup/pack.md": "text" }), sleep: async () => { await Promise.resolve(); } });
   }
 
   it("hands the text to it and types nothing itself", async () => {
@@ -107,7 +107,7 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
       deliverStartup(files: unknown[], b: unknown, send?: (text: string, startupFile: { path: string }) => Promise<void>): Promise<{ deliveredFiles?: { absolutePath: string; realPath: string; digest: string }[]; deliveredRoleFiles?: string[] }> } };
     const raw = Buffer.from([0x61, 0xff, 0x62]);
     const fs = { ...memFs({ "/work/startup/pack.md": raw.toString("utf8") }), readPersonaRole: () => ({ content: raw.toString("utf8"), raw, realPath: "/release/a/role.md" }) };
-    const adapter = new mod.StubRuntimeAdapter({ tmux: tmuxWith({ hasSession: true }), fsOps: fs, sleep: async () => {} });
+    const adapter = new mod.StubRuntimeAdapter({ tmux: tmuxWith({ hasSession: true }), fsOps: fs, sleep: async () => { await Promise.resolve(); } });
     const sent: string[] = [];
     const paths: string[] = [];
     const result = await adapter.deliverStartup([{ ...file, orientation: "role" }], { tmuxSession: "dev-impl@test-rig", cwd: "/work" }, (text, startupFile) => { sent.push(text); paths.push(startupFile.path); return Promise.resolve(); });

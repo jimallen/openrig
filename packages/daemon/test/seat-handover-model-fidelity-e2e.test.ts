@@ -169,14 +169,14 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
           await sleep(1000);
           const c = (await host.capturePaneContent(SEAT, 0).catch(() => null)) ?? "";
           if (c.includes('Do you trust the contents of this directory')) {
-            await host.sendKeys(SEAT, ["Enter"], undefined, { blocked: "allow" }).catch(() => {});
+            await host.sendKeys(SEAT, ["Enter"], undefined, { blocked: "allow" }).catch(() => { return; });
             return;
           }
         }
       })();
 
       const result = await service.handover({ seatRef: SEAT, reason: "tiering", source: "fresh", operator: "orch@seat" });
-      await trustApprover.catch(() => {});
+      await trustApprover.catch(() => { return; });
       await sleep(3000);
       const cap = (await host.capturePaneContent(SEAT, 400)) ?? "";
 

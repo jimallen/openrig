@@ -299,7 +299,7 @@ describe("structured human questions (#193)", () => {
         log: message => wireLogs.push(message),
         home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
         resolveHumanReply: (input) => (resolveOverride ?? realResolve)(input),
-        wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
+        wsFactory: () => { const ws: WsLike = { send: () => { return; }, close: () => { return; }, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
         inboundMaxConnects: 1,
         inboundRetryIntervalMs: 50, // dead-lettered clicks retry promptly
         transport: slackTransportFromFetch((url, init) => {

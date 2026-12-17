@@ -118,8 +118,8 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
         expect(Object.keys(env).filter((k) => k === "HC_SOCKET")).toEqual([]);
       }
     } finally {
-      await runRig(["down", "scn-baton", "--json", "--force"], daemon.readEnv, rigBin, 60_000).catch(() => {});
-      await daemon.stop().catch(() => {});
+      await runRig(["down", "scn-baton", "--json", "--force"], daemon.readEnv, rigBin, 60_000).catch(() => { return; });
+      await daemon.stop().catch(() => { return; });
     }
   }, 300_000);
 });

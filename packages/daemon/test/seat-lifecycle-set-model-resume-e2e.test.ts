@@ -152,7 +152,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
           await sleep(1000);
           const c = (await realTmux.capturePaneContent(SEAT, 0).catch(() => null)) ?? "";
           if (c.includes('Do you trust the contents of this directory')) {
-            await realTmux.sendKeys(SEAT, ["Enter"], undefined, { blocked: "allow" }).catch(() => {});
+            await realTmux.sendKeys(SEAT, ["Enter"], undefined, { blocked: "allow" }).catch(() => { return; });
             return;
           }
         }
@@ -160,7 +160,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       // THE REAL MANAGED SUCCESSOR — the launch path reads nodes.model at call time.
       const result = await service.handover({ seatRef: SEAT, reason: "F4 real-resume proof", source: "fresh", operator: "dev50-driver@test" });
-      await trustApprover.catch(() => {});
+      await trustApprover.catch(() => { return; });
       await sleep(3000);
       const cap = (await realTmux.capturePaneContent(SEAT, 400)) ?? "";
       const footer = cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l) && l.includes(nodePath.basename(cwd)))

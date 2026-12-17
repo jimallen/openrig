@@ -1200,7 +1200,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 516);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 546);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1826,6 +1826,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_190_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.190 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_191_files = [
+    "packages/daemon/test/seat-env-parent-session.integration.test.ts",
+    "packages/daemon/test/seat-handover-model-fidelity-e2e.test.ts",
+    "packages/daemon/test/seat-lifecycle-set-model-resume-e2e.test.ts",
+    "packages/daemon/test/seat-start-consent.test.ts",
+    "packages/daemon/test/send-runtime-not-running.test.ts",
+    "packages/daemon/test/server.test.ts",
+    "packages/daemon/test/sessions-routes.test.ts",
+    "packages/daemon/test/shared-docs-follows-openrig-home-census.test.ts",
+    "packages/daemon/test/slack-channel-map-wire.test.ts",
+    "packages/daemon/test/slack-echo-registration.test.ts",
+    "packages/daemon/test/slack-file-download.test.ts",
+    "packages/daemon/test/slack-inbound-channel-identity.test.ts",
+    "packages/daemon/test/slack-inbound-thread-broadcast.test.ts",
+    "packages/daemon/test/slack-reactions.test.ts",
+    "packages/daemon/test/slack-recovery-status.test.ts",
+    "packages/daemon/test/slack-reply-to-thread.test.ts",
+    "packages/daemon/test/slack-structured-questions.test.ts",
+    "packages/daemon/test/slack-upload-title.test.ts",
+    "packages/daemon/test/sqlite-self-host-identity-records.test.ts",
+    "packages/daemon/test/startup-wiring-pins.test.ts",
+    "packages/daemon/test/stub-launch-failure.test.ts",
+    "packages/daemon/test/stub-preseed.test.ts",
+    "packages/daemon/test/stub-runtime-adapter.test.ts",
+    "packages/daemon/test/terminal-ws-hc.test.ts",
+    "packages/daemon/test/transcript-batched-capture.test.ts",
+    "packages/daemon/test/uz3u-source-regressions.test.ts",
+    "packages/daemon/test/views-routes.test.ts",
+    "packages/daemon/test/wcwk-question-wait-shutdown.test.ts",
+    "packages/daemon/test/zylv-native-fallback-node.test.ts",
+    "packages/daemon/test/agy-runtime-adapter.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_191_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.191 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

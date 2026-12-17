@@ -162,7 +162,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
   const NO_UI_BUNDLE = nodePath.join(os.tmpdir(), "openrig-pocg925a-no-ui-bundle");
   it("answers 500 with the factory's guard error and leaves the event log as it was", async () => {
     const db = createFullTestDb(); const other = createFullTestDb();
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
     try {
       const foreign = testLaunchGenerations(other);
       const app = createAppWithUiDist(db, NO_UI_BUNDLE, { launchGenerations: foreign });
@@ -179,7 +179,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
 
   it("control: the same composition on one connection constructs and answers with a seat refusal, not a guard error", async () => {
     const db = createFullTestDb();
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
     try {
       const app = createAppWithUiDist(db, NO_UI_BUNDLE);
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
