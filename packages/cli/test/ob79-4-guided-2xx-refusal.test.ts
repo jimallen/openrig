@@ -341,10 +341,10 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
       { site: "nodes", status: 201 },
     ])("sharedTuiTarget refuses guided HTTP $status on $site instead of throwing filter/find TypeError", async ({ site, status }) => {
       const client = {
-        get: <T>(path: string) => {
-          if (site === "rigs" && path === "/api/ps") return Promise.resolve({ status, data: GUIDED_OK as T });
-          if (site === "nodes" && path.endsWith("/nodes")) return Promise.resolve({ status, data: GUIDED_OK as T });
-          return Promise.resolve({ status: 200, data: [{ rigId: "k1", rigName: "kernel" }] as T });
+        get: (path: string) => {
+          if (site === "rigs" && path === "/api/ps") return Promise.resolve({ status, data: GUIDED_OK });
+          if (site === "nodes" && path.endsWith("/nodes")) return Promise.resolve({ status, data: GUIDED_OK });
+          return Promise.resolve({ status: 200, data: [{ rigId: "k1", rigName: "kernel" }] });
         },
       };
       await expect(sharedTuiTarget(client)).rejects.toThrow(HINT_LINE);
@@ -352,7 +352,7 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
 
     it.each([200, 201])("launchAcceptedFreshSeats refuses guided HTTP %i even when ok is true", async (status) => {
       const client = {
-        post: <T>() => Promise.resolve({ status, data: GUIDED_OK as T }),
+        post: () => Promise.resolve({ status, data: GUIDED_OK }),
       };
       const outcomes = await launchAcceptedFreshSeats(client, ["dev.impl"], "rig", "reason", 5_000);
       expect(outcomes).toHaveLength(1);

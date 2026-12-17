@@ -5291,6 +5291,53 @@ export const PREFER_NULLISH_COALESCING_FILES = [
   "packages/ui/src/components/ui/vellum-card.tsx",
   "packages/ui/src/lib/topology-activity.ts",
 ];
+export const NO_UNNECESSARY_TYPE_PARAMETERS_FILES = [
+  "packages/cli/test/slack-cutover-cli.test.ts",
+  "packages/cli/test/queue.test.ts",
+  "packages/daemon/test/openrig-upgrade-skill.test.ts",
+  "packages/cli/src/commands/ps.ts",
+  "packages/cli/test/ob79-4-guided-2xx-refusal.test.ts",
+  "packages/daemon/src/domain/unreadable-row.ts",
+  "packages/daemon/src/routes/seat.ts",
+  "packages/daemon/test/codex-limit-banner.test.ts",
+  "packages/daemon/test/eval-paired-live-arm.test.ts",
+  "packages/daemon/test/helpers/sender-alias.ts",
+  "packages/daemon/test/walk-consumption-primitives.test.ts",
+  "packages/cli/src/commands/launch.ts",
+  "packages/cli/src/fresh-seat-accept.ts",
+  "packages/cli/src/shared-tui.ts",
+  "packages/cli/test/affected-skills-corpus.test.ts",
+  "packages/cli/test/affected-skills.test.ts",
+  "packages/cli/test/rig-advice-handle.test.ts",
+  "packages/cli/test/scope-approve-workspace.test.ts",
+  "packages/cli/test/shared-tui.test.ts",
+  "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+  "packages/cli/test/yrq3-shared-tui-refusal.test.ts",
+  "packages/daemon/src/domain/restore/restore-check-context.ts",
+  "packages/daemon/src/domain/rigspec-codec.ts",
+  "packages/daemon/test/codex-network-default-reader.test.ts",
+  "packages/daemon/test/codex-process-home-readers-wiring.test.ts",
+  "packages/daemon/test/codex-record-identity-wiring.test.ts",
+  "packages/daemon/test/context-pack-default-work-context-parity.test.ts",
+  "packages/daemon/test/control-plane-json-generator.test.ts",
+  "packages/daemon/test/edg-phase3-artery-scenarios.test.ts",
+  "packages/daemon/test/packages-routes.test.ts",
+  "packages/daemon/test/precompact-hook.test.ts",
+  "packages/daemon/test/prompt-answer-delivery.test.ts",
+  "packages/daemon/test/seat-handover-pump.real.test.ts",
+  "packages/daemon/test/seat-message-supersede.test.ts",
+  "packages/daemon/test/session-records-register.test.ts",
+  "packages/daemon/test/slack-long-human-ask.test.ts",
+  "packages/daemon/test/startup-pump.real.test.ts",
+  "packages/daemon/test/startup-wiring-pins.test.ts",
+  "packages/tui/src/observe/view-digest.ts",
+  "packages/tui/test/helpers/served-seat-status.ts",
+];
+
+export const UNIFIED_SIGNATURES_FILES = [
+  "packages/daemon/src/adapters/node-websocket.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -5469,6 +5516,20 @@ export default defineConfig(
     files: PREFER_NULLISH_COALESCING_FILES,
     rules: {
       "@typescript-eslint/prefer-nullish-coalescing": "error",
+    },
+  },
+  {
+    name: "openrig/no-unnecessary-type-parameters",
+    files: NO_UNNECESSARY_TYPE_PARAMETERS_FILES,
+    rules: {
+      "@typescript-eslint/no-unnecessary-type-parameters": "error",
+    },
+  },
+  {
+    name: "openrig/unified-signatures",
+    files: UNIFIED_SIGNATURES_FILES,
+    rules: {
+      "@typescript-eslint/unified-signatures": "error",
     },
   },
 );

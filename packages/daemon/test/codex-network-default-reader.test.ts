@@ -96,7 +96,7 @@ function fakeCodex(mode: Record<string, unknown>) {
     `#!/bin/sh\necho $$ > "$(dirname "$0")/shell.pid"\nexec ${JSON.stringify(process.execPath)} "$(dirname "$0")/codex.js" "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(nodePath.join(bin, "mode.json"), JSON.stringify({ config: FLOOR_CONFIG, requirements: { requirements: null }, ...mode }));
   const launchPath = `${bin}:${requiredPath()}`;
-  const read = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(nodePath.join(bin, file), "utf8")) as T;
+  const read = (file: string): unknown => JSON.parse(fs.readFileSync(nodePath.join(bin, file), "utf8"));
   return { bin, cwd, home, codexHome: nodePath.join(home, ".codex"), launchPath, read, exists: (file: string) => fs.existsSync(nodePath.join(bin, file)) };
 }
 
@@ -122,12 +122,12 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, home: f.home, codexHome: f.codexHome, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result.apply).toBe(true);
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
-    const seen = f.read<FakeSeen>("seen.json");
+    const seen = f.read("seen.json") as FakeSeen;
     expect(seen).toMatchObject({ marker: "inherited" });
     expect(seen.argv).toEqual(["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"]);
     expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(f.cwd));
     expect({ HOME: seen.HOME, CODEX_HOME: seen.CODEX_HOME, PATH: seen.PATH }).toEqual({ HOME: f.home, CODEX_HOME: f.codexHome, PATH: f.launchPath });
-    const received = f.read<{ id?: number; method: string; params: Record<string, unknown> }[]>("received.json");
+    const received = f.read("received.json") as { id?: number; method: string; params: Record<string, unknown> }[];
     expect(received.map((m) => m.method)).toEqual(["initialize", "initialized", "config/read", "configRequirements/read"]);
     expect(must(received[0]).params).toMatchObject({ capabilities: { experimentalApi: true } });
     expect(must(received[2]).params).toEqual({ includeLayers: true, cwd: f.cwd });
@@ -163,7 +163,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     const f = fakeCodex({ ignoreEof: true, ignoreTerm: true });
     const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
     expect(result.apply).toBe(true); // it answered; cleanup is separate from the decision
-    await expectGone(f.read<FakeSeen>("seen.json").pid, "the reader");
+    await expectGone((f.read("seen.json") as FakeSeen).pid, "the reader");
     expect(alive(must(unrelated.pid))).toBe(true);
   });
 

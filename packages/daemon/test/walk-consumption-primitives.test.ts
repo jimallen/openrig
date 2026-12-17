@@ -23,6 +23,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, appendFile
 import { Command } from "commander";
 import { walkCommand } from "../../cli/src/commands/walk.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
+import { DaemonClient } from "../../cli/src/client.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -628,13 +629,16 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
             fetch: () => Promise.resolve(stubOf<Response>({ ok: true })),
           }),
           fileExists: () => true, readFile: () => pieceFile,
-          clientFactory: () => stubOf<ReturnType<NonNullable<WalkOpts["clientFactory"]>>>({
-            get: async <T = unknown>(path: string) => {
-              const response = await app.request(path);
-              return { status: response.status, data: (await response.json()) as T };
-            },
-            post: <T = unknown>(path: string) => {
-              if (path.endsWith("/capture")) return Promise.resolve({ status: 200, data: JSON.parse('{"content":"idle"}') as T });
+          clientFactory: () => new DaemonClient("http://127.0.0.1:7777", {
+            fetchImpl: async (input, init) => {
+              const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+              const reqPath = `${reqUrl.pathname}${reqUrl.search}`;
+              if ((init?.method ?? "GET").toUpperCase() === "GET") {
+                return app.request(reqPath);
+              }
+              if (reqUrl.pathname.endsWith("/capture")) {
+                return new Response('{"content":"idle"}', { status: 200, headers: { "Content-Type": "application/json" } });
+              }
               sends++;
               const text = scenario === "prefix" ? piece.slice(0, 115) : scenario === "collision" ? piece.replace(SECRET, OTHER_SECRET) : pieceFile;
               const suffix = records(text).map(r => JSON.stringify(r)).join("\n") + "\n";
@@ -646,7 +650,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
                 registry.mintOccupantTenure(node.id, "handover", "new-native-id");
                 appendFileSync(record, suffix);
               } else appendFileSync(scenario === "old-file" ? join(stateDir, "retired.jsonl") : claudePath ?? record, suffix);
-              return Promise.resolve({ status: 200, data: JSON.parse('{"ok":true}') as T });
+              return new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } });
             },
           }),
           sleep: async () => { await Promise.resolve(); },

@@ -116,7 +116,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
       const [, status, body] = must(/^route (\d+) (.*)$/.exec(line));
       return { status: Number(status), body: JSON.parse(must(body)) as Record<string, unknown> };
     };
-    const query = <T>(sql: string, ...args: unknown[]): T => { const h = createDb(db); try { return h.prepare(sql).all(...args) as T; } finally { h.close(); } };
+    const query = (sql: string, ...args: unknown[]): unknown[] => { const h = createDb(db); try { return h.prepare(sql).all(...args); } finally { h.close(); } };
     const noted = async (kind: string) => {
       await until(() => lines("hop.log"), (l) => l.some((x) => x.startsWith(`${kind} `)), `the ${kind} answer`, 60_000);
       const [, status, body] = must(new RegExp(`^${kind} (\\d+) (.*)$`).exec(must(lines("hop.log").find((x) => x.startsWith(`${kind} `)))));
@@ -126,13 +126,13 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
   }
 
   type Row = Record<string, unknown>;
-  const packets = (f: Awaited<ReturnType<typeof fixture>>) => f.query<Row[]>("SELECT * FROM outbox_entries WHERE sender_session = 'handover@system'");
+  const packets = (f: Awaited<ReturnType<typeof fixture>>) => f.query("SELECT * FROM outbox_entries WHERE sender_session = 'handover@system'") as Row[];
 
   it("the successor takes the packet once, by its gate, and the handover commits only after the record", async () => {
     const f = await fixture({ gate: "gate" });
     const answer = await f.route();
     expect(answer, JSON.stringify(answer)).toMatchObject({ status: 200 });
-    const [generation] = f.query<{ g: string }[]>("SELECT generation_uuid AS g FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId);
+    const [generation] = f.query("SELECT generation_uuid AS g FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId) as { g: string }[];
     expect(must(generation).g).not.toBe(f.tenure);
     const id = `seat-msg-handover-${must(generation).g}-restore`;
     expect(packets(f)).toMatchObject([{ outbox_id: id, message_state: "received", class: "lifecycle", lane: 0, attempts: 1, ack_evidence: "gate_seen" }]);
@@ -145,8 +145,8 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const answer = await f.route();
     expect(answer, JSON.stringify(answer)).toMatchObject({ status: 500, body: { code: "context_delivery_failed" } });
     expect(packets(f)).toMatchObject([{ message_state: "undeliverable", ack_evidence: "superseded", delivery_state: "failed", attempts: 1 }]);
-    expect(f.query<Row[]>("SELECT status FROM discovered_sessions WHERE tmux_session = ?", f.seat)).toEqual([{ status: "vanished" }]);
-    expect(f.query<Row[]>("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId)).toEqual([{ generation_uuid: f.tenure }]);
+    expect(f.query("SELECT status FROM discovered_sessions WHERE tmux_session = ?", f.seat) as Row[]).toEqual([{ status: "vanished" }]);
+    expect(f.query("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId) as Row[]).toEqual([{ generation_uuid: f.tenure }]);
     await new Promise((r) => setTimeout(r, 3_000));
     expect(f.hopLog().filter((l) => l.startsWith("claimed "))).toHaveLength(1);
     expect(f.seatLog()).toHaveLength(1);
@@ -160,12 +160,12 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     expect((await f.route()).body).toMatchObject({ code: "context_delivery_failed" });
     const status = (await f.noted("status")).body as { handover_result: string | null; session_reason: string | null };
     const plan = await f.noted("plan");
-    const [live] = f.query<{ tmux_pane: string }[]>("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?", f.seat);
-    const failed = f.query<{ payload: string }[]>("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'", f.nodeId);
+    const [live] = f.query("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?", f.seat) as { tmux_pane: string }[];
+    const failed = f.query("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'", f.nodeId) as { payload: string }[];
     expect({
       handoverResult: status.handover_result, sessionReason: status.session_reason, planStatus: plan.status, planLaunchable: plan.body["launchable"], planCode: plan.body["code"] ?? null, planBlockers: plan.body["blockers"] ?? [],
       failedEvents: failed.map((row) => JSON.parse(row.payload) as Record<string, unknown>),
-      bindingAddress: f.query<{ terminal_address: string | null }[]>("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId)[0]?.terminal_address,
+      bindingAddress: (f.query("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId) as { terminal_address: string | null }[])[0]?.terminal_address,
     }).toEqual({
       handoverResult: "failed", sessionReason: null, planStatus: 200, planLaunchable: true, planCode: null, planBlockers: [],
       failedEvents: [expect.objectContaining({ code: "context_delivery_failed", terminalAddress: must(live).tmux_pane })],

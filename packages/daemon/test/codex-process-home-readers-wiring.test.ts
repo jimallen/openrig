@@ -138,12 +138,12 @@ afterAll(() => {
 });
 
 /** Reach the monitor's private deps, as startup-wiring-pins.test.ts does. */
-function priv<T>(obj: unknown, key: string): T {
-  return (obj as Record<string, T>)[key] as T;
+function priv(obj: unknown, key: string): unknown {
+  return (obj as Record<string, unknown>)[key];
 }
 
 function readEffectiveModel(seat: CodexSeat): Promise<EffectiveModelRead> {
-  return priv<{ readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }>(must(deps).modelDivergenceMonitor, "deps").readEffectiveModel(seat);
+  return (priv(must(deps).modelDivergenceMonitor, "deps") as { readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }).readEffectiveModel(seat);
 }
 
 /** A running Codex seat bound to its canonical pane, with its current occupant generation. */
@@ -174,7 +174,7 @@ describe("43k2.68: the monitor and the resume refresher read a Codex seat's thre
   it("the runtime adapter createDaemon composes reads a fresh seat's thread in the process's own home (F2: its resolveCodexHomeByPid is wired)", async () => {
     const adapter = must(deps).runtimeAdapters?.["codex"];
     if (!adapter || codexChild === undefined) throw new Error("no composed codex adapter or no codex child");
-    const read = priv<(pid: number) => Promise<string | undefined>>(adapter, "readThreadIdFromLogs").bind(adapter);
+    const read = (priv(adapter, "readThreadIdFromLogs") as (pid: number) => Promise<string | undefined>).bind(adapter);
     expect(await read(codexChild)).toBe(THREAD);
   });
 

@@ -119,7 +119,7 @@ function rowToEntry(row: TrailRow): StoredStepTrail {
   // OF-117 (review-u06 N2): closure evidence is a decision reader's input (the idempotent waiting-replay absorption compares it), so a damaged column refuses by name (UnreadableRowError),
   // never reads as "no evidence" and never a bare SyntaxError.
   const columns = new RowColumnReader("workflow_step_trails", String(row.trail_id));
-  const closureEvidence = columns.json<Record<string, unknown>>("closure_evidence_json", row.closure_evidence_json);
+  const closureEvidence = columns.object("closure_evidence_json", row.closure_evidence_json);
   const identityProvenance = columns.oneOf("identity_provenance", IDENTITY_PROVENANCES, row.identity_provenance);
   columns.refuseIfDamaged();
   return {
