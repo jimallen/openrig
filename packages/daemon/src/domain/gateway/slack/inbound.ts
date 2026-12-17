@@ -119,7 +119,9 @@ export function ingestDecision(ev: SlackEvent): { ingest: true } | { ingest: fal
   if (ev.subtype && !(ev.subtype === "file_share" && hasFiles) && !isThreadBroadcast) return { ingest: false, reason: "subtype" };
   if (!ev.user) return { ingest: false, reason: "no-user" };
   // A pure file drop has no caption: empty text is admissible iff files ride along.
-  if ((!ev.text?.trim()) && !hasFiles) return { ingest: false, reason: "empty-text" };
+  let hasText = false;
+  if (ev.text) hasText = ev.text.trim().length > 0;
+  if (!hasText && !hasFiles) return { ingest: false, reason: "empty-text" };
   return { ingest: true };
 }
 

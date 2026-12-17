@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
-import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
+import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent, type SocketEnvelope } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { makeInboundFilePort } from "../src/domain/gateway/slack/slack-subsystem.js";
@@ -137,6 +137,25 @@ describe("inbound files: admission (the T1076 seam replaced)", () => {
     const d = ingestDecision({ type: "message", subtype: "message_changed", user: "U1", text: "edit", ts: "1.1", channel: "C1" });
     expect(d.ingest).toBe(false);
     if (!d.ingest) expect(d.reason).toBe("subtype");
+  });
+  it("falsy non-string text from unvalidated Socket Mode JSON is cleanly ignored as empty-text (R54 F2)", async () => {
+    const h = harness();
+    for (const falsyText of [0, false, null, ""]) {
+      const rawEvent = JSON.parse(JSON.stringify({ type: "message", user: "U1", text: falsyText, ts: "1.1", channel: "C1" })) as SlackEvent;
+      const d = ingestDecision(rawEvent);
+      expect(d, `ingestDecision text=${JSON.stringify(falsyText)}`).toEqual({ ingest: false, reason: "empty-text" });
+
+      let acked = 0;
+      const rawEnvelope = JSON.parse(JSON.stringify({
+        envelope_id: `env-r54-f2-${String(falsyText)}`,
+        type: "events_api",
+        payload: { event: { type: "message", user: "U1", text: falsyText, ts: "1.1", channel: "C1" } },
+      })) as SocketEnvelope;
+      const res = await handleEnvelope(rawEnvelope, () => { acked += 1; }, h.router);
+      expect(acked).toBe(1);
+      expect(res, `handleEnvelope text=${JSON.stringify(falsyText)}`).toEqual({ status: "ignored", reason: "empty-text" });
+    }
+    expect(h.rows).toHaveLength(0);
   });
 });
 

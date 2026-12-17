@@ -219,6 +219,28 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(db.serialize()).toEqual(after);
   });
 
+  it("preserves 409 lifecycle_revision_conflict when POST /:instance_id/revision receives falsy non-string actorSession JSON (R54 F1)", async () => {
+    const run = await progressed();
+    const app: Hono<{ Variables: { workflowRuntime: WorkflowRuntime } }> = new Hono();
+    app.use("*", async (c, next) => { c.set("workflowRuntime", runtime); await next(); });
+    app.route("/api/workflow", workflowRoutes());
+    for (const actorSession of [0, false, null, ""]) {
+      const reply = await app.request("/api/workflow/" + run.instanceId + "/revision", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operationKey: `r54-f1-${String(actorSession)}`,
+          expectedVersion: run.version,
+          expectedDigest: run.compiledInputDigest,
+          actorSession,
+          reason: "r54 f1 falsy actorSession pin",
+        }),
+      });
+      expect(reply.status, `actorSession=${JSON.stringify(actorSession)}`).toBe(409);
+      expect(await reply.json()).toMatchObject({ error: "lifecycle_revision_conflict" });
+    }
+  });
+
   it("refuses stale proposals and rolls back the whole revision if event persistence fails", async () => {
     const run = await progressed(); must(steps().find(s => s.id === "finish")).objective = "First edit"; save();
     const input = apply(run.instanceId);
