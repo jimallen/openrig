@@ -16,6 +16,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -78,7 +79,7 @@ describe("post-restart on a seat the pump serves", () => {
       outbox_id: ID, destination_session: SEAT, sender_session: POST_RESTART_SENDER, audit_pointer: ID, message_state: "accepted", delivery_state: "pending", attempts: 0,
       occupant_generation: "gen-1", class: "content", lane: 2, next_attempt_at: new Date(T0 + 20_000).toISOString(), message_pump_owned: 1,
     });
-    expect(f.row()!["body"]).toContain("rig rig1 was restored");
+    expect(must(f.row())["body"]).toContain("rig rig1 was restored");
   });
 
   it("the pump does not attempt it before the 20 s are up, and does at them", async () => {
@@ -98,7 +99,7 @@ describe("post-restart on a seat the pump serves", () => {
     f.clock.t = T0 + 5_000;
     await f.notifier.onRestoreCompleted(restore());
     expect(f.rows()).toBe(1);
-    expect(f.row()!["next_attempt_at"]).toBe(new Date(T0 + 20_000).toISOString());
+    expect(must(f.row())["next_attempt_at"]).toBe(new Date(T0 + 20_000).toISOString());
   });
 
   it("a row that ended is not opened again, and the notifier says it is done", async () => {
@@ -119,7 +120,7 @@ describe("post-restart on a seat the pump serves", () => {
     // workspaces-865n, CoS ruling (i): a frozen id's destination is not its identity (moveToSuccessor carries it to another seat), so
     // the re-fire is the same message: accepted, the row left where it is, and nothing sent.
     expect(out[0]).toMatchObject({ outcome: "accepted" });
-    expect(f.row()!["destination_session"]).toBe("other@rig1");
+    expect(must(f.row())["destination_session"]).toBe("other@rig1");
     expect(f.sent).toEqual([]);
   });
 

@@ -434,7 +434,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/hc-tripwire-probe.opt-in.ts|it(callback)|root": { count: 1, why: "opt-in probe: a root it made under the parent's scratch base (OPENRIG_HC_TRIPWIRE_PROBE_BASE); never in the suite" },
   "daemon/test/health-diagnosis.test.ts|it(callback)|evidence": { count: 1, why: "the checkpoint's evidence file, under <home>/workspace with home a mkdtemp root of this file" },
   "daemon/test/helpers/daemon-entrypoint.ts|killIfRunning|userHome": { count: 1, why: "<home>-user-home, derived from the daemon home this harness is given (the caller's temp home), and written only by the test daemon" },
-  "daemon/test/helpers/daemon-entrypoint.ts|once(callback)|env[\"HOME\"]!": { count: 1, why: "HOME in testDaemonEnv is that same <home>-user-home path (testDaemonUserHome)" },
+  "daemon/test/helpers/daemon-entrypoint.ts|once(callback)|must(env[\"HOME\"])": { count: 1, why: "HOME in testDaemonEnv is that same <home>-user-home path (testDaemonUserHome)" },
   "daemon/test/helpers/trusted-run-root.ts|removeTrustedRunRoots|root": { count: 1, why: "sweeps only names <prefix><pid>-XXXXXX of this process (checked by a regex), never another run's" },
   "daemon/test/helpers/usage-hosts-harness.ts|UsageHost.close|this.home": { count: 1, why: "the mkdtemp home this harness made for the host it started" },
   "daemon/test/host-readiness.real.test.ts|removeDir|p": { count: 2, why: "host-readiness removes only the directory its makeResultDir (mkdtemp, the same io object) made" },

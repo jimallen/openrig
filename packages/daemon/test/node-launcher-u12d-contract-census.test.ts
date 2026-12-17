@@ -50,6 +50,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(HERE, "../src");
@@ -309,7 +310,7 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
             attachmentType: "tmux",
             tmuxSession: mintSessionName("worker@s14-pure-rig"),
             tmuxWindow: null,
-            tmuxPane: opts?.panes?.length === 1 ? opts.panes[0]!.id : null,
+            tmuxPane: opts?.panes?.length === 1 ? must(opts.panes[0]).id : null,
             updatedAt: now,
           },
         };
@@ -370,7 +371,7 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
     });
     expect(fx.commits[0]?.buildIdentityVerdict).toBeUndefined();
     expect(fx.callOrder).toEqual([
-      `commit:${fx.commits[0]!.sessionName}`,
+      `commit:${must(fx.commits[0]).sessionName}`,
       "notify:node.launched:77",
       "read:01M97CKF24ZCBW9NWK4N1T98TN",
     ]);
@@ -431,7 +432,7 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
     const fx = seedLaunchDb();
     const gen = fx.launchGenerations.reserve(fx.node.id);
     expect(gen).not.toBeNull();
-    expect(fx.launchGenerations.ledger.hold(fx.node.id, gen!, {
+    expect(fx.launchGenerations.ledger.hold(fx.node.id, must(gen), {
       runtime: "claude-code",
       type: "claude_id",
       token: "held-s14-token",

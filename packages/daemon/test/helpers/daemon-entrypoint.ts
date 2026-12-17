@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { claimTestPort } from "./test-ports.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
+import { must } from "./must.js";
 
 export const TEST_DAEMON_BIND_HOST = "127.0.0.1";
 /** The daemon's loopback test listener (workspaces-06u5 D2): it listens on TEST_DAEMON_BIND_HOST only. */
@@ -195,13 +196,13 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
     const env = testDaemonEnv(opts, port, opts.parentEnv ?? process.env);
     // The daemon changes into HOME at start, so the private one must exist. It is the helper's own (beside the caller's home, which
     // the caller removes), so it goes when the daemon exits.
-    fs.mkdirSync(env["HOME"]!, { recursive: true });
+    fs.mkdirSync(must(env["HOME"]), { recursive: true });
     const child = spawn(process.execPath, ["--import", "tsx", ...(opts.nodeArgs ?? []), DAEMON_ENTRYPOINT], {
       env: env,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    USER_HOMES.set(child, env["HOME"]!);
-    child.once("exit", () => { fs.rmSync(env["HOME"]!, { recursive: true, force: true }); });
+    USER_HOMES.set(child, must(env["HOME"]));
+    child.once("exit", () => { fs.rmSync(must(env["HOME"]), { recursive: true, force: true }); });
     let stderr = "";
     let stdout = "";
     child.stderr.setEncoding("utf8");

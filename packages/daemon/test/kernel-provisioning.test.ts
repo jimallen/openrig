@@ -8,6 +8,7 @@ import { kernelAlreadyManaged, kernelStandingOf, kernelVariantOfRuntime, matchKe
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
+import { must } from "./helpers/must.js";
 
 const kernelDir = fileURLToPath(new URL("../specs/rigs/launch/kernel/", import.meta.url));
 function definition(file: string) {
@@ -58,11 +59,11 @@ describe("matchKernelSeat: a seat launches only when it matches its installed de
     for (const seat of seatsOfDual) {
       const found = matchKernelSeat(seat, definition(kernelVariantOfRuntime(seat.runtime)).pods);
       expect(found, seat.logicalId).not.toBeNull();
-      expect(`${found!.pod.id}.${found!.member.id}`).toBe(seat.logicalId);
+      expect(`${must(found).pod.id}.${must(found).member.id}`).toBe(seat.logicalId);
     }
   });
   const codex = definition("rig-codex-only.yaml").pods;
-  const agent = seatsOfDual.find((seat) => seat.logicalId === "operator.agent")!;
+  const agent = must(seatsOfDual.find((seat) => seat.logicalId === "operator.agent"));
   it("refuses a seat whose agent differs from the definition's", () => {
     expect(matchKernelSeat({ ...agent, agentRef: "local:agents/operator/other" }, codex)).toBeNull();
   });

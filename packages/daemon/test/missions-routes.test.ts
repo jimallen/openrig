@@ -33,6 +33,7 @@ import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js"
 import { missionsRoutes } from "../src/routes/missions.js";
 import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-store.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { must } from "./helpers/must.js";
 
 function buildApp(
   indexer: SliceIndexer,
@@ -230,9 +231,9 @@ describe("GET /api/missions/:missionId", () => {
       };
       expect(body.topology).not.toBeNull();
       expect(body.topology.specGraph).not.toBeNull();
-      expect(body.topology.specGraph!.specName).toBe("openrig-velocity");
-      expect(body.topology.specGraph!.specVersion).toBe("1.0");
-      expect(body.topology.specGraph!.nodes.length).toBeGreaterThan(0);
+      expect(must(body.topology.specGraph).specName).toBe("openrig-velocity");
+      expect(must(body.topology.specGraph).specVersion).toBe("1.0");
+      expect(must(body.topology.specGraph).nodes.length).toBeGreaterThan(0);
     });
 
     it("returns topology: { specGraph: null } when workflow_spec declared but spec NOT in cache", async () => {

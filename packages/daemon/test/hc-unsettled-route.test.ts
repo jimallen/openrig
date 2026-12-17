@@ -15,6 +15,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { transportRoutes, UNATTRIBUTED_OPERATOR } from "../src/routes/transport.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";
+import { must } from "./helpers/must.js";
 
 const PENDING: HcPendingSend = { version: 1, seat: "dev@rig", address: "t4", token: null, sendStartedAtMs: 1_600_000_000_000, preTurn: 0, preStatus: null, preReported: false, commandLed: false, preScreen: null, pasteEchoes: false };
 const MIN = 60_000;
@@ -106,12 +107,12 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
     const body = await res.json() as { entry: Record<string, unknown>; effect: string };
     expect(body.entry).toMatchObject({ outboxId: "old", deliveryState: "retired", retiredBy: "operator@rig", retirementReason: "looked: the text is there" });
     expect(body.effect).toMatch(/Nothing was sent/);
-    const stored = outbox.getById("old")!;
+    const stored = must(outbox.getById("old"));
     expect(stored).toMatchObject({ deliveryState: "retired", deliveryPath: "hc", ackEvidence: "waiting_on_person", retiredBy: "operator@rig" });
-    expect(Date.now() - Date.parse(stored.retiredAt!)).toBeLessThan(60_000);
+    expect(Date.now() - Date.parse(must(stored.retiredAt))).toBeLessThan(60_000);
     expect(body.entry["retiredAt"]).toBe(stored.retiredAtText); // the wire shows the stored text, not the Instant or nothing
     expect(typeof body.entry["retiredAt"]).toBe("string");
-    expect(JSON.parse(stored.ackDetail!)).toEqual(PENDING);
+    expect(JSON.parse(must(stored.ackDetail))).toEqual(PENDING);
     expect(outbox.listHcUnsettled()).toEqual([]);
     expect(calls).toEqual([]);
   });

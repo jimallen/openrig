@@ -25,6 +25,7 @@ import {
 } from "../src/domain/mission-control/mission-control-read-layer.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
   let db: Database.Database;
@@ -155,7 +156,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     });
 
     const result = await readLayer.readView("my-queue");
-    const row = result.rows[0]!;
+    const row = must(result.rows[0]);
     expect(row.qitemBody).toBe("Approve the release candidate after checking the phone notification path.");
     expect(row.qitemSummary).toContain("Approve the release candidate");
   });
@@ -175,7 +176,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
       const rows: CompactStatusRow[] = (await readLayer.readView(view)).rows;
       expect(rows.map((r) => r.qitemId).sort(), view).toEqual([damaged.qitemId, healthy.qitemId].sort());
       expect(rows.find((r) => r.qitemId === damaged.qitemId)?.unreadable, view).toEqual(["tags"]);
-      expect("unreadable" in rows.find((r) => r.qitemId === healthy.qitemId)!, view).toBe(false);
+      expect("unreadable" in must(rows.find((r) => r.qitemId === healthy.qitemId)), view).toBe(false);
     }
   });
 
@@ -186,7 +187,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     const rows: CompactStatusRow[] = (await readLayer.readView("recent-ships")).rows;
     expect(rows.map((r) => r.qitemId).sort()).toEqual([damaged.qitemId, healthy.qitemId].sort());
     expect(rows.find((r) => r.qitemId === damaged.qitemId)?.unreadable).toEqual(["tags"]);
-    expect("unreadable" in rows.find((r) => r.qitemId === healthy.qitemId)!).toBe(false);
+    expect("unreadable" in must(rows.find((r) => r.qitemId === healthy.qitemId))).toBe(false);
   });
 
   it("recent-ships caps at 10", async () => {

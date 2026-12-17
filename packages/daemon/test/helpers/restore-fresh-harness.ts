@@ -57,6 +57,7 @@ import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 import { inventoryOver } from "./seat-inventory.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./launch-generations.js";
+import { must } from "./must.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -165,7 +166,7 @@ export function createRestoreHarness(): RestoreHarness {
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     setSessionOption: vi.fn((name: string, key: string, value: string) => {
       if (!alive.has(name)) return Promise.resolve({ ok: false as const, code: "session_not_found", message: "no session" });
-      options.get(name)!.set(key, value);
+      must(options.get(name)).set(key, value);
       return Promise.resolve({ ok: true as const });
     }),
     clearSeatIdentity: vi.fn((name: string) => {
@@ -220,7 +221,7 @@ export function createRestoreHarness(): RestoreHarness {
         ...(opts?.record === false ? {} : { specSourcePath: linkSpec }),
       });
       if (!outcome.ok) throw new Error(`launch failed: ${JSON.stringify(outcome)}`);
-      const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+      const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
       delivered.length = 0;
       return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
     },

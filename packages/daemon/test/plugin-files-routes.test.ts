@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { pluginsRoutes } from "../src/routes/plugins.js";
 import { FILE_READ_TRUNCATION_BYTES } from "../src/domain/files/file-read.js";
+import { must } from "./helpers/must.js";
 
 interface TestEnv {
   root: string;
@@ -100,7 +101,7 @@ describe("PluginEntry.skillCount enrichment (slice 28)", () => {
     const body = (await res.json()) as { id: string; skillCount: number }[];
     const skinny = body.find((p) => p.id === "skinny");
     expect(skinny).toBeDefined();
-    expect(skinny!.skillCount).toBe(0);
+    expect(must(skinny).skillCount).toBe(0);
   });
 
   it("populates skillCount = N when plugin ships N skill folders", async () => {
@@ -111,7 +112,7 @@ describe("PluginEntry.skillCount enrichment (slice 28)", () => {
     const body = (await res.json()) as { id: string; skillCount: number }[];
     const core = body.find((p) => p.id === "openrig-core");
     expect(core).toBeDefined();
-    expect(core!.skillCount).toBe(3);
+    expect(must(core).skillCount).toBe(3);
   });
 
   it("populates skillCount on PluginDetail.entry too (detail endpoint parity)", async () => {
@@ -128,7 +129,7 @@ describe("PluginEntry.skillCount enrichment (slice 28)", () => {
     const res = await createApp(env.service).request("/api/plugins");
     const body = (await res.json()) as { id: string; skillCount: number }[];
     const core = body.find((p) => p.id === "core-with-stray");
-    expect(core!.skillCount).toBe(2);
+    expect(must(core).skillCount).toBe(2);
   });
 });
 

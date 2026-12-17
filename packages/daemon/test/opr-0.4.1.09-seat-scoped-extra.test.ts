@@ -15,6 +15,7 @@ import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function makeSettingsStore(policy: ClaudeCompactionPolicy): SettingsStore {
   return stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: vi.fn(() => policy) });
@@ -51,17 +52,17 @@ async function restorePromptFor(messageFilePath: string, seat: string): Promise<
   let now = 1_700_000_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
   await enforcer.maybeAutoCompact({ sessionName: seat, runtime: "claude-code", usedPercentage: 90 }); // prep
-  const attempt = enforcer.getPreparationState(seat)!;
+  const attempt = must(enforcer.getPreparationState(seat));
   expect(attempt).toMatchObject({ status: "waiting", occupantGeneration: "test-generation" });
   writeFile(attempt.mapPath + ".tmp", `# Restore map\n${attempt.marker}\n`);
   fs.renameSync(attempt.mapPath + ".tmp", attempt.mapPath);
   now += 61_000;
   expect(await enforcer.maybeAutoCompact({ sessionName: seat, runtime: "claude-code", usedPercentage: 95 })).toMatchObject({ triggered: true }); // /compact
-  expect(send.mock.calls.at(-1)![1]).toMatch(/^\/compact/);
+  expect(must(send.mock.calls.at(-1))[1]).toMatch(/^\/compact/);
   await enforcer.maybeAutoCompact({ sessionName: seat, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/t.jsonl" }); // turn_boundary
   await enforcer.maybeAutoCompact({ sessionName: seat, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/t.jsonl" }); // restore_prompt
   expect(send).toHaveBeenCalledTimes(4);
-  return send.mock.calls[send.mock.calls.length - 1]![1];
+  return must(send.mock.calls[send.mock.calls.length - 1])[1];
 }
 
 describe("OPR.0.4.1.09 — seat-scoped post-compaction extra (never inject wrong-seat state)", () => {

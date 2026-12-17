@@ -32,6 +32,7 @@ import {
 import { renderPairedMarkdownReport } from "./helpers/eval-paired-report.js";
 import { parseCodeModeOption, runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import type { TaskTokenLedger, TaskTokenMeasurement, TaskTokenSeatRef, TaskTokenWindow } from "./helpers/eval-ledger.js";
+import { must } from "./helpers/must.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const PAIRED_CASES_DIR = path.join(REPO_ROOT, "packages/test-system/evals/cases/paired");
@@ -183,7 +184,7 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
       "cm-on-edg-on": makeMeasurement(500, 250, 150, 25, 2),
     };
     const ledger: TaskTokenLedger = {
-      measure: (seat: TaskTokenSeatRef) => Promise.resolve(bySession[seat.sessionName]!),
+      measure: (seat: TaskTokenSeatRef) => Promise.resolve(must(bySession[seat.sessionName])),
     };
 
     const driverBoth = new FakePairedArmDriver(fixtures);
@@ -488,8 +489,8 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
         { defaultCasesDir: PAIRED_CASES_DIR, defaultFixtureReposRoot: PAIRED_FIXTURES_ROOT },
       );
       expect(cliRes.exitCode, cliRes.message).toBe(0);
-      expect(cliRes.report!.cells.filter((c) => c.runtime === "claude-code" && !c.codeMode && !c.excluded)).toHaveLength(6);
-      expect(cliRes.report!.cells.filter((c) => c.runtime === "claude-code" && c.codeMode && c.excluded)).toHaveLength(6);
+      expect(must(cliRes.report).cells.filter((c) => c.runtime === "claude-code" && !c.codeMode && !c.excluded)).toHaveLength(6);
+      expect(must(cliRes.report).cells.filter((c) => c.runtime === "claude-code" && c.codeMode && c.excluded)).toHaveLength(6);
       expect(existsSync(fixturesPath)).toBe(true);
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true });

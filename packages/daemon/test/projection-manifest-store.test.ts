@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 describe("ProjectionManifestStore — P20 atom 1 (mig-064)", () => {
   let db: Database.Database;
@@ -20,7 +21,7 @@ describe("ProjectionManifestStore — P20 atom 1 (mig-064)", () => {
   it("record → get returns the entry; lastHash returns the hash", () => {
     const s = new SqliteProjectionManifest(db);
     s.record({ targetPath: "/x/skill.md", lastHash: "h1", writtenAt: timeTextOf("T0"), sourceSpec: "spec-a", category: "skill" });
-    const e = s.get("/x/skill.md")!;
+    const e = must(s.get("/x/skill.md"));
     expect(e.lastHash).toBe("h1");
     expect(e.writtenAt.text).toBe("T0");
     expect(e.sourceSpec).toBe("spec-a");
@@ -33,7 +34,7 @@ describe("ProjectionManifestStore — P20 atom 1 (mig-064)", () => {
     s.record({ targetPath: "/x/skill.md", lastHash: "h1", writtenAt: timeTextOf("T0") });
     s.record({ targetPath: "/x/skill.md", lastHash: "h2", writtenAt: timeTextOf("T1") });
     expect(s.lastHash("/x/skill.md")).toBe("h2");
-    expect(s.get("/x/skill.md")!.writtenAt.text).toBe("T1");
+    expect(must(s.get("/x/skill.md")).writtenAt.text).toBe("T1");
   });
 
   it("records are per-target (distinct paths never collide)", () => {
@@ -62,7 +63,7 @@ describe("ProjectionManifestStore — P20 atom 1 (mig-064)", () => {
   it("optional fields default to null", () => {
     const s = new SqliteProjectionManifest(db);
     s.record({ targetPath: "/x", lastHash: "h", writtenAt: timeTextOf("T") });
-    const e = s.get("/x")!;
+    const e = must(s.get("/x"));
     expect(e.sourceSpec).toBeNull();
     expect(e.category).toBeNull();
   });

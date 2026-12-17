@@ -19,6 +19,7 @@ import {
   validateMarkdownAddressability,
   AddressResolutionError,
 } from "../src/domain/markdown-address.js";
+import { must } from "./helpers/must.js";
 
 const CORPUS = [
   "# Title", //                                  H1 — file-level, not addressable (Q1: H2+H3)
@@ -110,8 +111,8 @@ describe("parseMarkdownSections — code-fence-protected header tree", () => {
 
   it("spans terminate at the next SAME-OR-HIGHER header (Q1), own text at ANY header", () => {
     const sections = parseMarkdownSections(CORPUS);
-    const gettingStarted = sections.find((s) => s.headerPath.join("/") === "getting-started")!;
-    const install = sections.find((s) => s.headerPath.join("/") === "getting-started/install-the-cli")!;
+    const gettingStarted = must(sections.find((s) => s.headerPath.join("/") === "getting-started"));
+    const install = must(sections.find((s) => s.headerPath.join("/") === "getting-started/install-the-cli"));
     // getting-started runs to the line before "## Reference" (children included)...
     expect(gettingStarted.text).toContain("### Configure");
     expect(gettingStarted.text).not.toContain("## Reference");
@@ -197,7 +198,7 @@ describe("validateMarkdownAddressability — the compose gate", () => {
     // a top-level-looking address, silently.
     const text = "## 🚀\nparent body\n### kid\nkid body\n## real\nreal body\n";
     const sections = parseMarkdownSections(text);
-    const kid = sections.find((s) => s.title === "kid")!;
+    const kid = must(sections.find((s) => s.title === "kid"));
     expect(kid.headerPath).toEqual(["", "kid"]); // stays under its (unaddressable) parent
     expect(() => resolveAddress(text, ["kid"])).toThrow(AddressResolutionError); // no top-level reach
     const findings = validateMarkdownAddressability(text);

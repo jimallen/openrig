@@ -10,6 +10,7 @@ import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 A7 — the parked query, RED-first and both-sided (AM-3). At base no
 // surface answers "are we parked?" — these pins define the derived diagnosis with
@@ -62,7 +63,7 @@ describe("S19 A7 — the derived diagnosis, both park causes", () => {
     expect(d.activity.value).toBe("idle-at-prompt");
     expect(d.activity.confidence).toBe("oracle");
     expect(d.obligations.openCount).toBe(1);
-    expect(d.obligations.items[0]!.qitemId).toBe("qitem-1");
+    expect(must(d.obligations.items[0]).qitemId).toBe("qitem-1");
     expect(d.reason).toMatch(/idle/i);
   });
 
@@ -193,8 +194,8 @@ describe("S19 A7 — rig-level: 'are we parked?'", () => {
       listOpenObligations: (dest) => ({ rows: dest === "b@rig" ? [pendingRow] : [], limit: PARKED_OBLIGATION_LIMIT }),
     }, seats);
     expect(d.parked).toBe(true);
-    expect(d.seats.find((s) => s.seatNodeId === "node-2")!.parked).toBe(true);
-    expect(d.seats.find((s) => s.seatNodeId === "node-1")!.parked).toBe(false);
+    expect(must(d.seats.find((s) => s.seatNodeId === "node-2")).parked).toBe(true);
+    expect(must(d.seats.find((s) => s.seatNodeId === "node-1")).parked).toBe(false);
   });
 
   it("all seats working or clean → NOT parked; any indeterminate seat makes the RIG verdict indeterminate (never a false all-clear)", () => {

@@ -18,6 +18,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const quote = (s: string) => "'" + s.replace(/'/g, "'\"'\"'") + "'";
 
@@ -149,8 +150,8 @@ setInterval(() => {}, 1000);
       if (routing && longTmp) {
         // A short private staging path keeps the routed launch intact even when TMPDIR is deep.
         expect(send).toHaveBeenCalledTimes(1);
-        expect(Buffer.byteLength(send.mock.calls[0]![1])).toBeGreaterThanOrEqual(1024);
-        expect(await send.mock.results[0]!.value).toMatchObject({ ok: true });
+        expect(Buffer.byteLength(must(send.mock.calls[0])[1])).toBeGreaterThanOrEqual(1024);
+        expect(await must(send.mock.results[0]).value).toMatchObject({ ok: true });
       }
       if (routing) {
         expect(received.route).toMatchObject({ body: { instance: "intended", node: "fixture-node" },
@@ -161,7 +162,7 @@ setInterval(() => {}, 1000);
         // "Seat PATH head": the rig link, then the git worktree shim, ahead of everything the pane rc put first.
         const [owned, shim, ...rest] = received.route.PATH.split(":");
         expect(shim).toBe(path.join(temp, "instance", "rig-bin"));
-        expect(fs.readlinkSync(path.join(owned!, "rig"))).toBe(cli);
+        expect(fs.readlinkSync(path.join(must(owned), "rig"))).toBe(cli);
         expect(rest.join(":")).toBe(path.join(temp, "user-bin") + ":" + sessionEnv.PATH);
       }
       expect(received.cwd).toBe(cwd);

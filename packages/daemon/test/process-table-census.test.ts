@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { processTable } from "./helpers/process-table.js";
+import { must } from "./helpers/must.js";
 
 const dir = mkdtempSync(join(tmpdir(), "k90r-ps-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
@@ -52,10 +53,10 @@ function defaultBufferTableReads(source: string): number[] {
   const lines: number[] = [];
   source.split("\n").forEach((line, i) => {
     for (const m of line.matchAll(/spawnSync\(\s*"ps"\s*,\s*\[([^\]]*)\]([^)]*)\)/g)) {
-      const args = [...m[1]!.matchAll(/"([^"]*)"/g)].map((a) => a[1]!);
+      const args = [...must(m[1]).matchAll(/"([^"]*)"/g)].map((a) => must(a[1]));
       const wholeTable = args.some((a) => WHOLE_TABLE.test(a));
       const argColumn = args.some((a) => /\b(args|command|cmd)\b/.test(a));
-      if (wholeTable && argColumn && !(m[2]!).includes('maxBuffer')) lines.push(i + 1);
+      if (wholeTable && argColumn && !(must(m[2])).includes('maxBuffer')) lines.push(i + 1);
     }
   });
   return lines;
