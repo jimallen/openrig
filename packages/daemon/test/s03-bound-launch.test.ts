@@ -101,7 +101,7 @@ function fixture() {
   vi.spyOn(eventBus, "notifySubscribers").mockImplementation(() => undefined);
   const persistence = seatPersistence(db);
   const seatLifecycleStore = persistence.seatLifecycleStoreFor({ rigRepo, sessionRecords, eventBus, seatWriter });
-  const deps: Record<string,unknown> = { startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter, rigRepo, sessionRegistry, sessionRecords, ...persistence, seatLifecycleStore, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
+  const deps: Record<string,unknown> = { daemonStartedAt: new Date("2020-01-01T00:00:00.000Z"), startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter, rigRepo, sessionRegistry, sessionRecords, ...persistence, seatLifecycleStore, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
   // Use the production route constructor and its actual adapter/service wiring.
   const service = seatLifecycleService({ get: key => deps[key] });
   Reflect.set(service, "resolveSeat", () => ({ nodeId: "node", entry: { runtime: "claude-code", cwd } }));

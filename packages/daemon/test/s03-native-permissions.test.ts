@@ -180,7 +180,7 @@ describe("S03 future native permission selections (offline; no native effect cla
       const sessionRecords = new SqliteSessionRecords(f.db);
       const persistence = seatPersistence(f.db);
       const seatLifecycleStore = persistence.seatLifecycleStoreFor({ rigRepo: f.rigRepo, sessionRecords, eventBus: f.eventBus, seatWriter });
-      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter, sessionRecords, ...persistence, seatLifecycleStore })) c.set(key, value);
+      for (const [key, value] of Object.entries({ daemonStartedAt: new Date("2020-01-01T00:00:00.000Z"), rigRepo: f.rigRepo, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter, sessionRecords, ...persistence, seatLifecycleStore })) c.set(key, value);
       await next();
     });
     app.route("/api/seat", seatRoutes);

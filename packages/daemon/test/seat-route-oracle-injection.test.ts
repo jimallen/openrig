@@ -131,6 +131,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const writer = new InMemorySeats();
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
+      daemonStartedAt: new Date("2020-01-01T00:00:00.000Z"),
       startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {}, occupantInvalidator: invalidator,
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
@@ -145,6 +146,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const writer = new InMemorySeats();
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
+      daemonStartedAt: new Date("2020-01-01T00:00:00.000Z"),
       startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {},
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
@@ -158,6 +160,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: new InMemorySeats(), sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
+      daemonStartedAt: new Date("2020-01-01T00:00:00.000Z"),
       startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {},
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });

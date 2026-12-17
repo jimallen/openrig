@@ -519,6 +519,7 @@ function httpFixture(withOutbox = true) {
   const f=queueFixture();const app=new Hono();
   const { rigEdges } = createTestApp(f.db, { tmux: f.tmux });
   app.use("*",async(c,next)=>{
+    setContextValue(c,"daemonStartedAt",new Date("2020-01-01T00:00:00.000Z"));
     setContextValue(c,"rigEdges",rigEdges);
     setContextValue(c,"tmuxAdapter",f.tmux);setContextValue(c,"rigRepo",f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.db)));setContextValue(c,"launchObservations",new SqliteAppliedLaunchObservations(f.db));
     setContextValue(c,"seatStatusService",new SeatStatusService({rigRepo:f.rigRepo,eventLog:f.bus.eventLog,inventory:inventoryOver(f.db),nativePermissions:new NativePermissionStore(new SqliteNativePermissionRecords(f.db)),launchObservations:new SqliteAppliedLaunchObservations(f.db)}));
