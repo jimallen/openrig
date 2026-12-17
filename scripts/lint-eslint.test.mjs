@@ -2627,7 +2627,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 143);
+  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 144);
   const slice_workspaces_oi4t_23_99_files = [
     "packages/cli/src/commands/daemon.ts",
     "packages/cli/src/commands/ps.ts",
@@ -2740,6 +2740,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
     "packages/daemon/src/domain/health/health-checkpoints.ts",
     "packages/daemon/src/domain/health/health-detectors.ts",
     "packages/daemon/src/domain/host-memory-kill.ts",
+    "packages/daemon/src/domain/mission-control/mission-control-fleet-cli-capability.ts",
     "packages/daemon/src/domain/profile-resolver.ts",
     "packages/daemon/src/domain/queue-transition-log.ts",
     "packages/daemon/src/domain/queue-wake-ladder.ts",

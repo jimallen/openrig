@@ -5240,6 +5240,7 @@ export const PREFER_NULLISH_COALESCING_FILES = [
   "packages/daemon/src/domain/health/health-checkpoints.ts",
   "packages/daemon/src/domain/health/health-detectors.ts",
   "packages/daemon/src/domain/host-memory-kill.ts",
+  "packages/daemon/src/domain/mission-control/mission-control-fleet-cli-capability.ts",
   "packages/daemon/src/domain/profile-resolver.ts",
   "packages/daemon/src/domain/queue-transition-log.ts",
   "packages/daemon/src/domain/queue-wake-ladder.ts",

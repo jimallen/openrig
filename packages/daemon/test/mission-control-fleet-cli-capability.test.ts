@@ -203,7 +203,16 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
     });
   });
 
-  it.each(["", "unknown"])("field observations do not invent a version or accept an outdated claim with version %j", async (versionLabel) => {
+  it("maps empty, whitespace-only, and omitted versionLabel to unknown while trimming non-empty labels", async () => {
+    for (const versionLabel of [undefined, "", "   ", "\t\n "]) {
+      const probe = makeLocalCliCapabilityProbe(versionLabel === undefined ? {} : { versionLabel });
+      expect(await probe("rig-alpha")).toMatchObject({ cliVersionLabel: "unknown" });
+    }
+    const trimmedProbe = makeLocalCliCapabilityProbe({ versionLabel: "  0.6.3  " });
+    expect(await trimmedProbe("rig-alpha")).toMatchObject({ cliVersionLabel: "0.6.3" });
+  });
+
+  it.each(["", "   ", "unknown"])("field observations do not invent a version or accept an outdated claim with version %j", async (versionLabel) => {
     const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,

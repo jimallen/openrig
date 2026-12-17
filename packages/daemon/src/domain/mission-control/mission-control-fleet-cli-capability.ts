@@ -76,8 +76,9 @@ export function makeLocalCliCapabilityProbe(opts?: {
   versionOutdated?: boolean;
 }): (rigName: string) => Promise<CliCapabilityObservation> {
   const knownNodeFields = opts?.knownNodeFields;
+  const trimmedVersion = opts?.versionLabel?.trim();
   return () => Promise.resolve({
-    cliVersionLabel: opts?.versionLabel?.trim() || "unknown",
+    cliVersionLabel: trimmedVersion !== undefined && trimmedVersion.length > 0 ? trimmedVersion : "unknown",
     unsupportedFields: knownNodeFields === undefined ? null
       : MISSION_CONTROL_DESIRED_FIELDS.filter((field) => !knownNodeFields.has(field)),
     versionOutdated: opts?.versionOutdated,
