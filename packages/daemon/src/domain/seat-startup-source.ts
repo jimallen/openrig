@@ -307,8 +307,8 @@ export async function resolveFreshSeatStartup(
         ? `${untrustedSpecSourceRemedy(input.rigId)}${storedRefusal === null && input.storedEscapeGuidance ? ` Or ${input.storedEscapeGuidance}` : ""}`
         : undefined;
       const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedWithheld: storedReplayWithheld(storedRefusal) })
-        : read.guidance ? read.guidance : untrustedGuidance ? untrustedGuidance : storedRefusal === null ? input.refusalGuidance
-        : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${storedRefusal}), so rig seat launch --fresh --startup-from stored is refused too.`;
+        : (read.guidance !== undefined && read.guidance.length > 0 ? read.guidance : undefined) ?? untrustedGuidance ?? (storedRefusal === null ? input.refusalGuidance
+        : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${storedRefusal}), so rig seat launch --fresh --startup-from stored is refused too.`);
       return {
         ok: false,
         code: read.code,

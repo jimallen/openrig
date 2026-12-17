@@ -172,7 +172,8 @@ export class OperatingPostureService {
     if (ctx.projectId || ctx.missionId || ctx.workstreamId) {
       const workspace = this.files.realpath(this.workspaceRoot());
       // The same catalog and reader as work-install and the project reads.
-      const catalogPath = this.catalogPath?.() || join(workspace, "workspace.yaml");
+      const configuredCatalogPath = this.catalogPath?.();
+      const catalogPath = configuredCatalogPath !== undefined && configuredCatalogPath.length > 0 ? configuredCatalogPath : join(workspace, "workspace.yaml");
       let projectRoot = workspace;
       let selected: { id: string; root: string } | null;
       try { selected = selectCatalogProject(this.reader, catalogPath, ctx.projectId); }
@@ -195,7 +196,7 @@ export class OperatingPostureService {
         if (warnings.length) ctx.warnings = warnings;
       }
       if (selected) {
-        if (!ctx.projectId) ctx.projectId = selected.id;
+        if (ctx.projectId === undefined || ctx.projectId.length === 0) ctx.projectId = selected.id;
         projectRoot = selected.root;
         ctx.sources.push(catalogPath);
       }

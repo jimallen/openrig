@@ -116,7 +116,7 @@ export class SeatHandoverPlanner {
         status: statusResult.status,
         source: source.source,
         reason,
-        operator: input.operator?.trim() || null,
+        operator: input.operator !== null && input.operator !== undefined && input.operator.trim().length > 0 ? input.operator.trim() : null,
       }),
     };
   }
@@ -151,7 +151,7 @@ export function parseHandoverSource(source?: string | null, timing: "immediate" 
   if (!raw || raw === "default" || raw === "fresh") {
     return {
       ok: true,
-      source: { mode: "fresh", ref: null, raw: raw || "fresh", defaulted: !raw || raw === "default" },
+      source: { mode: "fresh", ref: null, raw: raw !== undefined && raw.length > 0 ? raw : "fresh", defaulted: !raw || raw === "default" },
     };
   }
 

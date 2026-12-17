@@ -240,13 +240,17 @@ function blockerText(rows: unknown, lead: "blocker" | "row" = "row"): string {
     .join("; ");
 }
 
+function nonEmpty(value: string | null | undefined): string | undefined {
+  return value !== null && value !== undefined && value.length > 0 ? value : undefined;
+}
+
 function stageText(slice: SliceFacts): string {
-  return slice.scope?.stage?.trim().toLowerCase() || "";
+  return slice.scope?.stage?.trim().toLowerCase() ?? "";
 }
 
 /** Declared work state — the slice file's own status word, verbatim. */
 function declaredText(slice: SliceFacts): string {
-  return slice.scope?.status?.trim().toLowerCase() || "no declared status";
+  return nonEmpty(slice.scope?.status?.trim().toLowerCase()) ?? "no declared status";
 }
 
 function seatShort(seat: unknown): string {
@@ -925,7 +929,7 @@ export function executionSliceStripLines(
   const unconfirmed = unconfirmedRungs.map((rung) => RUNG_WORD[rung]);
   const evidence = `${evidenceText(slice.cells, slice.rank)}${firstUnconfirmed ? ` · ${unconfirmed.join(" / ")} unconfirmed (${slice.cells[firstUnconfirmed].basis})` : ""}`;
   const liveWord = slice.lane ? str(activity["activity"], "claimed") : "no claimed lane";
-  const declaredWord = declared?.trim().toLowerCase() || "no declared status";
+  const declaredWord = nonEmpty(declared?.trim().toLowerCase()) ?? "no declared status";
   const next = (DECLARED_DONE.has(declaredWord) || declaredWord === "retired" || declaredWord === "deferred" || declaredWord === "closed-deferred") && !slice.lane
     ? `none — declared ${declaredWord}`
     : nextText(slice) ?? (slice.lane ? "in progress on the lane above" : "nothing the projection can sequence");

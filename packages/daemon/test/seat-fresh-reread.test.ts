@@ -424,7 +424,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     // OF-79 N2-2: no command changes the seat's recorded folder, so the refusal message must not offer it either.
     expect(!result.ok && result.message).toContain("Create the directory (preflight does not create it)");
     expect(!result.ok && result.message).not.toContain("change the seat");
-    const guidance = (!result.ok && result.guidance) || "";
+    const guidance = !result.ok ? (result.guidance ?? "") : "";
     expect(guidance).toContain(`Create the folder ${workdir}, then run the fresh launch again`);
     expect(guidance).not.toContain("change the seat");
     expect(guidance).not.toContain("run again with --startup-from stored");
@@ -445,7 +445,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
 
     expect(result).toMatchObject({ ok: false, code: "startup_source_unavailable" });
-    const guidance = (!result.ok && result.guidance) || "";
+    const guidance = !result.ok ? (result.guidance ?? "") : "";
     expect(guidance).toContain(`Fix ${workdir}: it is not a directory, then run the fresh launch again`);
     expect(guidance).not.toContain("Create the folder");
     expect(guidance).not.toContain("change the seat");

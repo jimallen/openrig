@@ -57,13 +57,14 @@ function parseArgs(argv: string[]): Args {
   if (missing.length) {
     fail(`missing required flag(s): ${missing.map((m) => "--" + m).join(", ")}`);
   }
+  const nonEmpty = (value: string | undefined): string | undefined => (value !== undefined && value.length > 0 ? value : undefined);
   return {
     slice: out["slice"] ?? "",
     surface: out["surface"] ?? "",
-    route: out["route"] || "/",
+    route: nonEmpty(out["route"]) ?? "/",
     outRoot: out["out-root"] ?? "",
-    chrome: out["chrome"] || undefined,
-    proofUrl: out["proof-url"] || undefined,
+    chrome: nonEmpty(out["chrome"]),
+    proofUrl: nonEmpty(out["proof-url"]),
   };
 }
 

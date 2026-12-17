@@ -100,9 +100,11 @@ export async function requestPendingRenewal(input: {
   if (!plan.plan.reason.trim()) return { ok: false, code: "missing_reason", message: "Missing required option: --reason <reason>" };
   if (!ports.create) return { ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." };
   const requestedAt = ports.now();
+  const trimmedRequestedBy = input.requestedBy?.trim();
+  const trimmedOperator = plan.plan.operator?.trim();
   const renewal: PendingRenewal = { id: ports.newId(), seat: plan.plan.currentOccupant, requestedAt: requestedAt.toISOString(),
     expiresAt: new Date(requestedAt.getTime() + withinMs).toISOString(), source: parsed.source.raw, reason: plan.plan.reason,
-    requestedBy: input.requestedBy?.trim() || plan.plan.operator?.trim() || "operator", state: "pending" };
+    requestedBy: (trimmedRequestedBy !== undefined && trimmedRequestedBy.length > 0 ? trimmedRequestedBy : undefined) ?? (trimmedOperator !== undefined && trimmedOperator.length > 0 ? trimmedOperator : undefined) ?? "operator", state: "pending" };
   ports.create(renewal);
   return { ok: true, renewal };
 }

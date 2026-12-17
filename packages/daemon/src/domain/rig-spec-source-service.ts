@@ -54,7 +54,7 @@ interface Declared { runtime: string | null; agentRef: string | null; profile: s
 /** Describe one difference without confusing an absent value with a name. */
 export function specSourceFieldDrift(field: "runtime" | "agent_ref" | "profile", declared: string | null | undefined, seat: string | null | undefined): string | null {
   if ((declared ?? null) === (seat ?? null)) return null;
-  return `${field} ${declared == null ? "not declared" : declared} (seat: ${seat == null ? "not set" : seat})`;
+  return `${field} ${declared ?? "not declared"} (seat: ${seat ?? "not set"})`;
 }
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
 type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; matchedHost: string | null; declared: (logicalId: LogicalId) => Declared | null }

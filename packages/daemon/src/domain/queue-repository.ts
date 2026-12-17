@@ -3740,7 +3740,7 @@ export class QueueRepository {
       states: opts?.state ? (Array.isArray(opts.state) ? opts.state : [opts.state]) : undefined,
       activeOnly: !!opts?.activeOnly, destinationSession: opts?.destinationSession, sourceSession: opts?.sourceSession,
       involving: opts?.asSession, rig: opts?.rig, tag: opts?.tag, targetRepo: opts?.targetRepo,
-      attention: false, limit, activeFirst: !!(opts?.rig || opts?.asSession || opts?.activeOnly),
+      attention: false, limit, activeFirst: Boolean(opts?.rig) || Boolean(opts?.asSession) || Boolean(opts?.activeOnly),
     }, opts?.compact ? "compact" : "full");
     const classify = this.listingDestinationClassifier();
     const items = rows.map((r) => {

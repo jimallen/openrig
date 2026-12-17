@@ -584,7 +584,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
               edgRole: evalCase.edgRole ?? null,
               runtime,
               codeMode,
-              pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+              pinnedModel: pinnedModels[runtime] !== undefined && pinnedModels[runtime].trim().length > 0 ? pinnedModels[runtime].trim() : "not_run",
             }),
           );
           continue;
@@ -615,7 +615,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     if (!activeRuntimes.has(runtime) || !pf) {
       budgets.push({
         runtime,
-        pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+        pinnedModel: pinnedModels[runtime] !== undefined && pinnedModels[runtime].trim().length > 0 ? pinnedModels[runtime].trim() : "not_run",
         ceilingTokens: budget.ceilingTokensByRuntime?.[runtime] ?? null,
         projectedTokens: null,
         measuredPhysicalTokens: null,

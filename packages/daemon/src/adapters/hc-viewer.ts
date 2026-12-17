@@ -77,8 +77,8 @@ export function cursorOfPaint(paint: string): { x: number; y: number } | null {
   let last: RegExpMatchArray | null = null;
   for (const match of paint.matchAll(CURSOR_POSITION)) last = match;
   if (!last) return null;
-  const row = Number(last[1] || "1");
-  const column = Number(last[2] || "1");
+  const row = Number(last[1] !== undefined && last[1].length > 0 ? last[1] : "1");
+  const column = Number(last[2] !== undefined && last[2].length > 0 ? last[2] : "1");
   return { x: Math.max(0, column - 1), y: Math.max(0, row - 1) };
 }
 

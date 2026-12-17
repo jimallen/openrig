@@ -101,7 +101,10 @@ export interface FrontDoorIo {
 }
 
 function envValue(env: NodeJS.ProcessEnv, current: string, legacy: string): string | undefined {
-  return env[current]?.trim() || env[legacy]?.trim() || undefined;
+  const currentValue = env[current]?.trim();
+  if (currentValue !== undefined && currentValue.length > 0) return currentValue;
+  const legacyValue = env[legacy]?.trim();
+  return legacyValue !== undefined && legacyValue.length > 0 ? legacyValue : undefined;
 }
 
 /**

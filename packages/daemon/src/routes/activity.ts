@@ -508,8 +508,10 @@ activityRoutes.get("/parked", (c) => {
   // disambiguate a ?seat=name@dup ref), an explicit seat coordinate carrying its @rig, or the
   // caller's own session identity — and NAME it in the response (AM-3: the scope that ran is part
   // of the answer). No resolvable scope is an honest refusal, never a silent fold of every rig.
-  const seatParam = c.req.query("seat") || undefined;
-  const rigParam = c.req.query("rig") || undefined;
+  const rawSeatParam = c.req.query("seat");
+  const seatParam = rawSeatParam !== undefined && rawSeatParam.length > 0 ? rawSeatParam : undefined;
+  const rawRigParam = c.req.query("rig");
+  const rigParam = rawRigParam !== undefined && rawRigParam.length > 0 ? rawRigParam : undefined;
   const callerSession = transportSenderSession(c);
   let scope: { rig: string; resolvedFrom: "seat-coordinate" | "query-param" | "caller-session" } | null = null;
   if (rigParam) {

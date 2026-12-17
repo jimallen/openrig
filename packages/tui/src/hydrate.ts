@@ -685,7 +685,9 @@ export async function hydrateSnapshot(
       ? await safe<RigSpecJsonRead>(`rig-spec(${rig.name})`, () => client.rigSpec(rig.id))
       : null;
     rigRow.authoredSpecName = spec?.name;
-    if (spec?.name) rigConsumers.set(spec.name, [...(rigConsumers.get(spec.name) ?? []), { rig: rig.name, host: instanceHealth?.selfHostId?.trim() || "local", status: rig.lifecycleState ?? "unknown" }]);
+    const selfHostId = instanceHealth?.selfHostId?.trim();
+    const localHostLabel = selfHostId !== undefined && selfHostId.length > 0 ? selfHostId : "local";
+    if (spec?.name) rigConsumers.set(spec.name, [...(rigConsumers.get(spec.name) ?? []), { rig: rig.name, host: localHostLabel, status: rig.lifecycleState ?? "unknown" }]);
     if (spec?.pods) {
       const refs = spec.pods.flatMap((p) =>
         (p.members ?? [])
@@ -699,7 +701,10 @@ export async function hydrateSnapshot(
   const aggHosts = agg?.hosts ?? [];
   const localHost: HostNode = {
     id: "local",
-    name: instanceHealth?.selfHostId?.trim() || "local",
+    name: (() => {
+      const id = instanceHealth?.selfHostId?.trim();
+      return id !== undefined && id.length > 0 ? id : "local";
+    })(),
     reachable: true,
     rigs,
   };
