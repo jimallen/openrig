@@ -290,8 +290,7 @@ function LibraryWorkflowReviewPage({ review }: { review: LibraryWorkflowReview }
   const [busy, setBusy] = useState(false);
 
   const isThisLensActive =
-    activeLens != null &&
-    activeLens.specName === review.name &&
+    activeLens?.specName === review.name &&
     activeLens.specVersion === review.version;
 
   const activate = async () => {

@@ -768,7 +768,7 @@ describe("slice source provenance", () => {
         const rows = [must(lines[at], `lines[${String(at)}]`)];
         for (let i = at + 1; i < lines.length; i++) {
           const next = lines[i];
-          if (!next || !next.text.startsWith("    ")) break;
+          if (!next?.text.startsWith("    ")) break;
           rows.push(next);
         }
         return rows;

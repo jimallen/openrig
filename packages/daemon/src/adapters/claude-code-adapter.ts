@@ -1403,7 +1403,7 @@ function isOwnedCollectorCommand(cmd: string): boolean {
     const decoded = tokens.map(unquoteSingleShellToken);
     if (decoded.some((value, index) => value === null || shellQuote(value) !== tokens[index])) return false;
     const [firstDecoded] = decoded;
-    return firstDecoded !== undefined && firstDecoded !== null && firstDecoded.endsWith(OWNED_COLLECTOR_SUFFIX);
+    return firstDecoded?.endsWith(OWNED_COLLECTOR_SUFFIX) ?? false;
   }
   const tokens = cmd.trim().split(/\s+/);
   const [cmdName, scriptToken] = tokens;

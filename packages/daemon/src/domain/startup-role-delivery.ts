@@ -14,7 +14,8 @@ export function classifyDeliveredRoleEvidence(results: readonly StartupDeliveryR
   if (roles.length > 1 || files.length > 1) return { kind: "ambiguous" };
   const [role] = roles;
   const [file] = files;
-  if (role === undefined || file === undefined || role !== file.absolutePath) return { kind: "incomplete" };
+  if (role === undefined || file === undefined) return { kind: "incomplete" };
+  if (role !== file.absolutePath) return { kind: "incomplete" };
   return { kind: "single", delivered: file };
 }
 

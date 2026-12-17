@@ -234,7 +234,7 @@ export function findTomlTable(lines: readonly string[], header: string): { heade
   let end = lines.length;
   for (let i = headerIndex + 1; i < lines.length; i++) {
     const line = lines[i];
-    if (atDocumentLevel[i] && line !== undefined && line.trim().startsWith("[")) { end = i; break; }
+    if (atDocumentLevel[i] && line?.trim().startsWith("[")) { end = i; break; }
   }
   return { headerIndex, end };
 }

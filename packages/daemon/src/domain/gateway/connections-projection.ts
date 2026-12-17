@@ -186,7 +186,7 @@ function latestVerification(home: string, digest: string | null, audit: Connecti
     for (const line of lines.reverse()) {
       if (!line.trim()) continue;
       const r = JSON.parse(line) as Partial<ChannelOperation> | null;
-      if (!r || r.action !== "verify" || r.subject !== "slack") continue;
+      if (r?.action !== "verify" || r.subject !== "slack") continue;
       if (!digest || r.before?.digest !== digest) return { ...empty, state: "changed" };
       if (typeof r.at !== "string" || !Number.isFinite(Date.parse(r.at))) return { ...empty, state: "indeterminate" };
       return { state: r.effect !== "observed" ? "indeterminate" : r.after?.ready === true ? "ready-at-check"

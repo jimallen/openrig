@@ -182,7 +182,7 @@ export function configLines(state: ViewState, snap: FleetSnapshot, width: number
     const field = /^( {2}[^:]+:\s+)(.*)$/.exec(line.text);
     // Settings/provenance prose is not an operational status. In particular,
     // "running application unverified" must not paint "running" as healthy.
-    return { ...line, segs: field && field[1] !== undefined && field[2] !== undefined
+    return { ...line, segs: field?.[1] !== undefined && field[2] !== undefined
       ? [{ text: field[1], token: "dim" as const }, { text: field[2], token: "bright" as const }]
       : [{ text: line.text, token: "bright" as const }] };
   });
