@@ -3234,6 +3234,8 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/running-name-facts-wiring.test.ts",
   "packages/daemon/test/runtime-verifier.hc.real.test.ts",
   "packages/daemon/test/s02-p3-worker.test.ts",
+  // workspaces-oi4t.23.121-r41fix
+  "packages/daemon/test/worktree-sweep-ggqr.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23). */
