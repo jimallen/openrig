@@ -1058,7 +1058,8 @@ function readShutdownReceipt(deps: LifecycleDeps, stateFile: string) {
 }
 
 function receiptMatchesState(receipt: DaemonShutdownReceipt | undefined, state: DaemonState, notBefore = Date.parse(state.startedAt)): receipt is DaemonShutdownReceipt {
-  return receipt?.pid === state.pid && Date.parse(receipt.startedAt) >= notBefore;
+  if (receipt === undefined) return false;
+  return receipt.pid === state.pid && Date.parse(receipt.startedAt) >= notBefore;
 }
 
 function isCleanShutdown(receipt: DaemonShutdownReceipt | undefined): boolean {

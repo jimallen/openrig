@@ -215,7 +215,9 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
     }
     case "project-source": {
       const project = state.project;
-      if (!project || snap.projectRead?.id !== project.id || snap.projectRead.root !== project.root) return { ...next, lastError: "Selected project read is pending" };
+      const projectRead = snap.projectRead;
+      if (!project || !projectRead) return { ...next, lastError: "Selected project read is pending" };
+      if (projectRead.id !== project.id || projectRead.root !== project.root) return { ...next, lastError: "Selected project read is pending" };
       const entry = snap.projects?.projects.find(p => p.id === project.id && p.root === project.root);
       const missionSource = state.scopesMission ? snap.projectSources?.[state.scopesMission] : null;
       const sliceDir = state.scopesSelected?.slice ?? snap.sliceDetailName;

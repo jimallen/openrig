@@ -612,4 +612,44 @@ describe("LibraryReview", () => {
     expect(screen.queryByTestId("context-pack-send-modal")).toBeNull();
     expect(fetchMock.mock.calls.map(([input]) => toUrl(input))).not.toContain("/api/mission-control/destinations");
   });
+
+  it("oi4t.23.466: workflow review with missing name and null activeLens does not crash", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
+      if (url === "/api/specs/library/active-lens") {
+        return Promise.resolve(new Response(JSON.stringify({ activeLens: null }), { status: 200 }));
+      }
+      if (url === "/api/specs/library/wf-malformed/review") {
+        return Promise.resolve(new Response(JSON.stringify({
+          kind: "workflow",
+          libraryEntryId: "wf-malformed",
+          version: "1",
+          purpose: "Malformed workflow payload missing name",
+          targetRig: null,
+          terminalTurnRule: "hot_potato",
+          rolesCount: 0,
+          stepsCount: 0,
+          isBuiltIn: false,
+          sourcePath: "/specs/workflows/wf-malformed.yaml",
+          cachedAt: "2026-05-04T00:00:00Z",
+          topology: { nodes: [], edges: [] },
+          steps: [],
+        }), { status: 200 }));
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(createAppTestRouter({
+      initialPath: "/specs/library/wf-malformed",
+      routes: [
+        { path: "/specs/library/wf-malformed", component: () => <LibraryReview entryId="wf-malformed" /> },
+      ],
+    }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("library-review-workflow")).toBeDefined();
+    });
+    expect(screen.getByText(/Malformed workflow payload missing name/)).toBeDefined();
+  });
 });
