@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // 39r49 row L358 (mutant M11_DROP_CONFIRM_ON_GONE): a seat removed from a live rig ends its open messages at once,
 // but while a message is in backoff the pump must first run one authoritative transcript lookup, so a prompt that
 // landed through a crashed hook is recorded as received and never returned to its sender as undeliverable.
@@ -113,7 +114,7 @@ describe("39r49 L358: a message to a seat removed from its rig confirms the tran
     w.messages.accept({ messageClass: "content", id: messageId("m-removed"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
     await w.pump.tick();
     expect(w.hopCalls).toHaveLength(1);
-    const nonce = w.messages.nonceOf(messageId("m-removed"))!;
+    const nonce = requirePresent(w.messages.nonceOf(messageId("m-removed")));
     w.fileIncludes.mockClear();
 
     // The prompt reached the transcript with no seen/ record; then the seat is removed from the live rig during backoff.

@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-8z5r3: the pinned pi model must resolve in a pi arm's environment before any arm starts (zero tokens).
 // U7e lost its whole pi arm at launch: `Model "ollamacloud/glm-5.2" not found`, with the operator's own pi listing it.
 import { execFileSync } from "node:child_process";
@@ -59,12 +60,12 @@ describe("piModelPreflight with a fake pi", () => {
     });
     expect(outcome).toEqual({ ok: true });
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.args).toEqual(["--offline", "--list-models", "glm-5.2"]);
-    expect(calls[0]!.env["PI_OFFLINE"]).toBe("1");
-    expect(calls[0]!.env["HOME"]).toBe(tmp);
-    expect(calls[0]!.env["PI_CODING_AGENT_DIR"]).toMatch(/eval-pi-model-preflight\/agent$/);
-    expect(calls[0]!.agentEntries).toEqual([path.join(dir, "auth.json")]);
-    expect(existsSync(path.dirname(path.dirname(calls[0]!.env["PI_CODING_AGENT_DIR"]!))), "the temporary seat state is removed").toBe(false);
+    expect(requirePresent(calls[0]).args).toEqual(["--offline", "--list-models", "glm-5.2"]);
+    expect(requirePresent(calls[0]).env["PI_OFFLINE"]).toBe("1");
+    expect(requirePresent(calls[0]).env["HOME"]).toBe(tmp);
+    expect(requirePresent(calls[0]).env["PI_CODING_AGENT_DIR"]).toMatch(/eval-pi-model-preflight\/agent$/);
+    expect(requirePresent(calls[0]).agentEntries).toEqual([path.join(dir, "auth.json")]);
+    expect(existsSync(path.dirname(path.dirname(requirePresent(requirePresent(calls[0]).env["PI_CODING_AGENT_DIR"])))), "the temporary seat state is removed").toBe(false);
   });
 
   it("refuses pi's empty answer although pi exits 0, naming the model and the fix", async () => {

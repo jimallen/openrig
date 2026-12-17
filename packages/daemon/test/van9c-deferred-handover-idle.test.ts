@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-van9c (+ workspaces-au7ty): a deferred handover (`rig seat handover --when-idle`) must
 // fire for an `agy` seat with resolved occupant generation and no turn hooks yet (e.g. a kernel `agy`
 // seat with `SessionStart` only and an empty idle prompt, where `status.json` self-report is absent or
@@ -349,10 +350,10 @@ describe("workspaces-van9c: private daemon repro & round-2 F1/F2/au7ty probes", 
     });
     try {
       const { deps, app } = daemon;
-      const runner = deps.pendingRenewalRunner!;
-      const store = deps.pendingRenewals!;
-      const activity = deps.agentActivityStore!;
-      const structural = deps.seatStructuralActivityService!;
+      const runner = requirePresent(deps.pendingRenewalRunner);
+      const store = requirePresent(deps.pendingRenewals);
+      const activity = requirePresent(deps.agentActivityStore);
+      const structural = requirePresent(deps.seatStructuralActivityService);
 
       const rig = deps.rigRepo.createRig("kernel");
       const node = deps.rigRepo.addNode(rig.id, logicalId("operator.agent"), { runtime: "agy" });
@@ -415,10 +416,10 @@ describe("workspaces-van9c: private daemon repro & round-2 F1/F2/au7ty probes", 
     });
     try {
       const { deps, app } = daemon;
-      const runner = deps.pendingRenewalRunner!;
-      const store = deps.pendingRenewals!;
-      const activity = deps.agentActivityStore!;
-      const structural = deps.seatStructuralActivityService!;
+      const runner = requirePresent(deps.pendingRenewalRunner);
+      const store = requirePresent(deps.pendingRenewals);
+      const activity = requirePresent(deps.agentActivityStore);
+      const structural = requirePresent(deps.seatStructuralActivityService);
 
       const rig = deps.rigRepo.createRig("kernel");
       const node = deps.rigRepo.addNode(rig.id, logicalId("operator.agent"), { runtime: "agy" });
@@ -480,10 +481,10 @@ describe("workspaces-van9c: private daemon repro & round-2 F1/F2/au7ty probes", 
     });
     try {
       const { deps, app } = daemon;
-      const runner = deps.pendingRenewalRunner!;
-      const store = deps.pendingRenewals!;
-      const activity = deps.agentActivityStore!;
-      const structural = deps.seatStructuralActivityService!;
+      const runner = requirePresent(deps.pendingRenewalRunner);
+      const store = requirePresent(deps.pendingRenewals);
+      const activity = requirePresent(deps.agentActivityStore);
+      const structural = requirePresent(deps.seatStructuralActivityService);
 
       const rig = deps.rigRepo.createRig("kernel");
       const node = deps.rigRepo.addNode(rig.id, logicalId("operator.agent"), { runtime: "agy" });
@@ -544,10 +545,10 @@ describe("workspaces-van9c: private daemon repro & round-2 F1/F2/au7ty probes", 
     });
     try {
       const { deps, app } = daemon;
-      const runner = deps.pendingRenewalRunner!;
-      const store = deps.pendingRenewals!;
-      const activity = deps.agentActivityStore!;
-      const structural = deps.seatStructuralActivityService!;
+      const runner = requirePresent(deps.pendingRenewalRunner);
+      const store = requirePresent(deps.pendingRenewals);
+      const activity = requirePresent(deps.agentActivityStore);
+      const structural = requirePresent(deps.seatStructuralActivityService);
 
       const rig = deps.rigRepo.createRig("openrig");
       const node = deps.rigRepo.addNode(rig.id, logicalId("build.impl2"), { runtime: "codex" });
@@ -608,10 +609,10 @@ describe("workspaces-van9c: private daemon repro & round-2 F1/F2/au7ty probes", 
     });
     try {
       const { deps, app } = daemon;
-      const runner = deps.pendingRenewalRunner!;
-      const store = deps.pendingRenewals!;
-      const activity = deps.agentActivityStore!;
-      const structural = deps.seatStructuralActivityService!;
+      const runner = requirePresent(deps.pendingRenewalRunner);
+      const store = requirePresent(deps.pendingRenewals);
+      const activity = requirePresent(deps.agentActivityStore);
+      const structural = requirePresent(deps.seatStructuralActivityService);
 
       const rig = deps.rigRepo.createRig("kernel");
       const node = deps.rigRepo.addNode(rig.id, logicalId("operator.agent"), { runtime: "agy" });

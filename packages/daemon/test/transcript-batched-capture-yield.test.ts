@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // #161: a batch's sessions write their transcripts in separate event-loop turns, so one chunk's 24 read, compare,
 // write and rename steps never run back to back in one task. Real timers: the yield is to the real loop.
 import { afterEach, expect, it } from "vitest";
@@ -106,17 +107,17 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
   expect(writtenOrder).toEqual(["mem0@rig"]);
   expect(gates).toHaveLength(1);
 
-  gates.shift()!();
+  requirePresent(gates.shift())();
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(writtenOrder).toEqual(["mem0@rig", "mem1@rig"]);
   expect(gates).toHaveLength(1);
 
-  gates.shift()!();
+  requirePresent(gates.shift())();
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(writtenOrder).toEqual(["mem0@rig", "mem1@rig", "mem2@rig"]);
   expect(gates).toHaveLength(1);
 
-  gates.shift()!();
+  requirePresent(gates.shift())();
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(gates).toHaveLength(0);
 });

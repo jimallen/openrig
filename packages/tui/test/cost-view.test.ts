@@ -193,9 +193,10 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     expect(post.status).toBe(200);
     const rawSummary = (await (await app.request("/api/graphs/summary")).json()) as EdgSummaryPayload;
     const populatedRead: CostRead = { status: await makeClient().usageCost(), edgSummary: await makeClient().graphsSummary() };
-    expect("summary" in populatedRead.edgSummary!).toBe(true);
-    if ("summary" in populatedRead.edgSummary!) {
-      expect(edgSummaryLines(populatedRead.edgSummary.summary)).toEqual(formatEdgSummaryLines(rawSummary).slice(1));
+    const edgSummary = requirePresent(populatedRead.edgSummary);
+    expect("summary" in edgSummary).toBe(true);
+    if ("summary" in edgSummary) {
+      expect(edgSummaryLines(edgSummary.summary)).toEqual(formatEdgSummaryLines(rawSummary).slice(1));
     }
     const rendered = text(populatedRead);
     for (const cliLine of formatEdgSummaryLines(rawSummary).slice(1)) {
@@ -229,3 +230,8 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
       .toContain("EDG graph counts unavailable:");
   });
 });
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null) throw new Error("Expected fixture value to be present");
+  return value;
+}

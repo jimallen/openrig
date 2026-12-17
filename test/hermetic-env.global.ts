@@ -39,7 +39,8 @@ export function setup(project?: TestProject): void {
     project.config.env ??= {};
     project.config.env["OPENRIG_TEST_WORKER_ISOLATED"] = String(project.config.isolate);
   }
-  if (!(ownsRegistry() && process.env[FIXTURE_REGISTRY_ENV] && fs.existsSync(process.env[FIXTURE_REGISTRY_ENV]!))) {
+  const registry = process.env[FIXTURE_REGISTRY_ENV];
+  if (!(ownsRegistry() && registry && fs.existsSync(registry))) {
     process.env[FIXTURE_REGISTRY_ENV] = fs.mkdtempSync(path.join(os.tmpdir(), ".openrig-test-fixture-registry-"));
     process.env[OWNER_ENV] = String(process.pid);
   }
@@ -62,7 +63,7 @@ export function teardown(): void {
 
 function teardownOnce(): void {
   // Read what the hc part needs first: the fixture part below may return early or clear the shared variables.
-  const hcRegistry = ownsHcScratchRegistry() ? process.env[HC_SCRATCH_REGISTRY_ENV]! : null;
+  const hcRegistry = ownsHcScratchRegistry() ? process.env[HC_SCRATCH_REGISTRY_ENV] : null;
   // Every step runs whatever an earlier one refused; teardown() sets the exit code for the one throw at the end.
   const failures: Error[] = [];
   try {

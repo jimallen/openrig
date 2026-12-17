@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // 39r49 L314 (workspaces-utzs F1/F2 fix): three pins for non-seat sender attribution that no test reached.
 //  - V10: a far send replayed under its deliveryId is the same message when both senders are non-seat attributions (routes/messages.ts send-far).
 //  - V11: an unsafe envelope label falls back to the configured operator label, not the OS user (reply-path.ts restampLocalSpoofedEnvelope).
@@ -49,7 +50,7 @@ const NEAR = "near-host";
 const FAST = { tickMs: 5, pauseRecheckMs: 5, backoffMs: [1, 1, 1] };
 
 const cleanups: (() => void)[] = [];
-afterEach(() => { while (cleanups.length > 0) cleanups.pop()!(); });
+afterEach(() => { while (cleanups.length > 0) requirePresent(cleanups.pop())(); });
 
 const post = (app: Hono, path: string, body: unknown, headers: Record<string, string> = {}) =>
   app.fetch(new Request(`http://far${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));

@@ -93,6 +93,11 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("workspaces-8fw0g: TUI Cost vi
     expect(flat).toContain("no usage samples yet: no seat has reported tokens or cost");
     expect(flat).toContain("This daemon doesn't serve EDG graph counts (no /api/graphs/summary: HTTP 404).");
     expect(flat).not.toContain("Could not refresh");
-    expect(h.answers!.served("GET /api/graphs/summary")).toBeGreaterThan(0);
+    expect(requirePresent(h.answers).served("GET /api/graphs/summary")).toBeGreaterThan(0);
   }, ROW_MS);
 });
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null) throw new Error("Expected fixture value to be present");
+  return value;
+}

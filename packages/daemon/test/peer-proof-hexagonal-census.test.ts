@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,7 +89,7 @@ describe("workspaces-43k2.70 (F702): seat-identity peer-proof domain stays trans
   });
 
   it("answerPeerProof returns domain outcome value objects (kind: proven | unknown-credential | malformed | no-connection)", () => {
-    const cred = SeatCredential.parse(`orseat1_${"A".repeat(20)}synthetic${"b".repeat(14)}`)!;
+    const cred = requirePresent(SeatCredential.parse(`orseat1_${"A".repeat(20)}synthetic${"b".repeat(14)}`));
     const key = PeerProofKey.fromCredential(cred);
     const nonce = PeerProofNonce.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i));
     const lookup = (name: string) => (name === key.name() ? key : null);
@@ -113,7 +114,7 @@ describe("workspaces-43k2.70 (F702): seat-identity peer-proof domain stays trans
   });
 
   it("peerProofVerdict evaluates transport-neutral PeerProofResponse outcomes without HTTP status numbers", () => {
-    const cred = SeatCredential.parse(`orseat1_${"A".repeat(20)}synthetic${"b".repeat(14)}`)!;
+    const cred = requirePresent(SeatCredential.parse(`orseat1_${"A".repeat(20)}synthetic${"b".repeat(14)}`));
     const key = PeerProofKey.fromCredential(cred);
     const nonce = PeerProofNonce.fromBytes(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
     const validProof = key.answer(nonce, ENDS);

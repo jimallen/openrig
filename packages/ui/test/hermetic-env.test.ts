@@ -12,7 +12,7 @@ describe("packages/ui hermetic test environment (workspaces-1hkf5)", () => {
     const home = process.env["OPENRIG_HOME"];
     expect(home).toBeTruthy();
     expect(home).not.toBe(PLANTED_HOME);
-    expect(fs.existsSync(path.join(home!, ".openrig-fixture"))).toBe(true);
+    expect(fs.existsSync(path.join(requirePresent(home), ".openrig-fixture"))).toBe(true);
     expect(process.env["OPENRIG_URL"]).toBeUndefined();
     expect(process.env["OPENRIG_PORT"]).toBeUndefined();
     expect(process.env["OPENRIG_HOST"]).toBeUndefined();
@@ -44,3 +44,8 @@ describe("packages/ui hermetic test environment (workspaces-1hkf5)", () => {
     expect(res.status, `stdout:\n${res.stdout}\nstderr:\n${res.stderr}`).toBe(0);
   }, 60_000);
 });
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null) throw new Error("Expected fixture value to be present");
+  return value;
+}

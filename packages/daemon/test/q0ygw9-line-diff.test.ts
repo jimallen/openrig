@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-q0ygw.9: differential oracle & unit tests for pure in-process line-diff.ts.
 // Compares diffHunks() byte-for-byte against `git diff --no-index -U<n>` (from the first "@@" on)
 // and lineCounts() against `git diff --no-index --numstat` under a clean env -i / private HOME / GIT_CONFIG_NOSYSTEM=1.
@@ -335,7 +336,7 @@ describe("workspaces-q0ygw.9 line-diff.ts — differential oracle against git di
       state ^= state << 5;
       return state >>> 0;
     };
-    const pick = <T>(arr: readonly T[]): T => arr[nextU32() % arr.length]!;
+    const pick = <T>(arr: readonly T[]): T => requirePresent(arr[nextU32() % arr.length]);
 
     const vocab = [
       "",

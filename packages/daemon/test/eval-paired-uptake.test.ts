@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 /**
  * workspaces-q0ygw.1.8: delivery-mode refusal and EDG uptake reporting in the paired cost evaluation.
  *
@@ -217,8 +218,8 @@ describe("workspaces-q0ygw.1.8: delivery and role flow from the driver and the c
       pinnedModels: { "claude-code": "m" },
     });
     expect(report.pairs).toHaveLength(1);
-    expect(report.pairs[0]!.edgOff.delivery).toEqual({ mode: "after_startup_turn", signal: "running_then_idle" });
-    expect(report.pairs[0]!.edgOn.delivery).toEqual({ mode: "unverified", reason: "driver_error" });
+    expect(requirePresent(report.pairs[0]).edgOff.delivery).toEqual({ mode: "after_startup_turn", signal: "running_then_idle" });
+    expect(requirePresent(report.pairs[0]).edgOn.delivery).toEqual({ mode: "unverified", reason: "driver_error" });
     expect(report.cells.map((c) => c.edgRole)).toEqual(["negative_control"]);
   });
 

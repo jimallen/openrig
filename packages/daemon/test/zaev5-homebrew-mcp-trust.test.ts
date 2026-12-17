@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-zaev5 (lane=irreversible, verify-sec threat line):
 // Rule A: on darwin, MCP server binaries inside the verified link-free Apple Silicon Homebrew prefix
 //   (`/opt/homebrew`, matched by dev:ino, never env/caller input; Intel layout fails closed) are not refused
@@ -107,7 +108,7 @@ function virtualIo(
     readBytes: () => Buffer.alloc(0),
     guardedRead: NODE_PATH_JUDGE_IO.guardedRead,
   };
-  if (opts.platform !== undefined) io.platform = () => opts.platform!;
+  if (opts.platform !== undefined) io.platform = () => requirePresent(opts.platform);
   return io;
 }
 

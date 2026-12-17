@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-rpg53: composition-root wiring: startup.ts builds HostInotifyWatchService on the real /proc reader, the shared
 // owner lookup and queue sink, and index.ts starts it post-bind and stops it on shutdown.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -31,7 +32,7 @@ describe("host inotify watch wiring (startup.ts & index.ts)", () => {
       vi.stubEnv("OPENRIG_HOST_MEMORY_WATCH_KILL", "0");
       const { deps } = await createDaemon({ dbPath: ":memory:" });
       expect(deps.hostInotifyWatch).toBeDefined();
-      const outcome = await deps.hostInotifyWatch!.runOnce();
+      const outcome = await requirePresent(deps.hostInotifyWatch).runOnce();
       expect(outcome.ran).toBe(true);
       if (!outcome.ran) return;
       if (process.platform !== "linux") {

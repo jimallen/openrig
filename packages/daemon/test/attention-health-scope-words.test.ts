@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-9cx (1) — the Feed's health update scope is daemon prose the TUI prints as served. It named a seat by its rig and node
 // ULIDs ("instance health · seat / 01M7WME0… / 01M7WME0…"); an operator reads names. Each scope kind is worded from the records the
 // daemon already holds: the seat's session, the rig's name, the project and mission ids (already names). An id that no record names
@@ -90,7 +91,7 @@ it("a rig's health scope names the rig", async () => {
 it("keeps informational health records out of the attention feed", async () => {
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const service = new HealthProjectionService([{ read: () => [observation({ type: "rig", rigId: mintRigId(RIG) }, "material")] }]);
-  const material = service.records()[0]!;
+  const material = requirePresent(service.records()[0]);
   vi.spyOn(service, "records").mockReturnValue([material, { ...material, id: "informational", severity: "info" }]);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {

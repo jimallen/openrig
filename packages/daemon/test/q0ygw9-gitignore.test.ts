@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-q0ygw.9: differential oracle & unit tests for pure in-process gitignore.ts.
 // Compares parseIgnore() + isIgnored() against real `git check-ignore --no-index -v` across
 // comments, escapes, trailing spaces, negation, dir-only "/", anchoring, "**", character classes,
@@ -76,7 +77,7 @@ function runCheckIgnoreBatch(repo: string, batch: readonly OracleCase[], out: Ma
   // With `-v -n -z`, git outputs 4 NUL-separated fields per input path: <source>\0<linenum>\0<pattern>\0<pathname>\0
   const parts = stdout.split("\0");
   for (let i = 0; i < batch.length; i++) {
-    const c = batch[i]!;
+    const c = requirePresent(batch[i]);
     const matchedPattern = parts[i * 4 + 2] ?? "";
     const ignored = matchedPattern.length > 0 && !matchedPattern.startsWith("!");
     out.set(`${c.relPath}|${c.isDir ? "D" : "F"}`, ignored);

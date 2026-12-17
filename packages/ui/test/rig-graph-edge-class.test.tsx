@@ -62,8 +62,8 @@ describe("RigGraph non-animated edge className (workspaces-39r49, L494)", () => 
       expect(capturedEdges.some((list) => list.length === 1)).toBe(true);
     });
     // First render animates (shouldAnimate=true) and its useEffect marks rig-1 animated.
-    const animated = capturedEdges.find((list) => list.length === 1)!;
-    expect(animated[0]!.className).toBe("edge-draw-in");
+    const animated = requirePresent(capturedEdges.find((list) => list.length === 1));
+    expect(requirePresent(animated[0]).className).toBe("edge-draw-in");
 
     // Second render for the same rig has shouldAnimate=false; inherited className must stay deleted.
     capturedEdges.length = 0;
@@ -71,8 +71,13 @@ describe("RigGraph non-animated edge className (workspaces-39r49, L494)", () => 
     await waitFor(() => {
       expect(capturedEdges.some((list) => list.length === 1)).toBe(true);
     });
-    const nonAnimated = capturedEdges.at(-1)!;
-    expect(nonAnimated[0]!.className).toBeUndefined();
-    expect("className" in nonAnimated[0]!).toBe(false);
+    const nonAnimated = requirePresent(capturedEdges.at(-1));
+    expect(requirePresent(nonAnimated[0]).className).toBeUndefined();
+    expect("className" in requirePresent(nonAnimated[0])).toBe(false);
   });
 });
+
+function requirePresent<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null) throw new Error("Expected fixture value to be present");
+  return value;
+}

@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 // workspaces-q0ygw.9: differential oracle & unit tests for pure in-process git-index.ts.
 // Compares parseIndex() against real `git ls-files -s --debug` across index v2, v3 (intent-to-add, skip-worktree),
 // v4 (prefix compression + UTF-8), sha1 & sha256, conflict stages 1-3, symlinks, executables, gitlinks,
@@ -72,17 +73,17 @@ function parseGitLsFilesDebug(cwd: string): GitLsFilesDebugEntry[] {
   const result: GitLsFilesDebugEntry[] = [];
   let i = 0;
   while (i < lines.length) {
-    const header = lines[i]!;
+    const header = requirePresent(lines[i]);
     if (!header) {
       i++;
       continue;
     }
     const headerMatch = /^([0-7]{6}) ([0-9a-f]{40,64}) ([0-3])\t(.+)$/.exec(header);
     if (!headerMatch) throw new Error(`unexpected ls-files header: ${header}`);
-    const mode = headerMatch[1]!;
-    const idHex = headerMatch[2]!;
-    const stage = Number(headerMatch[3]!);
-    const entryPath = headerMatch[4]!;
+    const mode = requirePresent(headerMatch[1]);
+    const idHex = requirePresent(headerMatch[2]);
+    const stage = Number(requirePresent(headerMatch[3]));
+    const entryPath = requirePresent(headerMatch[4]);
 
     let ctimeSec = 0;
     let ctimeNsec = 0;
@@ -96,24 +97,24 @@ function parseGitLsFilesDebug(cwd: string): GitLsFilesDebugEntry[] {
     let flagsHex = 0;
 
     i++;
-    while (i < lines.length && lines[i]!.startsWith("  ")) {
-      const line = lines[i]!.trim();
+    while (i < lines.length && requirePresent(lines[i]).startsWith("  ")) {
+      const line = requirePresent(lines[i]).trim();
       let m = /^ctime: (\d+):(\d+)$/.exec(line);
       if (m) {
-        ctimeSec = Number(m[1]!);
-        ctimeNsec = Number(m[2]!);
+        ctimeSec = Number(requirePresent(m[1]));
+        ctimeNsec = Number(requirePresent(m[2]));
       } else if ((m = /^mtime: (\d+):(\d+)$/.exec(line))) {
-        mtimeSec = Number(m[1]!);
-        mtimeNsec = Number(m[2]!);
+        mtimeSec = Number(requirePresent(m[1]));
+        mtimeNsec = Number(requirePresent(m[2]));
       } else if ((m = /^dev: (\d+)\s+ino: (\d+)$/.exec(line))) {
-        dev = Number(m[1]!);
-        ino = Number(m[2]!);
+        dev = Number(requirePresent(m[1]));
+        ino = Number(requirePresent(m[2]));
       } else if ((m = /^uid: (\d+)\s+gid: (\d+)$/.exec(line))) {
-        uid = Number(m[1]!);
-        gid = Number(m[2]!);
+        uid = Number(requirePresent(m[1]));
+        gid = Number(requirePresent(m[2]));
       } else if ((m = /^size: (\d+)\s+flags: ([0-9a-f]+)$/.exec(line))) {
-        size = Number(m[1]!);
-        flagsHex = parseInt(m[2]!, 16);
+        size = Number(requirePresent(m[1]));
+        flagsHex = parseInt(requirePresent(m[2]), 16);
       }
       i++;
     }
@@ -140,8 +141,8 @@ function parseGitLsFilesDebug(cwd: string): GitLsFilesDebugEntry[] {
 function assertEntriesMatchGit(actual: readonly IndexEntry[], expected: readonly GitLsFilesDebugEntry[]): void {
   expect(actual.length).toBe(expected.length);
   for (let i = 0; i < actual.length; i++) {
-    const a = actual[i]!;
-    const e = expected[i]!;
+    const a = requirePresent(actual[i]);
+    const e = requirePresent(expected[i]);
     expect(a.path).toBe(e.path);
     expect(a.mode).toBe(e.mode);
     expect(a.id.hex).toBe(e.idHex);
@@ -378,7 +379,7 @@ describe("workspaces-q0ygw.9 git-index.ts — refusals, verify_path & purity", (
 
     // 1-bit flip fails checksum verification.
     const flipped = Buffer.from(valid);
-    flipped[flipped.length - 1] = (flipped[flipped.length - 1]! ^ 0x01) & 0xff;
+    flipped[flipped.length - 1] = (requirePresent(flipped[flipped.length - 1]) ^ 0x01) & 0xff;
     expect(() => parseIndex(flipped, "sha1")).toThrow(GitReadError);
     try {
       parseIndex(flipped, "sha1");
