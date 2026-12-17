@@ -26,6 +26,7 @@ import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { must } from "./must.js";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 export const DAEMON_ROOT = path.join(REPO_ROOT, "packages/daemon");
@@ -534,7 +535,7 @@ export function parseBaseline(text: string): BaselineEntry[] {
     if (line === "" || line.startsWith("#")) return;
     const m = BASELINE_LINE.exec(line);
     if (!m) throw new Error(`${path.relative(REPO_ROOT, BASELINE_PATH)}:${String(i + 1)}: malformed line (want "<file> <target> <value|type> <upstream|fork>"): ${line}`);
-    const entry: BaselineEntry = { file: m[1]!, target: m[2]!, kind: m[3] as ImportKind, origin: m[4] as Origin, lineNo: i + 1 };
+    const entry: BaselineEntry = { file: must(m[1]), target: must(m[2]), kind: m[3] as ImportKind, origin: m[4] as Origin, lineNo: i + 1 };
     const prev = entries[entries.length - 1];
     if (prev && violationKey(prev).localeCompare(violationKey(entry)) >= 0) {
       throw new Error(`${path.relative(REPO_ROOT, BASELINE_PATH)}:${String(i + 1)}: out of order or duplicate (lines are sorted by "<file> <target> <kind>", one per triple): ${line}`);
@@ -647,7 +648,7 @@ export function attributeToUpstream(violations: readonly Violation[], ...upstrea
     if (!cache.has(v.file)) {
       cache.set(v.file, upstreamSources.flatMap((source) => source(v.file).flatMap((copy) => violationsInSource(copy.path, copy.text).violations)));
     }
-    const owned = cache.get(v.file)!.some((u) => u.target === v.target && KIND_RANK[u.kind] >= KIND_RANK[v.kind]);
+    const owned = must(cache.get(v.file)).some((u) => u.target === v.target && KIND_RANK[u.kind] >= KIND_RANK[v.kind]);
     (owned ? upstream : fork).push(v);
   }
   return { upstream, fork };
@@ -771,7 +772,7 @@ export function gitRemotes(): Record<string, string> {
   const remotes: Record<string, string> = {};
   for (const line of out.split("\n")) {
     const m = /^remote\.(.+)\.url (.+)$/.exec(line.trim());
-    if (m) remotes[m[1]!] = m[2]!;
+    if (m) remotes[must(m[1])] = must(m[2]);
   }
   return remotes;
 }

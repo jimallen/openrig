@@ -13,6 +13,7 @@ import {
 } from "../src/domain/connection-ownership.js";
 import { verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
+import { must } from "./helpers/must.js";
 
 const SEAT_CRED = "synthetic-fz4r-seat-credential";
 
@@ -173,7 +174,10 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           lastClientPort = conn.local.port;
           return ownership.ownedByCurrentUser(conn, timeoutMs);
         },
-        inspect: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0], timeoutMs?: number) => ownership.inspect!(conn, timeoutMs),
+        inspect: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0], timeoutMs?: number) => {
+          if (!ownership.inspect) throw new Error("Expected ownership.inspect");
+          return ownership.inspect(conn, timeoutMs);
+        },
         lastInspection: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0]) => ownership.lastInspection?.(conn),
       };
       const guarded = verifiedLocalFetch(fetch, wrappedOwnership, { isLocal: () => true }, false);
@@ -236,10 +240,10 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       expect(seenTimeouts.length).toBeGreaterThanOrEqual(3);
       for (const t of seenTimeouts) {
         expect(typeof t).toBe("number");
-        expect(t!).toBeGreaterThan(0);
-        expect(t!).toBeLessThanOrEqual(budgetMs);
+        expect(must(t)).toBeGreaterThan(0);
+        expect(must(t)).toBeLessThanOrEqual(budgetMs);
       }
-      expect(seenTimeouts[seenTimeouts.length - 1]!).toBeLessThan(simulatedLsofLatencyMs);
+      expect(must(seenTimeouts[seenTimeouts.length - 1])).toBeLessThan(simulatedLsofLatencyMs);
       // Total elapsed stays capped near the configured budget rather than overshooting.
       expect(elapsed).toBeLessThan(3_800);
     } finally {
@@ -366,7 +370,10 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
             lastClientPort = conn.local.port;
             return inner.ownedByCurrentUser(conn);
           },
-          inspect: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.inspect!(conn),
+          inspect: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => {
+            if (!inner.inspect) throw new Error("Expected inner.inspect");
+            return inner.inspect(conn);
+          },
           lastInspection: (conn: Parameters<typeof inner.ownedByCurrentUser>[0]) => inner.lastInspection?.(conn),
         };
         const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);

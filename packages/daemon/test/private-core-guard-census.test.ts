@@ -28,6 +28,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HC_CORE_AUTOSTART, startsHcCore } from "../../cli/src/tmux-health.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 6.7 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(6_700) });
 
@@ -50,9 +51,11 @@ function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
 const START_HELPERS = ["hcServerUntilUp", "hcServerUntilUpResult"];
 const calleeName = (call: ts.CallExpression): string | null => ts.isIdentifier(call.expression) ? call.expression.text
   : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : null;
-const startsServer = (arg: ts.Expression): boolean => ts.isArrayLiteralExpression(arg) && arg.elements.length >= 2
-  && ts.isStringLiteral(arg.elements[0]!) && arg.elements[0].text === "server"
-  && ts.isStringLiteral(arg.elements[1]!) && ["start", "restart"].includes(arg.elements[1].text);
+const startsServer = (arg: ts.Expression): boolean => {
+  if (!ts.isArrayLiteralExpression(arg) || arg.elements.length < 2) return false;
+  const [first, second] = arg.elements;
+  return Boolean(first && second && ts.isStringLiteral(first) && first.text === "server" && ts.isStringLiteral(second) && ["start", "restart"].includes(second.text));
+};
 const SPAWNS = ["spawn", "spawnSync", "execFile", "execFileSync"];
 const HC_PROGRAM = /^(?:this\.)?(?:HC|hc)!?$|^["'`]hc["'`]$/;
 const words = (arg: ts.Expression | undefined): string[] => arg && ts.isArrayLiteralExpression(arg)
@@ -93,7 +96,7 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
     if (name === "arm" && ts.isPropertyAccessExpression(n.expression)) arms.push({ holder: n.expression.expression.getText(source), at: n.getStart(source) });
     const isHelper = name !== null && START_HELPERS.includes(name);
     if (!isHelper && !n.arguments.some(startsServer) && !autostartsCore(n, name, source)) return;
-    let env: string | null = isHelper && n.arguments.length >= 2 && !ts.isArrowFunction(n.arguments[0]!) ? n.arguments[1]!.getText(source) : null;
+    let env: string | null = isHelper && n.arguments.length >= 2 && !ts.isArrowFunction(must(n.arguments[0])) ? must(n.arguments[1]).getText(source) : null;
     for (const arg of n.arguments) {
       if (!ts.isObjectLiteralExpression(arg)) continue;
       for (const prop of arg.properties) {
@@ -103,7 +106,7 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
     }
     starts.push({ line: source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1, env, at: n.getStart(source) });
   });
-  const resolve = (env: string): string => { for (let i = 0; i < 8 && alias.has(env); i++) env = alias.get(env)!; return env; };
+  const resolve = (env: string): string => { for (let i = 0; i < 8 && alias.has(env); i++) env = must(alias.get(env)); return env; };
   return starts.map(({ line, env, at }) => ({ line, env, guarded: env !== null && guards.some((g) => resolve(g.env) === resolve(env)
     && arms.some((a) => a.holder === g.holder && g.at < a.at && a.at < at)) }));
 }

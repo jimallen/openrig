@@ -16,6 +16,7 @@ import {
 } from "../src/domain/connection-ownership.js";
 import { PeerUidUnverifiedError, verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
+import { must } from "./helpers/must.js";
 
 const SEAT_CRED = "synthetic-ng4h-seat-credential";
 
@@ -51,7 +52,7 @@ async function startPrivateListener(): Promise<{
 function toProcHexIPv4(ip: string, port: number): string {
   const octets = ip.split(".").map((part) => Number(part));
   // Little-endian hex word matching /proc/net/tcp on x86_64/arm64 Linux.
-  const addrHex = [octets[3]!, octets[2]!, octets[1]!, octets[0]!]
+  const addrHex = [must(octets[3]), must(octets[2]), must(octets[1]), must(octets[0])]
     .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
     .join("");
   const portHex = port.toString(16).padStart(4, "0").toUpperCase();
@@ -248,7 +249,7 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
       expect(caught.attempts).toBe(calls);
       expect(caught.budgetMs).toBe(budgetMs);
       expect(typeof caught.elapsedMs).toBe("number");
-      expect(caught.elapsedMs!).toBeGreaterThanOrEqual(budgetMs - 20);
+      expect(must(caught.elapsedMs)).toBeGreaterThanOrEqual(budgetMs - 20);
       expect(caught.message).toMatch(new RegExp(`tried ${String(calls)} attempts over \\d+ms \\(budget ${String(budgetMs)}ms\\)`));
       expect(listener.received).toEqual([]);
     } finally {

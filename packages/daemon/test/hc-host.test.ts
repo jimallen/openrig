@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName, seatEnvironment } from "../src/adapters/hc-host.js";
+import { must } from "./helpers/must.js";
 
 class FakeClient extends HcClient {
   private readonly answer: () => unknown;
@@ -161,22 +162,22 @@ describe("HcHost.createSession", () => {
     await expect(host.createSession("qa@rig", "/w", seatEnv)).resolves.toEqual({ ok: true });
     // OF-280: the run is preceded by one read of the seat's previous terminal (its placement); that read is pinned in hc-seat-placement-carry-census.test.ts.
     expect(client.calls.map(([m]) => m)).toEqual(["terminal.get", "terminal.run"]);
-    const [method, params] = client.calls[1]!;
+    const [method, params] = must(client.calls[1]);
     expect(method).toBe("terminal.run");
     expect(params).toMatchObject({ name: hcTerminalName("qa@rig"), cwd: "/w", labels: { "openrig.seat": "qa@rig" }, no_parent: true, no_notify: true, outlive_parent: true });
     expect(params).not.toHaveProperty("keep");
-    const argv = params!["argv"] as string[];
+    const argv = must(params)["argv"] as string[];
     expect(argv[0]).toBe("env");
     expect(argv.slice(-2)).toEqual(["/bin/zsh", "-l"]);
     expect(argv.join(" ")).toContain("-u CLAUDECODE");
     expect(argv.join(" ")).not.toContain("s3cret");
-    expect(params!["env"]).toMatchObject({ API_KEY: "s3cret" });
+    expect(must(params)["env"]).toMatchObject({ API_KEY: "s3cret" });
   });
   it("does not state the daemon's operator bearer to the seat, in env or argv, and unsets it for the core's side", async () => {
     const client = new FakeClient(() => terminal("live"));
     const host = new HcHost(client, { daemonEnv: { SHELL: "/bin/zsh", OPENRIG_AUTH_BEARER_TOKEN: "op-secret", OPENRIG_TERMINAL_BEARER_TOKEN: "t-secret" } });
     await host.createSession("qa@rig", "/w", seatEnv);
-    const params = client.calls.find(([m]) => m === "terminal.run")![1]!;
+    const params = must(must(client.calls.find(([m]) => m === "terminal.run"))[1]);
     expect(JSON.stringify(params)).not.toContain("-secret");
     expect((params["argv"] as string[]).join(" ")).toContain("-u OPENRIG_AUTH_BEARER_TOKEN");
     expect((params["argv"] as string[]).join(" ")).toContain("-u OPENRIG_TERMINAL_BEARER_TOKEN");

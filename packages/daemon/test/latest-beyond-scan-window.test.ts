@@ -27,6 +27,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -49,7 +50,7 @@ function seat() {
   const hook = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code" }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();
-    return store.recordHookEvent(body!);
+    return store.recordHookEvent(must(body));
   };
   /** `n` parallel Read calls of the same message, each start and end relayed late: stamped at `stampedMs`, before the prompt. */
   const lateReads = (n: number, stampedMs: number) => {
@@ -58,10 +59,10 @@ function seat() {
       hook({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: `toolu_read_${String(i)}` }, stampedMs + 100 + i);
     }
   };
-  const posture = async (ms: number) => (await attachAgentActivity(
+  const posture = async (ms: number) => must(must((await attachAgentActivity(
     [stubOf<Parameters<typeof attachAgentActivity>[0][number]>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
     { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },
-  ))[0]!.seatPosture!;
+  ))[0]).seatPosture);
   return { db, nodeId: node.id, store, hook, lateReads, posture, ports: activityBackedPorts(store) };
 }
 
@@ -128,7 +129,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
     s.hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, 6_000);
     s.hook({ hook_event_name: "Notification", notification_type: "permission_prompt" }, 8_500);   // Bash's own approval prompt
     expect(s.store.getLatestRecorded(s.nodeId)).toMatchObject({ rawEvent: "Notification", state: "needs_input" });
-    expect(s.store.getLatestRecorded(s.nodeId)!.dialog).toBeUndefined();
+    expect(must(s.store.getLatestRecorded(s.nodeId)).dialog).toBeUndefined();
     expect(s.ports.stillAsking(s.nodeId, null)).toBe(false);
   });
 
@@ -150,7 +151,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
     s.lateReads(13, 1_000);
     s.hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, 30_000);   // answered; the model went on
     s.hook({ hook_event_name: "Notification", notification_type: "permission_prompt" }, 31_000);       // Bash needs approval
-    expect(s.store.getLatestRecorded(s.nodeId)!.dialog).toBeUndefined();
+    expect(must(s.store.getLatestRecorded(s.nodeId)).dialog).toBeUndefined();
     expect(s.ports.stillAsking(s.nodeId, null)).toBe(false);
   });
 

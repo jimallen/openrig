@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -71,9 +72,9 @@ describe("OF-184: restore.completed on the event bus reaches the seat (the start
     w.emitRestore();
     await w.settle();
     expect(w.sent).toHaveLength(1);
-    expect(w.sent[0]!.sessionName).toBe("dev-impl@wired-rig");
-    expect(w.sent[0]!.text).toContain("rig wired-rig was restored");
-    expect(w.sent[0]!.deliveryId).toMatch(/^post-restart-\d+-/);
+    expect(must(w.sent[0]).sessionName).toBe("dev-impl@wired-rig");
+    expect(must(w.sent[0]).text).toContain("rig wired-rig was restored");
+    expect(must(w.sent[0]).deliveryId).toMatch(/^post-restart-\d+-/);
   });
 
   it("only restore.completed does: restore.subset_completed (same payload shape, a resumed node) sends nothing", async () => {
@@ -101,7 +102,7 @@ describe("OF-184: restore.completed on the event bus reaches the seat (the start
     w.wiring();
     w.emitRestore();
     await w.settle();
-    expect(w.sent[0]!.text).toContain("restarted at 2026-10-30T17:58:12.000Z");
+    expect(must(w.sent[0]).text).toContain("restarted at 2026-10-30T17:58:12.000Z");
   });
 
   it("a session that is not running (exited) gets nothing", async () => {
@@ -236,7 +237,7 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
     const out = await wiring.rederiveFromLog();
     expect(out.map((o) => o.outcome)).toEqual(["accepted"]);
     expect(accepted.map((a) => [a.id, a.seat, a.sender])).toEqual([[postRestartDeliveryId(ev.seq, w.node.id), "dev-impl@wired-rig", "restore@system"]]);
-    expect(accepted[0]!.body).toContain("wired-rig");
+    expect(must(accepted[0]).body).toContain("wired-rig");
   });
 
   it("an old restore whose seat was launched again since is still not told it resumed", async () => {

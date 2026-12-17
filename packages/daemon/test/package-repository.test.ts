@@ -12,6 +12,7 @@ import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.
 import { packagesSchema } from "../src/db/migrations/008_packages.js";
 import { installJournalSchema } from "../src/db/migrations/009_install_journal.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -78,9 +79,9 @@ describe("PackageRepository", () => {
 
     const found = repo.findByNameVersion("beta", "2.0.0");
     expect(found).not.toBeNull();
-    expect(found!.name).toBe("beta");
-    expect(found!.version).toBe("2.0.0");
-    expect(found!.summary).toBe("Beta package");
+    expect(must(found).name).toBe("beta");
+    expect(must(found).version).toBe("2.0.0");
+    expect(must(found).summary).toBe("Beta package");
 
     const notFound = repo.findByNameVersion("gamma", "1.0.0");
     expect(notFound).toBeNull();
@@ -131,8 +132,8 @@ describe("PackageRepository", () => {
 
     const found = repo.getPackage(pkg.id);
     expect(found).not.toBeNull();
-    expect(found!.name).toBe("test-pkg");
-    expect(found!.manifestHash).toBe("hash");
+    expect(must(found).name).toBe("test-pkg");
+    expect(must(found).manifestHash).toBe("hash");
 
     const notFound = repo.getPackage("nonexistent-id");
     expect(notFound).toBeNull();

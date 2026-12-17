@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { destinationRefusalTeaching, externalAdmissionTeaching } from "../src/domain/queue-repository.js";
 import { addHumanFragment, loadHumanRegistry } from "../src/domain/gateway/human-registry.js";
 import { resolveExternal } from "../src/domain/gateway/external-admission.js";
+import { must } from "./helpers/must.js";
 
 // M1 A4b — @external entity-admission at the queue-destination gate. proof-2: BOTH refusal
 // texts — the ENTITY-level teaching (unregistered @external, here) + the DOMAIN-level bounce
@@ -48,10 +49,10 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
   it("an unregistered @external destination refuses with ENTITY teaching (register-how + not-an-agent)", () => {
     const t = destinationRefusalTeaching("stranger@external", registry);
     expect(t).toBeDefined();
-    expect(t!["unregisteredEntity"]).toBe("stranger");
-    expect(t!["externalDomain"]).toBe("external");
-    expect(String(t!["hint"])).toMatch(/no registered human|rig gateway human add/);
-    expect(String(t!["hint"])).toMatch(/NOT downgraded to an agent seat/i);
+    expect(must(t)["unregisteredEntity"]).toBe("stranger");
+    expect(must(t)["externalDomain"]).toBe("external");
+    expect(String(must(t)["hint"])).toMatch(/no registered human|rig gateway human add/);
+    expect(String(must(t)["hint"])).toMatch(/NOT downgraded to an agent seat/i);
   });
 
   it("a REGISTERED @external destination is admitted (no refusal teaching)", () => {
@@ -66,6 +67,6 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
     // 3-part host-suffix still gets the HOST teaching via the dispatch (unchanged 4b)
     const host = destinationRefusalTeaching("member@rig@somehost", registry);
     expect(host).toBeDefined();
-    expect(host!["hint"]).toMatch(/--host/);
+    expect(must(host)["hint"]).toMatch(/--host/);
   });
 });

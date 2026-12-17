@@ -44,6 +44,7 @@ import type {
   OperatorContextScope,
 } from "../src/domain/rig-mode/rig-mode-types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = (...parts: string[]): string => readFileSync(join(here, "..", "src", ...parts), "utf-8");
@@ -219,24 +220,24 @@ describe("one contract table over the fake and the SQLite adapter", () => {
     };
     const withColumn = seed(true);
     expect(withColumn.record(input("approve", { identityProvenance: "transport:v1" })).identityProvenance).toBe("transport:v1");
-    expect(withColumn.listRecent()[0]!.identityProvenance, "read back from the column").toBe("transport:v1");
+    expect(must(withColumn.listRecent()[0]).identityProvenance, "read back from the column").toBe("transport:v1");
     const without = seed(false);
     without.record(input("approve", { identityProvenance: "transport:v1" }));
-    expect(without.listRecent()[0]!.identityProvenance, "no column: omitted, not an error").toBeNull();
+    expect(must(without.listRecent()[0]).identityProvenance, "no column: omitted, not an error").toBeNull();
   });
   it("sqlite: the audit search pages by insertion order, filters by verb and reports has-more", () => {
     const { actions, search } = make("sqlite");
     const log = new MissionControlActionLog(actions);
     const verbs: MissionControlVerb[] = ["approve", "approve", "deny"];
     const ids = verbs.map((verb) => log.record(input(verb, { reason: "r", actedAt: parseInstant("2026-05-04T01:00:00.000Z") })).actionId);
-    const browse = new MissionControlAuditBrowse(search!);
+    const browse = new MissionControlAuditBrowse(must(search));
     const first = browse.query({ limit: 2 });
     expect(first.hasMore).toBe(true);
     expect(first.rows.map((r) => r.actionId)).toEqual([ids[2], ids[1]]);
-    expect(browse.query({ limit: 2, beforeId: first.nextBeforeId! }).rows.map((r) => r.actionId)).toEqual([ids[0]]);
+    expect(browse.query({ limit: 2, beforeId: must(first.nextBeforeId) }).rows.map((r) => r.actionId)).toEqual([ids[0]]);
     expect(browse.query({ actionVerb: "approve" }).rows).toHaveLength(2);
   });
-  function make(name: string) { return stores.find(([n]) => n === name)![1](); }
+  function make(name: string) { return must(stores.find(([n]) => n === name))[1](); }
 });
 
 describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () => {

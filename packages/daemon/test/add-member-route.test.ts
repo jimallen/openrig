@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.3.3.24 Chunk 3 — POST /api/rigs/:rigId/pods/:podNamespace/members.
 // The HTTP surface of the add_member converge op: status-code mapping mirrors
@@ -88,7 +89,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     expect(body.result?.node?.status).toBe("launched");
 
     // The new node is in the live rig under the existing pod.
-    const updatedRig = setup.rigRepo.getRig(rig.id)!;
+    const updatedRig = must(setup.rigRepo.getRig(rig.id));
     expect(updatedRig.nodes.some((n) => n.logicalId === "infra.server2")).toBe(true);
   });
 
@@ -99,7 +100,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const res = await addMember(rig.id, "infra", terminalMember("server2"));
     expect(res.status).toBe(409);
     expect((await readBody(res)).code).toBe("rig_archived");
-    expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
+    expect(must(setup.rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
   });
 
   it("returns 404 for a nonexistent rig", async () => {
@@ -219,7 +220,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const body = await readBody(res);
     expect(body.code).toBe("validation_failed");
     // Not silently created.
-    expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
+    expect(must(setup.rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
   });
 
   it("returns 400 for an invalid edge kind (validation_failed)", async () => {

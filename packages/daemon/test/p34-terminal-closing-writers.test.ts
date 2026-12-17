@@ -68,6 +68,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 /** A two-step spec: the entry step hands off, so project(handoff) exercises the
  *  projector's ROUTES branch (:466). */
@@ -194,7 +195,7 @@ describe("P34 RED 1 — the CURRENT MISS: terminal close + successor create stag
     expect(h.repo.getById(source.qitemId)?.state).toBe("handed-off");
     expect(result.createdQitemId).toBeTruthy();
 
-    expect(intentFor(h, result.createdQitemId!)).not.toBeNull();
+    expect(intentFor(h, must(result.createdQitemId))).not.toBeNull();
   });
 
   it("workflow-projector.ts:466 — project(handoff) ROUTES branch stages the next-step packet's wake intent", async () => {
@@ -214,7 +215,7 @@ describe("P34 RED 1 — the CURRENT MISS: terminal close + successor create stag
     expect(h.repo.getById(inst.entryQitemId)?.state).toBe("handed-off");
     expect(projected.nextQitemId).toBeTruthy();
 
-    expect(intentFor(h, projected.nextQitemId!)).not.toBeNull();
+    expect(intentFor(h, must(projected.nextQitemId))).not.toBeNull();
   });
 
   it("workflow-projector.ts:729 — project(failed) FAILED branch stages the exception item's wake intent", async () => {
@@ -244,7 +245,7 @@ describe("P34 RED 1 — the CURRENT MISS: terminal close + successor create stag
       .all() as { qitem_id: string }[];
     expect(exceptionItems).toHaveLength(1);
 
-    expect(intentFor(h, exceptionItems[0]!.qitem_id)).not.toBeNull();
+    expect(intentFor(h, must(exceptionItems[0]).qitem_id)).not.toBeNull();
   });
 
   it("workflow-runtime.ts:992 — route closes the old frontier packet and stages the re-routed packet's wake intent", async () => {
@@ -436,9 +437,9 @@ describe("P34 — NO DOUBLE SEND: the staged intent is finalized, so recovery ca
     // The defect this pins: maybeNudge SENDS without claiming or finalizing, so the
     // row would still read `pending` and the startup sweep would deliver the same
     // wake a SECOND time. Delivering through the shared path finalizes it.
-    const intent = intentFor(h, result.createdQitemId!);
+    const intent = intentFor(h, must(result.createdQitemId));
     expect(intent).not.toBeNull();
-    expect(intent!.deliveryState).not.toBe("pending");
+    expect(must(intent).deliveryState).not.toBe("pending");
 
     const drained = await h.repo.drainPendingWakeIntents();
     expect(drained.delivered).toBe(0);

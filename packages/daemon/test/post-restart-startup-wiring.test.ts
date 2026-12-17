@@ -25,6 +25,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 9.0 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(9_000) });
 
@@ -76,10 +77,10 @@ describe("OF-184 wiring pin: startup connects restore.completed to the post-rest
     await new Promise((r) => setTimeout(r, 100));
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.sessionName).toBe("dev-impl@boot-pinned");
-    expect(calls[0]!.text).toContain("rig boot-pinned was restored");
-    expect(calls[0]!.text).toContain("restarted at 2026-10-30T17:58:12.000Z");
-    expect(calls[0]!.deliveryId).toMatch(/^post-restart-\d+-/);
+    expect(must(calls[0]).sessionName).toBe("dev-impl@boot-pinned");
+    expect(must(calls[0]).text).toContain("rig boot-pinned was restored");
+    expect(must(calls[0]).text).toContain("restarted at 2026-10-30T17:58:12.000Z");
+    expect(must(calls[0]).deliveryId).toMatch(/^post-restart-\d+-/);
   });
 
   it("startup reads the recovery.post_restart_prompt setting: switched off through its environment variable, nothing is sent", async () => {
@@ -112,6 +113,6 @@ describe("OF-184 wiring pin: startup connects restore.completed to the post-rest
     release();
     await new Promise((r) => setTimeout(r, 200));
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.sessionName).toBe("dev-impl@boot-restart");
+    expect(must(calls[0]).sessionName).toBe("dev-impl@boot-restart");
   });
 });
