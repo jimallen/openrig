@@ -14,7 +14,7 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import config, {
   NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES,
-  NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES,
+  NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES,
   NO_UNNECESSARY_TYPE_PARAMETERS_FILES, TYPED_FILES, UNIFIED_SIGNATURES_FILES,
 } from "../eslint.config.mjs";
 import {
@@ -3247,62 +3247,11 @@ test("a run that was killed, could not start or exited non-zero is never read as
   assert.equal(exitOf({ status: null, signal: null, error: new Error("ENOENT") }), 1);
 });
 
-test("oi4t.23.95+: no-unnecessary-template-expression is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+test("oi4t.23.461: no-unnecessary-template-expression is enabled at error across all typed files, off on JS, and detects a redundant string literal inside a template expression", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-unnecessary-template-expression";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES.length >= 35);
-  const slice_workspaces_oi4t_23_95_files = [
-    "packages/daemon/test/rig-body-guard-repl.test.ts",
-    "packages/daemon/test/rig-body-guard.test.ts",
-    "packages/cli/test/project-worker-entry.test.ts",
-    "packages/cli/test/refusal-hint-verbs-census.test.ts",
-    "packages/daemon/src/domain/rigspec-schema.ts",
-    "packages/daemon/test/claude-agents-listing.test.ts",
-    "packages/daemon/test/claude-launch-guard-census.test.ts",
-    "packages/daemon/test/up-route.test.ts",
-    "packages/cli/src/commands/plugin.ts",
-    "packages/cli/src/commands/ps.ts",
-    "packages/cli/src/fresh-seat-accept.ts",
-    "packages/daemon/src/adapters/codex-runtime-adapter.ts",
-    "packages/daemon/src/domain/model-divergence/model-divergence-monitor.ts",
-    "packages/daemon/src/domain/provider/codex/codex-hook-trust.ts",
-    "packages/daemon/src/domain/restore-check-service.ts",
-    "packages/daemon/test/bundle-ports-contract.test.ts",
-    "packages/daemon/test/bundle-preconditions.test.ts",
-    "packages/daemon/test/codex-mcp-servers-launch.test.ts",
-    "packages/daemon/test/hc-private-core-start-budget-census.test.ts",
-    "packages/daemon/test/hc-private-core.ts",
-    "packages/daemon/test/hc-runtime-requirements.test.ts",
-    "packages/daemon/test/helpers/pi-runner-pane.ts",
-    "packages/daemon/test/herdr-app-provider.real.test.ts",
-    "packages/daemon/test/lifecycle-scenario-matrix.test.ts",
-    "packages/daemon/test/node-launch-without-snapshot.test.ts",
-    "packages/daemon/test/runner-hc-status.real.test.ts",
-    "packages/daemon/test/runner-line-echo.real.test.ts",
-    "packages/daemon/test/runner-pane-guard.real.test.ts",
-    "packages/daemon/test/runner-title.real.test.ts",
-    "packages/daemon/test/seat-apply-spec.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_95_files) {
-    assert.ok(NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.95 file missing from NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_225_files = [
-    "packages/daemon/test/seat-gate-crash.real.test.ts",
-    "packages/daemon/test/seat-hc-status.real.test.ts",
-    "packages/daemon/test/seat-malformed-context-cli.integration.test.ts",
-    "packages/daemon/test/session-records-wiring.test.ts",
-    "packages/daemon/test/watchdog-auto-registration.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_225_files) {
-    assert.ok(NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.225 file missing from NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES: ${relPath}`);
-  }
-  for (const rel of NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
-  }
-  const probeFile = join(ROOT, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES[0]);
+  await assertFullTypedRulePinned(eslint, ruleName);
+  const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
     `${original}\nexport const oi4tNteProbe = \`\${"a"}\`;\n`,
