@@ -55,7 +55,7 @@ function formatHit(hit: NodeJsTypeHit): string {
 const EXCLUDED_FILE_43K2_74 = "src/domain/transcript-rotation.ts";
 const PINNED_RESIDUAL_43K2_74: readonly string[] = [
   "src/domain/transcript-rotation.ts:158 NodeJS.Timeout",
-  "src/domain/transcript-rotation.ts:305 NodeJS.Timeout",
+  "src/domain/transcript-rotation.ts:306 NodeJS.Timeout",
 ];
 
 const domainFiles = listDomainFiles();
