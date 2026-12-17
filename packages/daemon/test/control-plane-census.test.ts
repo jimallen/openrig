@@ -63,7 +63,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       resolveOrchSeats: () => [],
       resolveOperatorSeat: () => null,
       resolveOversightSeat: () => null,
-      recordProclamation: () => {},
+      recordProclamation: () => { return; },
     });
     await monitor.checkOnce();
     expect(underlying).toHaveBeenCalledTimes(1);
@@ -83,7 +83,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const underlying = vi.fn(() => Promise.resolve(ROWS));
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
     const getPanePid = vi.fn(() => Promise.resolve(10));
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid }),
@@ -584,7 +584,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const db = createFullTestDb();
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const listProcesses = vi.fn(() => Promise.resolve(ROWS));
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: () => Promise.resolve(10) }),

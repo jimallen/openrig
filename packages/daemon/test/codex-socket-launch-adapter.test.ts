@@ -27,7 +27,7 @@ import { createHash } from "node:crypto";
 import { must } from "./helpers/must.js";
 
 const exec = promisify(execFile), roots: string[] = [];
-const emptyFs = (home: string): CodexAdapterFsOps => ({ homedir: home, readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {} });
+const emptyFs = (home: string): CodexAdapterFsOps => ({ homedir: home, readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
 
 const FAKE = (record: string) => `#!${process.execPath}
@@ -69,7 +69,7 @@ function seatTmux(hostKind: "hc" | "tmux", ids: Record<string, string>): { tmux:
   return { tmux, sent: () => String(commands.at(-1)) };
 }
 const gitDirs = (dirs: string[]) => () => Promise.resolve(dirs);
-const quietDeps = { listProcesses: () => [], sleep: async () => {} };
+const quietDeps = { listProcesses: () => [], sleep: async () => { await Promise.resolve(); } };
 
 const SHORT_TMP = process.platform === "darwin" ? "/tmp" : os.tmpdir();
 const MAX_SOCKET_BYTES = process.platform === "darwin" ? 103 : 107;

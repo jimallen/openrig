@@ -4138,6 +4138,20 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/test/claude-lsp-wrapper.test.ts",
   "packages/daemon/test/claude-managed-block-destination.test.ts",
   "packages/daemon/test/codex-activity-hooks.test.ts",
+  // daemon_test cohort 3/5 slice 3/3 (workspaces-oi4t.23.188)
+  "packages/daemon/test/codex-socket-launch-adapter.test.ts",
+  "packages/daemon/test/codex-update-input.test.ts",
+  "packages/daemon/test/control-plane-census.test.ts",
+  "packages/daemon/test/digest-memberships.test.ts",
+  "packages/daemon/test/eval-paired-live-arm.test.ts",
+  "packages/daemon/test/events-route.test.ts",
+  "packages/daemon/test/generated-file-hygiene.test.ts",
+  "packages/daemon/test/hc-viewer.test.ts",
+  "packages/daemon/test/index.test.ts",
+  "packages/daemon/test/lifecycle-scenario-matrix.test.ts",
+  "packages/daemon/test/of117-unreadable-readers.test.ts",
+  "packages/daemon/test/orphan-reaper.test.ts",
+  "packages/daemon/test/agent-starter-adapter-codex.test.ts",
 ];
 
 export default defineConfig(

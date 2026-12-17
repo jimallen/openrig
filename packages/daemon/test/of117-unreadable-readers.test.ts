@@ -335,7 +335,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(`["recovery-for:${stuck.qitemId}", "x`, recovery.qitemId);
         const recorded: { outcome: string; findings?: number | undefined }[] = [];
         const status = { record: (outcome: "clean" | "findings" | "failed", detail?: { error?: string; findings?: number }) => { recorded.push({ outcome, findings: detail?.findings }); } };
-        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => {}, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
+        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => { return; }, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
         expect(result.findings.map((f) => f.action)).toEqual(["unreadable"]);
         expect(recorded).toEqual([{ outcome: "findings", findings: 0 }]);
       });
@@ -505,7 +505,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     expect(must(outbox.getById(`wake-intent-${first.qitemId}`)).deliveryState).toBe("pending");
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = ?").run(NOT_JSON, `wake-intent-${first.qitemId}`);
     drainRepo.attachTransport(transport);
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const tally = await drainRepo.drainPendingWakeIntents();
     errors.mockRestore();
     expect(tally).toMatchObject({ delivered: 1, unreadable: [`wake-intent-${first.qitemId}`] });
@@ -530,7 +530,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     outbox.record({ messageClass: "content", outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'wake-intent-peer'").run(NOT_JSON);
     drainRepo.attachTransport(transport);
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const tally = await drainRepo.drainPendingWakeIntents();
     errors.mockRestore();
     expect(tally.delivered).toBe(1);

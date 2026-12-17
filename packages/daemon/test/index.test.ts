@@ -149,7 +149,7 @@ describe("daemon startServer", () => {
     });
 
     it("with no tailnet address there is no listener, and the log says why (D6)", async () => {
-      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
       try {
         const { startServer } = await import("../src/index.js");
         expect(await startServer(7441)).toBeNull();
@@ -336,7 +336,7 @@ describe("daemon startServer", () => {
     const realSecure = privacy.securePrivateRoot;
     const secure = vi.spyOn(privacy, "securePrivateRoot").mockImplementation((path, port) => path === root
       ? { status: "refused", tightened: 0, failures: [] } : realSecure(path, port));
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => { return; });
     vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", root);
     try {
       const { startServer } = await import("../src/index.js");
@@ -606,7 +606,7 @@ describe("daemon startServer", () => {
   it("workspaces-annq: a tailnet listener that fails to open is retried on the next re-check", async () => {
     delete process.env["OPENRIG_TEST_LISTENER"];
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
     try {
       const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
       await startServer(7441);

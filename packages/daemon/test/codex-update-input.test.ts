@@ -75,7 +75,7 @@ function fixture(options: { menu?: string; delay?: number; beforeMenu?: number; 
     return "";
   }), {
     writeFile: (_path, content) => { paste = content;  return Promise.resolve(); },
-    unlink: async () => {}, tmpName: () => "/mock/input", bufferName: () => "input",
+    unlink: async () => { await Promise.resolve(); }, tmpName: () => "/mock/input", bufferName: () => "input",
   });
   vi.spyOn(tmux, "sendShellCommand").mockResolvedValue({ ok: true });
   const getPaneCommandSpy = vi.spyOn(tmux, "getPaneCommand").mockImplementation(() => Promise.resolve(options.command ?? "codex"));
@@ -84,8 +84,8 @@ function fixture(options: { menu?: string; delay?: number; beforeMenu?: number; 
   vi.spyOn(tmux, "hasSession").mockResolvedValue(true);
   const getPanePidSpy = vi.spyOn(tmux, "getPanePid").mockResolvedValue(options.panePid ?? 101);
   const fsOps: CodexAdapterFsOps = {
-    readFile: () => { throw new Error("absent"); }, writeFile: () => {},
-    exists: () => false, mkdirp: () => {}, listFiles: () => [], homedir: "/mock/home",
+    readFile: () => { throw new Error("absent"); }, writeFile: () => { return; },
+    exists: () => false, mkdirp: () => { return; }, listFiles: () => [], homedir: "/mock/home",
   };
   const listProcesses = vi.fn(() => options.processes ?? processRows(options.shape ?? "wrapper"));
   const adapter = new CodexRuntimeAdapter({
