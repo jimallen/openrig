@@ -46,7 +46,7 @@ async function fakeCore(options: {
     let line = Buffer.alloc(0);
     let framed = false;
     const decoder = new FrameDecoder();
-    socket.on("error", () => {});
+    socket.on("error", () => { return; });
     socket.on("data", (chunk: Buffer) => {
       if (!framed) {
         line = Buffer.concat([line, chunk]);
@@ -105,7 +105,7 @@ describe("HcAttach", () => {
   it("keeps a first paint that arrives in the same chunk as the attach reply", async () => {
     const core = await fakeCore({ attach: (wire, id) => wire.socket.write(Buffer.concat([attachedReply(id), frame(7, 0, "PAINT")])) });
     const seen: string[] = [];
-    const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: (b) => seen.push(b.toString()), onEnd: () => {} });
+    const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: (b) => seen.push(b.toString()), onEnd: () => { return; } });
     await expect.poll(() => seen).toEqual(["PAINT"]);
     expect(a.terminal.address).toBe("t1");
     await a.detach(50);
@@ -113,13 +113,13 @@ describe("HcAttach", () => {
 
   it("grants credit for every byte of every frame it receives", async () => {
     const core = await fakeCore({ attach: (wire, id) => wire.socket.write(Buffer.concat([attachedReply(id), frame(7, 0, "12345"), frame(7, 0, "ab")])) });
-    await new HcAttach(core.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} });
+    await new HcAttach(core.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } });
     await expect.poll(() => must(core.wires[0]).frames.filter((f) => f.kind === 1).map((f) => [f.channel, f.payload.readUInt32LE(0)])).toEqual([[7, 5], [7, 2]]);
   });
 
   it("asks for framed mode at the generation this build speaks, before anything else", async () => {
     const core = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
-    const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} });
+    const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } });
     expect(core.hellos).toEqual([{ method: "hello", params: { generation: 1, framed: true } }]);
     await a.detach(50);
   });
@@ -127,64 +127,64 @@ describe("HcAttach", () => {
   it("sends the attach parameters the core reads", async () => {
     let params: unknown;
     const core = await fakeCore({ attach: (wire, id, p) => { params = p; wire.socket.write(attachedReply(id)); } });
-    const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 120, rows: 40, observe: true, history: 5 }, { onData: () => {}, onEnd: () => {} });
+    const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 120, rows: 40, observe: true, history: 5 }, { onData: () => { return; }, onEnd: () => { return; } });
     expect(params).toEqual({ terminal: "t1", cols: 120, rows: 40, observe: true, history: 5, resumed: false });
     await a.detach(50);
   });
 
   it("refuses a core on another generation, and an attach the core refuses", async () => {
     const other = await fakeCore({ hello: { generation: 99 } });
-    await expect(new HcAttach(other.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+    await expect(new HcAttach(other.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }))
       .rejects.toMatchObject({ name: "HcError", kind: "unsupported_generation" });
     const refusing = await fakeCore({ attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "finished", data: { kind: "finished", hint: "read it" } } }))) });
-    const error = await new HcAttach(refusing.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }).catch((e: unknown) => e);
+    const error = await new HcAttach(refusing.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HcError);
     expect(error).toMatchObject({ kind: "finished", hint: "read it" });
   });
 
   it("refuses malformed hello and terminal.attach replies with HcError instead of trusting unchecked wire data", async () => {
     const badHello = await fakeCore({ hello: { version: 42 } });
-    await expect(new HcAttach(badHello.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+    await expect(new HcAttach(badHello.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }))
       .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
 
     const badHelloMethods = await fakeCore({ hello: { methods: "not-a-list" } });
-    await expect(new HcAttach(badHelloMethods.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+    await expect(new HcAttach(badHelloMethods.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }))
       .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
 
     const badChannel = await fakeCore({
       attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: "7", terminal: TERMINAL } }))),
     });
-    await expect(new HcAttach(badChannel.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+    await expect(new HcAttach(badChannel.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }))
       .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
 
     const negativeChannel = await fakeCore({
       attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: -1, terminal: TERMINAL } }))),
     });
-    await expect(new HcAttach(negativeChannel.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+    await expect(new HcAttach(negativeChannel.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }))
       .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
 
     const badTerminal = await fakeCore({
       attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: 7, terminal: { ...TERMINAL, address: 123 } } }))),
     });
-    await expect(new HcAttach(badTerminal.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+    await expect(new HcAttach(badTerminal.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } }))
       .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
   });
 
   it("reads an unreachable socket and a core that never answers hello as unavailable", async () => {
-    await expect(new HcAttach("/nonexistent/hc.sock").open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} })).rejects.toBeInstanceOf(HcUnavailableError);
+    await expect(new HcAttach("/nonexistent/hc.sock").open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } })).rejects.toBeInstanceOf(HcUnavailableError);
     const dir = mkdtempSync(join(tmpdir(), "hc-attach-"));
     const path = join(dir, "s.sock");
-    const server = createServer(() => {});
+    const server = createServer(() => { return; });
     await new Promise<void>((resolve) => server.listen(path, resolve));
     track(dir, server);
-    await expect(new HcAttach(path, 80).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} })).rejects.toBeInstanceOf(HcUnavailableError);
+    await expect(new HcAttach(path, 80).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => { return; }, onEnd: () => { return; } })).rejects.toBeInstanceOf(HcUnavailableError);
   });
 
   describe("how a stream ends", () => {
     async function opened(onFrame?: (wire: Wire, f: { channel: number; kind: number; payload: Buffer }) => void) {
       const core = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)), onFrame });
       const ends: HcAttachEnd[] = [];
-      const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: (e) => ends.push(e) });
+      const a = await new HcAttach(core.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: (e) => ends.push(e) });
       return { core, a, ends };
     }
 
@@ -217,7 +217,7 @@ describe("HcAttach", () => {
     it("splits a long write into frames of at most 16 KiB, in order, on the attach channel", async () => {
       const { core, a } = await (async () => {
         const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
-        const att = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
+        const att = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: () => { return; } });
         return { core: c, a: att };
       })();
       a.write(Buffer.alloc(40_000, 0x61));
@@ -228,14 +228,14 @@ describe("HcAttach", () => {
 
     it("sends a resize as u16 LE columns then rows", async () => {
       const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
-      const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
+      const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: () => { return; } });
       a.resize(0x0102, 0x0304);
       await expect.poll(() => must(c.wires[0]).frames.filter((f) => f.kind === 3).map((f) => f.payload.toString("hex"))).toEqual(["02010403"]);
     });
 
     it("throws on an observer instead of dropping the bytes silently", async () => {
       const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
-      const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30, observe: true }, { onData: () => {}, onEnd: () => {} });
+      const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30, observe: true }, { onData: () => { return; }, onEnd: () => { return; } });
       expect(() => { a.write("x"); }).toThrow(/observer/);
       expect(() => { a.resize(1, 1); }).toThrow(/observer/);
       expect(must(c.wires[0]).frames.filter((f) => f.kind === 0 || f.kind === 3)).toEqual([]);
@@ -244,7 +244,7 @@ describe("HcAttach", () => {
     it("refuses to write after the stream ended", async () => {
       const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
       const ends: HcAttachEnd[] = [];
-      const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: (e) => ends.push(e) });
+      const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: (e) => ends.push(e) });
       must(c.wires[0]).socket.write(frame(7, 2, "{}"));
       await expect.poll(() => ends.length).toBe(1);
       expect(() => { a.write("x"); }).toThrow(HcUnavailableError);

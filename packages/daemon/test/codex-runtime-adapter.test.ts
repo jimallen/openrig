@@ -77,7 +77,7 @@ function mockFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: R
     readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(must(store[p])); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     _store: store,
   };
@@ -199,7 +199,7 @@ describe("Codex runtime adapter", () => {
       fs.writeFileSync(nodePath.join(selected, "codex"), "#!/bin/sh\nprintf selected", { mode: 0o755 });
       fs.writeFileSync(nodePath.join(stale, "codex"), "#!/bin/sh\nprintf stale", { mode: 0o755 });
       const tmux = mockTmux();
-      const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), launchPath: selected + ":/usr/bin:/bin", sleep: async () => {} });
+      const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), launchPath: selected + ":/usr/bin:/bin", sleep: async () => { await Promise.resolve(); } });
       await adapter.launchHarness(makeBinding(), { name: mintSessionName("operator@example-rig") });
       const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
       const output = execFileSync("/bin/sh", ["-c", command], { env: { ...process.env, PATH: stale + ":/usr/bin:/bin" }, encoding: "utf8" });
@@ -456,7 +456,7 @@ describe("Codex runtime adapter", () => {
   it("deliverStartup only handles files, no action execution", async () => {
     // Verify that the interface only accepts ResolvedStartupFile[], not StartupAction[]
     const tmux = mockTmux();
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/file.md": "content" }), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/file.md": "content" }), sleep: async () => { await Promise.resolve(); } });
     const file: ResolvedStartupFile = {
       orientation: "role", path: "file.md", absolutePath: "/rig/file.md", ownerRoot: "/rig",
       deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"],
@@ -516,7 +516,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({
       tmux,
       fsOps: mockFs({ "/rig/startup/init.sh": "echo hello" }),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const file: ResolvedStartupFile = {
       path: "startup/init.sh", absolutePath: "/rig/startup/init.sh", ownerRoot: "/rig",
@@ -534,7 +534,7 @@ describe("Codex runtime adapter", () => {
   // S4g: the one send strips the text (OF-160, OF-169: startup-pump.test.ts). With none there is no direct leg.
   it("S4g: a send_text file with no send is not typed: a required one fails", async () => {
     const tmux = mockTmux();
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "text" }), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "text" }), sleep: async () => { await Promise.resolve(); } });
     const file: ResolvedStartupFile = {
       path: "startup/pack.md", absolutePath: "/rig/startup/pack.md", ownerRoot: "/rig",
       deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"],
@@ -552,7 +552,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({
       tmux,
       fsOps: mockFs({ "/rig/startup/big-pack.md": big }),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const file: ResolvedStartupFile = {
       path: "startup/big-pack.md", absolutePath: "/rig/startup/big-pack.md", ownerRoot: "/rig",
@@ -596,7 +596,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -612,7 +612,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const binding = { ...makeBinding(), model: "gpt-5.5" };
 
@@ -629,7 +629,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       // Housekeeping B1 fixback: inject a controlled preflight so no real
       // `codex -p fleet mcp list` subprocess runs. Assertions below unchanged —
       // they were always about launch-command shape, now tested hermetically.
@@ -650,7 +650,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const binding = { ...makeBinding(), model: "gpt-5.1-codex-mini" };
 
@@ -671,7 +671,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -691,7 +691,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: { ...mockFs(), homedir: "/home/operator" },
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -709,7 +709,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("devqa@test-rig") });
@@ -753,7 +753,7 @@ describe("Codex runtime adapter", () => {
         { pid: 901, ppid: 900, command: "codex", pgid: 901, tpgid: 901, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
       ],
       readThreadIdByPid: (pid) => pid === 901 ? "019d45bc-117d-78a3-a4ad-6fb186e5a86d" : undefined,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -790,7 +790,7 @@ describe("Codex runtime adapter", () => {
         { pid: 901, ppid: 900, command: "codex", pgid: 901, tpgid: 901, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
       ],
       readThreadIdByPid: () => "019d45bc-117d-78a3-a4ad-6fb186e5a86d",
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -844,7 +844,7 @@ describe("Codex runtime adapter", () => {
         { pid: 901, ppid: 900, command: "codex", pgid: 901, tpgid: 901, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
       ],
       readThreadIdByPid: (pid) => pid === 901 ? "019d45bc-117d-78a3-a4ad-6fb186e5a86d" : undefined,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -874,7 +874,7 @@ describe("Codex runtime adapter", () => {
 
   it("does not type a blanket trust choice into fresh hook review", async () => {
     const tmux = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("Hooks need review\n1. Review hooks\n2. Trust all and continue\n3. Continue without trusting")), getPanePid: vi.fn(() => Promise.resolve(900)) });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {}, listProcesses: () => [] });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); }, listProcesses: () => [] });
     await adapter.launchHarness(makeBinding(), { name: mintSessionName("impl") });
     expect(spyOf(tmux, "sendText")).toHaveBeenCalledTimes(1);
     expect(spyOf(tmux, "sendKeys")).toHaveBeenCalledTimes(1);
@@ -892,7 +892,7 @@ describe("Codex runtime adapter", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readThreadIdByPid: (pid) => pid === 901 ? "019d45bc-117d-78a3-a4ad-6fb186e5a86d" : undefined,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -918,7 +918,7 @@ describe("Codex runtime adapter", () => {
         { pid: 902, ppid: 901, command: "/opt/homebrew/lib/node_modules/@openai/codex/vendor/codex/codex -s workspace-write -C /project" },
       ],
       readThreadIdByPid: (pid) => pid === 902 ? "019d45bc-117d-78a3-a4ad-6fb186e5a86d" : undefined,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -954,7 +954,7 @@ describe("Codex runtime adapter", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       resolveHomeDirByPid: (pid) => pid === 901 ? actualHome : undefined,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -990,7 +990,7 @@ describe("Codex runtime adapter", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       resolveHomeDirByPid: (pid) => pid === 901 ? actualHome : undefined,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
@@ -1032,7 +1032,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const binding = { ...makeBinding(), model: "gpt-5.4-cheap" };
 
@@ -1077,7 +1077,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const binding = { ...makeBinding(), effort: "high" };
 
@@ -1108,7 +1108,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       // Housekeeping B1 fixback: controlled preflight (no real codex subprocess).
       verifyProfilePreflight: (profile) => Promise.resolve({ ok: true, profile }),
     });
@@ -1149,7 +1149,7 @@ describe("Codex runtime adapter", () => {
       tmux,
       fsOps: mockFs(),
       listProcesses: () => [],
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       verifyProfilePreflight: (profile) => Promise.resolve({
         ok: false,
         profile,
@@ -1194,7 +1194,7 @@ describe("Codex runtime adapter", () => {
         .mockResolvedValueOnce(updatePrompt)
         .mockResolvedValue("OpenAI Codex (v0.120.0)\n› Ask Codex to do anything"),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {},
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); },
       listProcesses: () => [{ pid: 901, ppid: 1, pgid: 901, tpgid: 901, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000", command: "codex" }],
     });
 
@@ -1239,7 +1239,7 @@ describe("Codex runtime adapter", () => {
         "admin@host openrig %",
       ].join("\n"))),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1265,7 +1265,7 @@ describe("Codex runtime adapter", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
       capturePaneContent: vi.fn(() => Promise.resolve(refusalPane)),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1292,7 +1292,7 @@ describe("Codex runtime adapter", () => {
         "Please log out and sign in again.",
       ].join("\n"))),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1317,7 +1317,7 @@ describe("Codex runtime adapter", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("node")),
       capturePaneContent: vi.fn(() => Promise.resolve(updateGate)), // stays gated every poll
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1339,7 +1339,7 @@ describe("Codex runtime adapter", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("codex")),
       capturePaneContent: vi.fn(() => Promise.resolve(trustGate)),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1360,7 +1360,7 @@ describe("Codex runtime adapter", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("codex")),
       capturePaneContent: vi.fn(() => Promise.resolve(modelGate)),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1378,7 +1378,7 @@ describe("Codex runtime adapter", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("node")),
       capturePaneContent: vi.fn(() => Promise.resolve("spawning codex worker...")),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1404,7 +1404,7 @@ describe("Codex runtime adapter", () => {
         return Promise.resolve("OpenAI Codex (v0.128.0)\n  gpt-5.5 · session 019ecd3b-test-thread\n› ");
       }),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), {
       name: mintSessionName("dev-worker@test-rig"),
@@ -1427,7 +1427,7 @@ describe("Codex runtime adapter", () => {
       getPaneCommand: vi.fn(() => { pollCount++; return Promise.resolve("codex"); }),
       capturePaneContent: vi.fn(() => Promise.resolve(trustGate)),
     });
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
@@ -1904,7 +1904,7 @@ describe("Codex runtime adapter", () => {
 
   it("projectEntry skips rig-role guidance managed block; AGENTS.md is not written", async () => {
     const fs = mockFs({ "/agents/qa/guidance/role.md": "# You are `qa`\ngate discipline." });
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs });
     const plan: ProjectionPlan = {
       runtime: "codex", cwd: "/project",
@@ -1975,7 +1975,7 @@ describe("Codex runtime adapter", () => {
 
   it("deliverStartup skips rig-role guidance_merge; delivered is NOT incremented (honest metrics)", async () => {
     const fs = mockFs({ "/rig/rig-role": "# You are `qa`\nrole body" });
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = {
       orientation: "role", path: "rig-role", absolutePath: "/rig/rig-role", ownerRoot: "/rig",
@@ -2040,7 +2040,7 @@ describe("CodexRuntimeAdapter.deliverStartup: send failures", () => {
     path: "startup/pack.md", absolutePath: "/rig/startup/pack.md", ownerRoot: "/rig",
     deliveryHint: "send_text", required, appliesOn: ["fresh_start", "restore"],
   });
-  const adapterWith = () => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
+  const adapterWith = () => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => { await Promise.resolve(); } });
 
   it("an optional file whose guarded send fails is reported as a warning naming the file and the reason", async () => {
     const result = await adapterWith().deliverStartup([file(false)], makeBinding(), () => Promise.reject(new Error("pane unreadable twice")));
@@ -2058,7 +2058,7 @@ describe("CodexRuntimeAdapter.deliverStartup: send failures", () => {
   it("a send_text file goes through the guarded send, whole, and never through the adapter's own paste", async () => {
     const tmux = mockTmux();
     const sent: string[] = [];
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => { await Promise.resolve(); } });
     const result = await adapter.deliverStartup([file(true)], makeBinding(), (text) => { sent.push(text);  return Promise.resolve(); });
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(sent).toEqual(["body"]);

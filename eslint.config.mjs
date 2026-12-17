@@ -4028,6 +4028,18 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/src/routes/workflow.ts",
   "packages/daemon/src/startup.ts",
   "packages/daemon/src/terminal/HcStreamSession.ts",
+  // daemon_test cohort 1/5 slice 1/1 (workspaces-oi4t.23.74)
+  "packages/daemon/test/successor-session-launcher.test.ts",
+  "packages/daemon/test/codex-runtime-adapter.test.ts",
+  "packages/daemon/test/hc-attach.test.ts",
+  "packages/daemon/test/codex-seat-home.test.ts",
+  "packages/daemon/test/gateway-persistence-ports.test.ts",
+  "packages/daemon/test/startup-orchestrator.test.ts",
+  "packages/daemon/test/claude-runtime-adapter.test.ts",
+  "packages/daemon/test/permission-policy-lifecycle.test.ts",
+  "packages/daemon/test/restore-orchestrator.test.ts",
+  "packages/daemon/test/session-source-fork.test.ts",
+  "packages/daemon/test/claude-full-restore.test.ts",
 ];
 
 export default defineConfig(

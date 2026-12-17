@@ -50,8 +50,8 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: 
     readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(must(store[p])); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
-    copyFile: () => {},
+    mkdirp: () => { return; },
+    copyFile: () => { return; },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     _store: store,
   };
@@ -81,7 +81,7 @@ describe("launchHarness — per-agent --model reaches the claude launch (51-07 A
   const POSTURE = claudePostureFlag(process.env, undefined); // the acceptEdits floor — the posture pin baseline
 
   const withModel = (model?: string): NodeBinding => ({ ...makeBinding(), model });
-  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
@@ -130,7 +130,7 @@ describe("launchHarness — per-agent --effort reaches the claude launch (#75)",
   const POSTURE = claudePostureFlag(process.env, undefined);
 
   const withEffort = (effort?: string, model?: string): NodeBinding => ({ ...makeBinding(), effort, model });
-  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
@@ -177,7 +177,7 @@ describe("launchHarness — per-agent --effort reaches the claude launch (#75)",
 // to pre-change). RED-first: the default-prefix pins fail on main (adapter emits no prefix).
 describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback restore)", () => {
   const POSTURE = claudePostureFlag(process.env, undefined);
-  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
@@ -217,7 +217,7 @@ describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback 
 // The non-managed launch command is parsed by the pane shell, so the resume token must stay one
 // argument whatever it contains — the same quoting as the restore path (claude-resume.ts).
 describe("launchHarness — the resume token is one shell argument", () => {
-  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+  const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
@@ -447,7 +447,7 @@ describe("Claude Code runtime adapter", () => {
   it("auto falls back to send_text for generic file", async () => {
     const tmux = mockTmux();
     const fs = mockFs({ "/rig/startup/init.sh": "echo hello" });
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fs, sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fs, sleep: async () => { await Promise.resolve(); } });
     const file: ResolvedStartupFile = {
       path: "startup/init.sh", absolutePath: "/rig/startup/init.sh", ownerRoot: "/rig",
       deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"],
@@ -464,7 +464,7 @@ describe("Claude Code runtime adapter", () => {
   it("S4g: a send_text file with no send is not typed: a required one fails", async () => {
     const tmux = mockTmux();
     const fs = mockFs({ "/rig/startup/pack.md": "text" });
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fs, sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fs, sleep: async () => { await Promise.resolve(); } });
     const file: ResolvedStartupFile = {
       path: "startup/pack.md", absolutePath: "/rig/startup/pack.md", ownerRoot: "/rig",
       deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"],
@@ -480,7 +480,7 @@ describe("Claude Code runtime adapter", () => {
     const tmux = mockTmux();
     const big = "L".repeat(120 * 1024);
     const fs = mockFs({ "/rig/startup/big-pack.md": big });
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fs, sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fs, sleep: async () => { await Promise.resolve(); } });
     const file: ResolvedStartupFile = {
       path: "startup/big-pack.md", absolutePath: "/rig/startup/big-pack.md", ownerRoot: "/rig",
       deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"],
@@ -731,7 +731,7 @@ describe("Claude Code runtime adapter", () => {
     (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue(
       "No conversation found with session ID: abc-123\nuser@example.test %"
     );
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
@@ -750,7 +750,7 @@ describe("Claude Code runtime adapter", () => {
     // The wait reads the pane 16 times; the report first appears on the final read after it.
     for (let read = 0; read < 16; read++) capture.mockResolvedValueOnce("claude --resume abc-123\nuser@example.test %");
     capture.mockResolvedValue("No conversation found with session ID: abc-123\nuser@example.test %");
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123", readinessTimeoutMs: 3000 });
 
@@ -767,7 +767,7 @@ describe("Claude Code runtime adapter", () => {
     const tmux = mockTmux();
     (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("zsh");
     (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Error: Claude exited\nuser@example.test %");
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123", readinessTimeoutMs: 3000 });
 
@@ -841,7 +841,7 @@ describe("Claude Code runtime adapter", () => {
     const tmux = mockTmux();
     Object.defineProperty(tmux, "hostKind", { value: "hc" });
     tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
     expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123" }))
       .toMatchObject({ ok: false, error: "Claude resume failed: the terminal ended during launch", recovery: "retry_fresh" });
   });
@@ -851,7 +851,7 @@ describe("Claude Code runtime adapter", () => {
     Object.defineProperty(tmux, "hostKind", { value: "hc" });
     tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     tmux.capturePaneContent = vi.fn(() => Promise.resolve("No conversation found with session ID: abc-123"));
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
     expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123" }))
       .toMatchObject({ ok: false, missingConversation: true, error: "Claude resume failed: no conversation found for the requested session" });
   });
@@ -873,7 +873,7 @@ describe("Claude Code runtime adapter", () => {
     const adapter = new ClaudeCodeAdapter({
       tmux,
       fsOps: mockFs(),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       autoDriveProviderPrompts: true,
     });
 
@@ -904,7 +904,7 @@ describe("Claude Code runtime adapter", () => {
           "  ? for shortcuts                                             ● high · /effort",
         ].join("\n")
       );
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => { await Promise.resolve(); } });
 
     const result = await adapter.launchHarness(makeBinding(), {
       name: mintSessionName("dev-impl@test-rig"),
@@ -982,7 +982,7 @@ describe("Claude Code runtime adapter", () => {
 
   it("projectEntry skips rig-role guidance managed block; CLAUDE.md is not written", async () => {
     const fs = mockFs({ "/agents/impl/guidance/role.md": "# You are `impl`\nTDD discipline." });
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const plan: ProjectionPlan = {
       runtime: "claude-code", cwd: "/project",
@@ -1046,7 +1046,7 @@ describe("Claude Code runtime adapter", () => {
 
   it("deliverStartup skips rig-role guidance_merge; delivered is NOT incremented (honest metrics)", async () => {
     const fs = mockFs({ "/rig/rig-role": "# You are `impl`\nrole body" });
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = {
       orientation: "role", path: "rig-role", absolutePath: "/rig/rig-role", ownerRoot: "/rig",
@@ -1092,7 +1092,7 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
     path: "startup/pack.md", absolutePath: "/rig/startup/pack.md", ownerRoot: "/rig",
     deliveryHint: "send_text", required, appliesOn: ["fresh_start", "restore"],
   });
-  const adapterWith = () => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
+  const adapterWith = () => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => { await Promise.resolve(); } });
 
   it("an optional file whose guarded send fails is reported as a warning naming the file and the reason", async () => {
     const result = await adapterWith().deliverStartup([file(false)], makeBinding(), () => Promise.reject(new Error("pane unreadable twice")));
@@ -1110,7 +1110,7 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
   it("a send_text file goes through the guarded send, whole, and never through the adapter's own paste", async () => {
     const tmux = mockTmux();
     const sent: string[] = [];
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => { await Promise.resolve(); } });
     const result = await adapter.deliverStartup([file(true)], makeBinding(), (text) => { sent.push(text);  return Promise.resolve(); });
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(sent).toEqual(["body"]);

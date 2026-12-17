@@ -100,7 +100,7 @@ describe("codex-seat-home", () => {
     const seatHome = codexSeatHomePath(openrigHome, seat);
     await fs.mkdir(seatHome, { recursive: true });
     await fs.writeFile(path.join(seatHome, "auth.json"), "{}", { mode: 0o600 });
-    const home = await ensureCodexSeatHome(seat, { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    const home = await ensureCodexSeatHome(seat, { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     expect((await fs.lstat(path.join(home.path, "auth.json"))).isFile()).toBe(true);
     expect(home.warnings).toEqual([expect.stringContaining("can become stale")]);
     expect(home.warnings[0]).toContain("codex login");
@@ -143,7 +143,7 @@ describe("hfdb.3 umask fix: a new seat home is 0700 whatever the daemon's umask"
 describe("copied profiles never carry a seat identity (OF-43)", () => {
   const DIRTY = 'approval_policy = "never"\n[shell_environment_policy.set]\nOPENRIG_SESSION_NAME = "verify-ops@jims-team"\n';
   it("control: a clean shared profile is copied and nothing is refused", async () => {
-    const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     expect(home.copiedProfiles).toEqual(["rig-yolo.config.toml"]);
     expect(home.refusedProfiles).toEqual([]);
   });
@@ -157,9 +157,9 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     expect(logs.join("\n")).not.toContain("verify-ops");
   });
   it("moves an already-copied profile aside on a later launch, then copies the clean source", async () => {
-    const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     await fs.writeFile(path.join(first.path, "rig-yolo.config.toml"), DIRTY);
-    const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     expect(again.refusedProfiles).toEqual(["rig-yolo.config.toml"]);
     const asides = (await fs.readdir(first.path)).filter((f) => f.startsWith("rig-yolo.config.toml.refused-openrig-identity"));
     expect(asides).toHaveLength(1);
@@ -175,28 +175,28 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     expect(codexProfileIdentityVars(text)).toEqual([name]);
   });
   it("a second refusal keeps the first moved-aside copy (nothing is overwritten)", async () => {
-    const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     const copy = path.join(first.path, "rig-yolo.config.toml");
     const editA = DIRTY + "# seat edit A\n";
     const editB = DIRTY + "# seat edit B\n";
     await fs.writeFile(copy, editA);
-    await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     await fs.writeFile(copy, editB);
-    await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     const asides = (await fs.readdir(first.path)).filter((f) => f.startsWith("rig-yolo.config.toml.refused-openrig-identity"));
     expect(asides).toHaveLength(2);
     const bodies = await Promise.all(asides.map((f) => fs.readFile(path.join(first.path, f), "utf8")));
     expect(bodies.sort()).toEqual([editA, editB]);
   });
   it("two refusals in the same millisecond still keep both copies", async () => {
-    const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     const copy = path.join(first.path, "rig-yolo.config.toml");
     const spy = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     try {
       await fs.writeFile(copy, DIRTY + "# A\n");
-      await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       await fs.writeFile(copy, DIRTY + "# B\n");
-      await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
     } finally {
       spy.mockRestore();
     }
@@ -209,7 +209,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     // CODEX_HOME: the foreign-identity hazard OF-43 exists to close. The race is made deterministic by removing the
     // copy at the exact step the other launch would have.
     const seatCopy = async () => {
-      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       await fs.writeFile(path.join(first.path, "rig-yolo.config.toml"), DIRTY);
       return first.path;
     };
@@ -222,7 +222,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
         await fs.unlink(existingPath);
         return realLink(existingPath, newPath);
       });
-      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(again.refusedProfiles).toEqual(["rig-yolo.config.toml"]);
       expect(await fs.readFile(path.join(home, "rig-yolo.config.toml"), "utf8")).not.toContain("OPENRIG_");
     });
@@ -235,7 +235,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
         await realUnlink(target);
         return realUnlink(target); // the other launch's removal came first: this one is ENOENT
       });
-      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(again.refusedProfiles).toEqual(["rig-yolo.config.toml"]);
       expect(await fs.readFile(copy, "utf8")).not.toContain("OPENRIG_");
       // the other launch's aside copy is intact
@@ -245,12 +245,12 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     it("an error that is not 'already gone' still fails the launch loudly (the launcher reports it)", async () => {
       await seatCopy();
       vi.spyOn(fs, "link").mockRejectedValueOnce(Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }));
-      await expect(ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} })).rejects.toThrow(/EACCES/);
+      await expect(ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } })).rejects.toThrow(/EACCES/);
     });
 
     it("four launches at once on a dirty profile all finish and leave a clean profile", async () => {
       const home = await seatCopy();
-      const results = await Promise.all([1, 2, 3, 4].map(() => ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} })));
+      const results = await Promise.all([1, 2, 3, 4].map(() => ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } })));
       expect(results).toHaveLength(4);
       expect(await fs.readFile(path.join(home, "rig-yolo.config.toml"), "utf8")).not.toContain("OPENRIG_");
       const asides = (await fs.readdir(home)).filter((f) => f.includes(".refused-openrig-identity-"));
@@ -264,13 +264,13 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
 
   describe("a seat profile that is a symlink (OF-115)", () => {
     it("a link to a file that carries an identity is moved aside as the link; the file it pointed at is not touched", async () => {
-      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       const elsewhere = path.join(tmp, "operator-profile.toml");
       await fs.writeFile(elsewhere, DIRTY);
       const copy = path.join(first.path, "rig-yolo.config.toml");
       await fs.rm(copy);
       await fs.symlink(elsewhere, copy);
-      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(again.refusedProfiles).toEqual(["rig-yolo.config.toml"]);
       // the seat now has a regular, clean file under the profile's name
       expect((await fs.lstat(copy)).isFile()).toBe(true);
@@ -285,23 +285,23 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     });
 
     it("control: a link to a clean file is left as it is", async () => {
-      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       const elsewhere = path.join(tmp, "operator-clean.toml");
       await fs.writeFile(elsewhere, 'approval_policy = "never"\n');
       const copy = path.join(first.path, "rig-yolo.config.toml");
       await fs.rm(copy);
       await fs.symlink(elsewhere, copy);
-      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(again.refusedProfiles).toEqual([]);
       expect((await fs.lstat(copy)).isSymbolicLink()).toBe(true);
     });
 
     it("control: a dangling link is left as it is (nothing to read, nothing to move)", async () => {
-      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       const copy = path.join(first.path, "rig-yolo.config.toml");
       await fs.rm(copy);
       await fs.symlink(path.join(tmp, "nowhere.toml"), copy);
-      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(again.refusedProfiles).toEqual([]);
       expect((await fs.lstat(copy)).isSymbolicLink()).toBe(true);
     });
@@ -310,7 +310,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
   describe("what is withheld is told to the operator (OF-115)", () => {
     it("a withheld shared profile is in `warnings`, by name and variable, never by value", async () => {
       await fs.writeFile(path.join(shared, "rig-yolo.config.toml"), DIRTY);
-      const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(home.warnings).toHaveLength(1);
       expect(home.warnings[0]).toContain("rig-yolo.config.toml");
       expect(home.warnings[0]).toContain("OPENRIG_SESSION_NAME");
@@ -318,15 +318,15 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     });
 
     it("a moved-aside seat copy is in `warnings`", async () => {
-      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const first = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       await fs.writeFile(path.join(first.path, "rig-yolo.config.toml"), DIRTY);
-      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const again = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(again.warnings).toHaveLength(1);
       expect(again.warnings[0]).toContain("moved profile rig-yolo.config.toml aside");
     });
 
     it("control: a clean launch has no warnings", async () => {
-      const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(home.warnings).toEqual([]);
     });
 
@@ -346,7 +346,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
 
     it("control: a shared config.toml with no identity variable adds no warning", async () => {
       await fs.writeFile(path.join(shared, "config.toml"), '[projects."/x"]\ntrust_level = "trusted"\n# OPENRIG_SESSION_NAME is injected\n');
-      const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+      const home = await ensureCodexSeatHome(mintSessionName("a-b@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => { return; } });
       expect(home.warnings).toEqual([]);
     });
   });
@@ -475,12 +475,12 @@ describe("seat hook trust follows the shared config's trust", () => {
 describe("workspaces-pocg.3: the default OpenRig and shared Codex folders come from the host port", () => {
   it("ignores CODEX_HOME_DEFAULT when the host supplies the default shared home", async () => {
     vi.stubEnv("CODEX_HOME_DEFAULT", path.join(tmp, "other-codex"));
-    const home = await ensureCodexSeatHome(mintSessionName("mpgr@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, log: () => {} });
+    const home = await ensureCodexSeatHome(mintSessionName("mpgr@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, log: () => { return; } });
     expect(await fs.realpath(path.join(home.path, "auth.json"))).toBe(await fs.realpath(path.join(shared, "auth.json")));
   });
 
   it("rejects a relative explicitly supplied shared home", async () => {
-    await expect(ensureCodexSeatHome(mintSessionName("mpgr@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, sharedCodexHome: "relative-codex-home", log: () => {} })).rejects.toThrow("CODEX_HOME must be an absolute path");
+    await expect(ensureCodexSeatHome(mintSessionName("mpgr@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, sharedCodexHome: "relative-codex-home", log: () => { return; } })).rejects.toThrow("CODEX_HOME must be an absolute path");
   });
 
   afterEach(() => { vi.unstubAllEnvs(); });
@@ -488,7 +488,7 @@ describe("workspaces-pocg.3: the default OpenRig and shared Codex folders come f
   it("with no OpenRig home or shared Codex home named, a seat home is made under the host's OpenRig home and links the host's shared login", async () => {
     vi.stubEnv("OPENRIG_HOME", undefined);
     vi.stubEnv("CODEX_HOME_DEFAULT", undefined);
-    const home = await ensureCodexSeatHome(mintSessionName("pin@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, log: () => {} });
+    const home = await ensureCodexSeatHome(mintSessionName("pin@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, log: () => { return; } });
     expect(home.path).toBe(codexSeatHomePath(openrigHome, "pin@r"));      // <host home>/.openrig/codex-seats/pin@r
     expect((await fs.lstat(path.join(home.path, "auth.json"))).isSymbolicLink()).toBe(true);
     expect(await fs.realpath(path.join(home.path, "auth.json"))).toBe(await fs.realpath(path.join(shared, "auth.json")));   // <host home>/.codex/auth.json
@@ -534,7 +534,7 @@ describe("workspaces-jbbpg: a non-directory at the seat home path is refused by 
         fs: nodeCodexSeatHomeFs,
         openrigHome,
         sharedCodexHome: sharedEmpty,
-        log: () => {},
+        log: () => { return; },
       });
     } catch (err) {
       thrown = err;
@@ -559,7 +559,7 @@ describe("workspaces-jbbpg: a non-directory at the seat home path is refused by 
         fs: nodeCodexSeatHomeFs,
         openrigHome,
         sharedCodexHome: sharedEmpty,
-        log: () => {},
+        log: () => { return; },
       });
     } catch (err) {
       thrown = err;
@@ -580,7 +580,7 @@ describe("workspaces-jbbpg: a non-directory at the seat home path is refused by 
       fs: nodeCodexSeatHomeFs,
       openrigHome,
       sharedCodexHome: sharedEmpty,
-      log: () => {},
+      log: () => { return; },
     });
     expect(resDir.path).toBe(realHome);
 
@@ -595,7 +595,7 @@ describe("workspaces-jbbpg: a non-directory at the seat home path is refused by 
       fs: nodeCodexSeatHomeFs,
       openrigHome,
       sharedCodexHome: sharedEmpty,
-      log: () => {},
+      log: () => { return; },
     });
     expect(resLink.path).toBe(linkHome);
   });

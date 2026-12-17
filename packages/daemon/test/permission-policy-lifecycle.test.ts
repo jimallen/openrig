@@ -343,8 +343,8 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
       readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
       writeFile: (p: string, c: string) => { store[p] = c; },
       exists: (p: string) => p in store,
-      mkdirp: () => {},
-      copyFile: () => {},
+      mkdirp: () => { return; },
+      copyFile: () => { return; },
       listFiles: () => [],
     };
   }
@@ -373,11 +373,11 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
   });
 
   it("Codex FRESH + NATIVE-FORK: binding posture drives -s danger-full-access vs the workspace-write floor", { timeout: 30000 }, async () => {
-    const codexFs = { readFile: () => { throw new Error("nf"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+    const codexFs = { readFile: () => { throw new Error("nf"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
     // fresh
     for (const [posture, expected, absent] of [["full_bypass", " -s danger-full-access", ""], ["floor", " -s workspace-write", "danger-full-access"]] as const) {
       const tmux = mockTmux();
-      const result = await new CodexRuntimeAdapter({ sleep: async () => {}, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: mintSessionName("dev-qa@test-rig") });
+      const result = await new CodexRuntimeAdapter({ sleep: async () => { await Promise.resolve(); }, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: mintSessionName("dev-qa@test-rig") });
       const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
       expect(cmd).toContain(expected);
       expect(result.ok && result.appliedLaunch).toMatchObject({ axis: "sandbox", state: "observed", value: posture === "floor" ? "workspace-write" : "danger-full-access" });
@@ -386,7 +386,7 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
     // native fork (the Slice-02 helper remains the only flag translator)
     for (const [posture, expected] of [["full_bypass", " -s danger-full-access"], ["floor", " -s workspace-write"]] as const) {
       const tmux = mockTmux();
-      const result = await new CodexRuntimeAdapter({ sleep: async () => {}, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: mintSessionName("dev-qa@test-rig"), forkSource: { kind: "native_id", value: "parent-thread-1" } });
+      const result = await new CodexRuntimeAdapter({ sleep: async () => { await Promise.resolve(); }, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: mintSessionName("dev-qa@test-rig"), forkSource: { kind: "native_id", value: "parent-thread-1" } });
       const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
       expect(cmd).toContain("fork");
       expect(cmd).toContain(expected);
@@ -545,9 +545,9 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         { id: "%1", index: 0, cwd: DECLARING_ROOT, width: 80, height: 24, active: true },
       ]);
       tmux.getPanePid = vi.fn(() => Promise.resolve(1234));
-      const realClaude = new ClaudeCodeAdapter({ sleep: async () => {}, tmux, fsOps: (function () {
+      const realClaude = new ClaudeCodeAdapter({ sleep: async () => { await Promise.resolve(); }, tmux, fsOps: (function () {
         const store: Record<string, string> = {};
-        return { readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] };
+        return { readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => { return; }, copyFile: () => { return; }, listFiles: () => [] };
       })(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
         db: db2, composedRigRepo: composedRigRepo2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2,
@@ -580,7 +580,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const { CodexResumeAdapter: RealCodexResume } = await import("../src/adapters/codex-resume.js");
       for (const [posture, expected, absent] of [["full_bypass", " -s danger-full-access", ""], ["floor", " -s workspace-write", "danger-full-access"]] as const) {
         const tmux = mockTmux();
-        const adapter = new RealCodexResume(tmux, { sleep: async () => {} });
+        const adapter = new RealCodexResume(tmux, { sleep: async () => { await Promise.resolve(); } });
         (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("codex");
         (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything");
         const result = await adapter.resume(mintSessionName("s1"), "codex_id", "thread-1", "/w", null, posture);
@@ -599,10 +599,10 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
     try {
       const { PiRuntimeAdapter } = await import("../src/adapters/pi-runtime-adapter.js");
       const { PiResumeAdapter } = await import("../src/adapters/pi-resume.js");
-      const piFs = { readFile: () => "{}", writeFile: () => {}, exists: () => true, mkdirp: () => {}, listFiles: () => [] };
+      const piFs = { readFile: () => "{}", writeFile: () => { return; }, exists: () => true, mkdirp: () => { return; }, listFiles: () => [] };
       for (const [posture, expectedTrust] of [["full_bypass", "approve"], ["floor", "no-approve"]] as const) {
         const tmux = mockTmux();
-        const adapter = new PiRuntimeAdapter({ tmux, fsOps: piFs, stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js", sleep: async () => {} });
+        const adapter = new PiRuntimeAdapter({ tmux, fsOps: piFs, stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js", sleep: async () => { await Promise.resolve(); } });
         await adapter.launchHarness(binding2(posture), { name: mintSessionName("dev-pi@test-rig") });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         // RESOURCE TRUST wording: Pi's --approve/--no-approve govern resource trust, not permissions
@@ -611,7 +611,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       }
       for (const [posture, expectedTrust] of [["full_bypass", "approve"], ["floor", "no-approve"]] as const) {
         const tmux = mockTmux();
-        const adapter = new PiResumeAdapter(tmux, piFs, { stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js" }, { sleep: async () => {} });
+        const adapter = new PiResumeAdapter(tmux, piFs, { stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js" }, { sleep: async () => { await Promise.resolve(); } });
         await adapter.resume(mintSessionName("s1"), "pi_session_file", "/tmp/pi-state/session.json", "/w", null, posture);
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         if (expectedTrust === "approve") { expect(cmd).toMatch(/--approve/); expect(cmd).not.toMatch(/--no-approve/); }
@@ -626,7 +626,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       for (const [posture, expected] of [["full_bypass", "--dangerously-skip-permissions"], ["floor", "--permission-mode acceptEdits"]] as const) {
         const tmux = mockTmux();
         const store: Record<string, string> = {};
-        const adapter = new ClaudeCodeAdapter({ sleep: async () => {}, tmux, fsOps: { readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] }, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
+        const adapter = new ClaudeCodeAdapter({ sleep: async () => { await Promise.resolve(); }, tmux, fsOps: { readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => { return; }, copyFile: () => { return; }, listFiles: () => [] }, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
         await adapter.launchHarness(binding2(posture), { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id", value: "parent-session-1" } });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         expect(cmd).toContain("claude");

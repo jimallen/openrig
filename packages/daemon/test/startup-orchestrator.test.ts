@@ -209,7 +209,7 @@ describe("StartupOrchestrator", () => {
       readinessSettings: normalized.readinessSettings ?? stubOf<Pick<SettingsStore, "resolveOne">>({
         resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 30, source: "default", defaultValue: 30 }),
       }),
-      sleep: normalized.sleep ?? (async () => {}),
+      sleep: normalized.sleep ?? (async () => { await Promise.resolve(); }),
       listProcesses: normalized.listProcesses ?? (() => Promise.resolve(PANE_WITH_CLAUDE)),
       ...(normalized.now ? { now: normalized.now } : {}),
       ...("launchLines" in normalized && normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
@@ -340,7 +340,7 @@ describe("StartupOrchestrator", () => {
       const io = { readFile: (path: string) => readFileSync(path, "utf8"), readFileBytes: (path: string) => {
         if (fail !== null && path === join(release, `${fail}.md`)) throw new Error("transient byte read failure");
         return readFileSync(path);
-      }, writeFile: (_path: string, content: string) => { writes.push(content); }, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+      }, writeFile: (_path: string, content: string) => { writes.push(content); }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
       const pi = new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: io, stateRoot: root, runnerEntryPath: "/fixture" });
       const adapter = mockAdapter({ deliverStartup: pi.deliverStartup.bind(pi) });
       const files: ResolvedStartupFile[] = roles.map((role) => ({ path: `${role}.md`, absolutePath: join(release, `${role}.md`), ownerRoot: release,
@@ -523,7 +523,7 @@ describe("StartupOrchestrator", () => {
     const monitor = composeContextMonitor(db,
       testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpdir(), codexHomeDir: tmpdir() }),
       new SqliteSeatWriter(db, sessionRegistry), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
-      { ensureContextCollector: () => {}, checkReady: () => Promise.resolve({ ready: true }) });
+      { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) });
     await monitor.pollOnce();
     expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "pending" });
     expect(observed).not.toContain("node.startup_failed");
@@ -1005,7 +1005,7 @@ describe("StartupOrchestrator", () => {
     const screen = readFileSync(new URL("./fixtures/codex-0.172-five-cols-sj73.txt", import.meta.url), "utf8");
     const terminal = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(screen)),
       listPanes: vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 5, height: 70, active: true }])) });
-    const codex = new CodexRuntimeAdapter({ tmux: terminal, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
+    const codex = new CodexRuntimeAdapter({ tmux: terminal, fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } } });
     const adapter = mockAdapter({ runtime: "codex", checkReady: codex.checkReady.bind(codex) });
     const result = await createOrchestrator(terminal).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 1 }));
     expect(result.ok).toBe(false);
@@ -1019,7 +1019,7 @@ describe("StartupOrchestrator", () => {
     const screen = readFileSync(new URL("./fixtures/claude-2.1.337-five-cols-yl92.txt", import.meta.url), "utf8");
     const terminal = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(screen)),
       listPanes: vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 5, height: 40, active: true }])) });
-    const claude = new ClaudeCodeAdapter({ tmux: terminal, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {} } });
+    const claude = new ClaudeCodeAdapter({ tmux: terminal, fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, copyFile: () => { return; } } });
     const adapter = mockAdapter({ runtime: "claude-code", checkReady: claude.checkReady.bind(claude) });
     const result = await createOrchestrator(terminal).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 1 }));
     expect(result.ok).toBe(false);
@@ -1049,8 +1049,8 @@ describe("StartupOrchestrator", () => {
       getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
       capturePaneContent: vi.fn(() => Promise.resolve("shell prompt")),
     }));
-    const adapter = new ClaudeCodeAdapter({ tmux: terminal, sleep: async () => {},
-      fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
+    const adapter = new ClaudeCodeAdapter({ tmux: terminal, sleep: async () => { await Promise.resolve(); },
+      fsOps: { exists: () => false, readFile: () => "", writeFile: () => { return; }, mkdirp: () => { return; }, copyFile: () => { return; } } });
     const result = await createOrchestrator({ tmux: terminal }).startNode(makeInput(seed, {
       adapter, resumeToken: "fixture-token", resumeType: "claude_id", readinessTimeoutMs: 1,
     }));
@@ -1068,7 +1068,7 @@ describe("StartupOrchestrator", () => {
       capturePaneContent: vi.fn(() => Promise.resolve(elapsed >= 3200 ? "Claude Code v2\n❯ " : "shell prompt")),
     }));
     const adapter = new ClaudeCodeAdapter({ tmux: terminal, sleep: (ms) => { elapsed += ms; return Promise.resolve(); },
-      fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
+      fsOps: { exists: () => false, readFile: () => "", writeFile: () => { return; }, mkdirp: () => { return; }, copyFile: () => { return; } } });
     const result = await createOrchestrator({ tmux: terminal }).startNode(makeInput(seed, {
       adapter, resumeToken: "fixture-token", resumeType: "claude_id", readinessTimeoutMs: 5000,
     }));
@@ -2088,11 +2088,11 @@ describe("StartupOrchestrator", () => {
         readFile: (path) => { const content = files.get(path); if (content === undefined) throw new Error("ENOENT"); return content; },
         writeFile: (path, content) => { files.set(path, content); },
         exists: (path) => files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`)),
-        mkdirp: () => {},
+        mkdirp: () => { return; },
         readdir: () => [],
         listFiles: () => [],
       };
-      const agy = new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs", sleep: async () => {}, readinessAttempts: 1 });
+      const agy = new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 1 });
       const launchHarness: RuntimeAdapter["launchHarness"] = (binding, options) => agy.launchHarness(binding, {
         name: mintSessionName(options.name),
         ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),
@@ -2139,14 +2139,14 @@ describe("StartupOrchestrator", () => {
         readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
         writeFile: (name, value) => { files.set(name, value); },
         exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
-        mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+        mkdirp: () => { return; }, readdir: () => [], listFiles: () => [],
       };
       const runtime = path.startsWith("pi_") ? "pi" : path.startsWith("stub_") ? "stub" : "agy";
       const actual = runtime === "pi"
-        ? new PiRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => {} })
+        ? new PiRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => { await Promise.resolve(); } })
         : runtime === "stub"
-          ? new StubRuntimeAdapter({ tmux: t, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => {} })
-          : new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => {}, readinessAttempts: 5 });
+          ? new StubRuntimeAdapter({ tmux: t, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => { await Promise.resolve(); } })
+          : new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 5 });
       const launchHarness: RuntimeAdapter["launchHarness"] = (binding, options) => actual.launchHarness(binding, {
         name: mintSessionName(options.name),
         ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),
