@@ -283,7 +283,7 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9b refusals, each by name", () => {
     repo.write("dir/b.txt", "b\n");
     repo.commit("one", 1_700_000_000);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   function withChange<T>(apply: () => void, undo: () => void, check: () => T): T {
     apply();
@@ -321,8 +321,8 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9b refusals, each by name", () => {
     [".gitattributes", "[attr]mine text\n", "text"],
   ])("D2: %s setting %j refuses the work-tree verbs", (file, text, attribute) => {
     withChange(
-      () => repo.write(file, text),
-      () => rmSync(path.join(repo.root, file)),
+      () => { repo.write(file, text); },
+      () => { rmSync(path.join(repo.root, file)); },
       () => {
         const result = refusal(reader(repo), ["status", "--porcelain"]);
         expect(result.code).toBe("git_repo_unsupported");
@@ -333,17 +333,17 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9b refusals, each by name", () => {
 
   it("D2: unset or unspecified attributes (-text, !eol, binary) do not refuse", () => {
     withChange(
-      () => repo.write(".gitattributes", "*.png binary\n*.txt -text !eol -crlf\n"),
-      () => rmSync(path.join(repo.root, ".gitattributes")),
-      () => expectMatchesGit(repo, [["status", "--porcelain"]]),
+      () => { repo.write(".gitattributes", "*.png binary\n*.txt -text !eol -crlf\n"); },
+      () => { rmSync(path.join(repo.root, ".gitattributes")); },
+      () => { expectMatchesGit(repo, [["status", "--porcelain"]]); },
     );
   });
 
   it("D2: .git/info/attributes and a .gitattributes in the index refuse too", () => {
     withChange(
-      () => repo.write(".git/info/attributes", "* text=auto\n"),
-      () => rmSync(path.join(repo.gitDir, "info/attributes")),
-      () => expect(refusal(reader(repo), ["diff"]).message).toContain(".git/info/attributes sets text"),
+      () => { repo.write(".git/info/attributes", "* text=auto\n"); },
+      () => { rmSync(path.join(repo.gitDir, "info/attributes")); },
+      () => { expect(refusal(reader(repo), ["diff"]).message).toContain(".git/info/attributes sets text"); },
     );
     withChange(
       () => {
@@ -352,14 +352,14 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9b refusals, each by name", () => {
         rmSync(path.join(repo.root, ".gitattributes"));
       },
       () => repo.git(["rm", "-q", "--cached", ".gitattributes"]),
-      () => expect(refusal(reader(repo), ["diff"]).message).toContain(".gitattributes (index) sets eol"),
+      () => { expect(refusal(reader(repo), ["diff"]).message).toContain(".gitattributes (index) sets eol"); },
     );
   });
 
   it("D2: a symlinked .gitattributes is refused, not followed", () => {
     withChange(
-      () => symlinkSync("/etc/hostname", path.join(repo.root, ".gitattributes")),
-      () => unlinkSync(path.join(repo.root, ".gitattributes")),
+      () => { symlinkSync("/etc/hostname", path.join(repo.root, ".gitattributes")); },
+      () => { unlinkSync(path.join(repo.root, ".gitattributes")); },
       () => {
         const result = refusal(reader(repo), ["status", "--porcelain"]);
         expect(result.code).toBe("git_repo_unsupported");
@@ -407,9 +407,9 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9b refusals, each by name", () => {
         expect(reader(repo)(["status", "--porcelain"]).exitCode).toBe(0);
         const nfd = "café.txt";
         withChange(
-          () => repo.write(nfd, "decomposed\n"),
-          () => rmSync(path.join(repo.root, nfd)),
-          () => expect(refusal(reader(repo), ["status", "--porcelain"]).message).toContain("D5"),
+          () => { repo.write(nfd, "decomposed\n"); },
+          () => { rmSync(path.join(repo.root, nfd)); },
+          () => { expect(refusal(reader(repo), ["status", "--porcelain"]).message).toContain("D5"); },
         );
       },
     );
@@ -662,15 +662,15 @@ describe.runIf(ON_LINUX)("q0ygw.9b F1: a work-tree directory is read through a h
     if (method === "readdirSync") {
       const original = fs.readdirSync;
       const spy = vi.spyOn(fs, "readdirSync").mockImplementation((...args) => (hit(args[0]) ? toggled(sw, () => original(...args)) : original(...args)));
-      restore = () => spy.mockRestore();
+      restore = () => { spy.mockRestore(); };
     } else if (method === "lstatSync") {
       const original = fs.lstatSync;
       const spy = vi.spyOn(fs, "lstatSync").mockImplementation((...args) => (hit(args[0]) ? toggled(sw, () => original(...args)) : original(...args)));
-      restore = () => spy.mockRestore();
+      restore = () => { spy.mockRestore(); };
     } else {
       const original = fs.readlinkSync;
       const spy = vi.spyOn(fs, "readlinkSync").mockImplementation((...args) => (hit(args[0]) ? toggled(sw, () => original(...args)) : original(...args)));
-      restore = () => spy.mockRestore();
+      restore = () => { spy.mockRestore(); };
     }
     return { swaps: () => swaps, restore };
   }
@@ -790,7 +790,7 @@ describe("q0ygw.9b off Linux: every work-tree directory read is refused", () => 
     mkdirSync(path.join(rootReal, "d"));
     writeFileSync(path.join(rootReal, "d", "f.txt"), "in\n");
     symlinkSync("inside-target", path.join(rootReal, "d", "lnk"));
-    return { rootReal, cleanup: () => rmSync(rootReal, { recursive: true, force: true }) };
+    return { rootReal, cleanup: () => { rmSync(rootReal, { recursive: true, force: true }); } };
   }
 
   it("without a verified held-directory route (win32 or darwin without addon) every directory read is refused, never done by path", () => {

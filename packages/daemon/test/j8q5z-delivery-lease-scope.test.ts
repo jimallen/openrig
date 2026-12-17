@@ -86,13 +86,13 @@ describe("workspaces-j8q5z: SeatDeliveryGuard DeliveryLeaseScope domain contract
     expect(guard.leaseOrigin("seat-a@rig")).toBeNull();
     expect(guard.ownsLifecycle(nodeA)).toBe(false);
     expect(guard.lifecycleHeld(nodeA)).toBe(false);
-    expect(() => guard.checkInput("seat-a@rig")).toThrow(DeliveryGuardError);
+    expect(() => { guard.checkInput("seat-a@rig"); }).toThrow(DeliveryGuardError);
 
     let capturedAutomaticLease: DeliveryLease | undefined;
     await guard.operation("seat-a@rig", async () => {
       expect(guard.leaseOrigin("seat-a@rig")).toBe("automatic");
-      expect(() => guard.checkInput("seat-a@rig")).not.toThrow();
-      expect(() => guard.checkInputNode(nodeA, "%1")).not.toThrow();
+      expect(() => { guard.checkInput("seat-a@rig"); }).not.toThrow();
+      expect(() => { guard.checkInputNode(nodeA, "%1"); }).not.toThrow();
       capturedAutomaticLease = scope.current(nodeA);
       expect(capturedAutomaticLease?.active).toBe(true);
 
@@ -115,7 +115,7 @@ describe("workspaces-j8q5z: SeatDeliveryGuard DeliveryLeaseScope domain contract
     // Lease deactivated and scope popped after operation exits.
     expect(capturedAutomaticLease?.active).toBe(false);
     expect(guard.leaseOrigin("seat-a@rig")).toBeNull();
-    expect(() => guard.checkInput("seat-a@rig")).toThrow(DeliveryGuardError);
+    expect(() => { guard.checkInput("seat-a@rig"); }).toThrow(DeliveryGuardError);
 
     // Multi-seat lifecycle + rebind + detached poller observation.
     await guard.lifecycle([nodeB, nodeA], async () => {
@@ -182,7 +182,7 @@ describe("workspaces-j8q5z: SeatDeliveryGuard DeliveryLeaseScope domain contract
       targets.set("seat-a@rig", rebound);
       targets.set(nodeA, rebound);
       guard.rebindLifecycle(nodeA);
-      expect(() => guard.checkInputNode(nodeA, "%9")).not.toThrow();
+      expect(() => { guard.checkInputNode(nodeA, "%9"); }).not.toThrow();
 
       // Inside the lifecycle lease, outsideLifecycle runs fn directly.
       const insideDecision = await guard.outsideLifecycle(

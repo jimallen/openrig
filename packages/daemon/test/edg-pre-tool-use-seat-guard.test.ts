@@ -338,8 +338,8 @@ describe("policies.edg.pre_tool_use_guard is an operator setting", () => {
   });
 
   it("rig config set refuses a value the guard would refuse to run, naming this key", () => {
-    expect(() => store().set(EDG_PRE_TOOL_USE_GUARD_KEY, "bash-guard")).toThrow(/Invalid value for policies\.edg\.pre_tool_use_guard: policies\.edg\.pre_tool_use_guard must be a JSON array/);
-    expect(() => store().set(EDG_PRE_TOOL_USE_GUARD_KEY, JSON.stringify(["bash-guard"]))).toThrow(/first element must be an absolute path/);
+    expect(() => { store().set(EDG_PRE_TOOL_USE_GUARD_KEY, "bash-guard"); }).toThrow(/Invalid value for policies\.edg\.pre_tool_use_guard: policies\.edg\.pre_tool_use_guard must be a JSON array/);
+    expect(() => { store().set(EDG_PRE_TOOL_USE_GUARD_KEY, JSON.stringify(["bash-guard"])); }).toThrow(/first element must be an absolute path/);
   });
 
   it("stores a valid argv and reads it back as set", () => {

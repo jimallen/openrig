@@ -673,7 +673,7 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: racing togglers (T1 alternat
 
 async function stopToggler(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => resolve()));
+  const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => { resolve(); }));
   child.kill("SIGKILL");
   await exited;
 }

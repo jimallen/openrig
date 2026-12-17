@@ -963,7 +963,7 @@ describe("NodeLauncher", () => {
       ]);
       expect(r1.ok).toBe(true);
       expect(r2.ok).toBe(true);
-      await vi.waitFor(() => expect(yieldCalls).toBeGreaterThanOrEqual(2));
+      await vi.waitFor(() => { expect(yieldCalls).toBeGreaterThanOrEqual(2); });
       clearAllTranscriptRotationsForTest();
     });
 

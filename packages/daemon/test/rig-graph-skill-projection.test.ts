@@ -76,7 +76,7 @@ function createAdapter(runtime: SupportedRuntime, tmpRoot: string): {
       fs.mkdirSync(p, { mode: 0o700 });
       fs.chmodSync(p, 0o700);
     },
-    writeFileAtomic: (p: string, content: string, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
+    writeFileAtomic: (p: string, content: string, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
     copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
     listFiles: walkRelativeFiles,
     readdir: (dir: string) => fs.readdirSync(dir),

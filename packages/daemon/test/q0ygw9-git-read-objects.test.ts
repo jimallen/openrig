@@ -90,7 +90,7 @@ describe.each(["sha1", "sha256"] as const)("q0ygw.9a object store and revisions 
     repo = makeFixtureRepo({ format });
     buildHistory(repo);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   it("reads every loose object and resolves every revision as git does", () => {
     expect(repo.git(["count-objects", "-v"])).toMatch(/^packs: 0$/m);
@@ -123,7 +123,7 @@ describe("q0ygw.9a revisions the reader refuses", () => {
     repo = makeFixtureRepo();
     buildHistory(repo);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   it.each(["HEAD@{1}", ":/commit", "-n", "HEAD..main", ":big.txt", "nosuchref", "HEAD~99", "HEAD^3", "abc"])("refuses %s with a named error", (rev) => {
     const reader = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget(), nodeZlibInflater);
@@ -193,7 +193,7 @@ describe("q0ygw.9a N4: refusing a blob named by id reads only its header", () =>
     if (!parsed) throw new Error("no blob id");
     blob = parsed;
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   function refuse(rev: string): { bytes: Map<string, number>; wholeReads: Map<string, number> } {
     const counted = countingFiles(dirRepositoryFiles(repo.gitDir));

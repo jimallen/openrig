@@ -151,7 +151,7 @@ describe("Tailwind Foundation", () => {
     try {
       const failingScript = join(outDir, "fail-vite.mjs");
       writeFileSync(failingScript, "process.exit(1);\n", "utf-8");
-      expect(() => runUiBuildToOutDir(uiRoot, outDir, failingScript)).toThrow();
+      expect(() => { runUiBuildToOutDir(uiRoot, outDir, failingScript); }).toThrow();
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

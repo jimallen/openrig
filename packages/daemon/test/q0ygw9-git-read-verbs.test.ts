@@ -214,7 +214,7 @@ describe("q0ygw.9a kept verbs match git", () => {
     repo = makeFixtureRepo();
     buildHistory(repo);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   for (const store of ["loose", "packed"] as const) {
     it(`gives git's stdout and exit code for every kept form (${store} objects)`, () => {
@@ -287,7 +287,7 @@ describe("q0ygw.9a dropped verbs and flags are refused by name", () => {
     repo = makeFixtureRepo();
     buildHistory(repo);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   it.each(REFUSED.map((argv) => [argv.join(" "), argv] as const))("refuses git %s", (_label, argv) => {
     let code: string | null = null;
@@ -306,7 +306,7 @@ describe("q0ygw.9a diff renderers match git (-p, --stat, --numstat, quoted names
     repo = makeFixtureRepo();
     buildDiffHistory(repo);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   for (const store of ["loose", "packed"] as const) {
     it(`gives git's stdout for every diff form (${store} objects)`, () => {

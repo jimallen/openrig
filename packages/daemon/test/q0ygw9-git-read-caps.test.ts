@@ -62,7 +62,7 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9a git reader caps", () => {
     repo = makeFixtureRepo();
     buildHistory(repo);
   });
-  afterAll(() => repo.cleanup());
+  afterAll(() => { repo.cleanup(); });
 
   it("refuses a loose object over maxObjectBytes and reads it at the limit", () => {
     const show = (max: number): string => outcome(() => runConfinedGitRead(repo.root, ["show", "HEAD:big.bin"], { limits: { maxObjectBytes: max } }));

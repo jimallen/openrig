@@ -21,20 +21,20 @@ function makeFsOps() {
   return {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     readFileBytes: (p: string) => fs.readFileSync(p),
-    writeFile: (p: string, content: string) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p: string, content: string) => { fs.writeFileSync(p, content, "utf-8"); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
     mkdir0700: (p: string) => {
       fs.mkdirSync(p, { mode: 0o700 });
       fs.chmodSync(p, 0o700);
     },
-    writeFileAtomic: (p: string, content: string, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
-    writeFileBytesAtomic: (p: string, content: Uint8Array, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
+    writeFileAtomic: (p: string, content: string, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
+    writeFileBytesAtomic: (p: string, content: Uint8Array, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
     lstat,
     readdir: (dir: string) => fs.readdirSync(dir),
-    removeFile: (p: string) => fs.unlinkSync(p),
+    removeFile: (p: string) => { fs.unlinkSync(p); },
     statMode: (p: string) => fs.statSync(p).mode,
-    chmod: (p: string, mode: number) => fs.chmodSync(p, mode),
+    chmod: (p: string, mode: number) => { fs.chmodSync(p, mode); },
   };
 }
 

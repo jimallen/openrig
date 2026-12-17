@@ -133,8 +133,8 @@ export class NodeBridgeRunner implements BridgeRunner {
         }
         chunks.push(chunk);
       });
-      running.on("error", (error) => finish({ kind: "failed", reason: error.message }));
-      running.on("close", (code, signal) => finish({ kind: "exited", code, signal, stdout: Buffer.concat(chunks).toString("utf8") }));
+      running.on("error", (error) => { finish({ kind: "failed", reason: error.message }); });
+      running.on("close", (code, signal) => { finish({ kind: "exited", code, signal, stdout: Buffer.concat(chunks).toString("utf8") }); });
       running.stdin?.on("error", () => { /* the bridge closed its stdin early; its exit status or answer decides */ });
       running.stdin?.end(stdin);
     });
