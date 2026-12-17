@@ -1062,7 +1062,7 @@ function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, hea
 /** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
 function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" | "capture-unconfirmed" | "capture-refused" {
   if (effect && !effect.checked) return hasEffectGuidance(effect) ? "capture-refused" : "capture-unconfirmed";
-  return effect && effect.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
+  return effect?.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
     ? "submit-unconfirmed" : "staged-not-consumed";
 }
 

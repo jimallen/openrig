@@ -280,6 +280,6 @@ function scanForCredentials(
 function extractFieldValue(content: string, field: string): string {
   const re = new RegExp(`^\\s*${field}:\\s*(.*?)\\s*$`, "m");
   const match = content.match(re);
-  if (!match || !match[1]) return "";
+  if (!match?.[1]) return "";
   return match[1].replace(/^['"]|['"]$/g, "").trim();
 }

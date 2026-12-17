@@ -107,7 +107,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   /** The rig's stored wait: null is the default, 0 is off, or unavailable when malformed. */
   rigWaitMinutes(rigId: RigId): RigWaitMinutes {
     const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: unknown } | undefined;
-    if (!row || row.m === null || row.m === undefined) return null;
+    if (row?.m == null) return null;
     if (typeof row.m !== "number" || !Number.isSafeInteger(row.m)) return { unavailable: "stored_numeric_unavailable" };
     return row.m;
   }

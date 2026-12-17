@@ -173,7 +173,7 @@ export function socketExists(path: string): boolean {
 export function parseLsofTxtPath(output: string): string | null {
   const line = output.split("\n").find((l) => l.startsWith("n"));
   const path = line?.slice(1).trim();
-  return path && path.startsWith("/") ? path : null;
+  return path?.startsWith("/") ? path : null;
 }
 
 /** ncomms-3c: a /proc/<pid>/exe target as an executable path; " (deleted)" means the file was replaced or removed after the

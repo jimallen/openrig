@@ -13,7 +13,7 @@ import type { SelfSeatIdentity } from "@openrig/daemon/worktree-removal";
  */
 /** `--owner ""` would match no tree and read as "this seat owns nothing": refuse it rather than report an empty seat. */
 function ownerArgOk(owner: string | undefined): boolean {
-  if (owner === undefined || owner.trim() !== "") return true;
+  if (owner?.trim() !== "") return true;
   console.error("--owner needs a seat: its session name (e.g. build-arch@openrig) or node id. Nothing was read or removed.");
   process.exitCode = 2;
   return false;

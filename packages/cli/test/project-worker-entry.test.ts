@@ -57,7 +57,7 @@ function fixture() {
     evaluateDeadness: () => null,
     acquire(session:string) { lease ??= {leaseId:"lease-1",classifierSession:session,state:"active",acquiredAt:storedTimeOf(new Date().toISOString()),lastHeartbeat:storedTimeOf(new Date(Date.now() - (oldHeartbeat ? 100_000 : 0)).toISOString()),expiresAt:storedTimeOf(new Date(Date.now()+90_000).toISOString()),reclaimedBySession:null,reclaimReason:null}; return lease; },
     getActiveLease: () => lease,
-    requireActiveHolder(session:string,id?:string) { if (!lease || session !== lease.classifierSession || (id && id !== lease.leaseId)) throw new ClassifierLeaseError("lease_mismatch","changed"); return lease; },
+    requireActiveHolder(session:string,id?:string) { if (session !== lease?.classifierSession || (id && id !== lease.leaseId)) throw new ClassifierLeaseError("lease_mismatch","changed"); return lease; },
     heartbeat(id:string,session:string) { return leases.requireActiveHolder(session,id); },
   };
   // the occupant questions the worker-sources route asks (workspaces-pocg.9 U5: a port, no longer SQL on a handle)

@@ -433,7 +433,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     const rest: SlackConnectorConfig = { ...cur };
     delete rest.channelMap;
     // An emptied map is removed, so the file returns to the shape it had before any entry.
-    const next: SlackConnectorConfig = map && map.length ? { ...rest, channelMap: map } : rest;
+    const next: SlackConnectorConfig = map?.length ? { ...rest, channelMap: map } : rest;
     const { runChannelOperation, channelStateDigest } = await import("@openrig/daemon/gateway-slack");
     const result = await runChannelOperation({
       actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1",

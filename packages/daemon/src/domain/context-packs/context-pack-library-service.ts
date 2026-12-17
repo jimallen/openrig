@@ -409,7 +409,7 @@ export class ContextPackLibraryService {
 
     this.scan();
     const entry = this.entriesByRef.get(opts.outRef);
-    if (!entry || entry.sourcePath !== targetDir) {
+    if (entry?.sourcePath !== targetDir) {
       this.shelf.removePack(targetDir);
       this.scan();
       throw new ContextPackError(

@@ -173,7 +173,7 @@ export class ContextMonitor {
   ): Promise<void> {
     if (!this.compactionEnforcer) return;
     try {
-      if (usage && usage.availability === "known" && usage.fresh && usage.usedPercentage != null) {
+      if (usage?.availability === "known" && usage.fresh && usage.usedPercentage != null) {
         await this.compactionEnforcer.maybeAutoCompact({
           sessionName: session.sessionName,
           cwd: session.cwd,

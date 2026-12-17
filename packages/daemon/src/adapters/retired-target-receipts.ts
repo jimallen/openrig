@@ -29,7 +29,7 @@ export class FileRetiredEvidence implements RetiredEvidenceReader {
         if (read.record.bodySha256 !== undefined && !read.record.durable) {
           const path = read.record.transcriptPath;
           const bodies = path === null ? null : codexRolloutBodies(path);
-          if (bodies === null || !bodies.has(read.record.bodySha256)) {
+          if (!bodies?.has(read.record.bodySha256)) {
             bodyUnconfirmed = true;
           } else {
             return { kind: "received", family: "hook", record: { id: row.id, nonce: row.nonce, recordedAt: storedInstantOrNull(read.record.recordedAt), recordedAtText: read.record.recordedAt } };

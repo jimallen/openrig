@@ -87,7 +87,7 @@ function watchedKeys(procSelf: string): Set<string> {
     }
     for (const line of info.split("\n")) {
       const m = /^inotify wd:\S+ ino:([0-9a-f]+) sdev:([0-9a-f]+)/.exec(line);
-      if (!m || m[1] === undefined || m[2] === undefined) continue;
+      if (m?.[1] === undefined || m[2] === undefined) continue;
       const sdev = BigInt(`0x${m[2]}`);
       keys.add(`${String(sdev >> 20n)}:${String(sdev & 0xfffffn)}:${String(BigInt(`0x${m[1]}`))}`);
     }

@@ -326,7 +326,7 @@ export function cw6kValidateHostRegistryEntry(injected: typeof fetch, parsed: un
   const reg = validateHostRegistry(parsed, "hosts.yaml");
   if (!reg.ok) return Promise.resolve(new Response());
   const entry = reg.registry.hosts[0];
-  if (entry && entry.transport === "http") {
+  if (entry?.transport === "http") {
     return saved(new URL("/api/remote-validated", entry.url));
   }
   return Promise.resolve(new Response());

@@ -1566,7 +1566,7 @@ export class MessageStore implements SeatMessages {
   /** Where a message stands now. A retired held row is not open and never arrived, so it reads `undeliverable`. */
   outcomeOf(id: MessageId): MessageOutcome {
     const row = this.db.prepare("SELECT message_state AS state, delivery_state AS delivery FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string | null; delivery: string } | undefined;
-    if (!row || row.state === null) return "unknown";
+    if (row?.state == null) return "unknown";
     if (row.state === "received") return "received";
     if (row.state === "unverifiable") return "unverifiable";
     if (row.state === "undeliverable" || row.delivery === "retired") return "undeliverable";

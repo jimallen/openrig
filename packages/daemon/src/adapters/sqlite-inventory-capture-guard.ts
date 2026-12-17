@@ -9,7 +9,7 @@ export function checkedInventoryCaptureOptions(
   capture: ShadowCapture | undefined,
   composedRigRepo: ComposedRigRepository | undefined,
 ): InventoryCaptureOptions {
-  if (capture && (!composedRigRepo || !composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(records)))) {
+  if (capture && (!composedRigRepo?.connection.isConnectionSharedBy(sqliteConnectionOf(records)))) {
     throw new Error("inventory capture: sessionRecords must share the rig repository database connection");
   }
   return inventoryCaptureOptions(records, capture);

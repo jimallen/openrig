@@ -95,7 +95,7 @@ function extractFile(fileName: string, text: string): CmdNode[] {
     if (cached !== undefined) return cached;
     if (inProgress.has(name)) return null; // cycle guard
     const decl = fnDecls.get(name);
-    if (!decl || !decl.body) {
+    if (!decl?.body) {
       fnRoots.set(name, null);
       return null;
     }

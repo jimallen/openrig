@@ -608,7 +608,7 @@ left out. --all-peers lists every one (today's compact output).`)
       // contextUsage payload entirely; use 'rig context' or 'rig whoami --full').
       if (full) {
         const ctx = data.contextUsage;
-        if (ctx && ctx.availability === "known") {
+        if (ctx?.availability === "known") {
           const used = ctx.usedPercentage !== null && ctx.usedPercentage !== undefined ? String(ctx.usedPercentage) : "?";
           const rem = ctx.remainingPercentage !== null && ctx.remainingPercentage !== undefined ? String(ctx.remainingPercentage) : "?";
           const win = ctx.contextWindowSize !== null && ctx.contextWindowSize !== undefined ? String(ctx.contextWindowSize) : "unknown";

@@ -958,7 +958,7 @@ function buildProgramEvaluator(
   };
   for (const { node, source } of storedCandidates) {
     const argument = node.arguments[0];
-    const healthRoute = argument !== undefined && argument.getText().includes('/healthz');
+    const healthRoute = argument?.getText().includes('/healthz');
     if (isClient(node)) {
       if (!healthRoute) {
         recordSiteInto(sites, node, source, "fetch#stored");
