@@ -669,7 +669,7 @@ describe("createDaemon startup composition", () => {
         .find((cmd) => cmd.includes("tmux new-session"));
       expect(newSessionCmd).toBeDefined();
       // The shim prefix rides on the DAEMON-PROJECTED home, not the stubbed env
-      const projectedHome = deps.nodeLauncher["sessionEnv"]?.["OPENRIG_HOME"] ?? path.join(os.homedir(), ".openrig");
+      const projectedHome = deps.nodeLauncher["sessionEnv"]["OPENRIG_HOME"] ?? path.join(os.homedir(), ".openrig");
       expect(newSessionCmd).toContain(`-e 'PATH=${projectedHome}/rig-bin:/proof/openrig/bin:/usr/bin:/bin'`);
       expect(newSessionCmd).toContain("-e 'OPENRIG_PORT=17433'");
       expect(newSessionCmd).toContain("-e 'OPENRIG_HOST=127.0.0.1'");
@@ -1212,7 +1212,7 @@ describe("createDaemon startup composition", () => {
     const spy = vi
       .spyOn(StreamStore.prototype, "emit")
       .mockImplementation(function (this: StreamStore, item: Parameters<StreamStore["emit"]>[0]) {
-        if (typeof item?.body === "string" && item.body.includes("slow-operation instrumentation degraded")) {
+        if (typeof item.body === "string" && item.body.includes("slow-operation instrumentation degraded")) {
           throw new Error("emit boom");
         }
         return originalEmit.call(this, item);

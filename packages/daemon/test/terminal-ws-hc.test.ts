@@ -75,7 +75,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
   afterAll(async () => {
     const closed = once(server, "close");
     server.close();
-    (server as import("node:http").Server).closeAllConnections?.();
+    (server as import("node:http").Server).closeAllConnections();
     await closed;
     core.stop();
   });
@@ -155,7 +155,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
       ws.close();
       const closed = once(other, "close");
       other.close();
-      (other as import("node:http").Server).closeAllConnections?.();
+      (other as import("node:http").Server).closeAllConnections();
       await closed;
     }
   }, 30_000 * MAX_LOAD_SCALE);

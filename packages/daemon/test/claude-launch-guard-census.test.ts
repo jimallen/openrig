@@ -72,7 +72,7 @@ function claudeNamesIn(text: string, seed: Names, exportedOnly = false): Names {
       // exportedOnly (the tree pass): only `export const X = ...`, the constants another file can import; the file's own pass sees all of its names
       if (ts.isVariableDeclaration(n) && (!exportedOnly || ts.isVariableDeclarationList(n.parent) && ts.isVariableStatement(n.parent.parent) && n.parent.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))) add(n.name, n.initializer);
       if (!exportedOnly) {
-        if ((ts.isParameter(n) || ts.isPropertyDeclaration(n) || ts.isPropertyAssignment(n)) && n.name && "initializer" in n) add(n.name, n.initializer);
+        if ((ts.isParameter(n) || ts.isPropertyDeclaration(n) || ts.isPropertyAssignment(n)) && "initializer" in n) add(n.name, n.initializer);
         if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left)) add(n.left.name, n.right);
       }
       ts.forEachChild(n, v);

@@ -69,8 +69,8 @@ function makeSeatActivityFor(activeBySession: Record<string, boolean | null>): S
   return stubOf<SeatActivityService>({
     getSeatActivity: (paneId: string) => {
       if (!(paneId in activeBySession)) return null;
-      const isActive = requirePresent(activeBySession[paneId]);
-      if (isActive === null) return null;
+      const isActive = activeBySession[paneId];
+      if (isActive === undefined || isActive === null) return null;
       return {
         paneId: mintSessionName(paneId),
         isActiveWithinWindow: isActive,

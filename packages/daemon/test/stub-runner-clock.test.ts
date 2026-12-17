@@ -24,11 +24,13 @@ const INJECTED_ISO = "2021-06-06T06:06:06.000Z";
 async function waitForSidecar(dir: string, timeoutMs = 8000): Promise<Record<string, unknown>> {
   const p = join(dir, SIDECAR_SUBPATH);
   const bound = waitBound(timeoutMs);
-  while (true) {
+  for (;;) {
     if (existsSync(p)) {
       try {
-        const parsed = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
-        if (parsed && parsed["ready"] === true) return parsed;
+        const parsed: unknown = JSON.parse(readFileSync(p, "utf8"));
+        if (typeof parsed === "object" && parsed !== null && (parsed as Record<string, unknown>)["ready"] === true) {
+          return parsed as Record<string, unknown>;
+        }
       } catch { /* mid-write torn read; retry */ }
     }
     if (bound.expired()) throw waitTimedOut(`sidecar not ready within ${String(timeoutMs)}ms: ${p}`, bound);

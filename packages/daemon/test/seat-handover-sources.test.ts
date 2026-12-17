@@ -247,7 +247,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     });
     // The delivered priming packet names the artifacts (delivered via the same
     // shipped tmux delivery seam as the fresh restore packet).
-    const delivered = sendText.mock.calls.map((call) => String(call[1] ?? call[0])).join("\n");
+    const delivered = sendText.mock.calls.map((call) => String(call[1])).join("\n");
     expect(delivered).toContain("/seats/dev-impl/RECAP.md");
     expect(delivered).toContain("/seats/dev-impl/LEARNED.md");
     // Rebuild is a fresh runtime conversation — never a fork/resume launch.
@@ -292,7 +292,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       gaps: [],
       emptyChainReason: "no recap chain, no LEARNED, no restore packet for this seat",
     });
-    const delivered = sendText.mock.calls.map((call) => String(call[1] ?? call[0])).join("\n");
+    const delivered = sendText.mock.calls.map((call) => String(call[1])).join("\n");
     expect(delivered).toContain("no recap chain, no LEARNED, no restore packet for this seat");
   });
 

@@ -559,29 +559,30 @@ describe("OS adapters", () => {
     const dir = mkdtempSync(join(tmpdir(), "nc3-grace-"));
     const path = join(dir, "inbox.sock");
     let got = "";
-    let writeFailed = false;
+    const writeState = { failed: false };
+    const hasFailed = (): boolean => writeState.failed;
     let peer: import("node:net").Socket | null = null;
     const server = createServer({ allowHalfOpen: true }, (c) => {
       peer = c;
       c.on("data", (b) => { got += b.toString(); });
-      c.on("error", () => { writeFailed = true; });
+      c.on("error", () => { writeState.failed = true; });
     });
     cleanups.push(() => { peer?.destroy(); server.close(); rmSync(dir, { recursive: true, force: true }); });
     await new Promise<void>((r) => server.listen(path, () => { r(); }));
     fakeWriterTimers();
     expect(await writeSocketLines(path, [{ type: "user", message: { role: "user", content: "hi" } }])).toBe("all");
-    const write = () => { must(peer).write("probe\n", (err) => { if (err) writeFailed = true; }); };
+    const write = () => { must(peer).write("probe\n", (err) => { if (err) writeState.failed = true; }); };
     // An observation window (workspaces-ktm): 400 ms of writes inside the grace must all succeed; the window is the behaviour.
     const probeFor = async (ms: number) => {
       const end = Date.now() + ms;
-      while (Date.now() < end && !writeFailed) { write(); await spin(20); }
+      while (Date.now() < end && !hasFailed()) { write(); await spin(20); }
     };
     vi.advanceTimersByTime(1_999);
     await probeFor(400);
-    expect(writeFailed).toBe(false); // the writer's end is still open inside the grace
+    expect(writeState.failed).toBe(false); // the writer's end is still open inside the grace
     vi.advanceTimersByTime(1);
     const closed = waitBound(5_000);
-    while (!writeFailed) {   // and gone once it has passed
+    while (!hasFailed()) {   // and gone once it has passed
       if (closed.expired()) throw waitTimedOut("the writer's end stayed open after the grace passed", closed);
       write();
       await spin(20);

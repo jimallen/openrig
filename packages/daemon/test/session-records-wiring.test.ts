@@ -157,13 +157,14 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
     if (depth === 0 || !(type.flags & ts.TypeFlags.Object)) return false;
     const isClassValue = type.getConstructSignatures().length > 0;
     if (type.getCallSignatures().length > 0 && !isClassValue) return false;
-    if (checker.isArrayType(type) || checker.isTupleType(type) || (type as ts.TypeReference).target) {
+    if (checker.isArrayType(type) || checker.isTupleType(type) || (((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0)) {
       if (checker.getTypeArguments(type as ts.TypeReference).some((t) => holds(t, depth - 1, seen))) return true;
     }
     // A type declared only in declaration files (node:, a framework, the lib) can reach a project type only through its type arguments, which were walked above; its own members are the library's. Skipping them is
     // what stops a framework app object from dragging the walk through hundreds of thousands of its own types (measured at 6e670a19a: 213 k distinct types, most of the 17 s). A project class that extends one is
     // declared in the project and is walked.
-    const declarations = type.symbol?.declarations;
+    const symbol = (type as { symbol?: ts.Symbol }).symbol;
+    const declarations = symbol?.declarations;
     if (declarations && declarations.length > 0 && declarations.every((declaration) => declaration.getSourceFile().isDeclarationFile)) return false;
     const properties = propertiesOfType(type);
     if (properties.some((property) => { const t = typeOf(property); return t !== null && holds(t, depth - 1, seen); })) return true;

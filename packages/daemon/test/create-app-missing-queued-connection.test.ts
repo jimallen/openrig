@@ -6,7 +6,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 const reader = { openRowsFor: () => ({ rows: [], total: 0 }), openBodyFor: () => null, knownSeat: () => false, bodyOf: () => null };
-const unconnected = { ...reader, sharesConnectionWith: (handle: object) => handle !== null };
+const unconnected = { ...reader, sharesConnectionWith: () => true };
 Reflect.deleteProperty(unconnected, "sharesConnectionWith");
 it("an unattested reader and a real outbox fail closed at composition", () => {
  const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);

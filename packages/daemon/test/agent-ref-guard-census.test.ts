@@ -166,7 +166,7 @@ describe("local: refs stay inside their spec tree", () => {
     const rigRoot = nodePath.join(root, "rig");
     const ok = resolveAgentRef("local:agents/impl", rigRoot, realFs);
     expect(ok.ok, JSON.stringify(ok)).toBe(true);
-    if (ok) expect(ok.ok && ok.imports.map((i) => i.spec.name)).toEqual(["shared"]);
+    expect(ok.ok && ok.imports.map((i) => i.spec.name)).toEqual(["shared"]);
     persona(nodePath.join(root, "stray"), "stray");
     persona(nodePath.join(root, "rig", "agents", "bad"), "bad", ["local:../../../stray"]);
     const bad = resolveAgentRef("local:agents/bad", rigRoot, realFs);

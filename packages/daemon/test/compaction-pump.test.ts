@@ -64,14 +64,14 @@ describe("compaction through the pump", () => {
   let sent: string[];
   let writes: string[];
   let hopResult: LastHopResult;
-  let pump: MessagePump;
+  let pump: MessagePump | undefined;
   let store: MessageStore;
   let transport: SessionTransport;
   let live: ClaudeCompactionEnforcer[];
   const settings = stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: () => policy });
   const stages = () => new SqliteCompactionStageStore(db);
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown> | undefined;
-  const settle = async () => { await pump.tick(); await pump.tick(); };
+  const settle = async () => { await must(pump).tick(); await must(pump).tick(); };
   const record = async (id: string) => { seen.add(id); await settle(); };
 
   function build(gated: boolean): void {
@@ -88,16 +88,17 @@ describe("compaction through the pump", () => {
     const hop: LastHop = { attempt: (message) => { if (hopResult.kind === "sent") sent.push(message.ids[0]); return Promise.resolve(hopResult); } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
     store = new MessageStore(db);
-    pump = new MessagePump({
+    const activePump = new MessagePump({
       store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: generation }) }, held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: () => clock, timing: { backoffMs: [60_000] },
     });
+    pump = activePump;
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
       sendText: (_t: string, text: string) => { writes.push(text); return Promise.resolve({ ok: true as const }); }, sendKeys: () => Promise.resolve({ ok: true as const }),
     });
-    tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
+    tmuxAdapter.messageHandOff = new PumpHandOff(store, activePump, ports);
     transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
   }
 
@@ -119,7 +120,7 @@ describe("compaction through the pump", () => {
     home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "cpump-"));
     generation = "gen-1"; clock = 1_000_000; seen = new Set(); sent = []; writes = []; hopResult = { kind: "sent" }; live = [];
   });
-  afterEach(() => { for (const e of live) e.invalidateOccupant(SEAT); pump?.stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
+  afterEach(() => { for (const e of live) e.invalidateOccupant(SEAT); pump?.stop(); pump = undefined; db.close(); rmSync(home, { recursive: true, force: true }); });
 
   it("accepts a stage in lane 1 for its occupant, and stays on it until the gate records it", async () => {
     build(true); seed("turn_boundary");

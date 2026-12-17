@@ -64,7 +64,7 @@ const SEAT = "dev@aykx-rig";
 describe.skipIf(!HC)("workspaces-aykx: a slash command sent to an agent seat reaches it bare", () => {
   const core = new PrivateCore("aykx");
   const attach = new HcAttach(core.socketPath);
-  let db: Database.Database;
+  let db: Database.Database | undefined;
   let stdinLog: string;
   let transport: SessionTransport;
 
@@ -82,18 +82,19 @@ describe.skipIf(!HC)("workspaces-aykx: a slash command sent to an agent seat rea
     const address = hcTerminalName(SEAT);
     await core.client.call("terminal.run", { argv: ["python3", "-I", stub, stdinLog], name: address, labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true });
     await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("READY"), "the stub's first paint");
-    db = createDb();
-    migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const activeDb = createDb();
+    db = activeDb;
+    migrate(activeDb, ALL_MIGRATIONS);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(activeDb));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(activeDb));
+    const eventBus = new EventBus(new SqliteRigEventLog(activeDb));
     const rig = rigRepo.createRig("aykx-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT });
-    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus,
+    transport = new SessionTransport({ seatHistory: testSeatHistory(activeDb), seatInventoryFacts: testSeatInventoryFacts(activeDb), seatWriter: new SqliteSeatWriter(activeDb, sessionRegistry), outboxPorts: testOutboxPorts(activeDb), host: fixedHostEnvironment(),
+      rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(activeDb, new SqliteSessionNameLookup(activeDb)), eventBus }), eventBus,
       hcDelivery: new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 5_000 })),
       sleep: () => Promise.resolve(undefined),
       tmuxAdapter: tmuxStub({

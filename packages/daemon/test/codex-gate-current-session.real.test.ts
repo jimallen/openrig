@@ -188,7 +188,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+    child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     try {
       await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "the daemon's answer", 90_000);
       if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);

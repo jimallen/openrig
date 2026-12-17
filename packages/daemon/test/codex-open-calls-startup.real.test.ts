@@ -113,7 +113,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+    child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     const raw = await waitForAnswersJson(out, child, () => stderr.join(""), until, "the daemon's answers", 90_000);
     return parseSeatPostureAnswers(raw);
   }

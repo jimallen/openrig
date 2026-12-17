@@ -12,6 +12,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
 import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -33,7 +34,8 @@ async function until(predicate: () => boolean) {
 // command. Claude is an offline recorder, never a provider executable. These
 // controls prove command resolution/arguments, not native readiness or history.
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude interactive launch", () => {
-  let scratch: HcScratch;
+  let scratch: HcScratch | undefined;
+  const activeScratch = (): HcScratch => must(scratch);
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
   afterAll(() => { scratch?.cleanup(); });
 
@@ -73,7 +75,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
   async function terminalFinished(name: string): Promise<{ exit_code?: number | null; reason?: string | null }> {
     const bound = waitBound(400 * 25);
     for (let i = 0; i < bound.attempts(400); i++) {
-      const terminal = await scratch.client().call<{ state: string; exit_code?: number | null; reason?: string | null }>("terminal.get", { terminal: hcTerminalName(name) });
+      const terminal = await activeScratch().client().call<{ state: string; exit_code?: number | null; reason?: string | null }>("terminal.get", { terminal: hcTerminalName(name) });
       if (terminal.state === "finished") return terminal;
       await new Promise(resolve => setTimeout(resolve, 25));
     }
@@ -83,7 +85,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
   async function foregroundReported(name: string): Promise<void> {
     const bound = waitBound(400 * 25);
     for (let i = 0; i < bound.attempts(400); i++) {
-      const terminal = await scratch.client().call<{ foreground?: { name?: string } | null }>("terminal.get", { terminal: hcTerminalName(name) });
+      const terminal = await activeScratch().client().call<{ foreground?: { name?: string } | null }>("terminal.get", { terminal: hcTerminalName(name) });
       if (terminal.foreground?.name) return;
       await new Promise(resolve => setTimeout(resolve, 25));
     }
@@ -101,7 +103,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-early-"));
     const rc = path.join(root, "bashrc"), status = path.join(root, "status");
     fs.writeFileSync(rc, `alias claude='echo ALIAS-RAN > ${quote(path.join(root, "ran"))}'\nPS1='FIXTURE> '\nPROMPT_COMMAND='printf "%s\\n" "$?" > ${status}'\n`);
-    const real = scratch.client();
+    const real = activeScratch().client();
     let unreported = 0;
     const beforeForeground = new Proxy(real, {
       get(target, prop, receiver) {
@@ -130,7 +132,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
   it("starts all 36 executable/alias/function, corrected/fallback/legacy, fresh/fork/resume/restore cells", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-interactive-"));
     // The scratch core (and the interactive shells in its terminals) is armed against an owner that dies; see helpers/hc-scratch.ts.
-    const transport = new HcAdapter(scratch.client());
+    const transport = new HcAdapter(activeScratch().client());
     const fake = path.join(root, "off-path-claude"), recorder = path.join(root, "record.cjs"), cli = path.join(root, "paired-rig");
     fs.writeFileSync(recorder, `const fs = require('node:fs'); const cp = require('node:child_process');
 fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2), node:process.env.OPENRIG_NODE_ID,
@@ -152,7 +154,7 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
             + (shape === "alias" ? `alias claude=${quote(fake)}\n` : shape === "function" ? `claude() { ${quote(fake)} "$@"; }\n` : "")
             + `PROMPT_COMMAND='printf "%s\\n" "$?" > ${status}'\n`);
           // The launch environment the seat recorded (hc: labels written at launch, read back by getSessionEnv).
-          await scratch.client().call("terminal.run", {
+          await activeScratch().client().call("terminal.run", {
             argv: ["/bin/bash", "--noprofile", "--rcfile", rc, "-i"], env: { HOME: root, TMPDIR: root }, name: hcTerminalName(name),
             labels: { [SEAT_LABEL]: name, ...sessionEnvLabels({ OPENRIG_SESSION_NAME: name, ...(route === "corrected" ? { OPENRIG_NODE_ID: name } : {}) }) },
             cwd: dir, no_parent: true, no_notify: true, outlive_parent: true,

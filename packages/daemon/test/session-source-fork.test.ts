@@ -842,8 +842,8 @@ describe("StartupOrchestrator forkSource integration", () => {
 
     expect(launchSpy).toHaveBeenCalledTimes(1);
     const opts = must(launchSpy.mock.calls[0])[1];
-    expect(opts?.forkSource).toEqual(forkSource);
-    expect(opts?.resumeToken).toBeUndefined();
+    expect(opts.forkSource).toEqual(forkSource);
+    expect(opts.resumeToken).toBeUndefined();
   });
 
   // The spec member (session_source: fork) and agent-image entrances both reach the adapter through
