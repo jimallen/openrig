@@ -297,7 +297,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       }
 
       return { persistedEvents, createdPackets, failureExceptionWake };
-    })();
+    }).immediate();
   }
 
   commitDependencyGraphProjection(prepare: () => DependencyGraphProjectionPlan): WorkflowProjectionCommitResult {
@@ -456,7 +456,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       }
 
       return { persistedEvents, createdPackets, failureExceptionWake };
-    })();
+    }).immediate();
   }
 }
 

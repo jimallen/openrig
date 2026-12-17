@@ -281,7 +281,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         exceptionItemsClosed: commit.closeExceptionPackets.length,
         persistedEvents,
       };
-    })();
+    }).immediate();
   }
 
   commitRoute(prepare: () => WorkflowRouteCommit): WorkflowRouteCommitResult {
@@ -389,6 +389,6 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         },
         persistedEvents,
       };
-    })();
+    }).immediate();
   }
 }
