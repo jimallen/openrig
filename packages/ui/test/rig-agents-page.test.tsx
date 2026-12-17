@@ -195,7 +195,7 @@ describe("AgentsBandView grouping (extension in the one home)", () => {
 
   it("by-slice duplicate rows open transcript drill independently per row instance", async () => {
     vi.stubGlobal("fetch", (url: string) =>
-      Promise.resolve(new Response(JSON.stringify({ session: String(url), lines: 50, content: "tail" }), {
+      Promise.resolve(new Response(JSON.stringify({ session: url, lines: 50, content: "tail" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       })),
@@ -313,7 +313,7 @@ describe("transcript drill-in (FR-6)", () => {
   it("zero standing cost: rendering the page fetches ONLY the composed root — no transcript URLs", async () => {
     const urls: string[] = [];
     vi.stubGlobal("fetch", (url: string) => {
-      urls.push(String(url));
+      urls.push(url);
       return Promise.resolve(new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } }));
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -329,7 +329,7 @@ describe("transcript drill-in (FR-6)", () => {
   it("tapping a row opens the drill: tail fetched from the SHIPPED route; grep + full on explicit request", async () => {
     const urls: string[] = [];
     vi.stubGlobal("fetch", (url: string) => {
-      const u = String(url);
+      const u = url;
       urls.push(u);
       if (u.includes("/api/transcripts/")) {
         if (u.includes("/grep")) return Promise.resolve(new Response(JSON.stringify({ session: "s", pattern: "x", matches: ["m1"] }), { status: 200 }));
@@ -356,7 +356,7 @@ describe("transcript drill-in (FR-6)", () => {
 
   it("a seat with no transcript renders the daemon's honest per-seat error — never a silent empty pane", async () => {
     vi.stubGlobal("fetch", (url: string) => {
-      if (String(url).includes("/api/transcripts/")) {
+      if (url.includes("/api/transcripts/")) {
         return Promise.resolve(new Response(JSON.stringify({ error: "No transcript for 'dev44-qa1@openrig-delivery'. Transcripts start automatically on next rig up." }), { status: 404 }));
       }
       return Promise.resolve(new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } }));
@@ -381,7 +381,7 @@ describe("MH-5 — the FLEET band mount (v1 single mount, enumerated)", () => {
   function renderWithHostAwareStub(hosts: unknown[], fleet: unknown) {
     const urls: string[] = [];
     vi.stubGlobal("fetch", (url: string) => {
-      const u = String(url);
+      const u = url;
       urls.push(u);
       if (u.includes("/api/hosts")) {
         return Promise.resolve(new Response(JSON.stringify({ ownName: "studio", selected: "local", hosts }), { status: 200 }));

@@ -177,7 +177,7 @@ Examples:
       if (isDaemonResponseError(res)) {
         console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${String(res.status)})`);
         const mismatches = res.data.mismatches;
-        if (Array.isArray(mismatches)) for (const m of mismatches) console.error(`  - ${String(m)}`);
+        if (Array.isArray(mismatches)) for (const m of mismatches) console.error(`  - ${m}`);
         printRefusalHint(res.data);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
@@ -192,7 +192,7 @@ Examples:
       if (res.data.hostOverlay) console.log(`  host overlay: ${res.data.hostOverlay}`);
       console.log(String(res.data.effect));
       const warnings = res.data.warnings;
-      if (Array.isArray(warnings)) for (const w of warnings) console.error(`Warning: ${String(w)}`);
+      if (Array.isArray(warnings)) for (const w of warnings) console.error(`Warning: ${w}`);
     });
 
   return cmd;

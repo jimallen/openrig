@@ -163,9 +163,9 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
         return {
           ok: true,
           rows: data.map((r) => ({
-            id: String(r.qitemId ?? "(unknown-id)"),
-            state: String(r.state ?? "(unknown-state)"),
-            ...(r.summary ? { summary: String(r.summary) } : {}),
+            id: (r.qitemId ?? "(unknown-id)"),
+            state: (r.state ?? "(unknown-state)"),
+            ...(r.summary ? { summary: r.summary } : {}),
           })),
         };
       }

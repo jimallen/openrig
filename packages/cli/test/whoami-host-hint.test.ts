@@ -85,8 +85,8 @@ async function capture(run: () => Promise<void>): Promise<{ out: string; err: st
   };
   console.log = (...a: unknown[]) => { out.push(`${a.join(" ")}\n`); };
   console.error = (...a: unknown[]) => { err.push(`${a.join(" ")}\n`); };
-  process.stdout.write = ((chunk: string) => { out.push(String(chunk)); return true; });
-  process.stderr.write = ((chunk: string) => { err.push(String(chunk)); return true; });
+  process.stdout.write = ((chunk: string) => { out.push(chunk); return true; });
+  process.stderr.write = ((chunk: string) => { err.push(chunk); return true; });
   const before = process.exitCode;
   process.exitCode = undefined;
   try { await run(); } finally {

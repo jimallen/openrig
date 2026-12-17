@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -3966,6 +3966,63 @@ test("oi4t.23.96+: no-unnecessary-type-arguments is enabled at error on cohort f
   assert.ok(
     result.messages.some((m) => m.ruleId === ruleName),
     `${ruleName} control must fire on redundant default type argument`,
+  );
+});
+
+test("oi4t.23.97+: no-unnecessary-type-conversion is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-unnecessary-type-conversion";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.length >= 30);
+  const slice_workspaces_oi4t_23_97_files = [
+    "packages/daemon/test/genz-activity-read-purity.test.ts",
+    "packages/ui/test/mh2-host-level.test.tsx",
+    "packages/cli/test/bundle.test.ts",
+    "packages/cli/test/host.test.ts",
+    "packages/daemon/src/domain/gateway/slack/message.ts",
+    "packages/daemon/test/seat-handover-sources.test.ts",
+    "packages/ui/test/rig-status-launch-control.test.tsx",
+    "packages/ui/test/rig-agents-page.test.tsx",
+    "packages/cli/test/cross-host-executor.test.ts",
+    "packages/daemon/test/claude-compaction-enforcer.test.ts",
+    "packages/daemon/test/router-stub.test.ts",
+    "packages/ui/test/use-files-list-focus-refetch.test.tsx",
+    "packages/cli/src/commands/gateway.ts",
+    "packages/cli/test/queue-write-receipt.test.ts",
+    "packages/daemon/src/adapters/node-worktree-removal-facts.ts",
+    "packages/daemon/src/domain/gateway/slack/inbound.ts",
+    "packages/daemon/test/relaunch-checks-restore.test.ts",
+    "packages/daemon/test/restore-orchestrator.test.ts",
+    "packages/ui/test/damaged-row-display.test.tsx",
+    "packages/ui/test/foryou-bare-approve-chat.test.tsx",
+    "packages/cli/src/commands/spec-source.ts",
+    "packages/cli/src/commands/start.ts",
+    "packages/cli/src/commands/up.ts",
+    "packages/cli/src/http-fetch.ts",
+    "packages/cli/test/send.test.ts",
+    "packages/cli/test/whoami-host-hint.test.ts",
+    "packages/cli/test/worktree-gc-self.test.ts",
+    "packages/daemon/src/adapters/proof-source-watcher.ts",
+    "packages/daemon/src/adapters/sqlite-workflow-instances.ts",
+    "packages/daemon/src/domain/execution-view.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_97_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.97 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
+  }
+  for (const rel of NO_UNNECESSARY_TYPE_CONVERSION_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, NO_UNNECESSARY_TYPE_CONVERSION_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tNtcProbe(s: string): string { return String(s); }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on redundant String() conversion on a string`,
   );
 });
 

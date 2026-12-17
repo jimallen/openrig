@@ -276,7 +276,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       const setHop = change.bumpHopCount ? "hop_count = hop_count + 1, " : "";
       const setResume =
         change.resumeStamp && this.hasResumeColumns
-          ? `resume_count = ${String(Number(change.resumeStamp.resumeCount))}, hops_baseline = ${String(Number(change.resumeStamp.hopsBaseline))}, `
+          ? `resume_count = ${String(change.resumeStamp.resumeCount)}, hops_baseline = ${String(change.resumeStamp.hopsBaseline)}, `
           : "";
       const guardVersion = change.expectedVersion !== undefined && this.hasVersionColumn;
       const setVersion = guardVersion ? "version = version + 1, " : "";

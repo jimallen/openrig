@@ -5060,6 +5060,39 @@ export const NO_UNNECESSARY_TYPE_ARGUMENTS_FILES = [
   "packages/ui/test/review-intent-markdown.test.tsx",
 ];
 
+export const NO_UNNECESSARY_TYPE_CONVERSION_FILES = [
+  "packages/daemon/test/genz-activity-read-purity.test.ts",
+  "packages/ui/test/mh2-host-level.test.tsx",
+  "packages/cli/test/bundle.test.ts",
+  "packages/cli/test/host.test.ts",
+  "packages/daemon/src/domain/gateway/slack/message.ts",
+  "packages/daemon/test/seat-handover-sources.test.ts",
+  "packages/ui/test/rig-status-launch-control.test.tsx",
+  "packages/ui/test/rig-agents-page.test.tsx",
+  "packages/cli/test/cross-host-executor.test.ts",
+  "packages/daemon/test/claude-compaction-enforcer.test.ts",
+  "packages/daemon/test/router-stub.test.ts",
+  "packages/ui/test/use-files-list-focus-refetch.test.tsx",
+  "packages/cli/src/commands/gateway.ts",
+  "packages/cli/test/queue-write-receipt.test.ts",
+  "packages/daemon/src/adapters/node-worktree-removal-facts.ts",
+  "packages/daemon/src/domain/gateway/slack/inbound.ts",
+  "packages/daemon/test/relaunch-checks-restore.test.ts",
+  "packages/daemon/test/restore-orchestrator.test.ts",
+  "packages/ui/test/damaged-row-display.test.tsx",
+  "packages/ui/test/foryou-bare-approve-chat.test.tsx",
+  "packages/cli/src/commands/spec-source.ts",
+  "packages/cli/src/commands/start.ts",
+  "packages/cli/src/commands/up.ts",
+  "packages/cli/src/http-fetch.ts",
+  "packages/cli/test/send.test.ts",
+  "packages/cli/test/whoami-host-hint.test.ts",
+  "packages/cli/test/worktree-gc-self.test.ts",
+  "packages/daemon/src/adapters/proof-source-watcher.ts",
+  "packages/daemon/src/adapters/sqlite-workflow-instances.ts",
+  "packages/daemon/src/domain/execution-view.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -5214,6 +5247,13 @@ export default defineConfig(
     files: NO_UNNECESSARY_TYPE_ARGUMENTS_FILES,
     rules: {
       "@typescript-eslint/no-unnecessary-type-arguments": "error",
+    },
+  },
+  {
+    name: "openrig/no-unnecessary-type-conversion",
+    files: NO_UNNECESSARY_TYPE_CONVERSION_FILES,
+    rules: {
+      "@typescript-eslint/no-unnecessary-type-conversion": "error",
     },
   },
 );

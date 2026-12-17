@@ -100,7 +100,7 @@ describe("workspaces-egy6.13: the enforcer takes the host's OpenRig home when no
       const { transport, send } = makeSessionTransport();
       const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { files: nodeCompactionEnforcerFiles, manualPrepWaitMs: 1, sleep: async () => { await Promise.resolve(); }, resolveOccupantGeneration: () => "g" });
       await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
-      const sent = send.mock.calls.map((c) => String(c[1])).join("\n");
+      const sent = send.mock.calls.map((c) => c[1]).join("\n");
       expect(sent).toContain(`${hostHome}/compaction/preparation/`);
       expect(sent).not.toContain("/env-only");
     } finally { vi.unstubAllEnvs(); }
@@ -494,7 +494,7 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
-      expect(send.mock.calls.slice(queuedSends).map((call) => String(call[1]))).toEqual([
+      expect(send.mock.calls.slice(queuedSends).map((call) => call[1])).toEqual([
         (expect.stringContaining("OpenRig post-compaction turn boundary.") as string),
         (expect.stringContaining("restoring this Claude session after compaction") as string),
         (expect.stringContaining("Now audit your compaction restore") as string),
@@ -523,7 +523,7 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(await drainTick(enforcer)).toEqual({ triggered: false, reason: "send_failed" });
       send.mockImplementation(() => Promise.resolve({ ok: true }));
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
-      expect(send.mock.calls.slice(queuedSends).map((call) => String(call[1])).every((text) => text.includes("OpenRig post-compaction turn boundary."))).toBe(true);
+      expect(send.mock.calls.slice(queuedSends).map((call) => call[1]).every((text) => text.includes("OpenRig post-compaction turn boundary."))).toBe(true);
     });
   });
 
@@ -1602,7 +1602,7 @@ describe("ClaudeCompactionEnforcer", () => {
       now += 30_000;
       await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 95 });
       for (let i = 0; i < 3; i++) await drainTick(enforcer);
-      return send.mock.calls.map((c) => String(c[1]));
+      return send.mock.calls.map((c) => c[1]);
     }
     const expected: [string, string][] = [
       ["pre-compact prep prompt (deliverPreparation)", "WRITEMAP[31m now"],

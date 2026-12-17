@@ -136,7 +136,7 @@ describe("OF-136 the instance page", () => {
 
   it("the daemon's 422 refusal reads 'Instance Is Damaged', not 'Instance Not Found'", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => {
-      if (String(url).endsWith("/trace")) {
+      if (url.endsWith("/trace")) {
         return Promise.resolve(json(422, { error: "Saved workflow_instances row WF-BAD is damaged", code: "saved_row_unreadable", table: "workflow_instances", rowId: "WF-BAD", columns: ["current_frontier_json"] }));
       }
       return Promise.resolve(json(404, { error: "not_found" }));
@@ -165,8 +165,8 @@ describe("OF-136 the workflows page", () => {
   ];
   function stubWorkflowApi(instances: unknown[]) {
     vi.stubGlobal("fetch", vi.fn((url: string) => {
-      if (String(url).includes("/api/workflow/list")) return Promise.resolve(json(200, instances));
-      if (String(url).includes("/api/workflow/specs")) return Promise.resolve(json(200, { specs }));
+      if (url.includes("/api/workflow/list")) return Promise.resolve(json(200, instances));
+      if (url.includes("/api/workflow/specs")) return Promise.resolve(json(200, { specs }));
       return Promise.resolve(json(404, {}));
     }));
   }

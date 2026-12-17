@@ -106,7 +106,7 @@ describe("queue write receipt (output.compact)", () => {
     logs = []; errors = []; stderr = [];
     vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); });
     vi.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.join(" ")); });
-    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(String(s)); return true; }) as typeof process.stderr.write);
+    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(s); return true; }) as typeof process.stderr.write);
     process.exitCode = undefined;
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
@@ -559,7 +559,7 @@ describe("the output.compact switch: one resolution, the config store's", () => 
     home = fs.mkdtempSync(path.join(process.env["OPENRIG_HOME"] ?? "/tmp", "compact-"));
     real = new ConfigStore(path.join(home, "config.json"));
     stderr = [];
-    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(String(s)); return true; }) as typeof process.stderr.write);
+    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(s); return true; }) as typeof process.stderr.write);
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
   /** The switch must read exactly what `rig config get output.compact` reports. */
@@ -615,7 +615,7 @@ describe("review case: config file true + OPENRIG_OUTPUT_COMPACT=yes", () => {
     logs = []; errors = []; stderr = [];
     vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); });
     vi.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.join(" ")); });
-    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(String(s)); return true; }) as typeof process.stderr.write);
+    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(s); return true; }) as typeof process.stderr.write);
     process.exitCode = undefined;
   });
   afterEach(() => { fs.rmSync(configPath(), { force: true }); vi.restoreAllMocks(); vi.unstubAllEnvs(); });

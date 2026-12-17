@@ -2051,7 +2051,7 @@ describe("Send CLI", () => {
         probeCalls: () => fetchSpy.mock.calls.length,
         // 51-09 incr-3 (R8 supersession): the URLs let R8 discriminate the ONE allowed
         // fetch as the self-id /healthz GET by path, not merely by count.
-        probeUrls: () => fetchSpy.mock.calls.map((c) => String(c[0])),
+        probeUrls: () => fetchSpy.mock.calls.map((c) => c[0]),
       };
     }
 
@@ -2395,7 +2395,7 @@ describe("Send CLI", () => {
       // discriminates MECHANICALLY, so it STILL catches the burn it was born for AND catches a
       // SECOND self-id GET or a retry sneaking in:
       expect(probeCalls()).toBe(1); // ceiling: exactly ONE attempt — never the 5-attempt burn, never a retry
-      expect(String(probeUrls()[0] ?? "")).toContain("/healthz"); // the one allowed call IS the self-id GET (path, not just count)
+      expect((probeUrls()[0] ?? "")).toContain("/healthz"); // the one allowed call IS the self-id GET (path, not just count)
     });
 
     it("R8b RED: explicit OPENRIG_URL (fan-out) -> exact target broadcast and ZERO lifecycle probe calls", async () => {

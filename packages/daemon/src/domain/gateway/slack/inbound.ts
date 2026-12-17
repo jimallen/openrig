@@ -182,7 +182,7 @@ export class InboundRouter {
   }
 
   private summaryOf(ev: SlackEvent, sourceTimestamp: string, transfer?: InboundFileResult | null, correlationQitemId?: QitemId): { summary: string; body: string } {
-    const text = String(ev.text ?? "");
+    const text = (ev.text ?? "");
     const channel = ev.channel?.trim() ? ev.channel : "(unavailable)";
     const user = ev.user?.trim() ? ev.user : "(unavailable)";
     const meta = `slack channel=${channel} user=${user} ts=${sourceTimestamp}`;
@@ -262,8 +262,8 @@ export class InboundRouter {
         const namedAll = (error: string): InboundFileResult => ({
           stored: [],
           failed: fileMetas.map((f, i) => {
-            const m = (f ?? {}) as { name?: string; id?: string };
-            return { name: String(m.name ?? m.id ?? `file-${String(i + 1)}`), error };
+            const m = (f ?? {}) as { name?: unknown; id?: unknown };
+            return { name: typeof m.name === "string" ? m.name : typeof m.id === "string" ? m.id : `file-${String(i + 1)}`, error };
           }),
         });
         if (!this.deps.files) {
@@ -310,7 +310,7 @@ export class InboundRouter {
           replyResolution = await this.deps.resolveHumanReply({
             qitemId: route.correlationQitemId,
             actorSession: who.source,
-            decision: String(ev.text ?? "").trim() || "[file reply]",
+            decision: (ev.text ?? "").trim() || "[file reply]",
           });
         } catch (e) {
           this.deps.log?.(`human reply continuation failed qitem=${route.correlationQitemId} ts=${ts}: ${(e as Error).message}`);

@@ -742,7 +742,7 @@ release rather than from the repository.
             .find((st) => st.stage === "resolve_spec");
           const rigName = stage?.detail?.rigName;
           const explanation = (res.data.errors ?? [])[0] ?? "This project already has a stopped rig.";
-          const interactive = !opts.json && (Boolean(process.stdin.isTTY && process.stdout.isTTY) || Boolean(deps.promptProjectRigChoice));
+          const interactive = !opts.json && ((process.stdin.isTTY && process.stdout.isTTY) || Boolean(deps.promptProjectRigChoice));
           let choice: "resume" | "fresh" | null = opts.onExisting === "resume" ? "resume" : null;
           if (!choice && interactive && rigName) {
             const ask = deps.promptProjectRigChoice ?? defaultPromptProjectRigChoice;
@@ -995,7 +995,7 @@ release rather than from the repository.
         // auto-substitution.
         const awaiting = nodes.filter((n) => n.status === "awaiting-decision");
         if (awaiting.length > 0) {
-          const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) || Boolean(deps.promptYesNo);
+          const interactive = (process.stdin.isTTY && process.stdout.isTTY) || Boolean(deps.promptYesNo);
           if (interactive) {
             const ask = deps.promptYesNo ?? defaultPromptYesNo;
             const accepted: string[] = [];

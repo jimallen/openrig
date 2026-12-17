@@ -63,7 +63,7 @@ describe("useFilesList focus-refetch (walk-item 8 forward-fix #2)", () => {
     );
     await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     const initialCallCount = fetchSpy.mock.calls.filter(
-      (c) => String(c[0]).startsWith("/api/files/list"),
+      (c) => c[0].startsWith("/api/files/list"),
     ).length;
     expect(initialCallCount).toBe(1);
 
@@ -75,7 +75,7 @@ describe("useFilesList focus-refetch (walk-item 8 forward-fix #2)", () => {
 
     await waitFor(() => {
       const calls = fetchSpy.mock.calls.filter(
-        (c) => String(c[0]).startsWith("/api/files/list"),
+        (c) => c[0].startsWith("/api/files/list"),
       );
       expect(calls.length).toBe(2);
     });
@@ -98,7 +98,7 @@ describe("useSlices focus-refetch (walk-item 8 forward-fix #2)", () => {
     );
     await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     const initialCallCount = fetchSpy.mock.calls.filter(
-      (c) => String(c[0]).startsWith("/api/slices"),
+      (c) => c[0].startsWith("/api/slices"),
     ).length;
     expect(initialCallCount).toBe(1);
 
@@ -107,7 +107,7 @@ describe("useSlices focus-refetch (walk-item 8 forward-fix #2)", () => {
 
     await waitFor(() => {
       const calls = fetchSpy.mock.calls.filter(
-        (c) => String(c[0]).startsWith("/api/slices"),
+        (c) => c[0].startsWith("/api/slices"),
       );
       expect(calls.length).toBe(2);
     });
