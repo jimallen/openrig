@@ -535,7 +535,9 @@ export class SqliteSessionRecords implements SessionRecords {
           );
       }
     });
-    upsert();
+    // workspaces-qxov9: BEGIN IMMEDIATE acquires the write lock before the initial SELECT so busy_timeout
+    // is honored under concurrent writers instead of failing immediately with SQLITE_BUSY / SQLITE_BUSY_SNAPSHOT.
+    upsert.immediate();
     return rowToBinding(this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(seat) as BindingRow);
   }
 
@@ -833,7 +835,7 @@ export class SqliteSessionRecords implements SessionRecords {
         ).run(seat, nextOrdinal - 1, id);
       }
       return rowToTenure(this.db.prepare("SELECT * FROM occupant_tenures WHERE id = ?").get(id) as OccupantTenureRow);
-    })();
+    }).immediate();
   }
 
   currentGenerationOfSessionName(sessionName: string): string | null {
@@ -967,7 +969,7 @@ export class SqliteSessionRecords implements SessionRecords {
             "resume_last_verified = NULL, resume_last_probe_status = NULL, resume_rotated_from = NULL, resume_rotated_process = NULL WHERE id = ?",
         )
         .run(plan.type, plan.token, sessionId).changes > 0;
-    })();
+    }).immediate();
   }
 
   /** The row's stored resume state, as the write policies read it; a faulting read is recorded as "unreadable" with its error, for the adapter to rethrow if the decision reaches it. */
@@ -1036,7 +1038,7 @@ export class SqliteSessionRecords implements SessionRecords {
       return this.db
         .prepare("UPDATE sessions SET resume_last_verified = datetime('now'), resume_last_probe_status = 'resumable' WHERE id = ?")
         .run(sessionId).changes > 0;
-    })();
+    }).immediate();
   }
 
   /** The resume launch armed for this row and not yet consumed by a hook, if any. */
@@ -1103,7 +1105,7 @@ export class SqliteSessionRecords implements SessionRecords {
         )
         .run(plan.type, plan.token, plan.provenance, plan.certify ? 1 : 0, plan.certify ? 1 : 0, plan.clearRotation ? 1 : 0, plan.clearRotation ? 1 : 0, sessionId).changes > 0;
       return changed ? { written: true } : { written: false, reason: "no_row" };
-    })();
+    }).immediate();
   }
 
   /** U12c-4c / workspaces-43k2.25 (F139): probe the tenure table through the adapter's schema shape helper without minting an empty NodeId or adding SQL literals. */
@@ -1187,7 +1189,7 @@ export class SqliteSessionRecords implements SessionRecords {
         }
       }
       return written;
-    })();
+    }).immediate();
   }
 
 }
