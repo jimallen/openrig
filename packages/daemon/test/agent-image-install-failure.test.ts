@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
+import { must } from "./helpers/must.js";
 
 const failure = vi.hoisted(() => ({ enabled: false, path: "supplement.md", race: false }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -35,7 +36,7 @@ it.each(["stats.json", "supplement.md", "manifest.yaml"])("cleans partial %s wri
   root = mkdtempSync(join(tmpdir(), "openrig-image-failure-"));
   const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }] });
   failure.enabled = true; failure.path = path;
-  expect(() => library.install(root!, manifest(), new Map([["supplement.md", "complete bytes"]]))).toThrow("fixture disk full");
+  expect(() => library.install(must(root), manifest(), new Map([["supplement.md", "complete bytes"]]))).toThrow("fixture disk full");
   library.scan();
   expect.soft(library.list()).toEqual([]);
   expect.soft(existsSync(join(root, "snapshot"))).toBe(false);

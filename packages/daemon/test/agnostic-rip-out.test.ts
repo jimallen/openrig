@@ -10,6 +10,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.8.2 — agnostic permission RIP-OUT (founder-locked; rip-list = ASSESSMENT sha 5d450fdd).
 // Strips the three OpenRig-baked CONFIG-FILE policy writes beyond the floor: C1b (fragment
@@ -40,7 +41,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: 
   const store: Record<string, string> = { ...files };
   return {
     readFile: (p: string) => {
-      if (p in store) return store[p]!;
+      if (p in store) return must(store[p]);
       throw new Error(`Not found: ${p}`);
     },
     writeFile: (p: string, c: string) => {

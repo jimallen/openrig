@@ -14,6 +14,7 @@ import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 import { DaemonClient as CliDaemonClient } from "../../cli/src/client.js";
 import { DaemonClient as TuiDaemonClient } from "../../tui/src/daemon-client.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const SELF = "openrig-vm.taile8a08.ts.net";
 type Server = ReturnType<typeof serve>;
@@ -72,7 +73,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
   });
   afterAll(async () => {
     await new Promise<void>((r) => server.close(() => { r(); }));
-    if (v6) await new Promise<void>((r) => v6!.server.close(() => { r(); }));
+    if (v6) await new Promise<void>((r) => must(v6).server.close(() => { r(); }));
   });
 
   it("actual Node headers: accepted names reach the inert handler once each; others never", async () => {

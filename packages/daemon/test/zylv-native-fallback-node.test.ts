@@ -28,6 +28,7 @@ import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { failOverToTmux } from "../src/domain/native-inbox-settlement.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 it.each([false, true])("keeps an ambiguous recorded-node native fallback pending without a wrong write (other node newest: %s)", async (otherNewest) => {
 const db=createDb(); migrate(db,ALL_MIGRATIONS);
 try {
@@ -35,7 +36,7 @@ try {
  const a=rigs.addNode(rigs.createRig("qa-a").id,logicalId("worker"),{runtime:"claude-code"}); const seat="shared@qa";
  forceSessionStatus(sessions,sessions.registerSession(a.id,sessionName(seat)).id,"running"); seedSeatBinding(sessions, a.id, {tmuxSession:seat,tmuxPane:"%1"});
  const ports=testOutboxPorts(db); const admitted=targetNode.node(a.id); assert.equal(ports.seatDirectory.fate(seat,{generation:null,acceptedAt:null,admitted}).kind,"live");
- const nativeSetup=new OutboxHandler(db); const writtenAt=new Date(Date.now()-180_000).toISOString(); const boundaryAt=new Date(Date.now()-60_000).toISOString(); ports.outbox.record({ messageClass: "content",outboxId:"qa-native",senderSession:"sender@qa",destinationSession:seat,body:"body"},admitted); db.prepare("UPDATE outbox_entries SET ts_dispatched=? WHERE outbox_id=?").run(writtenAt,"qa-native"); assert.equal(nativeSetup.claimNative("qa-native","a".repeat(32),writtenAt,null,ports.outbox.claimDelivery(["qa-native"],"wake")!),true); assert.equal(nativeSetup.completeNativeWrite("qa-native"),true);
+ const nativeSetup=new OutboxHandler(db); const writtenAt=new Date(Date.now()-180_000).toISOString(); const boundaryAt=new Date(Date.now()-60_000).toISOString(); ports.outbox.record({ messageClass: "content",outboxId:"qa-native",senderSession:"sender@qa",destinationSession:seat,body:"body"},admitted); db.prepare("UPDATE outbox_entries SET ts_dispatched=? WHERE outbox_id=?").run(writtenAt,"qa-native"); assert.equal(nativeSetup.claimNative("qa-native","a".repeat(32),writtenAt,null,must(ports.outbox.claimDelivery(["qa-native"],"wake"))),true); assert.equal(nativeSetup.completeNativeWrite("qa-native"),true);
  const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); seedSeatBinding(sessions, b.id, {tmuxSession:seat,tmuxPane:"%2"});
  const nodeTargets=new SqliteGuardNodeTargets(db,records); const guard=composeSeatDeliveryGuard(db,(name)=>resolveGuardTarget(db,name),(id)=>nodeTargets.targetOfNode(id),(id,address)=>nodeTargets.terminalAddressIsUnique(id,address));
  const operation = vi.spyOn(guard, "operation");
@@ -44,7 +45,7 @@ try {
  db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run("2020-01-01T00:00:00.000Z",a.id); db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run(otherNewest ? "2030-01-01T00:00:00.000Z" : "2010-01-01T00:00:00.000Z",b.id); assert.equal(records.sessionNameLookup.newestRunningSeat(seat)?.nodeId,otherNewest ? b.id : a.id);
  const rigId=(db.prepare("SELECT rig_id AS id FROM nodes WHERE id=?").get(a.id) as {id:string}).id; db.prepare("INSERT INTO events(rig_id,node_id,type,payload) VALUES(?,?,?,?)").run(rigId,a.id,"agent.activity",JSON.stringify({type:"agent.activity",sessionName:seat,activity:{rawEvent:"Stop",eventAt:boundaryAt,state:"idle",evidenceSource:"runtime_hook"}}));
  const inbox=new ClaudeNativeInbox({endpoints:new SqliteNativeEndpoints(db),sessionNames:records.sessionNameLookup,seatDirectory:ports.seatDirectory,eventLog:new SqliteRigEventLog(db),outbox:ports.outbox,enabled:()=>true,panePid:()=>Promise.resolve(null),listProcesses:()=>Promise.resolve([]),socketExists:()=>false,write:()=>Promise.resolve("none" as const),fileIncludes:()=>false,probeBinary:()=>Promise.resolve({version:null,literal:false,replacedSinceStart:false}),liveGeneration:()=>null});
- const fallbacks=inbox.sweep().fallbacks; assert.equal(fallbacks.length,1); const row=ports.outbox.getById("qa-native")!; assert.equal(row.ackEvidence,"native_unconfirmed"); const writes:string[]=[];
+ const fallbacks=inbox.sweep().fallbacks; assert.equal(fallbacks.length,1); const row=must(ports.outbox.getById("qa-native")); assert.equal(row.ackEvidence,"native_unconfirmed"); const writes:string[]=[];
  const tmux=new TmuxAdapter(command=>{writes.push(command);return Promise.resolve("");},{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>"/inert/x",bufferName:()=>"inert"}); tmux.deliveryGuard=guard;
  const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve()});
  const settled:string[]=[]; const outcomes:string[]=[];

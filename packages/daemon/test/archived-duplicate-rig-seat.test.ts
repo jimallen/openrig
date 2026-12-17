@@ -37,6 +37,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
 
@@ -84,7 +85,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
     expect(result).toMatchObject({ ok: true, sessionsKilled: 0, sessionKeptFor: `lead.planner@${RIG}` });
     expect(killSession).not.toHaveBeenCalled();
-    expect(rigRepo.getRig(mintRigId(stale.rigId))!.nodes).toHaveLength(0);
+    expect(must(rigRepo.getRig(mintRigId(stale.rigId))).nodes).toHaveLength(0);
     const liveRow = db.prepare("SELECT status FROM sessions WHERE id = ?").get(live.sessionId) as { status: string };
     expect(liveRow.status).toBe("running");
     const liveBinding = db.prepare("SELECT tmux_session FROM bindings WHERE node_id = ?").get(live.nodeId) as { tmux_session: string };

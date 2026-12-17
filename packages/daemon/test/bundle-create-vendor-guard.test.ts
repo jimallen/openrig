@@ -24,6 +24,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const MARKER = "VENDOR-GUARD-OUTSIDE-MARKER";
 // Literals on purpose: the route rows must compile and run against the base too. vendored-file-guard.test.ts pins
@@ -184,7 +185,7 @@ describe("bundle create: files copied out of author folders go through the vendo
     // ETIMEDOUT here is the regression: the synchronous read of a writer-less FIFO blocked.
     expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${r.stderr}`).toBeUndefined();
     expect(r.status, r.stderr).toBe(0);
-    const out = JSON.parse(r.stdout.trim().split("\n").pop()!) as { status: number; body: string };
+    const out = JSON.parse(must(r.stdout.trim().split("\n").pop())) as { status: number; body: string };
     expect(out.status, out.body).toBe(400);
     expect(out.body).toMatch(/is not a regular file/);
   }, 40000);

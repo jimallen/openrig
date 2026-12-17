@@ -23,6 +23,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
 // The executable-path witness is unavailable (as for exited or unreadable pids), so
@@ -49,7 +50,7 @@ processMocks.execFile.mockImplementation((file: string, args: string[], _options
   callback(null, { stdout: psTable(args), stderr: "" });
 });
 function psTable(args: string[]): string {
-  const columns = args[1]!.split(",");
+  const columns = must(args[1]).split(",");
   const line = (row: Row) => columns.map((column) => column === "lstart" ? startedAt
     : column === "command" ? row.command : String(row[column as keyof Row])).join(" ");
   return [columns.join(" ").toUpperCase(), ...rows.map(line)].join("\n") + "\n";

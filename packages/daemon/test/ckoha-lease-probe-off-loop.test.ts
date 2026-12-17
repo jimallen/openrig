@@ -13,6 +13,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { leaseJudgeOf } from "../src/routes/restore-lease-judge.js";
+import { must } from "./helpers/must.js";
 
 const STUB_STARTED_AT = "Sat Dec 12 23:00:00 2026";
 const SLOW_PS_SECONDS = 2;
@@ -32,7 +33,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.unstubAllEnvs();
-  if (server) await new Promise<void>((resolve) => { server!.close(() => { resolve(); }); });
+  if (server) await new Promise<void>((resolve) => { must(server).close(() => { resolve(); }); });
   server = undefined;
   db?.close();
   fs.rmSync(scratch, { recursive: true, force: true });

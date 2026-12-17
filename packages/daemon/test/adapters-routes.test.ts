@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 describe("Adapter routes", () => {
   let db: Database.Database;
@@ -24,7 +25,7 @@ describe("Adapter routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { name: string }[];
     expect(body).toHaveLength(1);
-    expect(body[0]!.name).toBe("my-session");
+    expect(must(body[0]).name).toBe("my-session");
   });
 
   it("GET /api/adapters/cmux/status -> 404: cmux was removed, the route is gone", async () => {

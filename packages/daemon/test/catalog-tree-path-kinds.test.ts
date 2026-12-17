@@ -21,6 +21,7 @@ import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 /** The node tree reads, except that the raw lstat and realpath of `path` fail with an error that carries no code, and the two looks
  *  at `path` answer as given. */
@@ -72,7 +73,7 @@ describe("spec preflight takes the seat folder's kind from the tree port's words
     expect(expected).not.toBeNull();
     const result = await preflight(treeAnswering(SEAT, { entry: notALink, following }));
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toContain(expected!);
+    expect(result.errors[0]).toContain(must(expected));
   });
 });
 

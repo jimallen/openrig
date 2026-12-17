@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { verifyClaudePaneProcess, verifyClaudePaneRuntime, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { must } from "./helpers/must.js";
 const path = "/fixture/.local/share/claude/versions/2.1.289";
 const startedAt = "Sun Oct  4 15:21:03 2026";
 function rows(): NativeProcessRow[] {
@@ -30,7 +31,7 @@ const cases: [string, (r: NativeProcessRow[]) => NativeProcessRow[]][] = [
   ["missing token", r => r.map(x => x.pid === 12 ? { ...x, command: "claude" } : x)],
   ["wrong token", r => r.map(x => x.pid === 12 ? { ...x, command: "claude --resume wrong" } : x)],
   ["fork", r => r.map(x => x.pid === 12 ? { ...x, command: "claude --resume token --fork-session" } : x)],
-  ["ambiguous", r => [...r, { ...r[2]!, pid: 13 }]],
+  ["ambiguous", r => [...r, { ...must(r[2]), pid: 13 }]],
   ["background", r => r.map(x => x.pid === 12 ? { ...x, pgid: 88 } : x)],
   ["missing ancestry", r => r.filter(x => x.pid !== 11)],
   ["missing start", r => r.map(x => ({ ...x, startedAt: undefined }))],

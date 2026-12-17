@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { agentPreflight } from "../src/domain/agent-preflight.js";
 import * as agentResolver from "../src/domain/agent-resolver.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
+import { must } from "./helpers/must.js";
 
 function mockFs(files: Record<string, string>): AgentResolverFsOps {
   return {
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   };
 }

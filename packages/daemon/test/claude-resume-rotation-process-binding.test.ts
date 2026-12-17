@@ -44,6 +44,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { instantOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
 const relayPath = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
@@ -61,7 +62,7 @@ describe("resume launch marker binds the reporting process", () => {
       seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1" });
       registry.recordResumeLaunch(session.id, T1);
       updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
-      const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+      const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
       const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));

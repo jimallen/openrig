@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CliProbe, ToolHelpRequest } from "../src/domain/cli-probe.js";
 import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { loadClaudePermissionModes } from "../src/domain/permission-drift-observer.js";
+import { must } from "./helpers/must.js";
 
 /** workspaces-pocg.3 step 4: what each domain consumer asks the CLI probe, pinned with a recording probe (the stub tools elsewhere answer whatever they are asked). */
 function recording(answer: () => Promise<string>): { probe: CliProbe; requests: ToolHelpRequest[] } {
@@ -16,7 +17,7 @@ describe("codexDaemonSupportProbe asks for `codex --help` in the seat's folder w
     expect(await detect("/seat/cwd")).toEqual({ kind: "supported" });
     expect(seen.requests).toHaveLength(1);
     expect(seen.requests[0]).toMatchObject({ executable: "codex", cwd: "/seat/cwd", timeoutMs: 7_000, forceKill: true, inheritEnvironment: true });
-    expect(seen.requests[0]!.env).toMatchObject({ PATH: "/launch/bin", CODEX_HOME: "/home/codex" });
+    expect(must(seen.requests[0]).env).toMatchObject({ PATH: "/launch/bin", CODEX_HOME: "/home/codex" });
   });
 
   it("a probe that fails reads as unknown, naming the failure's first line", async () => {

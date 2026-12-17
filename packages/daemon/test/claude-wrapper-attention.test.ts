@@ -34,6 +34,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
 const startedAt = "Fri Oct  2 20:00:00 2026";
@@ -297,7 +298,7 @@ describe("Claude wrapper manual attention recovery", () => {
     const rows = [real(`--resume ${id} --name worker@review197`), kid(101, 100, "claude", `claude --session-id ${id}`)];
     f.listProcesses.mockResolvedValue(rows);
     expect((await f.verify(true)).ok).toBe(true);
-    const identity = f.store.identityForNode(f.node.id)!;
+    const identity = must(f.store.identityForNode(f.node.id));
     expect(identity.evidence.observedPid).toBe(100);
     const selection = await resolveIdentityVerifiedClaudeRecord({
       sessionName: mintSessionName(f.name), generation: "generation-current", occupantBootAt: "2000-01-01 00:00:00",

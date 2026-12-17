@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { observeClaudeDelivery, verifyClaudePaneProcess, verifyClaudePaneRuntime, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { must } from "./helpers/must.js";
 // Rows as `ps -Ao pid,ppid,pgid,tpgid,ucomm,lstart,command` reports a NixOS seat: the
 // claude-code package is a makeCWrapper (`--inherit-argv0`) that execs its sibling
 // `.claude-unwrapped`, so ucomm is that name truncated to 15 bytes and argv[0] is `claude`.
@@ -47,7 +48,7 @@ const cases: [string, (r: NativeProcessRow[]) => NativeProcessRow[]][] = [
   ["wrong token", native({ command: "claude --session-id other" })],
   ["missing token", native({ command: "claude --name seat@rig" })],
   ["background", native({ pgid: 88 })],
-  ["ambiguous", r => [...r, { ...r[2]!, pid: 538615 }]],
+  ["ambiguous", r => [...r, { ...must(r[2]), pid: 538615 }]],
 ];
 it.each(cases)("retains strict refusal for a Nix-wrapped Claude: %s", async (_name, mutate) => {
   expect(await verifyClaudePaneProcess(input(() => mutate(rows())))).toBeNull();

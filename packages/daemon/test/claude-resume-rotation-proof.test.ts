@@ -25,6 +25,7 @@ import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildSessionIdentityPayload(payload: Record<string, unknown>, env: Record<string, string>): Record<string, unknown> | null;
@@ -55,7 +56,7 @@ function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: t
   if (opts.armed !== false && launchObserved) registry.recordResumeLaunchProcess(session.id, T1, launchObserved);
   // The launch path may write T1 afterwards (provenance scrape); the hook can also land first.
   if (opts.launchWrite !== false) updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
-  const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+  const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
   const row = () => db.prepare(
     "SELECT resume_token, resume_provenance, resume_launch_token, resume_rotated_from FROM sessions WHERE id = ?",
   ).get(session.id) as { resume_token: string; resume_provenance: string; resume_launch_token: string | null; resume_rotated_from: string | null };
