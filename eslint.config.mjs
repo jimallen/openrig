@@ -4979,6 +4979,11 @@ export const NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES = [
   "packages/daemon/test/runner-pane-guard.real.test.ts",
   "packages/daemon/test/runner-title.real.test.ts",
   "packages/daemon/test/seat-apply-spec.test.ts",
+  "packages/daemon/test/seat-gate-crash.real.test.ts",
+  "packages/daemon/test/seat-hc-status.real.test.ts",
+  "packages/daemon/test/seat-malformed-context-cli.integration.test.ts",
+  "packages/daemon/test/session-records-wiring.test.ts",
+  "packages/daemon/test/watchdog-auto-registration.test.ts",
 ];
 
 export default defineConfig(
