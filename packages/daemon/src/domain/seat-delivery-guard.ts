@@ -62,7 +62,7 @@ export interface GuardTargetCandidate extends GuardTarget {
 export class SeatDeliveryGuard {
   private readonly storage: SeatDeliveryGuardStorage;
   private readonly resolve: (target: string) => GuardTarget | null;
-  private readonly leaseScope: DeliveryLeaseScope<DeliveryLease>;
+  private readonly leaseScope: DeliveryLeaseScope;
   private readonly resolveNode: (id: NodeId) => GuardTarget | null;
   private readonly uniqueTerminal: (id: NodeId, address: string) => boolean;
   private readonly tails: Map<string, Promise<void>> = new Map();
@@ -74,7 +74,7 @@ export class SeatDeliveryGuard {
   constructor(
     storage: SeatDeliveryGuardStorage,
     resolve: (target: string) => GuardTarget | null,
-    leaseScope: DeliveryLeaseScope<DeliveryLease>,
+    leaseScope: DeliveryLeaseScope,
     resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
     uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
   ) {
