@@ -44,6 +44,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function collectIdentifiers(relPath: string): Set<string> {
   const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
   const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -407,7 +408,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     expect(subPartial[1]).toMatchObject({ type: "rig.stop_partial", rigId: rigPartial.id, killFailures: 1 });
     expect(eventTypesInDb().slice(-2)).toEqual(["snapshot.created", "rig.stop_partial"]);
     const stored = db.prepare<[string], { payload: string }>("SELECT payload FROM events WHERE type = 'rig.stop_partial' AND rig_id = ?").get(rigPartial.id);
-    expect(JSON.parse(stored!.payload)).toMatchObject({ rigId: rigPartial.id, killFailures: 1 });
-    expect(db.prepare<[string], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE type = 'rig.stopped' AND rig_id = ?").get(rigPartial.id)!.n).toBe(0);
+    expect(JSON.parse(must(stored).payload)).toMatchObject({ rigId: rigPartial.id, killFailures: 1 });
+    expect(must(db.prepare<[string], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE type = 'rig.stopped' AND rig_id = ?").get(rigPartial.id)).n).toBe(0);
   });
 });

@@ -52,6 +52,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 interface SettingsJson {
   hooks?: Record<string, { matcher?: string; hooks?: { type?: string; command?: string }[] }[]>;
@@ -272,7 +273,7 @@ describe("contained Claude restore activity resources", () => {
     expect(result.result.nodes[0]).toMatchObject({
       status: "attention_required", error: expect.stringContaining("joined restore proof is incomplete") as string,
     });
-    expect(await project.mock.results[0]!.value).toMatchObject({ projected: [], skipped: ["activity"], failed: [] });
+    expect(await must(project.mock.results[0]).value).toMatchObject({ projected: [], skipped: ["activity"], failed: [] });
     expect(result.result.warnings).toContain("Restore activity hooks: skipped activity; saved hooks could not be reapplied.");
     // Startup may still provision its existing context collector in valid settings.
     if (unavailable === "settings") expect(fs.readFileSync(settingsPath, "utf8")).toBe(before);
@@ -301,7 +302,7 @@ describe("contained Claude restore activity resources", () => {
     const result = await restore(f, other);
     expect(result.ok).toBe(true);
     expect(project).toHaveBeenCalledTimes(1);
-    expect(project.mock.calls[0]![0].entries).toEqual([]);
+    expect(must(project.mock.calls[0])[0].entries).toEqual([]);
     expect(launch).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resumeToken: token }));
     expect(deliverStartup).toHaveBeenCalledWith([], expect.anything());
     expect(writes).toEqual([]);

@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(here, "..", "assets", "plugins", "openrig-core");
@@ -195,12 +196,12 @@ describe("o9o.108: both harnesses refuse it", () => {
   });
 
   it("the Pi extension blocks a broad kill on tool_call and lets a kill by PID through", async () => {
-    let handler: ((e: unknown) => Promise<unknown>) | null = null;
-    piExtension({ on: (event, h) => { if (event === "tool_call") handler = h; } });
-    expect(handler).not.toBeNull();
-    const blocked = await handler!({ toolName: "bash", input: { command: "killall node" } }) as { block?: boolean; reason?: string } | undefined;
+    const handlers: ((e: unknown) => Promise<unknown>)[] = [];
+    piExtension({ on: (event, h) => { if (event === "tool_call") handlers.push(h); } });
+    const handler = must(handlers.at(-1));
+    const blocked = await handler({ toolName: "bash", input: { command: "killall node" } }) as { block?: boolean; reason?: string } | undefined;
     expect(blocked).toMatchObject({ block: true });
     expect(blocked?.reason).toContain("Nothing was executed");
-    expect(await handler!({ toolName: "bash", input: { command: "kill 4242" } })).toBeUndefined();
+    expect(await handler({ toolName: "bash", input: { command: "kill 4242" } })).toBeUndefined();
   });
 });

@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { RouteTimingRecorder } from "../src/domain/route-timing-recorder.js";
 import { createRouteTimingMiddleware } from "../src/middleware/route-timing.js";
+import { must } from "./helpers/must.js";
 
 describe("createRouteTimingMiddleware records ONLY expensive routes", () => {
   it("records the expensive route and leaves the cheap route untimed", async () => {
@@ -17,7 +18,7 @@ describe("createRouteTimingMiddleware records ONLY expensive routes", () => {
 
     const snap = recorder.snapshot();
     expect(Object.keys(snap)).toEqual(["GET /api/ps"]);
-    expect(snap["GET /api/ps"]!.count).toBe(1);
-    expect(snap["GET /api/ps"]!.lastMs).toBeGreaterThanOrEqual(0);
+    expect(must(snap["GET /api/ps"]).count).toBe(1);
+    expect(must(snap["GET /api/ps"]).lastMs).toBeGreaterThanOrEqual(0);
   });
 });

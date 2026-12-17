@@ -7,6 +7,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("deriveRestoreAttemptReceipt", () => {
   let db: Database.Database;
@@ -82,9 +83,9 @@ describe("deriveRestoreAttemptReceipt", () => {
     if (!receipt.ok) return;
     expect(receipt.originalResult.warnings).toEqual(["Startup submission unverified in lead@fixture: capture unavailable"]);
     expect(receipt.originalResult.rigResult).toBe("partially_restored");
-    expect(receipt.originalResult.nodes[1]!.status).toBe("attention_required");
+    expect(must(receipt.originalResult.nodes[1]).status).toBe("attention_required");
     expect(receipt.reconciliations).toHaveLength(1);
-    expect(receipt.currentNodes[1]!.status).toBe("operator_recovered");
+    expect(must(receipt.currentNodes[1]).status).toBe("operator_recovered");
     expect(receipt.unresolvedIntendedSeats).toEqual([]);
     expect(receipt.currentIntendedSetVerdict).toBe("fully_restored");
     expect(receipt.excludedNodes).toEqual([expect.objectContaining({ logicalId: "historical" })]);

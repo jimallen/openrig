@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RegistryHostDirectory } from "../src/adapters/registry-host-directory.js";
 import { arrivalBody, envelopeLabel, originOf, replyPathFor, restampArrival, type HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { rigWords } from "./helpers/shell-argv.js";
+import { must } from "./helpers/must.js";
 
 const STU = "host-148dbc2f";
 const named: HostDirectory = { nameFor: (id) => (id === STU ? "stu" : null) };
@@ -39,7 +40,7 @@ describe("a reply command is never built from text a shell would split", () => {
   it("(e) a seat claim outside the session-name grammar: no reply command, and the claim is not shown", () => {
     const origin = originOf(STU, `${PROBE}@${STU}`, envelope("anything"));
     expect(origin).toEqual({ host: STU, seat: null, label: null, invalidSeat: true });
-    const body = restampArrival(envelope("anything"), origin!, named);
+    const body = restampArrival(envelope("anything"), must(origin), named);
     expect(body).toBe(restamped("a sender on stu whose seat name is not valid", "↩ No reply path: the sender's seat name is not valid; no rig address answers it"));
     expect(body).not.toContain("rig send");
     expect(body).not.toContain("O9O16_PROBE");
@@ -132,7 +133,7 @@ describe("this host's registry as the directory", () => {
   it("reads the files on every call, so a host learned after the daemon started is named on the next arrival", () => {
     const hosts = files(REGISTRY, null);
     expect(hosts.nameFor(STU)).toBeNull();
-    writeFileSync(join(dir!, "host-bindings.json"), JSON.stringify({ version: 1, bindings: { stu: { hostId: STU } } }));
+    writeFileSync(join(must(dir), "host-bindings.json"), JSON.stringify({ version: 1, bindings: { stu: { hostId: STU } } }));
     expect(hosts.nameFor(STU)).toBe("stu");
   });
 

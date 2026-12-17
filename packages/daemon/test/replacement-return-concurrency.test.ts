@@ -7,6 +7,7 @@ import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { replacementReturnsSchema } from "../src/db/migrations/152_replacement_returns.js";
+import { must } from "./helpers/must.js";
 
 it("serializes concurrent settlements from two database connections into one return", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "replacement-race-"));
@@ -24,7 +25,7 @@ it("serializes concurrent settlements from two database connections into one ret
     const bundled = await build({ entryPoints: [source], bundle: true, platform: "node", format: "cjs", packages: "external", write: false });
     const barrier = new SharedArrayBuffer(4);
     const code = `
-      ${bundled.outputFiles[0]!.text}
+      ${must(bundled.outputFiles[0]).text}
       const { parentPort, workerData } = require('node:worker_threads');
       const Database = require('better-sqlite3');
       (async () => {
@@ -47,7 +48,7 @@ it("serializes concurrent settlements from two database connections into one ret
     expect(results).toEqual(["done", "done"]);
     const items = db.prepare("SELECT body FROM created_returns").all() as { body: string }[];
     expect(items).toHaveLength(1);
-    const body = JSON.parse(items[0]!.body) as { absent: { id: string }[] };
+    const body = JSON.parse(must(items[0]).body) as { absent: { id: string }[] };
     expect(body.absent.map((row) => row.id).sort()).toEqual(["one", "two"]);
   } finally {
     await Promise.all(workers.map((worker) => worker.terminate()));

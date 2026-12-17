@@ -6,6 +6,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openPaneFrame } from "../src/adapters/pi-runner.js";
 import { guardPaneStream } from "../src/adapters/runner-pane-guard.js";
+import { must } from "./helpers/must.js";
 
 const ESC = "\u001b";
 
@@ -39,12 +40,12 @@ describe("openPaneFrame", () => {
   it("process exit resets the scroll region and puts the cursor on the last row", () => {
     const { handlers, resets, stdout } = rig();
     expect(resets()).toEqual([]);
-    handlers.get("exit")!();
+    must(handlers.get("exit"))();
     expect(stdout.writes.filter((w) => w.startsWith(`${ESC}[r`))).toEqual([`${ESC}[r${ESC}[24;1H${ESC}[2K\n`]);
   });
   it.each(["SIGTERM", "SIGHUP"])("%s resets the pane first, then raises the same signal on this process", (signal) => {
     const { handlers, resets, kills } = rig();
-    handlers.get(signal)!();
+    must(handlers.get(signal))();
     expect(resets()).toEqual([`${ESC}[r${ESC}[24;1H${ESC}[2K\n`]);
     expect(kills).toEqual([[process.pid, signal]]);
   });

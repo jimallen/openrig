@@ -22,6 +22,7 @@ import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const noopSleep = () => Promise.resolve();
 
@@ -436,8 +437,8 @@ describe("ResumeMetadataRefresher", () => {
       await refresher.refresh(sessions);
       expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(mine.id) as { resume_token: string | null }).resume_token).toBeNull();
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]![0]).toContain("dev-a@one: the resume token was not recorded: another seat already holds it (dev-c@two)");
-      expect(warn.mock.calls[0]![0]).not.toContain(held);
+      expect(must(warn.mock.calls[0])[0]).toContain("dev-a@one: the resume token was not recorded: another seat already holds it (dev-c@two)");
+      expect(must(warn.mock.calls[0])[0]).not.toContain(held);
     } finally { db.close(); }
   });
 

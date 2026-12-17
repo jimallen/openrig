@@ -36,6 +36,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -118,7 +119,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   function seedRig() {
     const rig = rigRepo.createRig("r77");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
-    const rigW = rigRepo.getRig(rig.id)!;
+    const rigW = must(rigRepo.getRig(rig.id));
     return { rigId: rig.id, nodeId: node.id, rigW };
   }
 
@@ -131,7 +132,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const plan = buildRestorePlanPreview(rigW, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
     const node = plan.nodes.find((n) => n.logicalId === "seat");
     expect(node).toBeDefined();
-    return node!;
+    return must(node);
   }
 
   // ------------------------------------------------------------ preview ---
