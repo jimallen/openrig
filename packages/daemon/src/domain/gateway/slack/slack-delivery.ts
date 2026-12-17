@@ -188,7 +188,8 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /** Build the subsystem DeliverFn. Contract mirrors the retired connector handleDecision. */
 function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true): SubsystemDeliverFn {
-  const log = opts.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = opts.log ?? ignoreLog;
   return async (decision: OutboundDecision): Promise<SubsystemDeliveryOutcome> => {
     // Idempotent redelivery: an already-delivered decisionId is re-acked without re-posting.
     if (opts.delivered.load().has(decision.decisionId)) {

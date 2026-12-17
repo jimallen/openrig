@@ -43,7 +43,8 @@ eventsRoute.get("/", (c) => {
       } else {
         // Stream directly — skip if already sent during replay
         if (event.seq <= maxReplayedSeq) return;
-        stream.writeSSE({ id: String(event.seq), data: JSON.stringify(event) }).catch(() => {});
+        const ignoreSseWriteError = (): void => undefined;
+        stream.writeSSE({ id: String(event.seq), data: JSON.stringify(event) }).catch(ignoreSseWriteError);
       }
     });
 

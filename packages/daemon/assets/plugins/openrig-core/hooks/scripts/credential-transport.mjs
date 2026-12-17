@@ -539,8 +539,8 @@ const guidedRedirectPolicy = {
         if (done) break;
         size += value.byteLength;
         if (size > GUIDANCE_INSPECTION_LIMIT) {
-          void reader.cancel().catch(() => {
-          });
+          const ignoreReaderCancelError = () => void 0;
+          void reader.cancel().catch(ignoreReaderCancelError);
           return false;
         }
         chunks.push(value);
@@ -991,8 +991,7 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
       }
       verifyOwnershipWithinBudget(socket, host, ownership, void 0, trustLoopback, retryBudgetMs, {
         aborted: () => false,
-        onAbort: () => {
-        },
+        onAbort: () => void 0,
         onSocketGone: () => {
           close();
           reject(new TypeError("fetch failed"));

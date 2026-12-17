@@ -72,7 +72,8 @@ export interface WorkflowBootSweepDeps {
 export async function runWorkflowBootSweep(
   deps: WorkflowBootSweepDeps,
 ): Promise<WorkflowBootSweepResult> {
-  const log = deps.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = deps.log ?? ignoreLog;
   const now = (deps.now ?? (() => new Date()))();
   const exceptionsClosed = deps.reconcileStuckExceptions?.() ?? 0;
   if (exceptionsClosed) log(`workflow boot sweep: ${String(exceptionsClosed)} resolved overdue exception item(s) closed`);

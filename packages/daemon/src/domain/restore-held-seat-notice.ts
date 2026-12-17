@@ -58,7 +58,8 @@ export interface RestoreHeldSeatNotifierDeps {
 /** Files the notice for a finished restore to the rig's Chief of Staff and to the operator. Each destination is tried alone, so one that cannot be
  *  reached (no CoS declared, a seat down) never costs the other; a destination that already holds this restore's item is left alone. */
 export function restoreHeldSeatNotifier(deps: RestoreHeldSeatNotifierDeps): (rigId: RigId, snapshotId: string, attemptId: number, result: RestoreResult) => Promise<void> {
-  const log = deps.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = deps.log ?? ignoreLog;
   return async (rigId, snapshotId, attemptId, result) => {
     const rigName = deps.rigNameOf(rigId) ?? String(rigId);
     const notice = restoreHeldSeatNotice(rigName, snapshotId, attemptId, result);

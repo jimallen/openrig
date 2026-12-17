@@ -6,9 +6,9 @@ const NO_DISK_HYGIENE_FILES: GeneratedFileHygieneFiles = {
   realpathNative: (filePath) => filePath,
   lstat: () => ({ isFile: () => false }),
   stat: () => ({ isFile: () => false }),
-  mkdir: () => {},
+  mkdir: (): void => undefined,
   readBytes: () => Buffer.alloc(0),
-  appendText: () => {},
+  appendText: (): void => undefined,
 };
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 

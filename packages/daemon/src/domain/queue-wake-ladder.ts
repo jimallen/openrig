@@ -1447,7 +1447,8 @@ export class WakeLadderScheduler {
       (this.deps.clearTimer ?? clearTimeout)(this.timer);
       this.timer = null;
     }
-    if (this.inflight) await this.inflight.catch(() => {});
+    const ignoreInflightRejection = (): void => undefined;
+    if (this.inflight) await this.inflight.catch(ignoreInflightRejection);
     this.started = false;
   }
 

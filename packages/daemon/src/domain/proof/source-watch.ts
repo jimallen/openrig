@@ -74,7 +74,8 @@ const RECHECK_MS = 30_000;
 export function watchProofSources(missionsRoot: string, invalidate: () => void, bus: EventBus, deps: ProofSourceWatchDeps): ProofSourceWatch {
   const { watcher } = deps;
   const proofFs = deps.proofFs ?? watcher.proofFs ?? UNAVAILABLE_WATCH_PROOF_FS;
-  const log = deps.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = deps.log ?? ignoreLog;
   const workspace = path.dirname(missionsRoot);
   let projectRoot = workspace;
   try { projectRoot = resolveProjectRoot(missionsRoot, proofFs); } catch { /* Legacy roots retain their existing watch boundary. */ }
@@ -156,7 +157,8 @@ export function watchProofSources(missionsRoot: string, invalidate: () => void, 
     const why = `the file watch could not be armed: ${err instanceof Error ? err.message : String(err)}`;
     log(`[proof-source-watch] ${missionsRoot}: unavailable (${why})`);
     invalidate(); notify("unavailable");
-    return { close() {}, observation: () => ({ state: "unavailable", revision, cause: why }) };
+    const noopClose = (): void => undefined;
+    return { close: noopClose, observation: () => ({ state: "unavailable", revision, cause: why }) };
   }
 
   const armedEvidence = evidenceFault();

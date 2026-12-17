@@ -158,7 +158,8 @@ export function missionControlRoutes(): Hono {
           event.type !== "mission_control.cli_drift_detected"
         ) return;
         const sse = { id: String(event.seq), data: JSON.stringify(event) };
-        stream.writeSSE(sse).catch(() => {});
+        const ignoreSseWriteError = (): void => undefined;
+        stream.writeSSE(sse).catch(ignoreSseWriteError);
       });
       try {
         await new Promise<void>((resolve) => { stream.onAbort(() => { resolve(); }); });

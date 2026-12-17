@@ -147,7 +147,8 @@ class Wire {
     this.socket = socket;
     this.handlers = handlers;
     socket.on("data", (chunk: Buffer) => { this.onBytes(chunk); });
-    socket.on("error", () => {});
+    const ignoreSocketErrorBeforeClose = (): void => undefined;
+    socket.on("error", ignoreSocketErrorBeforeClose);
     socket.on("close", () => { this.onGone(); });
   }
 

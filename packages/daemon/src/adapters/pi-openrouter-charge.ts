@@ -69,13 +69,14 @@ export function openRouterGenerationFetcher(
       const res = await fetchImpl(`${OPENROUTER_GENERATION_URL}?id=${encodeURIComponent(generationId)}`, {
         headers: { authorization: `Bearer ${apiKey}` }, signal: controller.signal, redirect: "error",
       });
+      const ignoreCancelError = (): void => undefined;
       if (!res.ok) {
-        await res.body?.cancel().catch(() => {});
+        await res.body?.cancel().catch(ignoreCancelError);
         return { status: res.status, body: null };
       }
       const declared = Number(res.headers.get("content-length"));
       if (Number.isFinite(declared) && declared > limitBytes) {
-        await res.body?.cancel().catch(() => {});
+        await res.body?.cancel().catch(ignoreCancelError);
         return { status: res.status, tooLarge: true };
       }
       const chunks: Uint8Array[] = [];
@@ -87,7 +88,7 @@ export function openRouterGenerationFetcher(
           if (done) break;
           size += value.byteLength;
           if (size > limitBytes) {
-            await reader.cancel().catch(() => {});
+            await reader.cancel().catch(ignoreCancelError);
             return { status: res.status, tooLarge: true };
           }
           chunks.push(value);

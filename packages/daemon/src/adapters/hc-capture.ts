@@ -97,7 +97,8 @@ export class ObserverStyledPaint {
     let quiet: NodeJS.Timeout | null = null;
     let max: NodeJS.Timeout | null = null;
     let accepting = true;
-    let finish: (ok: boolean) => void = () => {};
+    const pendingSettlement = (): void => undefined;
+    let finish: (ok: boolean) => void = pendingSettlement;
     const settled: Promise<boolean> = new Promise((resolve) => { finish = resolve; });
     const first = setTimeout(() => { finish(false); }, this.timing.firstMs);
     const clear = (): void => { for (const timer of [first, quiet, max]) if (timer) clearTimeout(timer); };
@@ -147,7 +148,8 @@ export class ObserverModeProbe implements ModeSource {
   async modesOf(terminal: string): Promise<TerminalModes | null> {
     const tracker = new ModeTracker();
     let seen = false;
-    let release: (seen: boolean) => void = () => {};
+    const pendingRelease = (): void => undefined;
+    let release: (seen: boolean) => void = pendingRelease;
     const settled: Promise<boolean> = new Promise((resolve) => { release = resolve; });
     let quiet: NodeJS.Timeout | null = null;
     let max: NodeJS.Timeout | null = null;

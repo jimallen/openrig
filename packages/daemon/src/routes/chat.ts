@@ -129,7 +129,8 @@ export function chatRoutes(): Hono {
           };
           const sseMsg = { id: msg.id, data: JSON.stringify(msg) };
           if (initialDone) {
-            stream.writeSSE(sseMsg).catch(() => {});
+            const ignoreSseWriteError = (): void => undefined;
+            stream.writeSSE(sseMsg).catch(ignoreSseWriteError);
           } else {
             pendingMessages.push(sseMsg);
           }

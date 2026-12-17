@@ -70,7 +70,8 @@ export interface StuckExceptionDeps {
 }
 
 export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureStuckExceptionItem {
-  const log = deps.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = deps.log ?? ignoreLog;
   return async (input: EnsureStuckExceptionInput): Promise<EnsureStuckExceptionResult> => {
     const exception = classifyDeadlineVerdict(input.workflowName, input.verdict);
     if (!exception?.deadlineEvidence) return { outcome: "skipped-healthy" };

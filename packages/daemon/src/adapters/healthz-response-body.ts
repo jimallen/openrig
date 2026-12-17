@@ -28,6 +28,7 @@ export async function boundedHealthBody(response: Pick<Response, "body">, signal
   } catch { return null; }
   finally {
     if (onAbort) signal.removeEventListener("abort", onAbort);
-    void reader.cancel().catch(() => {});
+    const ignoreReaderCancelError = (): void => undefined;
+    void reader.cancel().catch(ignoreReaderCancelError);
   }
 }

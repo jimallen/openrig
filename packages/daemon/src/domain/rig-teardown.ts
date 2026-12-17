@@ -182,7 +182,8 @@ export class RigTeardownOrchestrator {
     // 3. Check if already stopped
     if (liveSessions.length === 0 && olderLiveSessions.length === 0) {
       // Additional intent is best-effort; keep down's existing result if it cannot be recorded.
-      await this.recordAlreadyStoppedIntent(rigId).catch(() => {});
+      const ignoreIntentRecordError = (): void => undefined;
+      await this.recordAlreadyStoppedIntent(rigId).catch(ignoreIntentRecordError);
       this.cleanupManagedGuidanceFiles(rigId, currentLiveGuidanceTargets());
       result.alreadyStopped = true;
       // Still tear down services even if no agent sessions are running
@@ -277,7 +278,8 @@ export class RigTeardownOrchestrator {
     }
     const killFailures = c.killFailures;
     // Stop live sessions before probing historical rows; bookkeeping must not fail down.
-    await this.recordAlreadyStoppedIntent(rigId).catch(() => {});
+    const ignoreIntentRecordError = (): void => undefined;
+    await this.recordAlreadyStoppedIntent(rigId).catch(ignoreIntentRecordError);
     this.cleanupManagedGuidanceFiles(rigId, currentLiveGuidanceTargets());
 
     // 5b. Tear down services if they exist

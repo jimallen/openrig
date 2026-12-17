@@ -82,7 +82,8 @@ export function viewsRoutes(): Hono {
       const unsubscribe = eventBus.subscribe((event) => {
         if (event.type !== "view.changed") return;
         const sse = { id: String(event.seq), data: JSON.stringify(event) };
-        stream.writeSSE(sse).catch(() => {});
+        const ignoreSseWriteError = (): void => undefined;
+        stream.writeSSE(sse).catch(ignoreSseWriteError);
       });
       try {
         await new Promise<void>((resolve) => { stream.onAbort(() => { resolve(); }); });
@@ -105,7 +106,8 @@ export function viewsRoutes(): Hono {
         if (event.type !== "view.changed") return;
         if (event.viewName !== viewName) return;
         const sse = { id: String(event.seq), data: JSON.stringify(event) };
-        stream.writeSSE(sse).catch(() => {});
+        const ignoreSseWriteError = (): void => undefined;
+        stream.writeSSE(sse).catch(ignoreSseWriteError);
       });
       try {
         await new Promise<void>((resolve) => { stream.onAbort(() => { resolve(); }); });

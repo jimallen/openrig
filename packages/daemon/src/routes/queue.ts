@@ -1427,7 +1427,8 @@ export function queueRoutes(): Hono {
           event.type !== "inbox.denied"
         ) return;
         const sse = { id: String(event.seq), data: JSON.stringify(event) };
-        stream.writeSSE(sse).catch(() => {});
+        const ignoreSseWriteError = (): void => undefined;
+        stream.writeSSE(sse).catch(ignoreSseWriteError);
       });
 
       try {

@@ -3839,8 +3839,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // via the app context so commit()'s re-key call FIRES (it was a no-op until wired). An absent enforcer
   // (degraded boot, no sessionTransport) falls back to a sidecar-only invalidator — never throws.
   const { DefaultOccupantInvalidator } = await import("./domain/occupant-invalidator.js");
+  const noopInvalidateOccupant = (): void => undefined;
   deps.occupantInvalidator = new DefaultOccupantInvalidator({
-    enforcer: compactionEnforcer ?? { invalidateOccupant: () => {} },
+    enforcer: compactionEnforcer ?? { invalidateOccupant: noopInvalidateOccupant },
     contextUsage: contextUsageStore,
     // (e/Class-B) watchdog store — armed jobs registered by the retiring generation stop at swap.
     watchdog: occupantInvalidatorWatchdog(watchdogJobsRepoInstance),

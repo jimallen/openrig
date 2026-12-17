@@ -53,7 +53,8 @@ export interface InProcessWireOpts {
  *  ack-after-delivery becomes deliver() resolving ok. replayPending() at build time is the
  *  restart no-loss leg: un-Acked decisions from a prior run re-enter delivery. */
 export function buildInProcessWire(opts: InProcessWireOpts): GatewayWire {
-  const log = opts.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = opts.log ?? ignoreLog;
   const buffer = new DispatchBuffer(opts.home, opts.bufferFiles);
   const deliverAndAck = async (decision: OutboundDecision): Promise<void> => {
     let outcome: SubsystemDeliveryOutcome;

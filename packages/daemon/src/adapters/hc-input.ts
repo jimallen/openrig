@@ -362,7 +362,8 @@ export class HcInput {
           guard.checkInputNode(node, address);
         }));
       }
-      if (!guard) return await op(() => {});
+      const unguardedTargetCheck = (): void => undefined;
+      if (!guard) return await op(unguardedTargetCheck);
       const admission = this.options.admission;
       if (admission?.needsAdmission(target)) return await admission.admitted<T | Failure>(target, op, { madeHere: true });
       return await guard.input(target, () => op(() => { guard.checkInput(target); }));

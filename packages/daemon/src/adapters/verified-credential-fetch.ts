@@ -205,7 +205,7 @@ export const guidedRedirectPolicy: RedirectPolicy = {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > GUIDANCE_INSPECTION_LIMIT) { void reader.cancel().catch(() => {}); return false; }
+        if (size > GUIDANCE_INSPECTION_LIMIT) { const ignoreReaderCancelError = (): void => undefined; void reader.cancel().catch(ignoreReaderCancelError); return false; }
         chunks.push(value);
       }
       const bytes = new Uint8Array(size);
@@ -620,7 +620,7 @@ export function verifyDaemonOwner(
       if (connectTimer !== undefined) { clearTimeout(connectTimer); connectTimer = undefined; }
       verifyOwnershipWithinBudget(socket, host, ownership, undefined, trustLoopback, retryBudgetMs, {
         aborted: () => false,
-        onAbort: () => {},
+        onAbort: (): void => undefined,
         onSocketGone: () => { close(); reject(new TypeError("fetch failed")); },
         setRetryTimer: (timer) => { retryTimer = timer; },
         done: (verified, reason, timing) => {
