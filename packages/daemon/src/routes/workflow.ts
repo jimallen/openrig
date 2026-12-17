@@ -260,13 +260,14 @@ export function workflowRoutes(): Hono {
     }));
     const relayRefused = relayedActorRefusal(c);
     if (relayRefused) return relayRefused;
-    let hasActorSession = false;
-    if (body.actorSession) hasActorSession = body.actorSession.trim().length > 0;
-    const identity = enforcesSeatCredential(c, "workflow.revision")
-      ? resolveWorkflowActor(c, "workflow.revision", body.actorSession)
-      : hasActorSession
-        ? resolveWorkflowActor(c, "workflow.revision", body.actorSession)
-        : null;
+    let identity: ReturnType<typeof resolveWorkflowActor> = null;
+    if (enforcesSeatCredential(c, "workflow.revision")) {
+      identity = resolveWorkflowActor(c, "workflow.revision", body.actorSession);
+    } else if (body.actorSession) {
+      if (body.actorSession.trim()) {
+        identity = resolveWorkflowActor(c, "workflow.revision", body.actorSession);
+      }
+    }
     if (identity && !identity.ok) return identity.response;
     try {
       return c.json(getRuntime(c).reviseGraph({

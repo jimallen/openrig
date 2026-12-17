@@ -814,4 +814,25 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
     expect(opBody.table).toBe("workflow_instances");
     expect(opBody.columns).toContain("lifecycle_binding_json");
   });
+
+  it("R54b F1: enforcing workflow.revision refuses unproven header with 403 seat_credential_required before touching truthy non-string actorSession (1 and {})", async () => {
+    const w = setupWorld();
+    w.auth.enforce = parseSeatCredentialEnforce("workflow.revision").routes;
+    w.auth.answer = { kind: "absent" };
+    for (const actorSession of [1, {}]) {
+      const res = await w.post(
+        "/missing-instance/revision",
+        {
+          operationKey: `r54b-f1-${typeof actorSession}`,
+          expectedVersion: 1,
+          expectedDigest: "d",
+          actorSession,
+          reason: "r54b enforcing credential order pin",
+        },
+        { "X-OpenRig-Session": "unproven@rig" },
+      );
+      expect(res.status, `actorSession=${JSON.stringify(actorSession)}`).toBe(403);
+      expect(await res.json()).toMatchObject({ error: "seat_credential_required" });
+    }
+  });
 });
