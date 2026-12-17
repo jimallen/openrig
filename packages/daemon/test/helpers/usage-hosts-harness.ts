@@ -220,9 +220,9 @@ export class UsageHost {
     if (shape === "predates-usage-windows") {
       // An older daemon: status without usage windows, and settings that don't include the key.
       app.get("/api/provider/status", async (c) => {
-        const { usage: _u, seatAccounts: _s, ...rest } = await svc.getReadModel();
-        void _u;
-        void _s;
+        const rest = { ...(await svc.getReadModel()) };
+        Reflect.deleteProperty(rest, "usage");
+        Reflect.deleteProperty(rest, "seatAccounts");
         return c.json(rest);
       });
       app.get("/api/config", (c) => c.json({ entries: [{ key: "agents.default", value: "x", source: "default" }] }));

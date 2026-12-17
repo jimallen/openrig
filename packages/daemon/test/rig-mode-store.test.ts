@@ -15,9 +15,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import {
-  type OperatorContextMode,
   type OperatorContextModeRecord,
-  type OperatorContextScope,
 } from "../src/domain/rig-mode/rig-mode-types.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
@@ -305,9 +303,4 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
     expect(store.getBinding("rig", "rig-a")?.mode).toBe("desk");
     expect(store.getBinding("rig", "rig-b")?.mode).toBe("focus");
   });
-
-  // Plus a void usage to make the compiler keep the imported type
-  // surface alive.
-  void (null as OperatorContextScope | null);
-  void (null as OperatorContextMode | null);
 });

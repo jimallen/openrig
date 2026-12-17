@@ -225,7 +225,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const other = seat("openrig", { env: ["OLD_NAME"] });
       // columns a wrong UPDATE could clobber alongside the three: give them values first
       db.prepare("UPDATE nodes SET effort = 'high', model = 'provider/model', role = 'ops', label = 'Ops seat' WHERE id IN (?, ?)").run(s.node.id, other.node.id);
-      const strip = (r: Record<string, unknown>) => { const { env_passthrough, model_overrides, pi_link_operator_models, pi_skills, ...rest } = r; void env_passthrough; void model_overrides; void pi_link_operator_models; void pi_skills; return rest; };
+      const strip = (r: Record<string, unknown>) => { const rest = { ...r }; for (const k of ["env_passthrough", "model_overrides", "pi_link_operator_models", "pi_skills"]) Reflect.deleteProperty(rest, k); return rest; };
       const nodeBefore = strip(row(s.node.id));
       const otherBefore = row(other.node.id);
       const sessionsBefore = db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(s.node.id);
@@ -579,7 +579,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = claudeSeat("eztrack");
       const other = claudeSeat("openrig");
       db.prepare("UPDATE nodes SET effort = 'high', model = 'claude-opus-5-5', env_passthrough = '[\"KEEP\"]' WHERE id IN (?, ?)").run(s.node.id, other.node.id);
-      const strip = (r: Record<string, unknown>) => { const { remote_control, ask_in_modal, code_mode, ...rest } = r; void remote_control; void ask_in_modal; void code_mode; return rest; };
+      const strip = (r: Record<string, unknown>) => { const rest = { ...r }; for (const k of ["remote_control", "ask_in_modal", "code_mode"]) Reflect.deleteProperty(rest, k); return rest; };
       const nodeBefore = strip(row(s.node.id));
       const otherBefore = row(other.node.id);
       await apply(s.ref, { yes: true, actor: "jim@host" });
@@ -780,7 +780,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     it("--yes writes agent_ref and profile, records them old -> new on the one audit event, and changes nothing else", async () => {
       writeSpec("", "claude-code");
       const s = readded("eztrack", "verify.ops", { profile: "legacy" });
-      const strip = (r: Record<string, unknown>) => { const { agent_ref, profile, ...rest } = r; void agent_ref; void profile; return rest; };
+      const strip = (r: Record<string, unknown>) => { const rest = { ...r }; for (const k of ["agent_ref", "profile"]) Reflect.deleteProperty(rest, k); return rest; };
       const before = strip(row(s.node.id));
       const sessionsBefore = db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(s.node.id);
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "re-added seat" });

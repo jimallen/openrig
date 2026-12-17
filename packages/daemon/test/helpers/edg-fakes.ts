@@ -18,8 +18,8 @@ export class FakeExecutor implements StepExecutor {
     this.clock = clock;
   }
   /** Programs are keyed by argv joined with spaces. Unknown ones exit 0 with no output. */
-  execute(step: StepExecution, spill: SpillTarget): Promise<StepObservation> {
-    void spill;
+  execute(step: StepExecution, spill: SpillTarget): Promise<StepObservation>;
+  execute(step: StepExecution): Promise<StepObservation> {
     this.calls.push(step);
     const s = this.script.get(step.argv.join(" ")) ?? {};
     const startedAt = this.clock.now();
@@ -85,8 +85,8 @@ export class FakeSelector implements StepSelector {
   readonly asked: (readonly StepId[])[] = [];
   private readonly answer: (eligible: readonly StepId[]) => { readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string };
   constructor(answer: FakeSelector["answer"]) { this.answer = answer; }
-  choose(eligible: readonly StepId[], context: SelectorContext): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }> {
-    void context;
+  choose(eligible: readonly StepId[], context: SelectorContext): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }>;
+  choose(eligible: readonly StepId[]): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }> {
     this.asked.push(eligible);
     return Promise.resolve(this.answer(eligible));
   }

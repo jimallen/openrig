@@ -1552,8 +1552,8 @@ export async function fetchSelfHostIdentity(
 }
 
 /** Resolve this instance's persisted identity even during an outage; never read it from the target. */
-export function resolveOriginSelfHostId(deps: LifecycleDeps): Promise<string | undefined> {
-  void deps;
+export function resolveOriginSelfHostId(deps: LifecycleDeps): Promise<string | undefined>;
+export function resolveOriginSelfHostId(): Promise<string | undefined> {
   return Promise.resolve(readLocalOrigin());
 }
 

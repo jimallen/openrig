@@ -14,8 +14,8 @@
 // daemon src.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createDaemon } from "../src/startup.js";
 import { must } from "./helpers/must.js";
@@ -222,8 +222,5 @@ describe("plugin-discovery-respects-openrig-home audit (HG-2, HG-5)", () => {
         `Daemon src files still construct plugins path via homedir() literal — must use getDefaultOpenRigPath('plugins') instead:\n  - ${offenders.join("\n  - ")}`,
       );
     }
-    // Reference the unused import deliberately to silence lint
-    void statSync;
-    void dirname;
   });
 });

@@ -950,8 +950,6 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     return [...(state.project ? wrapDetailLines([{ text: `Project ${state.project.id} · ${state.project.root}` }], contentWidth) : []), ...fileLines(read, state.file, contentWidth)];
   }
   if (state.externalUrl) return externalLines(state.externalUrl, contentWidth);
-  const contentWidthForGraph = contentWidth;
-  void contentWidthForGraph;
   const lines: ContentLine[] = [];
   if (state.timeZoneHelp) return timeZoneLines(state, contentWidth);
   if (state.recentOpen) return recentDetailLines(state.recentOpen, state.timeZone, snap, contentWidth);
@@ -1536,8 +1534,7 @@ function spliceMarkerIntoSegs(
   return out;
 }
 
-function paneRule(cols: number, explW: number, joint: "top" | "bottom", leftTitle?: string, rightTitle?: string): string {
-  void joint;
+function paneRule(cols: number, explW: number, leftTitle?: string, rightTitle?: string): string {
   const left = leftTitle ? `━ ${leftTitle} ` : "";
   const right = rightTitle ? `━ ${rightTitle} ` : "";
   const leftPart = (left + "━".repeat(explW)).slice(0, explW);
@@ -1714,7 +1711,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
 
   const explorerTitle = state.focusedPane === "explorer" ? "{ EXPLORER }" : "EXPLORER";
   const contentTitle = state.focusedPane === "content" ? "{ PULSE }" : "PULSE";
-  lines.push(paneRule(cols, explW, "top", explorerTitle, contentTitle));
+  lines.push(paneRule(cols, explW, explorerTitle, contentTitle));
 
   const contentWidth = Math.max(cols - explW - 2, 0);
   const model = buildPulseModel(snap, nowMs);
@@ -1805,7 +1802,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
   }
 
   if (footer) lines.push(pad(footer, cols));
-  lines.push(paneRule(cols, explW, "bottom"));
+  lines.push(paneRule(cols, explW));
   lines.push(pad(fitHints(keybindHints(state), cols), cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const [firstReadError] = snap.readErrors;
@@ -1913,7 +1910,7 @@ function crashCartShell(
   const hitMap: Screen["hitMap"] = [];
   lines.push(pad(`cmd ▸ ${inputLine}▊`, cols));
   lines.push(...commandErrorLines(opts?.error, cols));
-  lines.push(paneRule(cols, explW, "top", "{ EXPLORER }", contentTitle));
+  lines.push(paneRule(cols, explW, "{ EXPLORER }", contentTitle));
 
   // The explorer's source note, then any discovered rigs (name + seat count).
   const leftRows: string[] = [led.note, "", ...led.rows.map((r) => `${r.label} (${String(r.seatCount)})`)];
@@ -1934,7 +1931,7 @@ function crashCartShell(
     lines.push(pad(`${left}┃ ${contentText}`, cols));
     if (citem?.segs) segRows[y] = truncateSegs(citem.segs, contentWidth);
   }
-  lines.push(paneRule(cols, explW, "bottom"));
+  lines.push(paneRule(cols, explW));
   lines.push(pad("", cols));
   const scrollHint = contentMaxOffset > 0 ? ` · ↑↓ scroll (${String(scroll)}/${String(contentMaxOffset)})` : "";
   lines.push(pad(`[crash-cart] ${led.note}${scrollHint}`, cols));
@@ -2092,7 +2089,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   // active-pane emphasis (k9s-class chrome): the focused pane's title is bracketed
   const explorerTitle = state.focusedPane === "explorer" ? "{ EXPLORER }" : "EXPLORER";
   const contentTitle = noticeDetail ? "{ ACTION RESULT }" : state.focusedPane === "content" ? `{ ${sectionTitle} }` : sectionTitle;
-  lines.push(fullReading ? pad(`━ ${state.file ? "READ" : state.externalUrl ? "EXTERNAL URL" : "SPECS"} · Esc / ← Back `, cols) : paneRule(cols, explW, "top", explorerTitle, contentTitle));
+  lines.push(fullReading ? pad(`━ ${state.file ? "READ" : state.externalUrl ? "EXTERNAL URL" : "SPECS"} · Esc / ← Back `, cols) : paneRule(cols, explW, explorerTitle, contentTitle));
 
   // Slice-17: the file-tree re-skin is a DISPLAY transform only — rows, keys,
   // actions, and the hit-map all keep resolving against the row model above.
@@ -2206,7 +2203,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const [firstReadError] = snap.readErrors;
   const readWarn = firstReadError !== undefined ? `  ⚠ ${String(snap.readErrors.length)} read(s) failed: ${firstReadError}` : "";
-  lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW, "bottom"));
+  lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW));
   lines.push(pad(fullReading ? "↑↓ scroll / links · → links · Enter open · Esc Back · refresh · v copy" : fitHints(keybindHints(state), cols), cols));
   lines.push(
     pad(

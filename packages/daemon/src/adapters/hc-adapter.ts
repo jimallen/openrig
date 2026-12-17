@@ -135,7 +135,8 @@ export class HcAdapter extends TmuxAdapter {
   }
   override launchScreenReset(target: string): boolean { return this.parts().input.launchScreenReset(target); }
   override launchMarker(target: string): string | null { return this.parts().input.launchMarker(target); }
-  override launchScreenOnly(target: string): boolean { void target; return false; }
+  override launchScreenOnly(target: string): boolean;
+  override launchScreenOnly(): boolean { return false; }
   override async launchModeTransition(target: string): Promise<boolean> {
     const before = this.preLaunchModes.get(target);
     if (!before || before.altScreen || before.mouse) return false;
@@ -188,11 +189,16 @@ export class HcAdapter extends TmuxAdapter {
 
   // No meaning on hc: there is no server to start, no server or window options, and no pane-local options other than `remain-on-exit` (above).
   override startServer(): Promise<TmuxResult> { return Promise.resolve({ ok: true }); }
-  override setServerOption(_option: string, _value: string): Promise<TmuxResult> { void _option; void _value; return Promise.resolve({ ok: true }); }
-  override showServerOption(_option: string): Promise<string | null> { void _option; return Promise.resolve(null); }
-  override setWindowOption(_target: string, _option: string, _value: string): Promise<TmuxResult> { void _target; void _option; void _value; return Promise.resolve({ ok: true }); }
-  override restorePaneOption(_pane: string, _option: string, _value: string | null): Promise<TmuxResult> { void _pane; void _option; void _value; return Promise.resolve({ ok: true }); }
+  override setServerOption(option: string, value: string): Promise<TmuxResult>;
+  override setServerOption(): Promise<TmuxResult> { return Promise.resolve({ ok: true }); }
+  override showServerOption(option: string): Promise<string | null>;
+  override showServerOption(): Promise<string | null> { return Promise.resolve(null); }
+  override setWindowOption(target: string, option: string, value: string): Promise<TmuxResult>;
+  override setWindowOption(): Promise<TmuxResult> { return Promise.resolve({ ok: true }); }
+  override restorePaneOption(pane: string, option: string, value: string | null): Promise<TmuxResult>;
+  override restorePaneOption(): Promise<TmuxResult> { return Promise.resolve({ ok: true }); }
   /** The tmux adapter's cached listing; no poll loop shares one here, so a caller reads it fresh. */
-  override peekSessionWindowSnapshot(_maxAgeMs: number): SessionWindowSnapshot | null { void _maxAgeMs; return null; }
+  override peekSessionWindowSnapshot(maxAgeMs: number): SessionWindowSnapshot | null;
+  override peekSessionWindowSnapshot(): SessionWindowSnapshot | null { return null; }
   override getDefaultShell(): Promise<string | null> { return Promise.resolve(process.env["SHELL"] || null); }
 }

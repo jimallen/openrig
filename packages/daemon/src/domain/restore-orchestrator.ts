@@ -2635,11 +2635,11 @@ interface PlanEntry {
 /** OF-25: the snapshot's node with the launch settings Jim ruled the LIVE seat decides (cwd, pod, model, Codex config
  *  profile, remote control). The snapshot's id and everything else stay: `id` keys the snapshot's own records. */
 function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBinding): NodeWithBinding {
-  const { remoteControl: snapshotRemoteControl, askInModal: snapshotAskInModal, codeMode: snapshotCodeMode, chrome: snapshotChrome, ...rest } = snapshotNode;
-  void snapshotRemoteControl;
-  void snapshotAskInModal;
-  void snapshotCodeMode;
-  void snapshotChrome;
+  const rest = { ...snapshotNode };
+  Reflect.deleteProperty(rest, "remoteControl");
+  Reflect.deleteProperty(rest, "askInModal");
+  Reflect.deleteProperty(rest, "codeMode");
+  Reflect.deleteProperty(rest, "chrome");
   return {
     ...rest,
     // OF-128 L7 (Jim, 2026-10-27): a seat with no live cwd falls back to the snapshot's, so it is not started in tmux's
@@ -2660,8 +2660,8 @@ function withoutPaneTails(result: RestoreResult): RestoreResult {
   return {
     ...result,
     nodes: result.nodes.map((node) => {
-      const { paneTail, ...clean } = node;
-      void paneTail;
+      const clean = { ...node };
+      Reflect.deleteProperty(clean, "paneTail");
       return clean;
     }),
   };

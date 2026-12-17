@@ -347,10 +347,10 @@ export function armContinuityPolicy(
     const requiresJobId = job.requiresKey
       ? registered.get(job.requiresKey)?.jobId ?? null
       : null;
-    const { key: _key, requiresKey: _requiresKey, ...registration } = job;
-    void _key;
-    void _requiresKey;
-    const result = registrar.register({ ...registration, requiresJobId });
+    const registration: RegisterWatchdogJobInput = { ...job, requiresJobId };
+    Reflect.deleteProperty(registration, "key");
+    Reflect.deleteProperty(registration, "requiresKey");
+    const result = registrar.register(registration);
     registered.set(job.key, result);
   }
   return [...registered.values()];

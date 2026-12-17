@@ -4559,6 +4559,40 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/src/terminal/HcStreamSession.ts",
 ];
 
+/** Monotone positive scope for @typescript-eslint/no-meaningless-void-operator (workspaces-oi4t.23.93+). */
+export const NO_MEANINGLESS_VOID_OPERATOR_FILES = [
+  // workspaces-oi4t.23.93
+  "packages/cli/src/daemon-lifecycle.ts",
+  "packages/cli/src/host-registry.ts",
+  "packages/cli/test/bootstrap-http-errors.test.ts",
+  "packages/cli/test/client-body-timeout.test.ts",
+  "packages/cli/test/context-work-install.test.ts",
+  "packages/cli/test/create-grow.test.ts",
+  "packages/cli/test/http-fetch.test.ts",
+  "packages/cli/test/remote-http-ops.test.ts",
+  "packages/daemon/src/adapters/hc-adapter.ts",
+  "packages/daemon/src/adapters/hc-viewer.ts",
+  "packages/daemon/src/adapters/pi-runner.ts",
+  "packages/daemon/src/adapters/terminal-adapter.ts",
+  "packages/daemon/src/domain/claude-compaction-enforcer.ts",
+  "packages/daemon/src/domain/continuity-policy-materializer.ts",
+  "packages/daemon/src/domain/edg/edg-guards.ts",
+  "packages/daemon/src/domain/edg/edg-run.ts",
+  "packages/daemon/src/domain/restore-orchestrator.ts",
+  "packages/daemon/test/codex-daemon-optout.test.ts",
+  "packages/daemon/test/codex-resume.test.ts",
+  "packages/daemon/test/helpers/edg-fakes.ts",
+  "packages/daemon/test/helpers/usage-hosts-harness.ts",
+  "packages/daemon/test/plugin-discovery-openrig-home-wiring.test.ts",
+  "packages/daemon/test/queue-delivered-update-port.test.ts",
+  "packages/daemon/test/resolve-guard-target.test.ts",
+  "packages/daemon/test/rig-mode-store.test.ts",
+  "packages/daemon/test/seat-apply-spec.test.ts",
+  "packages/daemon/test/workflow-route.test.ts",
+  "packages/daemon/test/z4-createapp-session-registry.test.ts",
+  "packages/tui/src/render.ts",
+  "packages/ui/src/components/LiveNodeDetails.tsx",
+];
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -4699,6 +4733,13 @@ export default defineConfig(
     files: NO_EMPTY_FUNCTION_FILES,
     rules: {
       "@typescript-eslint/no-empty-function": "error",
+    },
+  },
+  {
+    name: "openrig/no-meaningless-void-operator",
+    files: NO_MEANINGLESS_VOID_OPERATOR_FILES,
+    rules: {
+      "@typescript-eslint/no-meaningless-void-operator": "error",
     },
   },
 );

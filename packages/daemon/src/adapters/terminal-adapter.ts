@@ -20,28 +20,27 @@ import type { SessionName } from "../domain/session-name.js";
 export class TerminalAdapter implements RuntimeAdapter {
   readonly runtime = "terminal";
 
-  listInstalled(_binding: NodeBinding): Promise<InstalledResource[]> {
-    void _binding;
+  listInstalled(binding: NodeBinding): Promise<InstalledResource[]>;
+  listInstalled(): Promise<InstalledResource[]> {
     return Promise.resolve([]);
   }
 
-  project(_plan: ProjectionPlan, _binding: NodeBinding): Promise<ProjectionResult> {
-    void _plan;
-    void _binding;
+  project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult>;
+  project(): Promise<ProjectionResult> {
     return Promise.resolve({ projected: [], skipped: [], failed: [] });
   }
 
-  deliverStartup(_files: ResolvedStartupFile[], _binding: NodeBinding): Promise<StartupDeliveryResult> {
-    void _files;
-    void _binding;
+  deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding): Promise<StartupDeliveryResult>;
+  deliverStartup(): Promise<StartupDeliveryResult> {
     return Promise.resolve({ delivered: 0, failed: [] });
   }
 
   launchHarness(
-    _binding: NodeBinding,
-    opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
+    ...[, opts]: [
+      binding: NodeBinding,
+      opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
+    ]
   ): Promise<HarnessLaunchResult> {
-    void _binding;
     if (opts.forkSource) {
       return Promise.resolve({
         ok: false,
@@ -51,8 +50,8 @@ export class TerminalAdapter implements RuntimeAdapter {
     return Promise.resolve({ ok: true });
   }
 
-  checkReady(_binding: NodeBinding): Promise<ReadinessResult> {
-    void _binding;
+  checkReady(binding: NodeBinding): Promise<ReadinessResult>;
+  checkReady(): Promise<ReadinessResult> {
     return Promise.resolve({ ready: true });
   }
 }

@@ -49,9 +49,8 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
   }
 
   it("prefers the binding whose session is RUNNING over a stopped rig's stale bound row (pathology A)", () => {
-    const old_ = seedRigWithBoundCos("jims-team", { sessionStatus: "stopped", pane: "%1" });
+    seedRigWithBoundCos("jims-team", { sessionStatus: "stopped", pane: "%1" });
     const cur = seedRigWithBoundCos("jims-team", { sessionStatus: "running", pane: "%9" });
-    void old_;
 
     const target = resolveGuardTarget(db, "exec-cos@jims-team");
     expect(target).not.toBeNull();
@@ -81,9 +80,8 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
     // the SAME '%3' as the live rig's fresh binding. The down/kill path observed
     // this live: 'Kill failed for session …' guard_target_unknown on a rig down
     // after a same-name relaunch.
-    const old_ = seedRigWithBoundCos("jims-team", { sessionStatus: "stopped", pane: "%3" });
+    seedRigWithBoundCos("jims-team", { sessionStatus: "stopped", pane: "%3" });
     const cur = seedRigWithBoundCos("jims-team", { sessionStatus: "running", pane: "%3" });
-    void old_;
     const target = resolveGuardTarget(db, "%3");
     expect(target).not.toBeNull();
     expect(must(target).nodeId).toBe(cur.node.id);

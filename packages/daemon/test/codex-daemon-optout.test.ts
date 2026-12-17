@@ -256,9 +256,7 @@ describe("#69 production detector with a fake executor", () => {
     }
 
     it(`${kind}: production timeout refuses before any launch send`, async () => {
-      processMocks.execFile.mockImplementation((_file: string, _args: readonly string[], options: { timeout: number }, callback: HelpCallback) => {
-        void _file;
-        void _args;
+      processMocks.execFile.mockImplementation((...[, , options, callback]: [string, readonly string[], { timeout: number }, HelpCallback]) => {
         expect(options.timeout).toBe(200);
         callback(Object.assign(new Error("killed"), { killed: true }), "");
       });

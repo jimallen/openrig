@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -1862,6 +1862,63 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   );
 });
 
+test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-meaningless-void-operator";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 30);
+  const slice_workspaces_oi4t_23_93_files = [
+    "packages/cli/src/daemon-lifecycle.ts",
+    "packages/cli/src/host-registry.ts",
+    "packages/cli/test/bootstrap-http-errors.test.ts",
+    "packages/cli/test/client-body-timeout.test.ts",
+    "packages/cli/test/context-work-install.test.ts",
+    "packages/cli/test/create-grow.test.ts",
+    "packages/cli/test/http-fetch.test.ts",
+    "packages/cli/test/remote-http-ops.test.ts",
+    "packages/daemon/src/adapters/hc-adapter.ts",
+    "packages/daemon/src/adapters/hc-viewer.ts",
+    "packages/daemon/src/adapters/pi-runner.ts",
+    "packages/daemon/src/adapters/terminal-adapter.ts",
+    "packages/daemon/src/domain/claude-compaction-enforcer.ts",
+    "packages/daemon/src/domain/continuity-policy-materializer.ts",
+    "packages/daemon/src/domain/edg/edg-guards.ts",
+    "packages/daemon/src/domain/edg/edg-run.ts",
+    "packages/daemon/src/domain/restore-orchestrator.ts",
+    "packages/daemon/test/codex-daemon-optout.test.ts",
+    "packages/daemon/test/codex-resume.test.ts",
+    "packages/daemon/test/helpers/edg-fakes.ts",
+    "packages/daemon/test/helpers/usage-hosts-harness.ts",
+    "packages/daemon/test/plugin-discovery-openrig-home-wiring.test.ts",
+    "packages/daemon/test/queue-delivered-update-port.test.ts",
+    "packages/daemon/test/resolve-guard-target.test.ts",
+    "packages/daemon/test/rig-mode-store.test.ts",
+    "packages/daemon/test/seat-apply-spec.test.ts",
+    "packages/daemon/test/workflow-route.test.ts",
+    "packages/daemon/test/z4-createapp-session-registry.test.ts",
+    "packages/tui/src/render.ts",
+    "packages/ui/src/components/LiveNodeDetails.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_93_files) {
+    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.93 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
+  }
+  for (const rel of NO_MEANINGLESS_VOID_OPERATOR_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, NO_MEANINGLESS_VOID_OPERATOR_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nfunction oi4tVoidFn(): void {}
+export function oi4tMvoProbe(): void { void oi4tVoidFn(); }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on void operator on void-returning call`,
+  );
+});
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
   assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 2234, "cohort positive scope must list at least the 2234 enrolled files");
