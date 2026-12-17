@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { after, test } from "node:test";
 import { pythonLintEnvironment } from "./python-lint-env.mjs";
+import { MYPY_ENABLED_ERROR_CODES, mypyArgs } from "./lint-python.mjs";
 
 scrubInheritedGitEnv();
 
@@ -68,7 +69,117 @@ test("the repository Python policy keeps only the approved Ruff exclusions", () 
   const pyright = JSON.parse(readFileSync(resolve("pyrightconfig.json"), "utf8"));
   assert.equal(pyright.typeCheckingMode, "strict");
   const lintScript = readFileSync(resolve("scripts/lint-python.mjs"), "utf8");
-  assert.match(lintScript, /spawnSync\("mypy",\s*\["--strict",\s*"--warn-unreachable",\s*"--enable-error-code",\s*"truthy-bool",\s*"--cache-dir",\s*"\/dev\/null",\s*script\]/);
+  assert.match(lintScript, /spawnSync\("mypy",\s*mypyArgs\(script\),\s*\{\s*stdio:\s*"inherit",\s*env\s*\}\)/);
+  const expectedCodes = [
+    "truthy-bool",
+    "truthy-iterable",
+    "ignore-without-code",
+    "unused-awaitable",
+    "redundant-self",
+    "unimported-reveal",
+    "mutable-override",
+    "exhaustive-match",
+    "deprecated",
+  ];
+  assert.deepEqual(MYPY_ENABLED_ERROR_CODES, expectedCodes);
+  assert.deepEqual(mypyArgs("sample.py"), [
+    "--strict",
+    "--warn-unreachable",
+    ...expectedCodes.flatMap((code) => ["--enable-error-code", code]),
+    "--cache-dir",
+    "/dev/null",
+    "sample.py",
+  ]);
+});
+
+test("oi4t.23.451: all eight optional mypy error codes reject their scratch defect and fail the gate", (t) => {
+  const bin = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts" : "bin");
+  const env = { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) };
+  const root = mkdtempSync(join(tmpdir(), "python-mypy-optional-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "pyproject.toml"), '[tool.mypy]\npython_version = "3.10"\n');
+
+  const cases = [
+    {
+      code: "truthy-iterable",
+      fullGateReachesMypy: true,
+      source: "from collections.abc import Iterable\n\n\ndef count_flag(items: Iterable[int]) -> int:\n    if items:\n        return 1\n    return 0\n",
+    },
+    {
+      code: "ignore-without-code",
+      fullGateReachesMypy: false,
+      source: 'value: int = "wrong"  # type: ignore\n',
+    },
+    {
+      code: "unused-awaitable",
+      fullGateReachesMypy: true,
+      source: "from collections.abc import Awaitable\n\n\ndef make(task: Awaitable[int]) -> Awaitable[int]:\n    return task\n\n\ndef run(task: Awaitable[int]) -> None:\n    make(task)\n",
+    },
+    {
+      code: "redundant-self",
+      fullGateReachesMypy: false,
+      source: "from typing_extensions import Self\n\n\nclass Box:\n    def keep(self: Self) -> Self:\n        return self\n",
+    },
+    {
+      code: "unimported-reveal",
+      fullGateReachesMypy: false,
+      source: "def inspect_value(value: int) -> int:\n    reveal_type(value)\n    return value\n",
+    },
+    {
+      code: "mutable-override",
+      fullGateReachesMypy: false,
+      source: "class Base:\n    value: int | str = 1\n\n\nclass Child(Base):\n    value: int = 2\n",
+    },
+    {
+      code: "exhaustive-match",
+      fullGateReachesMypy: false,
+      source: 'from enum import Enum\n\n\nclass Color(Enum):\n    RED = 1\n    BLUE = 2\n\n\ndef describe(color: Color) -> str:\n    match color:\n        case Color.RED:\n            return "red"\n    return "other"\n',
+    },
+    {
+      code: "deprecated",
+      fullGateReachesMypy: false,
+      source: 'from typing_extensions import deprecated\n\n\n@deprecated("use new_fn")\ndef old_fn() -> int:\n    return 1\n\n\ndef caller() -> int:\n    return old_fn()\n',
+    },
+  ];
+
+  const dropSingleCode = (args, codeToDrop) => {
+    const out = [];
+    for (let i = 0; i < args.length; i += 1) {
+      if (args[i] === "--enable-error-code" && args[i + 1] === codeToDrop) {
+        i += 1;
+        continue;
+      }
+      out.push(args[i]);
+    }
+    return out;
+  };
+
+  for (const entry of cases) {
+    const file = join(root, `${entry.code.replaceAll("-", "_")}.py`);
+    writeFileSync(file, entry.source);
+    const fullArgs = mypyArgs(file);
+    const withCode = spawnSync("mypy", fullArgs, { cwd: root, env, encoding: "utf8", timeout: 60_000 });
+    assert.notEqual(withCode.status, 0, `${entry.code}: expected mypy to fail with configured mypyArgs`);
+    assert.match(withCode.stdout + withCode.stderr, new RegExp(`\\[${entry.code}\\]`), `${entry.code}: expected [${entry.code}] in mypy output`);
+
+    // Control: removing ONLY this single code lets the exact same scratch file pass mypy cleanly.
+    const withoutCode = spawnSync("mypy", dropSingleCode(fullArgs, entry.code), { cwd: root, env, encoding: "utf8", timeout: 60_000 });
+    assert.equal(withoutCode.status, 0, `${entry.code}: control must pass mypy when only ${entry.code} is removed: ${withoutCode.stdout}${withoutCode.stderr}`);
+  }
+
+  // End-to-end gate proof: every scratch defect fails the full lint-python gate, and defects that pass
+  // directiveScan, Ruff, and Pyright fail specifically at mypy with [<code>].
+  const f = fixture(t);
+  f.write("plain.py", "value: int = 1\n");
+  f.track("plain.py");
+  for (const entry of cases) {
+    f.write("plain.py", entry.source);
+    const gateResult = f.run();
+    assert.notEqual(gateResult.status, 0, `${entry.code}: expected full lint-python gate to reject scratch defect`);
+    if (entry.fullGateReachesMypy) {
+      assert.match(gateResult.stdout + gateResult.stderr, new RegExp(`\\[${entry.code}\\]`), `${entry.code}: expected [${entry.code}] from full lint-python gate`);
+    }
+  }
 });
 
 test("the repository Ruff policy enables PT, Q, INP, and non-conflicting COM findings", (t) => {
