@@ -1892,6 +1892,23 @@ describe("StartupOrchestrator", () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
+    it("reports settings failures for both resumed launch and readiness", async () => {
+      const seed = seedSession();
+      const adapter = mockAdapter();
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      const readinessSettings = stubOf<Pick<SettingsStore, "resolveOne">>({
+        resolveOne: () => { throw new Error("fixture settings error"); },
+      });
+      try {
+        const result = await createOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter, resumeToken: "fixture-token", resumeType: "claude_id" }));
+        expect(result.ok).toBe(true);
+        expect(adapter.launchHarness).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ readinessTimeoutMs: 30_000 }));
+        expect(stderr).toHaveBeenCalledTimes(2);
+      } finally {
+        stderr.mockRestore();
+      }
+    });
+
     it("uses the configured launch window when the caller has no override", async () => {
       const seed = seedSession();
       const started = Date.now();
