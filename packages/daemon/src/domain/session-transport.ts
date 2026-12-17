@@ -395,10 +395,15 @@ export function promptTextIsFaint(styledPane: string): boolean {
   return text.length > 0 && text.every((cell) => cell.faint);
 }
 
+/** The prompt separators measured after the glyph: a plain space (private Claude 2.1.351, N1) and a no-break space (a live seat).
+ *  Any other cell there, a TAB included, is composer content (R61b). */
+const MEASURED_PROMPT_SEPARATORS: ReadonlySet<string> = new Set([" ", "\u00a0"]);
+
 /** True only when every cell of the last prompt line's composer content is faint, whitespace included (workspaces-6lw1, R61 F1).
- *  The one cell right after the glyph is the prompt separator (a plain space or no-break space, measured on a private Claude 2.1.351
- *  and on a live seat) and is not content; any other cell, a space between words or after them included, must be faint. A plain cell
- *  anywhere in the content means the text cannot be told from a person's draft, so it is not a suggestion. */
+ *  The one cell right after the glyph is the prompt separator (only a plain space or a no-break space, MEASURED_PROMPT_SEPARATORS,
+ *  measured on a private Claude 2.1.351 and on a live seat) and is not content; any other cell, a space between words or after
+ *  them included, must be faint. A plain cell anywhere in the content means the text cannot be told from a person's draft, so it
+ *  is not a suggestion. */
 export function promptContentIsAllFaint(styledPane: string): boolean {
   const lines = styledLines(styledPane);
   const last = lastPromptLine(lines.map((cells) => cells.map((cell) => cell.ch).join("")));
@@ -407,7 +412,7 @@ export function promptContentIsAllFaint(styledPane: string): boolean {
   const glyph = lastLine.findIndex((cell) => cell.ch === "❯" || cell.ch === "›");
   const afterGlyph = lastLine.slice(glyph + 1);
   const separator = afterGlyph[0];
-  const content = separator !== undefined && /\s/.test(separator.ch) ? afterGlyph.slice(1) : afterGlyph;
+  const content = separator !== undefined && MEASURED_PROMPT_SEPARATORS.has(separator.ch) ? afterGlyph.slice(1) : afterGlyph;
   return content.some((cell) => !/\s/.test(cell.ch)) && content.every((cell) => cell.faint);
 }
 

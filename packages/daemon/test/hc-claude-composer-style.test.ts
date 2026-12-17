@@ -3,6 +3,7 @@
 // its post-turn suggestion, byte for byte except that the screen above the composer is left out and the OSC 7 path is generic.
 import { describe, it, expect } from "vitest";
 import { HcClaudeComposerStyle, paintScreen, styledComposerOfPaint } from "../src/adapters/hc-claude-composer-style.js";
+import { decideClaudeRetry, styledReadIsSuggestionFor } from "../src/domain/seat-messaging/claude-last-hop.js";
 
 const PREAMBLE = "\x18\x1b[!p\x1b[?2026l\x1b[?2004l\x1b[?1049l\x1b[H\x1b[2J\x1b[?25l\x1b[3g\x1b[9G\x1bH\x1b[17G\x1bH";
 const RULE = "─".repeat(12);
@@ -47,6 +48,16 @@ describe("the paint's composer and whether it is all Claude's faint suggestion",
   });
   it("a plain leading whitespace cell after the separator keeps it a draft (R61 F1)", () => {
     expect(styledComposerOfPaint(stub("❯  \x1b[2mTry this\x1b[0m"))).toEqual({ kind: "read", composer: "Try this", suggestion: false });
+  });
+  it("a plain TAB after the glyph is not the measured separator: the composer stays a draft (R61b F1)", () => {
+    // Only a plain space (private Claude 2.1.351, N1) and a no-break space (a live seat) were measured as the separator.
+    const read = styledComposerOfPaint(stub("❯\t\x1b[2mTry this\x1b[0m"));
+    expect(read).toEqual({ kind: "read", composer: "Try this", suggestion: false });
+    const composerIsSuggestion = styledReadIsSuggestionFor("Try this", read);
+    expect(composerIsSuggestion).toBe(false);
+    expect(decideClaudeRetry({
+      text: "m", socketEligible: false, nowMs: 0, lastSocketAttemptMs: null, gateSeen: false, atRest: true, composer: "Try this", composerIsSuggestion,
+    })).toEqual({ kind: "paused", reason: "draft" });
   });
   it("the measured startup placeholder (private Claude 2.1.351, N1): a plain separator, then every cell faint, spaces included", () => {
     expect(styledComposerOfPaint(stub('\x1b[39m❯ \x1b[2mTry "write a test for <filepath>"\x1b[0m')))

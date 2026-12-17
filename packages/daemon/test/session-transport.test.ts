@@ -3136,6 +3136,8 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2mTry this\x1b[22m "))).toBe(false); // a plain trailing space
     expect(promptContentIsAllFaint(framedLayout("❯\u00a0 \x1b[2mTry this\x1b[22m"))).toBe(false); // a plain space after the separator
     expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2m   \x1b[22m"))).toBe(false); // faint spaces only: no content
+    expect(promptContentIsAllFaint(framedLayout("❯ \x1b[2mTry this\x1b[22m"))).toBe(true); // the plain-space separator (N1)
+    expect(promptContentIsAllFaint(framedLayout("❯\t\x1b[2mTry this\x1b[22m"))).toBe(false); // a TAB is not a measured separator (R61b)
     expect(promptContentIsAllFaint(framedLayout("❯\u00a0"))).toBe(false); // an empty composer
     expect(promptContentIsAllFaint(framedLayout(plainPrompt))).toBe(false); // no styling never proves faint
   });
