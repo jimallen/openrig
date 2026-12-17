@@ -22,6 +22,7 @@ import type { LastHop, LastHopResult, MessageId, SeatMessage } from "../domain/s
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
 import type { NodeId } from "../domain/node-id.js";
 import { programOfNative, type NativeRuntime, type SkillRuntime } from "../domain/runtime.js";
+import type { Clock } from "../domain/time-values.js";
 
 export interface HopRows {
   nonceOf(id: MessageId): string | null;
@@ -346,7 +347,7 @@ export interface ClaudeHopDeps {
   writeToSeat(endpoint: NativeEndpointRow, sender: string, text: string): Promise<"none" | "all" | "partial">;
   spool?: SeatSpool;
   foregroundGroup?: ForegroundGroupOf | undefined;
-  now?: (() => number) | undefined;
+  clock: Clock;
   /** Tests of the on state. Everything else takes `CLAUDE_SPOOL_ROUTE`. */
   spoolRoute?: boolean;
   /** How long a long message waits for a socket before it goes in inline parts. Default `LONG_INLINE_AFTER_MS`. */
@@ -370,12 +371,12 @@ function stagedLongPaste(message: SeatMessage, rows: Pick<HopRows, "nonceOf" | "
 /** The socket where a seat is eligible (a person's draft stays untouched, M3), the paste where it is not. `decideClaudeRetry` decides. */
 export class ClaudeSeatHop implements LastHop {
   private readonly deps: ClaudeHopDeps;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly spoolRoute: boolean;
   private readonly inlineAfterMs: number;
   constructor(deps: ClaudeHopDeps) {
     this.deps = deps;
-    this.now = deps.now ?? Date.now;
+    this.clock = deps.clock;
     this.spoolRoute = deps.spoolRoute ?? CLAUDE_SPOOL_ROUTE;
     this.inlineAfterMs = deps.inlineAfterMs ?? LONG_INLINE_AFTER_MS;
   }
@@ -396,8 +397,8 @@ export class ClaudeSeatHop implements LastHop {
   private inlineDue(message: SeatMessage): InlineCut | null {
     // Reached only when `pasteable` found nothing to paste, so never with the spool route on or for text that pastes whole (startup).
     const id = message.ids[0];
-    const since = this.deps.rows.startNoSocketWait(id, this.now());
-    if (this.now() - since < this.inlineAfterMs) return null;
+    const since = this.deps.rows.startNoSocketWait(id, Date.parse(this.clock.now()));
+    if (Date.parse(this.clock.now()) - since < this.inlineAfterMs) return null;
     const row = headRowOf(message);
     const cut = row === null ? null : cutInline(row, this.deps.rows);
     return row !== null && cut !== null ? { row, parts: cut.parts, nonce: cut.nonce } : null;
@@ -464,7 +465,7 @@ export class ClaudeSeatHop implements LastHop {
     const eligible = await this.deps.eligibility(message.seat);
     if (!eligible.ok) return eligible.reason;
     const lastSocketWriteMs = this.deps.rows.lastSocketWriteMs(id);
-    const step = decideClaudeRetry({ text, socketEligible: true, nowMs: this.now(), lastSocketAttemptMs: lastSocketWriteMs, gateSeen: false, atRest: true, composer: null });
+    const step = decideClaudeRetry({ text, socketEligible: true, nowMs: Date.parse(this.clock.now()), lastSocketAttemptMs: lastSocketWriteMs, gateSeen: false, atRest: true, composer: null });
     // An identical line inside the window would vanish with no trace (M1): this attempt was not made, so it costs no backoff.
     if (step.kind === "wait") return { kind: "paused", reason: "busy" };
     // OF-285: Claude queues a socket line while a dialog is open or a tool call runs, and takes it at the next input point. Until the seat
@@ -492,7 +493,7 @@ export class ClaudeSeatHop implements LastHop {
       if (message.nodeAddressed && (current.pane === null || !this.deps.guard.terminalAddressIsUnique?.(message.expectedNodeId, current.pane))) return { kind: "paused", reason: "target_ambiguous" };
       if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
     }
-    this.deps.rows.recordSocketWrite(id, this.now());
+    this.deps.rows.recordSocketWrite(id, Date.parse(this.clock.now()));
     const written = await this.deps.writeToSeat(eligible.endpoint, this.deps.rows.senderOf(id) ?? "unknown", text);
     if (written === "none") return "socket_wrote_nothing";
     this.deps.rows.clearNoSocketWait(id);
@@ -529,7 +530,7 @@ export class ClaudeSeatHop implements LastHop {
       if (oneText === null) return unmarked;
       const text = prepareLongPaste(one, oneText, this.deps.rows, spool);
       const input = {
-        text, socketEligible: false, nowMs: this.now(), lastSocketAttemptMs: null, gateSeen: false,
+        text, socketEligible: false, nowMs: Date.parse(this.clock.now()), lastSocketAttemptMs: null, gateSeen: false,
         atRest: seat.status !== null && AT_REST.has(seat.status), composer: readClaudeComposer(seat.screen),
       };
       let step = decideClaudeRetry(input);
@@ -571,7 +572,7 @@ export class ClaudeSeatHop implements LastHop {
       const seat = await readSeat(this.deps.client, message.seat, "claude-code", this.deps.foregroundGroup, target);
       if ("kind" in seat) return seat;
       const step = decideClaudeRetry({
-        text, socketEligible: false, nowMs: this.now(), lastSocketAttemptMs: null, gateSeen: true,
+        text, socketEligible: false, nowMs: Date.parse(this.clock.now()), lastSocketAttemptMs: null, gateSeen: true,
         atRest: seat.status !== null && AT_REST.has(seat.status), composer: readClaudeComposer(seat.screen),
       });
       if (step.kind === "clear_composer") await this.deps.input.sendKeys(message.seat, ["C-c"], target);

@@ -1,3 +1,4 @@
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
 import type { SeatTerminalActivity, SeatTerminalStatus, SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
@@ -28,7 +29,7 @@ export interface SeatTerminalStatusOptions {
   /** The whole read, connect included. */
   timeoutMs?: number;
   cacheMs?: number;
-  now?: () => number;
+  clock: MonotonicClock;
 }
 
 export const SEAT_TERMINAL_STATUS_TIMEOUT_MS = 1_500;
@@ -36,11 +37,11 @@ export const SEAT_TERMINAL_STATUS_CACHE_MS = 5_000;
 
 export function createSeatTerminalStatusReader(
   client: { call<T>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T> },
-  options: SeatTerminalStatusOptions = {},
+  options: SeatTerminalStatusOptions,
 ): SeatTerminalStatusReader {
   const timeoutMs = options.timeoutMs ?? SEAT_TERMINAL_STATUS_TIMEOUT_MS;
   const cacheMs = options.cacheMs ?? SEAT_TERMINAL_STATUS_CACHE_MS;
-  const now = options.now ?? Date.now;
+  const { clock } = options;
   const cache: Map<string, { at: number; value: SeatTerminalStatus | null }> = new Map();
 
   const read = async (seat: string): Promise<SeatTerminalStatus | null> => {
@@ -64,7 +65,7 @@ export function createSeatTerminalStatusReader(
 
   return async (seat) => {
     const hit = cache.get(seat);
-    const at = now();
+    const at = clock.nowMs();
     if (hit && at - hit.at < cacheMs) return hit.value;
     const value = await read(seat);
     cache.set(seat, { at, value });

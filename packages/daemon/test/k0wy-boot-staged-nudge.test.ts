@@ -213,7 +213,7 @@ describe("workspaces-k0wy staged wake", () => {
       const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport,
         loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
       queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-      const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+      const watchdogJobsRepo = new SqliteWatchdogJobs(db, systemClock);
       const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo });
       if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {

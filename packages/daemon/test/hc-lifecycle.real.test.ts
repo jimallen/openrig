@@ -4,6 +4,8 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcHost, SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { SeatLaunchRecords } from "../src/adapters/hc-seat.js";
@@ -160,7 +162,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("workspaces-yivw: respawning with an explicit blank shell path starts a direct login shell so exec'd agents own the foreground (not sh)", async () => {
-    const adapter = new HcAdapter(core.client);
+    const adapter = new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const zdot = join(core.root, "yivw-zdot");
     mkdirSync(zdot, { recursive: true });
     const blankShell = (await adapter.getDefaultShell()) ?? "/bin/sh";
@@ -179,7 +181,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("workspaces-yivw: terminatePaneInPlace finishes a kept terminal instead of hc replacing it with /bin/sh", async () => {
-    const adapter = new HcAdapter(core.client);
+    const adapter = new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const zdot = join(core.root, "yivw-keep-zdot");
     mkdirSync(zdot, { recursive: true });
     await adapter.createSession("kept-cutover@rig", core.root, { ZDOTDIR: zdot });
@@ -348,7 +350,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     }, 20_000 * MAX_LOAD_SCALE);
 
     it("through the adapter the daemon builds: its host's createSession and its lifecycle's respawn share the record", async () => {
-      const adapter = new HcAdapter(core.client);
+      const adapter = new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       await adapter.createSession("env4@rig", core.root, SEAT_ENV);
       const out = join(core.root, "env-adapter.txt");
       await expect(adapter.respawnPane("env4@rig", `env > ${out}; exec sleep 120`)).resolves.toEqual({ ok: true });

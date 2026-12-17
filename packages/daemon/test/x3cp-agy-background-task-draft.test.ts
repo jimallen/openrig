@@ -1,12 +1,12 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-x3cp: agy 1.5.25 seat with a background task renders a framed task tray between
 // the composer box and the footer (`... · N task(s) · /tasks`). An empty composer (`>`) above
 // that tray MUST NOT be read as `prompt_draft`, while a real draft above the tray MUST still
 // be read as `prompt_draft`.
+import { systemClock } from "../src/adapters/system-clock.js";
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isAgyPaneReady, parseAgyPaneComposer } from "../src/adapters/agy-protocol.js";
@@ -129,6 +129,7 @@ const AGY_ACTIVE_MID_WORK_NO_TASK_TRAY = [
 
 const AGY_COMPOSER_PARSERS = paneComposerParsersFromAdapters({
   agy: new AgyRuntimeAdapter({
+      clock: systemClock,
     tmux: {
       sendShellCommand: () => Promise.resolve({ ok: true as const }),
       hasSession: () => Promise.resolve(true),

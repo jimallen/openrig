@@ -9,6 +9,8 @@ import { osResolvedPath } from "./os-resolved-path.js";
 import { judgeHcVersion, type HcVersionJudgement } from "./hc-version.js";
 import { HERDR_CORE_TERMINAL_ENV_KEYS } from "../domain/parent-session-env.js";
 import { hcGenerationMismatch } from "../domain/terminal/hc-protocol.js";
+import type { Clock } from "../domain/time-values.js";
+import { systemClock } from "./system-clock.js";
 
 /** The core sends `heartbeat` this often when nothing else is sent (measured: first beat 15.0 s after the last event). */
 export const HC_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -537,8 +539,8 @@ export interface HcCoreWatchOptions {
   reconnectDelaysMs?: readonly number[];
   /** How long after `startCore` the socket may take to answer. */
   startSettleMs?: number;
-  /** The clock heardAt() reads (workspaces-ljrm); Date.now unless a test sets it. */
-  now?: () => number;
+  /** The wall clock heardAt() reads (workspaces-ljrm). */
+  clock: Clock;
 }
 
 export type HcWatchState = "idle" | "connecting" | "streaming" | "reconnecting" | "refused" | "stopped";
@@ -729,7 +731,7 @@ export class HcCoreWatch {
       },
       onNotification: (method, params) => { this.onNotification(generation, method, params); },
       onActivity: () => {
-        if (!ended && generation === this.generation) this.heard = (this.options.now ?? Date.now)();
+        if (!ended && generation === this.generation) this.heard = Date.parse(this.options.clock.now());
         if (timerState.watchdog !== null) clearTimeout(timerState.watchdog);
         timerState.watchdog = setTimeout(() => {
           this.notify({ kind: "stream_dead", why: `no heartbeat or event in ${String(heartbeatMs)} ms` });
@@ -865,6 +867,7 @@ export async function connectHcCore(options: ConnectHcCoreOptions): Promise<HcCo
   const startCore = env["OPENRIG_HC_NO_START_CORE"] === "1" ? undefined : options.startCore ?? loggingRefusals(startCoreWithCli({ env }), log, startState, report);
   const watch = new HcCoreWatch({
     socketPath: options.socketPath,
+    clock: systemClock,
     // workspaces-o9o.165: the core at this socket must be the one this instance's state dir names (the daemon's env, as resolveHcSocket).
     thisInstanceCore: () => readThisInstanceCore(env),
     warn: (message) => { log(JSON.stringify({ kind: "core_identity_unverified", why: message })); },

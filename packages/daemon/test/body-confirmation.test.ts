@@ -12,7 +12,9 @@ import { codexRolloutBodies, codexSeatGate, reconcileCodexSeatGate } from "../sr
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { HookSeenStore, reconcileSeen, seatGateFolder, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { spooledNote } from "../src/adapters/seat-gate-marker.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,11 +37,11 @@ describe("OF-229: a long message's gate record names its text", () => {
   afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
   it("the relay's record carries the sha256 of the exact text it wrote to stdout, by UTF-8 bytes", () => {
-    new HookSeenStore(seatGateRoot(home)).spool(SEAT, { id: "m", nonce: NONCE }, BODY);
+    new HookSeenStore(seatGateRoot(home), systemClock).spool(SEAT, { id: "m", nonce: NONCE }, BODY);
     const env: NodeJS.ProcessEnv = { PATH: process.env["PATH"], HOME: home, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex" };
     const ran = spawnSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: NOTE_PROMPT, transcript_path: path.join(home, "t") }), env, encoding: "utf8" });
     expect(ran.status).toBe(0);
-    const record = new HookSeenStore(seatGateRoot(home)).list(SEAT);
+    const record = new HookSeenStore(seatGateRoot(home), systemClock).list(SEAT);
     expect(record).toHaveLength(1);
     const parsed = JSON.parse(ran.stdout) as { hookSpecificOutput: { additionalContext: string } };
     expect(parsed.hookSpecificOutput.additionalContext).toBe(BODY);
@@ -83,14 +85,14 @@ describe("OF-229: what Codex was given as context", () => {
 describe("OF-229: the record is believed when the text is on file", () => {
   let home: string;
   let rollout: string;
-  const store = () => new HookSeenStore(seatGateRoot(home));
+  const store = () => new HookSeenStore(seatGateRoot(home), systemClock);
   const recordPath = (id = "m") => path.join(seatGateRoot(home), seatGateFolder(SEAT), "seen", createHash("sha256").update(`${id}:${NONCE}`).digest("hex"));
   const writeRecord = (extra: Record<string, unknown> = { bodySha256: sha(BODY) }, id = "m") => {
     fs.mkdirSync(path.dirname(recordPath(id)), { recursive: true });
     fs.writeFileSync(recordPath(id), JSON.stringify({ id, nonce: NONCE, recordedAt: RECORDED, via: "hook", durable: false, agentPid: null, transcriptPath: null, ...extra }));
   };
   let clock = T0;
-  const gate = (over: { rollouts?: string[]; grace?: number } = {}) => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => (over.rollouts ?? [rollout])[0] ?? null, bodyGraceMs: over.grace ?? 10_000, now: () => clock });
+  const gate = (over: { rollouts?: string[]; grace?: number } = {}) => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => (over.rollouts ?? [rollout])[0] ?? null, bodyGraceMs: over.grace ?? 10_000, clock: { now: () => instantOf(new Date(clock)) } });
   beforeEach(() => {
     home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "bodygate-"));
     rollout = path.join(home, "rollout.jsonl");
@@ -154,7 +156,7 @@ describe("OF-229: the record is believed when the text is on file", () => {
     expect(fs.existsSync(recordPath())).toBe(false);
   });
   it("the production grace is 30 seconds, written here as a literal: 29 999 ms in, the text may still be coming; at 30 000 it is taken as lost", async () => {
-    const production = () => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => rollout, now: () => clock });
+    const production = () => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => rollout, clock: { now: () => instantOf(new Date(clock)) } });
     writeRecord();
     clock = T0 + 29_999;
     expect(await production().lookup(SEAT, messageId("m"))).toEqual({ kind: "unavailable", cause: "body_unconfirmed" });
@@ -183,7 +185,7 @@ describe("OF-229: the record is believed when the text is on file", () => {
   it("a gate with no way to read the text (Claude's) believes the record as before", async () => {
     writeRecord();
     clock = T0 + 86_400_000;
-    const claude = hookSeatGate({ store: store(), nonceOf: () => NONCE, transcriptsOf: () => [rollout], fileIncludes: () => false, now: () => clock });
+    const claude = hookSeatGate({ store: store(), nonceOf: () => NONCE, transcriptsOf: () => [rollout], fileIncludes: () => false, clock: { now: () => instantOf(new Date(clock)) } });
     expect((await claude.lookup(SEAT, messageId("m"))).kind).toBe("seen");
   });
   it("a numbered part is judged by its own text, under its row's nonce", async () => {

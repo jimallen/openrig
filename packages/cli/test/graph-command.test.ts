@@ -15,6 +15,7 @@ import { readLocalOrigin } from "../src/local-origin.js";
 import { sqlite } from "../src/sqlite-binding.js";
 import { graphSnapshotOf } from "../../daemon/src/routes/graph-snapshot-input.js";
 import { graphRoutes } from "../../daemon/src/routes/graphs.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { InMemoryEdgGraphStore } from "../../daemon/src/domain/edg/in-memory-edg-graph-store.js";
 import { runProgram } from "../src/cli-error.js";
 import {
@@ -358,7 +359,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
   it("reuses the saved owner when a different seat resumes and the daemon accepts both reports", async () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-edg-report-owner-"));
     const oldSession = process.env["OPENRIG_SESSION_NAME"];
-    const store = new InMemoryEdgGraphStore(); const app = graphRoutes(store); const statuses: number[] = []; const creationTimes: string[] = [];
+    const store = new InMemoryEdgGraphStore(); const app = graphRoutes(store, { clock: systemClock }); const statuses: number[] = []; const creationTimes: string[] = [];
     const server = createServer((req, res) => {
       const chunks: Buffer[] = []; req.on("data", (chunk: Buffer) => { chunks.push(chunk); });
       req.on("end", () => { void (async () => {

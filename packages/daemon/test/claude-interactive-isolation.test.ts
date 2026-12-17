@@ -4,6 +4,8 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {afterAll,beforeAll,describe,it,expect} from 'vitest';
 import {HcAdapter} from '../src/adapters/hc-adapter.js';
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import {HcAttach} from '../src/adapters/hc-attach.js';
 import {hcTerminalName,SEAT_LABEL} from '../src/adapters/hc-host.js';
 import {HcInput} from '../src/adapters/hc-input.js';
@@ -30,7 +32,7 @@ it.each(['return','exit','errexit'])('keeps pane environment, lifetime and histo
  const seat='pane-'+kind;
  const ops:TmuxFileOps={tmpName:()=>path.join(root,'stage-'+randomUUID()),bufferName:()=>('fixture_'+randomUUID().replaceAll('-','')),writeFile:async(p,c,o)=>{await fs.promises.writeFile(p,c,{encoding:'utf8',...o});const st=fs.statSync(p);writes.push({path:p,content:c,mode:st.mode&0o777,uid:st.uid});},unlink:p=>fs.promises.unlink(p)};
  const activeScratch=must(scratch);
- const transport=new HcInput(activeScratch.client(),new HcAttach(activeScratch.socketPath),{fileOps:ops});const hc=new HcAdapter(activeScratch.client());
+ const transport=new HcInput(activeScratch.client(),new HcAttach(activeScratch.socketPath),{fileOps:ops});const hc=new HcAdapter(activeScratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
  let shellPid=0;let failed=false;let failure:unknown;
  try {
   await activeScratch.client().call('terminal.run',{argv:['/bin/bash','--noprofile','--rcfile',rc,'-i'],env,name:hcTerminalName(seat),labels:{[SEAT_LABEL]:seat},cwd:root,no_parent:true,no_notify:true,outlive_parent:true});await until(()=>filled(status)&&filled(before));fs.unlinkSync(status);

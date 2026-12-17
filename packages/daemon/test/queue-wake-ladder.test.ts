@@ -4,6 +4,7 @@ import { queueClock } from "./helpers/queue-clock.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { createDb } from "../src/db/connection.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS, RED-first. "A handoff whose wake fails
 // must never silently park." Today one failed nudge is recorded and nothing follows (the
@@ -235,7 +236,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
 
   it("uses the injected usage-blocker lookup and propagates its failure", async () => {
     const now = new Date(), reset = new Date(now.getTime() + 900_000).toISOString(), staleAfter = new Date(now.getTime() + 1_800_000).toISOString();
-    repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
+    repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, { now: () => instantOf(now) }));
     const baton = await mkBaton("dev-a@r"); setNudgeResult(baton.qitemId, "failed:provider usage limit", 10);
     const lookup = vi.fn((): ReturnType<typeof mintQitemId> | null => { throw new Error("blocker read failed"); });
     overrideItemReads({ usageLimitBlockerId: lookup });
@@ -895,7 +896,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const now = new Date();
     const reset = new Date(now.getTime() + 15 * 60_000).toISOString();
     const staleAfter = new Date(now.getTime() + 30 * 60_000).toISOString();
-    const jobs = new WatchdogJobsRepository(db, () => now);
+    const jobs = new WatchdogJobsRepository(db, { now: () => instantOf(now) });
     repo.attachWatchdogJobsRepository(jobs);
     const batons = await Promise.all([
       mkBaton("dev-a@r"),
@@ -958,7 +959,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const now = new Date();
     const reset = new Date(now.getTime() + 15 * 60_000).toISOString();
     const staleAfter = new Date(now.getTime() + 30 * 60_000).toISOString();
-    repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
+    repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, { now: () => instantOf(now) }));
     // Created (not handed off), so no ladder pass reads the row by id: only the blocker lookup meets its tags.
     const unrelated = await repo.create({ sourceSession: "sender@r", destinationSession: "unrelated@r", body: "unrelated", nudge: false });
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{not json", unrelated.qitemId);
@@ -1129,7 +1130,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const resetDate = new Date(now.getTime() + 60_000);
     const reset = resetDate.toISOString();
     const staleAfter = new Date(now.getTime() + 5 * 60_000).toISOString();
-    const jobs = new WatchdogJobsRepository(db, () => now);
+    const jobs = new WatchdogJobsRepository(db, { now: () => instantOf(now) });
     repo.attachWatchdogJobsRepository(jobs);
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     repo.attachTransport({

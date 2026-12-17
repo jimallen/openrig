@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -33,7 +34,7 @@ describe("watchdog retention timestamp ties", () => {
     db = createDb(join(dir, "state.sqlite"));
     migrate(db, ALL_MIGRATIONS);
     history = new WatchdogHistoryLog(db);
-    jobs = new WatchdogJobsRepository(db);
+    jobs = new WatchdogJobsRepository(db, systemClock);
   });
 
   afterEach(() => {

@@ -4,6 +4,7 @@ import type { HcAttachHandlers, HcAttachOpener, HcAttachParams, HcAttachment } f
 import { HcError, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { DEFAULT_MODE_TTL, HcCapture, ObserverModeProbe, type ModeSource, type ModeTtl } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import type { TerminalModes } from "../src/adapters/hc-viewer.js";
 import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
 
@@ -34,14 +35,15 @@ function modes(answers: Record<string, TerminalModes | null> | TerminalModes | n
 }
 const reads = (hc: FakeHc) => hc.calls.filter((c) => c.method === "terminal.read").map((c) => c.params["lines"]);
 const hcReading = (how = "history") => new FakeHc({ "terminal.read": () => ({ text: "row", complete: true, how }) });
-const clock = () => { const t = { now: 1_000_000 }; return { t, tick: () => t.now }; };
+const clock = () => { const t = { now: 1_000_000 }; return { t, monotonicClock: { nowMs: () => t.now } }; };
 const TTL: ModeTtl = { safeMs: 5_000, unsafeMs: 60_000, unknownMs: 2_000 };
+const CLOCKS = { monotonicClock: nodeMonotonicClock };
 
 describe("HcCapture asks for history only where a read cannot scroll an app", () => {
   it.each([["mouse reporting and an alternate screen", MOUSE], ["an alternate screen alone", ALT_ONLY], ["mouse reporting alone", MOUSE_ONLY]])(
     "reads the screen only, never history, on %s: repeated polls send the core no lines above the screen", async (_what, unsafe) => {
       const hc = hcReading();
-      const capture = new HcCapture(hc, { modes: modes(unsafe).source });
+      const capture = new HcCapture(hc, { ...CLOCKS, modes: modes(unsafe).source });
       for (let poll = 0; poll < 10; poll++) {
         await capture.capturePaneContent("qa@rig", 1000);
         await capture.capturePanesContent(["qa@rig", "dev@rig"], 80, c1CaptureClock);
@@ -53,7 +55,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
 
   it("passes the lines asked for on a plain terminal, whose history cannot scroll anything", async () => {
     const hc = hcReading();
-    const capture = new HcCapture(hc, { modes: modes(PLAIN).source });
+    const capture = new HcCapture(hc, { ...CLOCKS, modes: modes(PLAIN).source });
     await capture.capturePaneContent("qa@rig", 1000);
     await capture.capturePanesContent(["dev@rig"], 80, c1CaptureClock);
     expect(reads(hc)).toEqual([1000, 80]);
@@ -61,38 +63,38 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
 
   it("reads the screen only when the modes are not known: a mode unknown reads as unsafe", async () => {
     const hc = hcReading();
-    const capture = new HcCapture(hc, { modes: modes(null).source });
+    const capture = new HcCapture(hc, { ...CLOCKS, modes: modes(null).source });
     await expect(capture.capturePaneContent("qa@rig", 1000)).resolves.toBe("row\n");
     expect(reads(hc)).toEqual([0]);
   });
 
   it("reads the screen only when the core cannot be asked for the modes (the default probe, no core listening)", async () => {
     const hc = hcReading();
-    await new HcCapture(hc).capturePaneContent("qa@rig", 1000);
+    await new HcCapture(hc, CLOCKS).capturePaneContent("qa@rig", 1000);
     expect(reads(hc)).toEqual([0]);
   });
 
   it("decides per terminal in a batch: a plain seat keeps its history, a full-screen one does not", async () => {
     const hc = hcReading();
     const answers = { [hcTerminalName("plain@rig")]: PLAIN, [hcTerminalName("tui@rig")]: MOUSE };
-    await new HcCapture(hc, { modes: modes(answers).source }).capturePanesContent(["plain@rig", "tui@rig"], 1000, c1CaptureClock);
+    await new HcCapture(hc, { ...CLOCKS, modes: modes(answers).source }).capturePanesContent(["plain@rig", "tui@rig"], 1000, c1CaptureClock);
     const lines = Object.fromEntries(hc.calls.map((c) => [c.params["terminal"], c.params["lines"]])) as Record<string, unknown>;
     expect(lines).toEqual({ [hcTerminalName("plain@rig")]: 1000, [hcTerminalName("tui@rig")]: 0 });
   });
 
   it("answers null for the whole history of an unsafe terminal and does not read it: a screen would pass for the whole", async () => {
     const hc = hcReading();
-    await expect(new HcCapture(hc, { modes: modes(MOUSE).source }).capturePaneHistory("qa@rig")).resolves.toBeNull();
+    await expect(new HcCapture(hc, { ...CLOCKS, modes: modes(MOUSE).source }).capturePaneHistory("qa@rig")).resolves.toBeNull();
     expect(hc.calls).toEqual([]);
     const plain = hcReading();
-    await expect(new HcCapture(plain, { modes: modes(PLAIN).source }).capturePaneHistory("qa@rig")).resolves.toBe("row\n");
+    await expect(new HcCapture(plain, { ...CLOCKS, modes: modes(PLAIN).source }).capturePaneHistory("qa@rig")).resolves.toBe("row\n");
     expect(reads(plain)[0]).toBeGreaterThanOrEqual(1_000_000);
   });
 
   it("looks up no modes for a screen read, a tmux pane id, or a request for no history", async () => {
     const hc = hcReading();
     const { source, asked } = modes(MOUSE);
-    const capture = new HcCapture(hc, { modes: source });
+    const capture = new HcCapture(hc, { ...CLOCKS, modes: source });
     await capture.capturePaneScreen("qa@rig");
     await capture.capturePaneContent("qa@rig", 0);
     await capture.capturePaneContent("%4", 1000);
@@ -101,15 +103,15 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
 
   it("does not hide a bug in the mode source as an unsafe terminal", async () => {
     const broken: ModeSource = { modesOf: () => Promise.reject(new TypeError("bug")) };
-    await expect(new HcCapture(hcReading(), { modes: broken }).capturePaneContent("qa@rig", 1000)).rejects.toBeInstanceOf(TypeError);
+    await expect(new HcCapture(hcReading(), { ...CLOCKS, modes: broken }).capturePaneContent("qa@rig", 1000)).rejects.toBeInstanceOf(TypeError);
   });
 });
 
 describe("the mode check costs a probe once per verdict, not once per read", () => {
   it("shares one probe across 24 reads of a terminal in flight, and 50 polls inside the TTL", async () => {
     const { source, asked } = modes(PLAIN);
-    const { tick } = clock();
-    const capture = new HcCapture(hcReading(), { modes: source, ttl: TTL, tick });
+    const { monotonicClock } = clock();
+    const capture = new HcCapture(hcReading(), { modes: source, ttl: TTL, monotonicClock });
     await Promise.all(Array.from({ length: 24 }, () => capture.capturePaneContent("qa@rig", 1000)));
     for (let poll = 0; poll < 50; poll++) await capture.capturePaneContent("qa@rig", 1000);
     expect(asked).toEqual([hcTerminalName("qa@rig")]);
@@ -117,9 +119,9 @@ describe("the mode check costs a probe once per verdict, not once per read", () 
 
   it("believes a plain verdict for the safe TTL and then looks again: a seat can start a full-screen app at any moment", async () => {
     const { source, asked } = modes(PLAIN);
-    const { t, tick } = clock();
+    const { t, monotonicClock } = clock();
     const hc = hcReading();
-    const capture = new HcCapture(hc, { modes: source, ttl: TTL, tick });
+    const capture = new HcCapture(hc, { modes: source, ttl: TTL, monotonicClock });
     await capture.capturePaneContent("qa@rig", 1000);
     t.now += TTL.safeMs - 1;
     await capture.capturePaneContent("qa@rig", 1000);
@@ -133,8 +135,8 @@ describe("the mode check costs a probe once per verdict, not once per read", () 
 
   it("believes an unsafe verdict far longer than a plain one: a stale unsafe costs history, a stale plain scrolls an app", async () => {
     const { source, asked } = modes(MOUSE);
-    const { t, tick } = clock();
-    const capture = new HcCapture(hcReading(), { modes: source, ttl: TTL, tick });
+    const { t, monotonicClock } = clock();
+    const capture = new HcCapture(hcReading(), { modes: source, ttl: TTL, monotonicClock });
     await capture.capturePaneContent("qa@rig", 1000);
     t.now += TTL.safeMs + 1;
     await capture.capturePaneContent("qa@rig", 1000);
@@ -146,8 +148,8 @@ describe("the mode check costs a probe once per verdict, not once per read", () 
 
   it("asks again soon after an unknown, and not on every read", async () => {
     const { source, asked } = modes(null);
-    const { t, tick } = clock();
-    const capture = new HcCapture(hcReading(), { modes: source, ttl: TTL, tick });
+    const { t, monotonicClock } = clock();
+    const capture = new HcCapture(hcReading(), { modes: source, ttl: TTL, monotonicClock });
     await capture.capturePaneContent("qa@rig", 1000);
     await capture.capturePaneContent("qa@rig", 1000);
     expect(asked).toHaveLength(1);
@@ -159,7 +161,7 @@ describe("the mode check costs a probe once per verdict, not once per read", () 
   it("keeps each terminal's verdict apart", async () => {
     const { source, asked } = modes({ [hcTerminalName("a@rig")]: MOUSE, [hcTerminalName("b@rig")]: PLAIN });
     const hc = hcReading();
-    const capture = new HcCapture(hc, { modes: source });
+    const capture = new HcCapture(hc, { ...CLOCKS, modes: source });
     await capture.capturePaneContent("a@rig", 100);
     await capture.capturePaneContent("b@rig", 100);
     await capture.capturePaneContent("a@rig", 100);
@@ -171,7 +173,7 @@ describe("the mode check costs a probe once per verdict, not once per read", () 
   it("marks a terminal unsafe at once when the core had to scroll it to read it (stitched), whatever the probe said", async () => {
     const { source, asked } = modes(PLAIN);
     const hc = hcReading("stitched");
-    const capture = new HcCapture(hc, { modes: source });
+    const capture = new HcCapture(hc, { ...CLOCKS, modes: source });
     await capture.capturePaneContent("qa@rig", 1000);
     await capture.capturePaneContent("qa@rig", 1000);
     expect(reads(hc)).toEqual([1000, 0]);
@@ -247,7 +249,7 @@ describe("ObserverModeProbe reads the modes from an observer's first paint", () 
 
   it("serves HcCapture end to end: the paint of a full-screen app keeps a 1,000-line read from being asked", async () => {
     const hc = hcReading();
-    const capture = new HcCapture(hc, { modes: new ObserverModeProbe(opener([`${PAINT_START}\x1b[?1049h\x1b[?1000h`]).impl, FAST) });
+    const capture = new HcCapture(hc, { ...CLOCKS, modes: new ObserverModeProbe(opener([`${PAINT_START}\x1b[?1049h\x1b[?1000h`]).impl, FAST) });
     await capture.capturePaneContent("tui@rig", 1000);
     expect(reads(hc)).toEqual([0]);
   });

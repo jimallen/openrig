@@ -9,6 +9,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -64,7 +65,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
   it.runIf(HC !== null)(
     "the retiree dies, predecessor history stays readable, and the successor boots under the SAME seat name on graceful + forced paths",
     async () => {
-      const adapter = new HcAdapter(scratch().client());
+      const adapter = new HcAdapter(scratch().client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       // Verify isolation FIRST: the private core must show no seat before this run starts one.
       expect(await adapter.listSessions()).toEqual([]);
 

@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
@@ -42,7 +43,7 @@ const AUTO_POLICY = "idle-gate-qitem";
 const AUTO_REGISTRAR = "daemon@kernel";
 
 function autoRows(db: Database.Database, targetSession: string) {
-  return new WatchdogJobsRepository(db).listAll().filter((job) =>
+  return new WatchdogJobsRepository(db, systemClock).listAll().filter((job) =>
     job.policy === AUTO_POLICY &&
     job.targetSession === targetSession &&
     job.targetGeneration === null
@@ -206,8 +207,8 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const home = mkdtempSync(join(tmpdir(), "watchdog-exclusion-"));
     tempRoots.push(home);
     try {
-      const unit = composeWatchdogAutoRegistration(db, { jobsRepo: new WatchdogJobsRepository(db), settingsStore: openSettingsStore(join(home, "config.yaml")) });
-      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new WatchdogJobsRepository(other), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
+      const unit = composeWatchdogAutoRegistration(db, { jobsRepo: new WatchdogJobsRepository(db, systemClock), settingsStore: openSettingsStore(join(home, "config.yaml")) });
+      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new WatchdogJobsRepository(other, systemClock), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
         .toThrow("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
       expect(unit.isEligibleSessionName(mintSessionName("dev-qa@exclusion-rig"))).toBe(true); // control: the same shape with plain characters
       for (const name of ["bad:seat@exclusion-rig", "bad seat@exclusion-rig", "bad;seat@exclusion-rig", "dev-qa@exclusion rig"]) {
@@ -439,7 +440,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
         evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: must(deps.watchdogJobsRepo), historyLog: history, eventBus: deps.eventBus }),
         deliver,
         clock: clockFrom(() => now),
-        additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
+        additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db, systemClock), seatActivity })],
         resolveTargetGeneration: (seat) => deps.sessionRegistry.currentOccupantGenerationForSession(seat),
       });
 
@@ -546,7 +547,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     const db = createFullTestDb();
     const { rig, node, sessionName } = seedCanonicalNode(db, "gate-rig");
     new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
-    const jobsRepo = new WatchdogJobsRepository(db);
+    const jobsRepo = new WatchdogJobsRepository(db, systemClock);
     const unit = composeWatchdogAutoRegistration(db, {
       jobsRepo,
       settingsStore: settings(autoRegister, optIn),
@@ -588,7 +589,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       const { node, sessionName } = seedCanonicalNode(db, "trim-rig");
       new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
       const unit = composeWatchdogAutoRegistration(db, {
-        jobsRepo: new WatchdogJobsRepository(db),
+        jobsRepo: new WatchdogJobsRepository(db, systemClock),
         settingsStore: realStore,
         warn: () => { return; },
       });

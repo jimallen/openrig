@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
+import type { Clock } from "../domain/time-values.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import { reconcileSeen, type HookSeenStore, type SeenReconcile, type SeenRetentionPolicy } from "./hook-seen-store.js";
 import { promptMarkers, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
@@ -76,7 +77,7 @@ export interface CodexSeatGateDeps {
   rolloutPathOf: (seat: string) => string | null;
   /** How long the rollout may lag a long message's record before its text is taken as lost (see hook-seat-gate.ts). */
   bodyGraceMs?: number | undefined;
-  now?: () => number;
+  clock: Clock;
   /** How many resends the gate allows a part whose text never shows on file (see hook-seat-gate.ts). */
   maxResends?: number;
 }
@@ -85,7 +86,7 @@ export function codexSeatGate(deps: CodexSeatGateDeps): SeatGate {
   return hookSeatGate({
     store: deps.store, nonceOf: deps.nonceOf, fileIncludes: rolloutIncludes,
     bodyOnFile: (path, sha) => { const bodies = codexRolloutBodies(path); return bodies === null ? null : bodies.has(sha); },
-    bodyGraceMs: deps.bodyGraceMs, now: deps.now, maxResends: deps.maxResends,
+    bodyGraceMs: deps.bodyGraceMs, clock: deps.clock, maxResends: deps.maxResends,
     transcriptsOf: (seat) => { const path = deps.rolloutPathOf(seat); return path === null ? [] : [path]; },
   });
 }

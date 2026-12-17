@@ -10,6 +10,8 @@ import {
   resolveCopyCommand,
 } from "../src/adapters/tmux-option-defaults.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -128,7 +130,7 @@ describe("TmuxOptionDefaultsApplier on an hc seat host", () => {
   it("reports no warnings: tmux built-in options have no hc counterpart, so none are applied", async () => {
     // The real hc adapter, pointed at a socket nothing listens on: `mouse`, `status` and `detach-on-destroy` are refused by
     // the adapter before any call to the core (a launch reported three "option not set" warnings for every hc seat).
-    const adapter = new HcAdapter(new HcClient("/nonexistent/w17-option-defaults.sock"));
+    const adapter = new HcAdapter(new HcClient("/nonexistent/w17-option-defaults.sock"), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     expect(adapter.terminalOptionDefaultsSupported).toBe(false);
     const warnings = await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, terminalOptions: { supported: adapter.terminalOptionDefaultsSupported }, platform: "linux", hasCommand: () => false })
       .applyToFreshSession(mintSessionName("dev-a@rig"));

@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -114,6 +115,7 @@ function createAdapter(runtime: SupportedRuntime, tmpRoot: string): {
     const stateRoot = nodePath.join(stateDir, "state", "pi");
     return {
       adapter: new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: realFs,
         stateRoot,
@@ -125,6 +127,7 @@ function createAdapter(runtime: SupportedRuntime, tmpRoot: string): {
   const stateRoot = nodePath.join(stateDir, "state", "agy");
   return {
     adapter: new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: realFs,
       stateRoot,

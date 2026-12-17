@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { HC_HEARTBEAT_TIMEOUT_MS, HcCoreWatch } from "../src/adapters/hc-core-watch.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { createCodexHcSelfReportReader } from "../src/adapters/codex-hc-self-report.js";
 import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
@@ -39,7 +40,7 @@ describe.skipIf(!findHc())("a Codex seat's self-report read from a real HcCoreWa
   beforeAll(async () => {
     const s = startHcScratch();
     scratch = s;
-    const w = new HcCoreWatch({ socketPath: s.socketPath });
+    const w = new HcCoreWatch({ socketPath: s.socketPath, clock: systemClock });
     watch = w;
     await w.start();
     read = createCodexHcSelfReportReader(() => w.view(), () => ({ attachmentType: "hc", terminalAddress: boundAddress }), () => w.heardAt());

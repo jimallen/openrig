@@ -8,6 +8,7 @@ import {
   parseOrigin,
   type BrowserBoundaryOptions,
 } from "../src/middleware/browser-boundary.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const SELF = "openrig-vm.taile8a08.ts.net";
 
@@ -20,6 +21,7 @@ function guarded(opts: Partial<BrowserBoundaryOptions> = {}) {
     webUiEnabled: false,
     hostName: () => "Box-1.local",
     warn: (line) => lines.push(line),
+    clock: nodeMonotonicClock,
     onDecision: (d) => decisions.push(d),
     ...opts,
   }));
@@ -142,7 +144,7 @@ describe("discovery controls", () => {
     let calls = 0;
     let names: string[] = [];
     let clock = 1_000;
-    const g = guarded({ discoverSelfNames: () => { calls++; return Promise.resolve(names); }, rediscoverAfterMs: 10_000, now: () => clock });
+    const g = guarded({ discoverSelfNames: () => { calls++; return Promise.resolve(names); }, rediscoverAfterMs: 10_000, clock: { nowMs: () => clock } });
     await new Promise((r) => setTimeout(r, 10));
     expect(calls).toBe(1);
     names = [SELF];

@@ -1,7 +1,8 @@
 import type { Writable } from "node:stream";
+import type { Clock } from "../domain/time-values.js";
 
 /** Prefix each physical line written to the daemon's shared stdout/stderr log. */
-export function timestampDaemonOutput(stdout: Writable, stderr: Writable, now: () => Date = () => new Date()): () => void {
+export function timestampDaemonOutput(stdout: Writable, stderr: Writable, clock: Clock): () => void {
   // Both streams are sent to the same daemon.log file descriptor by the launcher.
   let lineStart = true;
   const prefix = (bytes: Buffer): Buffer => {
@@ -9,7 +10,7 @@ export function timestampDaemonOutput(stdout: Writable, stderr: Writable, now: (
     let offset = 0;
     while (offset < bytes.length) {
       if (lineStart) {
-        parts.push(Buffer.from(`${now().toISOString()} `));
+        parts.push(Buffer.from(`${clock.now()} `));
         lineStart = false;
       }
       const end = bytes.indexOf(10, offset);

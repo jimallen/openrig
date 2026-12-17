@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -277,6 +278,7 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
       });
       const { tmux, sendShellCommand } = makeFakeTmux();
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: makeRealAgyFsOps(),
         stateRoot: f.stateRoot,
@@ -354,6 +356,7 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
       });
       const { tmux } = makeFakeTmux();
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: makeRealAgyFsOps(),
         stateRoot: f.stateRoot,
@@ -450,6 +453,7 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
         envSources: [],
       });
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeFakeTmux().tmux,
         fsOps: makeRealAgyFsOps(),
         stateRoot: f.stateRoot,
@@ -497,6 +501,7 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
         });
         const { tmux, sendShellCommand } = makeFakeTmux();
         const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
           tmux,
           fsOps: makeRealAgyFsOps(),
           stateRoot: f.stateRoot,
@@ -715,6 +720,7 @@ describe("workspaces-dlno.5 F1: a withdrawn rig.yaml skill_sources skill leaves 
     try {
       seedSecondSource(f.releaseDir);
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeFakeTmux().tmux,
         fsOps: makeRealAgyFsOps(),
         stateRoot: f.stateRoot,

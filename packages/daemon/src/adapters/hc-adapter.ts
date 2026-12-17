@@ -1,4 +1,6 @@
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
 import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
+import type { Clock } from "../domain/time-values.js";
 import { HcAttach } from "./hc-attach.js";
 import { HcCapture } from "./hc-capture.js";
 import type { TerminalModes } from "./hc-modes.js";
@@ -21,6 +23,13 @@ function refuseTmux(what: string): Error {
   return new Error(`hc seat host: a tmux path was reached (${what}); this method has no hc replacement`);
 }
 
+export interface HcAdapterOptions {
+  app?: AppPort;
+  placementNames?: PlacementNameOptions;
+  clock: Clock;
+  monotonicClock: MonotonicClock;
+}
+
 /** The seat host on herdr-core with the tmux adapter's surface, so its 58 referring files stay put at the switch. Each area
  *  lives in its own module; this class only joins them and answers what has no meaning on hc. It extends TmuxAdapter for
  *  the type alone: its exec refuses, so a method missed here fails loudly and can never run tmux. */
@@ -41,12 +50,12 @@ export class HcAdapter extends TmuxAdapter {
   private readonly placementNames: PlacementNameRestorer | undefined;
 
   /** `app` is the Herdr app's command port (`herdr-app`); the daemon passes it, a suite does not, and then no name is restored. */
-  constructor(client: HcClient = new HcClient(), options: { app?: AppPort; placementNames?: PlacementNameOptions } = {}) {
+  constructor(client: HcClient, options: HcAdapterOptions) {
     super((cmd) => Promise.reject(refuseTmux(cmd)), undefined, (argv) => Promise.reject(refuseTmux(argv.join(" "))));
     this.client = client;
     this.placementNames = options.app ? createPlacementNameRestorer(options.app, options.placementNames) : undefined;
-    this.identity = new HcIdentity(client);
-    this.capture = new HcCapture(client);
+    this.identity = new HcIdentity(client, { clock: options.clock, monotonicClock: options.monotonicClock });
+    this.capture = new HcCapture(client, { monotonicClock: options.monotonicClock });
   }
 
   /** The daemon tells the host how to rebuild a seat's launch env after its own restart (see SeatLaunchRecords.rebuildFrom). */
@@ -76,7 +85,7 @@ export class HcAdapter extends TmuxAdapter {
         lifecycle,
         // A person at a view may answer a dialog, which a delivery refuses by default.
         viewer: new HcViewer({
-          client, opener,
+          client, opener, capture: this.capture,
           input: {
             keys: (name, keys) => input.sendKeys(name, keys, undefined, { blocked: "allow" }),
             paste: (name, text) => input.sendText(name, text, undefined, { blocked: "allow" }),

@@ -1,10 +1,11 @@
 import { StringDecoder } from "node:string_decoder";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
+import type { Clock } from "../domain/time-values.js";
 import { HcAttach, type HcAttachOpener, type HcAttachment } from "./hc-attach.js";
 import { HcClient, HcError, HcUnavailableError } from "./hc-client.js";
 import { hcTerminalRef, isAbsentFailure, isHcFailure } from "./hc-identity.js";
 import { ModeTracker, fullScreenHistoryReadIsUnsafe, type TerminalModes } from "./hc-modes.js";
 import type { PaneCapture } from "./tmux.js";
-import type { Clock } from "../domain/time-values.js";
 
 export type { PaneCapture };
 
@@ -214,24 +215,32 @@ export const DEFAULT_MODE_TTL: ModeTtl = { safeMs: 5_000, unsafeMs: 60_000, unkn
  * app does not keep anyway (`complete` is false) and a mouse-reporting inline app does. Whoever needs more than the screen reads the
  * runtime's own files (Claude, Codex and Pi write their sessions) or the attach stream (HcViewer, every byte).
  */
+export interface HcCaptureOptions {
+  monotonicClock: MonotonicClock;
+  modes?: ModeSource;
+  ttl?: ModeTtl;
+  paintOpener?: HcAttachOpener;
+  paintTiming?: PaintTiming;
+}
+
 export class HcCapture {
   private readonly client: HcClient;
   private readonly modes: ModeSource;
   private readonly styledPaint: ObserverStyledPaint;
   private readonly ttl: ModeTtl;
-  private readonly tick: () => number;
+  private readonly monotonicClock: MonotonicClock;
   private readonly verdicts: Map<string, { unsafe: boolean; until: number }> = new Map();
   private readonly probing: Map<string, Promise<boolean>> = new Map();
 
   constructor(
-    client: HcClient = new HcClient(),
-    options: { modes?: ModeSource; ttl?: ModeTtl; tick?: () => number; paintOpener?: HcAttachOpener; paintTiming?: PaintTiming } = {},
+    client: HcClient,
+    options: HcCaptureOptions,
   ) {
     this.client = client;
     this.modes = options.modes ?? new ObserverModeProbe(new HcAttach(client.socketPath));
     this.styledPaint = new ObserverStyledPaint(options.paintOpener ?? new HcAttach(client.socketPath, 1_500), options.paintTiming);
     this.ttl = options.ttl ?? DEFAULT_MODE_TTL;
-    this.tick = options.tick ?? Date.now;
+    this.monotonicClock = options.monotonicClock;
   }
 
   /** Fresh mode evidence for a launch boundary. The history-safety TTL cannot prove a before/after transition. */
@@ -243,7 +252,7 @@ export class HcCapture {
   }
 
   private remember(ref: string, unsafe: boolean, ttlMs: number): void {
-    const at = this.tick();
+    const at = this.monotonicClock.nowMs();
     if (this.verdicts.size >= 512) for (const [key, v] of this.verdicts) if (v.until <= at) this.verdicts.delete(key);  // terminals come and go
     this.verdicts.set(ref, { unsafe, until: at + ttlMs });
   }
@@ -251,7 +260,7 @@ export class HcCapture {
   /** True when a read with history above the screen must not be made. Unknown is unsafe. */
   private async historyIsUnsafe(ref: string): Promise<boolean> {
     const cached = this.verdicts.get(ref);
-    if (cached && this.tick() < cached.until) return cached.unsafe;
+    if (cached && this.monotonicClock.nowMs() < cached.until) return cached.unsafe;
     let probe = this.probing.get(ref);
     if (!probe) {
       probe = (async () => {

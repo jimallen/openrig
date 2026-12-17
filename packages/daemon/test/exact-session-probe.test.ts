@@ -7,6 +7,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -27,7 +29,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
   beforeAll(async () => {
     activeScratch = startHcScratch();
     scratch = activeScratch;
-    adapter = new HcAdapter(scratch.client());
+    adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     vi.stubEnv("SHELL", "/bin/sh");
     await expect(adapter.createSession("worker@demo2", scratch.root)).resolves.toEqual({ ok: true });
   }, 60_000);

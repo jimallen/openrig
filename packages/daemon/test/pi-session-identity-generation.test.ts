@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { RunnerCore } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";
@@ -67,7 +68,7 @@ function fixture() {
   const pending: Promise<Response>[] = [];
   const runner = (generation: string | undefined = CURRENT) => new RunnerCore({
     sendRpc() { return; }, mirrorLine() { return; }, mirrorAppend() { return; }, writeSidecar() { return; },
-    now: () => "2026-09-27T16:20:00.000Z",
+    clock: { now: () => parseInstant("2026-09-27T16:20:00.000Z") },
     postActivity(payload) { pending.push(Promise.resolve(post(payload))); },
   }, { nodeId: NODE, sessionName: NAME, generation });
   const identity = async (core: RunnerCore, label: string) => {

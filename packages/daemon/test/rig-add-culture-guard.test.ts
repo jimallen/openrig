@@ -365,7 +365,7 @@ describe("delivery and restore read the culture overlay through the shared guard
   const adapters: Deliver[] = [
     { name: "claude-code", guidance: "CLAUDE.md", make: (cwd) => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "s" }) },
     { name: "codex", guidance: "AGENTS.md", make: (cwd) => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => { await Promise.resolve(); } }) },
-    { name: "pi", guidance: "AGENTS.md", make: (cwd) => new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), stateRoot: nodePath.join(cwd, "state"), runnerEntryPath: "/nonexistent/runner.js", sleep: async () => { await Promise.resolve(); } }) },
+    { name: "pi", guidance: "AGENTS.md", make: (cwd) => new PiRuntimeAdapter({ clock: systemClock, tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), stateRoot: nodePath.join(cwd, "state"), runnerEntryPath: "/nonexistent/runner.js", sleep: async () => { await Promise.resolve(); } }) },
     { name: "stub", guidance: "AGENTS.md", make: (cwd) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => { await Promise.resolve(); } }) },
   ];
 

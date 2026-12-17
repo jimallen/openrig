@@ -1,7 +1,7 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -174,7 +174,7 @@ describe("S06 lifecycle productization", () => {
       },
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    watchdogRepo = new WatchdogJobsRepository(db);
+    watchdogRepo = new WatchdogJobsRepository(db, systemClock);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     dir = mkdtempSync(join(tmpdir(), "workflow-lifecycle-"));
   });

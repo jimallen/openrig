@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -20,7 +21,7 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    jobsRepo = new WatchdogJobsRepository(db);
+    jobsRepo = new WatchdogJobsRepository(db, systemClock);
     log = new WatchdogHistoryLog(db);
     jobId = jobsRepo.register({
       policy: "periodic-reminder",

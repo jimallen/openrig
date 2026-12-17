@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import readline from "node:readline";
@@ -351,6 +352,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
       mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
     };
     const piAdapter = new PiRuntimeAdapter({
+      clock: systemClock,
       tmux,
       stateRoot,
       runnerEntryPath: "/unused/pi-runner.js",

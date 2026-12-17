@@ -50,6 +50,7 @@ import {
 } from "../domain/provider/agy/agy-pre-tool-use-guard.js";
 import { nodeAgyPreToolUseGuardBinaryProbe } from "./node-agy-pre-tool-use-guard-probe.js";
 import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
+import type { Clock } from "../domain/time-values.js";
 
 export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
@@ -100,7 +101,7 @@ export interface AgyRuntimeAdapterDeps {
   binary?: string;
   sleep?: (ms: number) => Promise<void>;
   newLaunchId?: () => string;
-  now?: () => Date;
+  clock: Clock;
   workspaceRepository?: WorkspaceRepository;
   /** Readiness poll configuration (tests inject short windows). */
   readinessPollMs?: number;
@@ -129,7 +130,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private binary: string | undefined;
   private sleep: (ms: number) => Promise<void>;
   private newLaunchId: () => string;
-  private now: () => Date;
+  private clock: Clock;
   private readonly workspaceRepository: WorkspaceRepository;
   private readinessPollMs: number;
   private readinessAttempts: number;
@@ -154,7 +155,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.binary = deps.binary;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.newLaunchId = deps.newLaunchId ?? (() => randomUUID());
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.readinessPollMs = deps.readinessPollMs ?? 250;
     this.readinessAttempts = deps.readinessAttempts ?? 60;
@@ -426,7 +427,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const sessionName = binding.tmuxSession;
     const paths = agySeatPaths(this.stateRoot, sessionName);
     const launchId = this.newLaunchId();
-    const nowMs = this.now().getTime();
+    const nowMs = Date.parse(this.clock.now());
     const posture = resolveAgyPosture({
       launchPosture: binding.launchPosture,
       yolo: yoloEnabled(process.env),

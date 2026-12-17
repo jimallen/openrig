@@ -3,6 +3,7 @@
 // (hc-delivery.ts rows 3 and 5), so every Pi send ends `waiting`. The real-core proof is runner-hc-status.real.test.ts.
 import { describe, expect, it } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { createRunnerHcStatusSink, hcAppNameForSeat, hcStateForActivity, hcStatusRecord, type RunnerHcState } from "../src/adapters/runner-hc-status.js";
 import { must } from "./helpers/must.js";
 
@@ -93,7 +94,7 @@ describe("the Pi runner core", () => {
     const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, (text) => states.push(must(must(/state=(\w+)/.exec(text))[1])), "pi-runner");
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
-      postActivity: () => undefined, writeSidecar: () => undefined, reportHcStatus: sink, now: () => "2026-11-01T10:00:00Z",
+      postActivity: () => undefined, writeSidecar: () => undefined, reportHcStatus: sink, clock: { now: () => parseInstant("2026-11-01T10:00:00.000Z") },
     };
     const core = new RunnerCore(io, { sessionName: "s", nodeId: "n", launchId: "l", generation: "g" }, { runtime });
     core.start();
@@ -147,7 +148,7 @@ describe("the Pi runner core", () => {
     expect(r.states).toEqual(["idle", "working", "idle"]);
   });
   it("is not reported when the host has no sink (reportHcStatus absent)", () => {
-    const io: RunnerIo = { sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined, postActivity: () => undefined, writeSidecar: () => undefined, now: () => "t" };
+    const io: RunnerIo = { sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined, postActivity: () => undefined, writeSidecar: () => undefined, clock: { now: () => parseInstant("2026-11-01T10:00:00.000Z") } };
     const core = new RunnerCore(io, { sessionName: "s" });
     core.start();
     expect(() => { core.handlePiLine(JSON.stringify({ type: "agent_start" })); }).not.toThrow();

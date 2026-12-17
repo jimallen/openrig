@@ -807,7 +807,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
     repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
-    jobs = new WatchdogJobsRepository(db);
+    jobs = new WatchdogJobsRepository(db, systemClock);
   });
   afterEach(() => db.close());
 
@@ -828,7 +828,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
     expect(jobRow).toMatchObject({ policy: "delivery-deferral", state: "active" });
 
     // "restart": a NEW repository instance over the same DB sees the same job
-    const jobsAfterRestart = new WatchdogJobsRepository(db);
+    const jobsAfterRestart = new WatchdogJobsRepository(db, systemClock);
     const fire = (mod as { fireDeliveryDeferralIfDue: (deps: unknown) => Promise<{ fired: boolean }> }).fireDeliveryDeferralIfDue;
     const interrupts: string[] = [];
     const deps = {
@@ -1191,7 +1191,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
   it("B-3 v3 REDRIVE POSTURE (R1 26eee9b85 + R2 003f4786: exactly-once, never zero): at delivery time the job is ACTIVE with a distinct pending dispatching marker — terminal comes only from the observed receipt", async () => {
     const mod = await deferralPolicyModule();
     expect(mod).not.toBeNull();
-    const jobs = new WatchdogJobsRepository(db);
+    const jobs = new WatchdogJobsRepository(db, systemClock);
     const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
     const armed = arm({ clock: systemClock, jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
@@ -1227,7 +1227,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
   it("B-3 v3 NEVER ZERO (R2 required discriminator): a death mid-delivery leaves the job ACTIVE; reconstructed repositories REDRIVE to exactly one delivery, one receipt, then terminal", async () => {
     const mod = await deferralPolicyModule();
     expect(mod).not.toBeNull();
-    const jobs = new WatchdogJobsRepository(db);
+    const jobs = new WatchdogJobsRepository(db, systemClock);
     const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
     const armed = arm({ clock: systemClock, jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
@@ -1240,7 +1240,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     });
     expect((db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string }).state, "no lost fire: the job survives the crash ACTIVE").toBe("active");
     // reconstruction: fresh repositories over the same DB — the redrive delivers exactly once
-    const jobs2 = new WatchdogJobsRepository(db);
+    const jobs2 = new WatchdogJobsRepository(db, systemClock);
     let deliveries = 0;
     await fire({
       jobsRepo: jobs2, queueRepo: repo, jobId: armed.jobId,

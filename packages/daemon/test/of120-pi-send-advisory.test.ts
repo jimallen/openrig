@@ -3,6 +3,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -84,7 +85,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
       getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve("node"),
     });
     const deps = {
-      tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
+      tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", clock: { now: () => instantOf(new Date(NOW)) },
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi: new PiRuntimeAdapter(deps), ...over.extra };

@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import { Writable } from "node:stream";
 import { timestampDaemonOutput } from "../src/adapters/daemon-log-timestamps.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -1137,7 +1138,7 @@ describe("createDaemon startup composition", () => {
     let output = "";
     const stdout = new Writable({ write(chunk: Buffer, _encoding, done) { output += chunk.toString(); done(); } });
     const stderr = new Writable({ write(_chunk: Buffer, _encoding, done) { done(); } });
-    timestampDaemonOutput(stdout, stderr);
+    timestampDaemonOutput(stdout, stderr, systemClock);
     const log = vi.spyOn(console, "log").mockImplementation((line: unknown) => { if (typeof line === "string" && line.startsWith("[startup] ")) stdout.write(`${line}\n`); });
     try {
       const { db } = await createDaemon({ tmuxExec: () => Promise.resolve("") });

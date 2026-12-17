@@ -43,7 +43,7 @@ describe("handover persistence connection", () => {
       const invalidate = vi.fn();
       const invalidator = (watchdogDb: typeof db, queueDb: typeof db) => new DefaultOccupantInvalidator({
         enforcer: { invalidateOccupant: invalidate }, contextUsage: { invalidateOccupantSidecar: invalidate },
-        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(watchdogDb)), queue: queueOn(queueDb),
+        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(watchdogDb, systemClock)), queue: queueOn(queueDb),
       });
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make({ ...deps, occupantInvalidator: invalidator(db, db) })).not.toThrow();

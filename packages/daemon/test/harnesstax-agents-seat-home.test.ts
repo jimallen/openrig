@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -207,6 +208,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       fs.symlinkSync(sharedAgents, seatAgents);
 
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: mockTmuxAdapter(),
         stateRoot,
         runnerEntryPath: "/fake/pi-runner.js",
@@ -245,6 +247,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       fs.symlinkSync(outsideDir, paths.agentDir);
 
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: mockTmuxAdapter(),
         stateRoot,
         runnerEntryPath: "/fake/pi-runner.js",
@@ -275,6 +278,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       const seatA = sessionName("dev-a@demo");
       const seatB = sessionName("dev-b@demo");
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: mockTmuxAdapter(),
         stateRoot,
         runnerEntryPath: "/fake/pi-runner.js",

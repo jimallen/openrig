@@ -5,6 +5,7 @@
 
 import { describe, it, expect } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { must } from "./helpers/must.js";
 
@@ -18,7 +19,7 @@ function pi(runtime: "pi" = "pi") {
   const io: RunnerIo = {
     sendRpc: (cmd) => { rpc.push(cmd); }, mirrorLine: (l) => { lines.push(l); }, mirrorAppend: () => undefined,
     postActivity: (p) => { activity.push(p); }, writeSidecar: (s) => { sidecars.push(s); },
-    sessionFileExists: () => true, now: () => "2026-10-27T10:00:00Z",
+    sessionFileExists: () => true, clock: { now: () => parseInstant("2026-10-27T10:00:00.000Z") },
   };
   const core = new RunnerCore(io, { sessionName: SESSION, nodeId: "node-1", generation: "g1", launchId: "l1" }, { runtime });
   core.start();

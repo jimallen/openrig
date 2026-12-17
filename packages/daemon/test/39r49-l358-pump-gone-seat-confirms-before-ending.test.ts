@@ -12,6 +12,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { HookSeenStore, seatGateFolder, seatGateRoot, transcriptMarkers } from "../src/adapters/hook-seen-store.js";
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { messageId, type LastHop, type LastHopResult } from "../src/domain/seat-messaging/ports.js";
 import type { SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
@@ -47,7 +48,7 @@ function setupWorld() {
   migrate(db, ALL_MIGRATIONS);
 
   const messages = new MessageStore(db);
-  const store = new HookSeenStore(seatGateRoot(home));
+  const store = new HookSeenStore(seatGateRoot(home), systemClock);
   const transcript = join(home, "live.jsonl");
   writeFileSync(transcript, `${userLine("initial session activity")}\n`);
   const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
@@ -65,6 +66,7 @@ function setupWorld() {
     nonceOf: (id) => messages.nonceOf(id),
     transcriptsOf: () => [transcript],
     fileIncludes,
+    clock: systemClock,
   });
 
   let now = T0;

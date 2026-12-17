@@ -10,6 +10,8 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcHost, SEAT_LABEL, seatEnvironment } from "../src/adapters/hc-host.js";
 import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
@@ -218,7 +220,7 @@ describe("HcLifecycle.respawnPane", () => {
 describe("HcAdapter", () => {
   it("hands the hint on, to both ways a seat's terminal is made", async () => {
     const client = new FakeClient();
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     await adapter.createSession("a@rig", "/w", {}, REMOTE_CONTROL);
     await adapter.respawnPane("qa@rig", "/bin/sh", { env: {}, remoteControl: true });
     expect(client.runs).toHaveLength(2);

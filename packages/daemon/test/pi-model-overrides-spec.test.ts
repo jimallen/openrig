@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 // OF-270: the spec side of a Pi seat's `model_overrides`: validation (`rig spec`), the codec round trip, the node column,
 // the export, preflight's notice, both node-creation paths, and both launch paths handing the stored overrides to the
@@ -175,7 +176,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
 
   it("a fresh launch asks for this session's overrides", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
+    const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
       sleep: async () => { await Promise.resolve(); }, modelOverridesFor: (s) => { asked.push(s); return LUNA; } });
     expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
     expect(asked).toEqual([SESSION]);
@@ -184,7 +185,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
 
   it("a fork launch carries them too", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); }, modelOverridesFor: () => LUNA });
+    const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); }, modelOverridesFor: () => LUNA });
     await adapter.launchHarness(binding, { name: mintSessionName(SESSION), forkSource: { kind: "native_id", value: "abc" } });
     expect(typed[0]).toContain("--fork 'abc'");
     expect(typed[0]).toContain(FLAG);
@@ -192,7 +193,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
 
   it("a launch whose lookup throws (a damaged stored value) does not type a command", async () => {
     const fs = memFs(); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); },
+    const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); },
       modelOverridesFor: () => { throw new Error("nodes.model_overrides is not valid"); } });
     await expect(adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).rejects.toThrow(/not valid/);
     expect(typed).toEqual([]);
@@ -208,7 +209,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
 
   it("control: without a lookup, no --model-overrides on either path", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
-    const launch = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); } });
+    const launch = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); } });
     await launch.launchHarness(binding, { name: mintSessionName(SESSION) });
     const resume = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" }, { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); } });
     await resume.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");

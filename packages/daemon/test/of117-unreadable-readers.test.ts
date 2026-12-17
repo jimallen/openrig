@@ -402,7 +402,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         const good = await overdue();
         const bad = await item("blocked");
         db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(bad.qitemId);
-        const job = new WatchdogJobsRepository(db).register({
+        const job = new WatchdogJobsRepository(db, systemClock).register({
           policy: "periodic-reminder", targetSession: "b@rig", registeredBySession: "ops@rig", intervalSeconds: 600,
           specYaml: JSON.stringify({ context: { queue_wait: { notice: { at: "2000-01-01T00:00:00.000Z", deliveryStatus: "failed" } } } }),
         });
@@ -545,7 +545,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
 describe("watchdog history: the status route serves a damaged entry flagged; the policy's read refuses by name", () => {
   const NOTES = JSON.stringify({ deliveryReason: "fixture" });
   function seedHistory() {
-    const jobs = new WatchdogJobsRepository(db);
+    const jobs = new WatchdogJobsRepository(db, systemClock);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "message: m\n", targetSession: "owner@rig", registeredBySession: "ops@rig", intervalSeconds: 600 });
     const log = new WatchdogHistoryLog(db);
     const entry = (evaluatedAt: string, notes: string | null) => {

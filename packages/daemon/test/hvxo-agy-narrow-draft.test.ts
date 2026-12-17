@@ -1,7 +1,6 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-hvxo: agy 1.5.25 narrow-pane empty prompt must not be read as prompt_draft,
 // while real drafts in both narrow and wide agy panes must be refused as prompt_draft.
@@ -10,6 +9,7 @@ import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // private throwaway tmux server (`tmux -L hvxo-cap-*`) running `agy 1.5.25` via
 // `tmux capture-pane -p -t cap:0.0 -S -20` (matching packages/daemon/src/adapters/tmux.ts:1574).
 // Only the operator email and temporary working-directory path were sanitized.
+import { systemClock } from "../src/adapters/system-clock.js";
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isAgyPaneReady, parseAgyPaneComposer } from "../src/adapters/agy-protocol.js";
@@ -367,6 +367,7 @@ describe("workspaces-hvxo: classifyPaneActivity on real agy 1.5.25 captures", ()
     expect(isAgyPaneReady(AGY_WIDE_120_ORCHESTRATOR_DOT_EMPTY)).toBe(true);
 
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: {
         sendShellCommand: () => Promise.resolve({ ok: true as const }),
         hasSession: () => Promise.resolve(true),

@@ -12,6 +12,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { computeCostView, type PiProviderChargeView } from "../src/domain/usage-series.js";
 import { RunnerCore, parseRunnerArgs, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { buildPiRunnerCommand } from "../src/adapters/pi-runner-protocol.js";
 import { judgeChargeProvenance, parsePiModelsJson, piCredentialEvidence, piCredentialSource, type PiCredentialEvidence, type PiCredentialSource } from "../src/adapters/pi-readiness.js";
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_MAX_ATTEMPTS, type GenerationReply } from "../src/adapters/pi-openrouter-charge.js";
@@ -109,7 +110,7 @@ function pipeline(opts: {
   let lookup = newLookup();
   const io: RunnerIo = {
     sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
-    sessionFileExists: () => true, now: () => at(0),
+    sessionFileExists: () => true, clock: { now: () => parseInstant(at(0)) },
     readFirstLine: () => opts.header ?? JSON.stringify({ type: "session", version: 3, id: "0197a2f0", timestamp: at(0), cwd: "/w" }),
     postUsageFacts: async (payload) => {
       const res = await post("pi-usage", payload);
@@ -370,7 +371,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     const launch: PiCredentialEvidence = { at: Date.parse(at(0)), source: MANAGED, extensions: "present", modelsOpenRouterEntry: "none", fingerprint: "x" };
     const posted: { fact: { entryId: string }; provenance: { ok: boolean } }[] = [];
     const io: RunnerIo = { sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
-      sessionFileExists: () => true, now: () => at(0), readFirstLine: () => JSON.stringify({ type: "session", version: 3, id: "s", timestamp: at(0), cwd: "/w" }),
+      sessionFileExists: () => true, clock: { now: () => parseInstant(at(0)) }, readFirstLine: () => JSON.stringify({ type: "session", version: 3, id: "s", timestamp: at(0), cwd: "/w" }),
       postUsageFacts: () => Promise.resolve({ charged: [] }), enqueueChargeLookups: (_s, items) => { posted.push(...items); },
       credentialEvidence: () => ({ at: Date.parse(at(1)), source: MANAGED, extensions: "none", modelsOpenRouterEntry: "none", fingerprint: "x" }) };
     const core = new RunnerCore(io, { sessionName: SESSION }, { usageFacts: true, runtime: "pi", openRouterCharge: true, launchCredentialEvidence: launch });

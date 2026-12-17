@@ -21,6 +21,7 @@ import { rigChiefOfStaff, type RigTopologyFacts } from "../domain/rig-chief-of-s
 import { ACTIVE_QUEUE_STATES, type QueueCreateInput, type QueueListOptions, type QueueUpdateInput } from "../domain/queue-repository.js";
 import type { NodeInventoryEntry } from "../domain/node-inventory-types.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import type { Clock } from "../domain/time-values.js";
 import { runTimerTask } from "../domain/timer-edge.js";
 import type { SeatTasks } from "../domain/seat-tasks/seat-tasks.js";
 import {
@@ -55,7 +56,7 @@ export interface UnrepresentedSeatNoticeDeps {
   sources(): readonly SeatTasks[];
   /** The setting, read fresh each pass. */
   config(): UnrepresentedSeatPromptConfig;
-  now?: () => Date;
+  clock: Clock;
   log?: (line: string) => void;
   intervalMs?: number;
 }
@@ -99,7 +100,7 @@ export class UnrepresentedSeatPromptNotifier {
       const config = this.deps.config();
       // Off is the default, and off means no work: nothing else is read.
       if (!unrepresentedPromptConfigured(config)) return;
-      const now = (this.deps.now ?? (() => new Date()))();
+      const now = new Date(this.deps.clock.now());
       const inventory = await this.deps.inventory();
       const result = await this.sweep.sweep(this.ports(inventory), config, now);
       for (const failure of result.failed) {

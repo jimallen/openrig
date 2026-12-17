@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -15,6 +14,7 @@ import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { HcDelivery } from "../src/adapters/hc-delivery.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -107,7 +107,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT });
-    const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }));
+    const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }), { clock: systemClock });
     const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery,
       sleep: () => Promise.resolve(undefined),

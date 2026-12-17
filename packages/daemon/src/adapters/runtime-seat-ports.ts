@@ -24,6 +24,7 @@ import type { PiSeatRunner } from "../domain/runner-ports.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import type { CodexSeatServer } from "../domain/seat-messaging/codex-seat-server.js";
 import type { ClaudeComposerStyle } from "../domain/seat-messaging/claude-last-hop.js";
+import type { Clock } from "../domain/time-values.js";
 
 /** The runner sidecar as the pi hop reads it (workspaces-31l: named through the hop, not the pi runner protocol). */
 type PiHopRunnerState = NonNullable<ReturnType<ConstructorParameters<typeof PiSeatHop>[0]["runnerState"]>>;
@@ -48,8 +49,8 @@ export interface RuntimeSeatPortsDeps {
   foregroundGroup?: ForegroundGroupOf;
   /** Tests of the grace a Codex rollout may lag a long message's record (OF-229). Everything else takes the gate's own default. */
   bodyGraceMs?: number | undefined;
-  /** Tests of the Claude hop's clock (its 40 s repeat window and the time a repeat is held against). Production takes the wall clock. */
-  now?: () => number;
+  /** Wall clock for the Claude hop and hook/codex seat gates. */
+  clock: Clock;
   /** A Claude composer read with its styling, so the hop can tell Claude's faint suggestion from a draft (workspaces-6lw1). Absent: a draft. */
   claudeComposerStyle?: ClaudeComposerStyle;
 }
@@ -67,7 +68,7 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
     const { rows, guard, client, input } = deps;
     this.claudeHop = new ClaudeSeatHop({
       rows, guard, client, input, spool: deps.hookStore,
-      foregroundGroup: deps.foregroundGroup, now: deps.now, composerStyle: deps.claudeComposerStyle,
+      foregroundGroup: deps.foregroundGroup, clock: deps.clock, composerStyle: deps.claudeComposerStyle,
       inputPoint: (nodeId, sinceMs) => seatInputPoint(deps.eventLog, nodeId, sinceMs),
       eligibility: (seat) => deps.inbox().eligibility(seat),
       writeToSeat: (endpoint, sender, text) => deps.inbox().writeToSeat(endpoint, sender, text),
@@ -122,11 +123,11 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
     if (runtime === "claude-code") {
       if (store.declaredVersion(seat) === null) return null;
       return hookSeatGate({
-        store, nonceOf: nonce, fileIncludes: this.deps.fileIncludes,
+        store, nonceOf: nonce, fileIncludes: this.deps.fileIncludes, clock: this.deps.clock,
         transcriptsOf: (name) => { const path = this.deps.inbox().transcriptOf(name) ?? store.declaredTranscript(name); return path === null ? [] : [path]; },
       });
     }
-    if (runtime === "codex") return store.declaredVersion(seat) === null ? null : codexSeatGate({ store, nonceOf: nonce, rolloutPathOf: (name) => this.deps.rolloutOf(name) ?? store.declaredTranscript(name), bodyGraceMs: this.deps.bodyGraceMs });
+    if (runtime === "codex") return store.declaredVersion(seat) === null ? null : codexSeatGate({ store, nonceOf: nonce, rolloutPathOf: (name) => this.deps.rolloutOf(name) ?? store.declaredTranscript(name), bodyGraceMs: this.deps.bodyGraceMs, clock: this.deps.clock });
     const stateRoot = this.stateRoot(runtime);
     if (stateRoot === null || this.runnerState(seat, target)?.seatGate === undefined) return null;
     return piSeatGate({ stateRoot, nonceOf: nonce });

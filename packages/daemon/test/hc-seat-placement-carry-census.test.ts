@@ -6,6 +6,8 @@ import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTe
 import { HcHost, SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createPlacementNameRestorer, type PlacementNameRestorer } from "../src/adapters/hc-placement-names.js";
 import { HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
 import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
@@ -304,7 +306,7 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
   it("the whole launch goes through HcAdapter: both the host and the lifecycle are given the restorer", async () => {
     const core = new FakeCore();
     const app = new AppAfterRelaunch(core);
-    const adapter = new HcAdapter(core, { app });
+    const adapter = new HcAdapter(core, { app, clock: systemClock, monotonicClock: nodeMonotonicClock });
     await adapter.createSession(SEAT, "/w", seatEnv);
     placedWithNames(core);
     await adapter.killSession(SEAT);
@@ -318,7 +320,7 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
 
   it("an adapter given no app port restores nothing and launches as before", async () => {
     const core = new FakeCore();
-    const adapter = new HcAdapter(core);
+    const adapter = new HcAdapter(core, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     await adapter.createSession(SEAT, "/w", seatEnv);
     placedWithNames(core);
     await adapter.killSession(SEAT);
@@ -466,7 +468,7 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
 
   it("the daemon gives the seat host the Herdr app's port, bounded to 2 s a call (OF-281)", () => {
     const startup = readFileSync(join(src, "startup.ts"), "utf8");
-    expect(startup).toContain("new HcAdapter(hcClient, { app: createHerdrAppCli(resolveOnPath(\"herdr-app\", process.env[\"PATH\"]) ?? \"herdr-app\", undefined, 2000) })");
+    expect(startup).toContain("new HcAdapter(hcClient, { app: createHerdrAppCli(resolveOnPath(\"herdr-app\", process.env[\"PATH\"]) ?? \"herdr-app\", undefined, 2000), clock: systemClock, monotonicClock: nodeMonotonicClock })");
     expect(sitesOf(/new HcAdapter\(/)).toEqual(["startup.ts"]);
   });
 

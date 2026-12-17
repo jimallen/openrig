@@ -1,6 +1,4 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -24,6 +22,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -78,8 +78,8 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db)), podRepo = new SqlitePodRepository(db);
     const rigName = `ops${String(++counter)}`;
     const rig = rigRepo.createRig(rigName), pod = podRepo.createPod(rig.id, "crew", "Crew");
-    const seeder = new HcAdapter(scratch.client());
-    const hc = new GapAdapter(scratch.client());
+    const seeder = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
+    const hc = new GapAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     hc.deliveryGuard = guard;
     // Observation time far from wall clock, 5 s per sweep, as the daemon's timer would give.

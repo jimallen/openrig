@@ -23,7 +23,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 function makeTmux(overrides: Partial<AgyTmuxSurface> = {}): AgyTmuxSurface {
@@ -374,6 +374,7 @@ describe("agy-protocol", () => {
       expect(checkAmbientAgyGlobalConfig(settings).ok).toBe(false);
       const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
       const result = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand }), fsOps: makeMemFs({ [settingsPath]: settings }),
         stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs",
         operatorGeminiConfigDir: "/home/op/.gemini/config", sleep: () => Promise.resolve(),
@@ -399,6 +400,7 @@ describe("agy-protocol", () => {
       }
       const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
       const launch = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand }),
         fsOps: makeMemFs({ [settingsPath]: JSON.stringify({ useG1Credits: true, ...blocked }) }),
         stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs",
@@ -422,6 +424,7 @@ describe("agy-protocol", () => {
       [{ useG1Credits: true, permissions: {} }, false],
     ] as const) {
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux(), fsOps: makeMemFs({ [settingsPath]: JSON.stringify(settings) }),
         stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs",
         operatorGeminiConfigDir: "/home/op/.gemini/config",
@@ -767,6 +770,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const tmux = makeTmux();
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -834,6 +838,7 @@ describe("AgyRuntimeAdapter", () => {
       hasSession: vi.fn(() => Promise.resolve(true)),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -884,6 +889,7 @@ describe("AgyRuntimeAdapter", () => {
       const tmux = makeTmux({ sendShellCommand });
       const realFs = makeRealFsOps();
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: realFs,
         stateRoot,
@@ -935,6 +941,7 @@ describe("AgyRuntimeAdapter", () => {
       fs.symlinkSync(n2Outside, symStateRoot);
       const sendN2 = vi.fn(() => Promise.resolve({ ok: true as const }));
       const n2Adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendN2 }),
         fsOps: realFs,
         stateRoot: symStateRoot,
@@ -967,6 +974,7 @@ describe("AgyRuntimeAdapter", () => {
       fs.symlinkSync(n4Outside, path.join(n4SeatDir, "daemon"));
       expect(adapter.readConversationId("seat-n4@openrig")).toEqual({ ok: false, reason: "parse_error" });
       const n4AdapterNotReadyPane = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ capturePaneContent: vi.fn(() => Promise.resolve("Antigravity CLI 1.5.25\n> \n? for shortcuts")) }),
         fsOps: realFs,
         stateRoot,
@@ -986,6 +994,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand }),
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -1003,6 +1012,7 @@ describe("AgyRuntimeAdapter", () => {
     const memFs = makeMemFs();
     const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand }),
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -1035,6 +1045,7 @@ describe("AgyRuntimeAdapter", () => {
       });
       const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand }),
         fsOps: memFs,
         stateRoot: "/state/agy",
@@ -1055,6 +1066,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
     const okAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendOk }),
       fsOps: okFs,
       stateRoot: "/state/agy",
@@ -1087,6 +1099,7 @@ describe("AgyRuntimeAdapter", () => {
     };
     const sendUnreadHooks = vi.fn(() => Promise.resolve({ ok: true as const }));
     const unreadHooksRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendUnreadHooks }),
       fsOps: unreadHooksFs,
       stateRoot: "/state/agy",
@@ -1106,6 +1119,7 @@ describe("AgyRuntimeAdapter", () => {
     ] as const) {
       const sendBadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
       const badCfgRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendBadCfg }),
         fsOps: makeMemFs({ [configPath]: badCfg }),
         stateRoot: "/state/agy",
@@ -1130,6 +1144,7 @@ describe("AgyRuntimeAdapter", () => {
     };
     const sendUnreadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
     const unreadCfgRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendUnreadCfg }),
       fsOps: unreadCfgFs,
       stateRoot: "/state/agy",
@@ -1147,6 +1162,7 @@ describe("AgyRuntimeAdapter", () => {
     ] as const) {
       const sendWf = vi.fn(() => Promise.resolve({ ok: true as const }));
       const wfRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendWf }),
         fsOps: makeMemFs({ [wfFile]: "# workflow\n" }),
         stateRoot: "/state/agy",
@@ -1166,6 +1182,7 @@ describe("AgyRuntimeAdapter", () => {
     };
     const sendUnreadWf = vi.fn(() => Promise.resolve({ ok: true as const }));
     const unreadWfRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendUnreadWf }),
       fsOps: unreadWfFs,
       stateRoot: "/state/agy",
@@ -1183,6 +1200,7 @@ describe("AgyRuntimeAdapter", () => {
     ]) {
       const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
       const benignRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendOk }),
         fsOps: makeMemFs({ [configPath]: benignCfg }),
         stateRoot: "/state/agy",
@@ -1208,6 +1226,7 @@ describe("AgyRuntimeAdapter", () => {
     ]) {
       const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
       const res = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand }),
         fsOps: makeMemFs({ [rootHooksPath]: badHooks }),
         stateRoot: "/state/agy",
@@ -1231,6 +1250,7 @@ describe("AgyRuntimeAdapter", () => {
     };
     const sendUnread = vi.fn(() => Promise.resolve({ ok: true as const }));
     const unreadRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendUnread }),
       fsOps: unreadFs,
       stateRoot: "/state/agy",
@@ -1247,6 +1267,7 @@ describe("AgyRuntimeAdapter", () => {
     for (const okContent of ["", "{}", "\uFEFF{}"]) {
       const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
       const okRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendOk }),
         fsOps: makeMemFs({ [rootHooksPath]: okContent }),
         stateRoot: "/state/agy",
@@ -1272,6 +1293,7 @@ describe("AgyRuntimeAdapter", () => {
     ]) {
       const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
       const res = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand }),
         fsOps: makeMemFs({ [cliHooksPath]: badHooks }),
         stateRoot: "/state/agy",
@@ -1295,6 +1317,7 @@ describe("AgyRuntimeAdapter", () => {
     };
     const sendUnread = vi.fn(() => Promise.resolve({ ok: true as const }));
     const unreadRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendUnread }),
       fsOps: unreadFs,
       stateRoot: "/state/agy",
@@ -1311,6 +1334,7 @@ describe("AgyRuntimeAdapter", () => {
     for (const okContent of ["", "{}", "\uFEFF{}"]) {
       const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
       const okRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendOk }),
         fsOps: makeMemFs({ [cliHooksPath]: okContent }),
         stateRoot: "/state/agy",
@@ -1342,6 +1366,7 @@ describe("AgyRuntimeAdapter", () => {
     ] as const) {
       const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
       const res = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand }),
         fsOps: makeMemFs({ [cliSettingsPath]: badSettings }),
         stateRoot: "/state/agy",
@@ -1368,6 +1393,7 @@ describe("AgyRuntimeAdapter", () => {
     };
     const sendUnread = vi.fn(() => Promise.resolve({ ok: true as const }));
     const unreadRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand: sendUnread }),
       fsOps: unreadFs,
       stateRoot: "/state/agy",
@@ -1390,6 +1416,7 @@ describe("AgyRuntimeAdapter", () => {
     ]) {
       const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
       const okRes = await new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: makeTmux({ sendShellCommand: sendOk }),
         fsOps: makeMemFs({ [cliSettingsPath]: benignSettings }),
         stateRoot: "/state/agy",
@@ -1407,6 +1434,7 @@ describe("AgyRuntimeAdapter", () => {
   it("refuses invalid resumeToken directly in launchHarness without calling sendShellCommand (V2)", async () => {
     const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({ sendShellCommand }),
       fsOps: makeMemFs(),
       stateRoot: "/state/agy",
@@ -1440,6 +1468,7 @@ describe("AgyRuntimeAdapter", () => {
       }
     };
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({
         capturePaneContent: vi.fn(() => Promise.resolve("Loading Antigravity CLI...")),
       }),
@@ -1475,6 +1504,7 @@ describe("AgyRuntimeAdapter", () => {
       }),
     });
     const adapterStale = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: memStale,
       stateRoot: "/state/agy",
@@ -1498,6 +1528,7 @@ describe("AgyRuntimeAdapter", () => {
       }),
     });
     const adapterForeign = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: memForeign,
       stateRoot: "/state/agy",
@@ -1521,6 +1552,7 @@ describe("AgyRuntimeAdapter", () => {
       }),
     });
     const adapterValid = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: memValid,
       stateRoot: "/state/agy",
@@ -1537,6 +1569,7 @@ describe("AgyRuntimeAdapter", () => {
     const pane = "Antigravity CLI 1.5.30\nprivate-secret-value\n>\n? for shortcuts";
     const tmux = makeTmux({ capturePaneContent: vi.fn(() => Promise.resolve(pane)) });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux, fsOps: makeMemFs(), stateRoot: "/state/agy",
       statusHookPath: "/assets/agy-status-hook.mjs", sleep: () => Promise.resolve(),
       readinessAttempts: 2, readinessPollMs: 1,
@@ -1558,6 +1591,7 @@ describe("AgyRuntimeAdapter", () => {
       capturePaneContent: vi.fn(() => Promise.resolve("Antigravity CLI 1.5.30\n? for shortcuts")),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux, fsOps: makeMemFs(), stateRoot: "/state/agy",
       statusHookPath: "/assets/agy-status-hook.mjs", sleep: () => Promise.resolve(),
       readinessAttempts: 1, readinessPollMs: 1,
@@ -1576,6 +1610,7 @@ describe("AgyRuntimeAdapter", () => {
       capturePaneContent: vi.fn(() => Promise.resolve("Select your login method:\n> Google OAuth")),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -1602,6 +1637,7 @@ describe("AgyRuntimeAdapter", () => {
       capturePaneContent: vi.fn(() => Promise.resolve(`Authentication required. Please sign in with Google.\n% /bin/sh ${anchor}\n${REAL_AGY_1525_FRESH_BOOT_PANE}`)),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeMemFs(),
       stateRoot: "/state/agy",
@@ -1623,6 +1659,7 @@ describe("AgyRuntimeAdapter", () => {
       capturePaneContent: vi.fn(() => Promise.resolve(pane)),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -1650,6 +1687,7 @@ describe("AgyRuntimeAdapter", () => {
       [paths.statusPath]: JSON.stringify(buildPendingAgyStatusState("launch-i5xd-2", seat, nowMs)),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux({
         getPaneCommand: vi.fn(() => Promise.resolve("agy")),
         capturePaneContent: vi.fn(() => Promise.resolve(pane)),
@@ -2124,7 +2162,7 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
         return v;
       },
       claude: () => null,
-      now: () => t0 + 6_000,
+      clock: { now: () => instantOf(new Date(t0 + 6_000)) },
     });
     expect(reader("build-impl@openrig", seatNodeId)).toMatchObject({
       activity: "idle-at-prompt",

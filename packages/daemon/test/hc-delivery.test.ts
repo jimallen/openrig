@@ -6,6 +6,7 @@ import type { HeldSendState } from "../src/adapters/hc-held-sends.js";
 import {
   CORE_RESTART_MARGIN_MS, HcDelivery, PASTE_ECHOING_RUNTIMES, classifyEvidence, defaultBlockedPolicy, hcPanePid, isBlindRetrySafe, startsLikeCommand, type HcEvidence, type HcDeliveryOutcome, type HcPendingSend, type HcSubmitter,
 } from "../src/adapters/hc-delivery.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const SEAT = "qa@rig";
@@ -112,7 +113,7 @@ function submitter(core: FakeCore, ...scripts: Script[]): HcSubmitter & { sent: 
 
 function build(core: FakeCore, ...scripts: Script[]) {
   const send = submitter(core, ...scripts);
-  const delivery = new HcDelivery(new FakeClient(core), send, { now: () => core.clock });
+  const delivery = new HcDelivery(new FakeClient(core), send, { clock: { now: () => instantOf(new Date(core.clock)) } });
   return { delivery, send };
 }
 
@@ -643,7 +644,7 @@ describe("HcDelivery: delivery_outcome_unknown means verify, and verify never se
         if (method === "server.status") throw new HcOutcomeUnknownError("no reply", method);
         return super.call<T>(method);
       }
-    }(core), submitter(core), { now: () => core.clock });
+    }(core), submitter(core), { clock: { now: () => instantOf(new Date(core.clock)) } });
     expect((await blind.verify(pendingOf(first))).state).toBe("waiting");
   });
 
@@ -796,7 +797,7 @@ describe("the table is the classifier (QA N1, N2; the third round on this state 
         return Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "no reply from the core" });
       },
     };
-    const delivery = new HcDelivery(new FakeClient(core), send, { now: () => core.clock });
+    const delivery = new HcDelivery(new FakeClient(core), send, { clock: { now: () => instantOf(new Date(core.clock)) } });
     const outcome = await delivery.deliver(SEAT, "hello", ECHO);
     expect(outcome).toMatchObject({ state: "waiting", cause: "restart_unsettled" });
     expect(outcome.state === "waiting" && outcome.message).toMatch(/did not survive the restart/);
@@ -815,7 +816,7 @@ describe("HcDelivery: a send the daemon held a connection for (workspaces-xquh)"
     const core = new FakeCore();
     const send = { ...submitter(core, result), heldSendState: (id: string): HeldSendState => states[id] ?? { kind: "unknown" } };
     core.queue.push("hello <tok>");   // what the core is holding
-    const delivery = new HcDelivery(new FakeClient(core), send, { now: () => core.clock });
+    const delivery = new HcDelivery(new FakeClient(core), send, { clock: { now: () => instantOf(new Date(core.clock)) } });
     const first = await delivery.deliver(SEAT, "hello <tok>", { token: "tok" });
     return { core, delivery, first, states };
   }

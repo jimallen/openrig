@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
@@ -37,7 +39,7 @@ describe.skipIf(!findHc())("hc transcript seat environment", () => {
     vi.stubEnv("SHELL", "/bin/sh");
     vi.stubEnv("OPENRIG_TRANSCRIPTS_LINES", "777");
     vi.stubEnv("OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS", "44");
-    const adapter = new HcAdapter(scratch.client());
+    const adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     try {
       expect(await adapter.createSession("fixture", temp)).toEqual({ ok: true });
       const seen = await seatEnv(adapter, "fixture", temp);

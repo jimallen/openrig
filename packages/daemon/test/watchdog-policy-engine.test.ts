@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { FakeHistory } from "./helpers/fake-watchdog-history.js";
 import type { WatchdogHistory } from "../src/domain/watchdog-history-log.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -78,7 +79,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    jobsRepo = new WatchdogJobsRepository(db);
+    jobsRepo = new WatchdogJobsRepository(db, systemClock);
     log = new WatchdogHistoryLog(db);
     captured = [];
     bus.subscribe((e) => captured.push(e));
@@ -455,7 +456,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, watchdogJobsSchema, watchdogHistorySchema, occupantGenerationStampsSchema, watchdogTargetGenerationSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    jobsRepo = new WatchdogJobsRepository(db);
+    jobsRepo = new WatchdogJobsRepository(db, systemClock);
     log = new WatchdogHistoryLog(db);
     deliveryCalls = [];
     liveGenBySession = new Map();
@@ -510,7 +511,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
     const db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const jobsRepo = new WatchdogJobsRepository(db);
+    const jobsRepo = new WatchdogJobsRepository(db, systemClock);
     const log = new WatchdogHistoryLog(db);
     const captured: PersistedEvent[] = [];
     bus.subscribe((e) => captured.push(e));

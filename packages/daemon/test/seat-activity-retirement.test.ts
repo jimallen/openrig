@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcIdentity } from "../src/adapters/hc-identity.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { runtimeRungInventory } from "../src/domain/activity-taxonomy.js";
 import { readWaitingView } from "../src/domain/queue/queue-waiting.js";
@@ -33,9 +35,9 @@ function fixture() {
   db.exec(`CREATE TABLE nodes(id TEXT PRIMARY KEY, runtime TEXT);
     CREATE TABLE sessions(id INTEGER, node_id TEXT, session_name TEXT, status TEXT);
     CREATE TABLE bindings(node_id TEXT, attachment_type TEXT);`);
-  const adapter = new HcAdapter(core.client());
+  const adapter = new HcAdapter(core.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   // The membership the sampler reads is the core's own; only the clock is the test's.
-  const svc = new SeatActivityService({ clock: c1SystemClock, tmux: new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }), defaultWindowSeconds: 3 });
+  const svc = new SeatActivityService({ clock: c1SystemClock, tmux: new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS, clock: systemClock, monotonicClock: nodeMonotonicClock }), defaultWindowSeconds: 3 });
   /** End the seat's terminal, as `tmux kill-session` ended its session. */
   const kill = async (session: string) => {
     const ended = await adapter.killSession(session);

@@ -1,4 +1,3 @@
-import { systemClock } from "./system-clock.js";
 // HarnessTax U7b: pane-hosted wrapper for opt-in full interactive Pi TUI seats.
 //
 // Why this thin wrapper exists (verify-sec U7b requirements):
@@ -55,6 +54,8 @@ import { buildPiTuiChildPlan, preparePiTuiSeatAgentDir } from "./pi-tui-launch.j
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/provider/pi/pi-usage-facts.js";
 import { chunkUsagePost } from "../domain/usage-post-limits.js";
+import { systemClock } from "./system-clock.js";
+import type { Clock } from "../domain/time-values.js";
 
 export interface PiTuiRunnerArgs {
   sessionName: string;
@@ -155,7 +156,7 @@ function writeSidecarAtomic(sidecarPath: string, state: PiRunnerState): void {
 }
 
 function writeExitedSidecar(sidecarPath: string, launchId: string, code: number | null): void {
-  const at = new Date().toISOString();
+  const at = systemClock.now();
   try {
     const prior = fs.existsSync(sidecarPath) ? parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8")) : null;
     const exitedState: PiRunnerState = {
@@ -249,7 +250,7 @@ export async function syncPiTuiActivityLog(opts: {
   syncState: PiTuiActivitySyncState;
   postUrl?: string;
   postActivity?: (payload: Record<string, unknown>) => Promise<boolean>;
-  now?: () => string;
+  clock: Clock;
 }): Promise<number> {
   const postUrl = opts.postUrl;
   const post = opts.postActivity ?? (postUrl ? ((payload: Record<string, unknown>) => defaultPostPiTuiActivity(postUrl, payload)) : null);
@@ -323,7 +324,6 @@ export async function syncPiTuiActivityLog(opts: {
     fs.closeSync(fd);
   }
 
-  const now = opts.now ?? (() => new Date().toISOString());
   let posted = 0;
   for (const line of linesToProcess) {
     let parsed: unknown;
@@ -338,7 +338,7 @@ export async function syncPiTuiActivityLog(opts: {
     if (typeof hookEvent !== "string" || !ALLOWED_PI_TUI_ACTIVITY_EVENTS.has(hookEvent)) continue;
     const subtype = typeof parsed["subtype"] === "string" ? parsed["subtype"] : null;
     const toolCallId = typeof parsed["toolCallId"] === "string" && parsed["toolCallId"].length > 0 ? parsed["toolCallId"] : undefined;
-    const occurredAt = typeof parsed["occurredAt"] === "string" && parsed["occurredAt"].length > 0 ? parsed["occurredAt"] : now();
+    const occurredAt = typeof parsed["occurredAt"] === "string" && parsed["occurredAt"].length > 0 ? parsed["occurredAt"] : opts.clock.now();
     const payload: Record<string, unknown> = {
       runtime: "pi",
       sessionName: opts.sessionName,
@@ -399,6 +399,7 @@ export function startPiTuiActivityRelay(opts: {
         nodeId: opts.nodeId,
         generation: opts.generation,
         syncState,
+        clock: systemClock,
         ...(postUrl ? { postUrl } : {}),
         ...(opts.postActivity ? { postActivity: opts.postActivity } : {}),
       }).then(() => undefined))
@@ -445,7 +446,7 @@ export function startPiTuiActivityRelay(opts: {
         generation: opts.generation,
         hookEvent: "Stop",
         subtype: "pi_exited",
-        occurredAt: new Date().toISOString(),
+        occurredAt: systemClock.now(),
       };
       if (opts.postActivity) {
         await opts.postActivity(exitPayload).catch(() => false);
@@ -629,7 +630,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   fs.mkdirSync(paths.sessionsDir, { recursive: true });
 
   const prior = fs.existsSync(paths.runnerStatePath) ? parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8")) : null;
-  writeSidecarAtomic(paths.runnerStatePath, buildPendingRunnerState(args.launchId, new Date().toISOString(), prior));
+  writeSidecarAtomic(paths.runnerStatePath, buildPendingRunnerState(args.launchId, systemClock.now(), prior));
 
   const prepared = preparePiTuiSeatAgentDir({
     stateRoot: args.stateRoot,
@@ -676,11 +677,12 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   // OF-279: Credential launch gate (exact parity with pi-runner.ts).
   // A launch with no credential for the provider the spec names is refused (exit 78) before Pi spawns.
   const readMetadata = piSeatMetadataReader(args.operatorLoginDir);
+  const credentialNow = (): number => Date.parse(systemClock.now());
   const credentialEvidence = (): PiCredentialEvidence => piCredentialEvidence({
     agentDir: paths.agentDir,
     cwd: args.cwd,
     env: plan.env,
-    now: () => Date.now(),
+    now: credentialNow,
     readFile: readMetadata,
     statId: (file) => {
       try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }

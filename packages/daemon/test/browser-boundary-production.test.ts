@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import type Database from "better-sqlite3";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import type { NodeListenerOptions } from "../src/adapters/node-websocket.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -200,7 +201,7 @@ describe("F2: refusal log content on an actual listener", () => {
   let port = 0;
   beforeAll(async () => {
     const app = new Hono();
-    app.use("/api/*", browserBoundary({ webUiEnabled: false, warn: (l) => lines.push(l) }));
+    app.use("/api/*", browserBoundary({ webUiEnabled: false, warn: (l) => lines.push(l), clock: nodeMonotonicClock }));
     app.all("/api/*", (c) => c.json({ ok: true }));
     ({ server, port } = await listen(app.fetch));
   });

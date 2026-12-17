@@ -1,6 +1,6 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF1 FR-3 (G2): keepalive auto-arm in-txn + disarm + the
@@ -122,7 +122,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
-    watchdogRepo = new WatchdogJobsRepository(db);
+    watchdogRepo = new WatchdogJobsRepository(db, systemClock);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
@@ -144,7 +144,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
   it("refuses a watchdog port on a different connection where the runtime and the projector are composed (workspaces-pocg.9.52, workspaces-fs3h)", () => {
     const other = createDb();
     try {
-      const foreign = new WatchdogJobsRepository(other);
+      const foreign = new WatchdogJobsRepository(other, systemClock);
       const bus = new EventBus(new SqliteRigEventLog(db));
       expect(() => composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: foreign }))
         .toThrow("WorkflowRuntime: watchdog jobs must use the same database connection as db");
@@ -311,7 +311,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
-    watchdogRepo = new WatchdogJobsRepository(db);
+    watchdogRepo = new WatchdogJobsRepository(db, systemClock);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
@@ -359,7 +359,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
   it("sends an overdue workflow when the supplied clock passes the stored deadline", async () => {
     const inst = await runtime.instantiate({ specPath, rootObjective: "clocked walk", createdBySession: "ops@rig" });
     db.prepare(`UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?`).run("2040-01-01T00:00:00.000Z", inst.entryQitemId);
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), clock: { now: () => instantOf(new Date("2040-01-01T05:00:00.000Z")) } });
+    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db, systemClock), workflowInstances: new SqliteWorkflowInstances(db), clock: { now: () => instantOf(new Date("2040-01-01T05:00:00.000Z")) } });
     expect((await policy.evaluate(jobFor(inst.instance.instanceId, true))).action).toBe("send");
   });
 
@@ -369,7 +369,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "quiet walk",
       createdBySession: "ops@rig",
     });
-    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db, systemClock), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("skip");
     if (evaluation.action !== "skip") throw new Error("expected skip");
@@ -391,7 +391,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       inst.entryQitemId,
     );
 
-    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db, systemClock), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");
@@ -418,7 +418,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     db.prepare("INSERT INTO workflow_frontier_bindings (instance_id, packet_id, step_id, created_at) VALUES (?, ?, 'bound-step', ?)").run(inst.instance.instanceId, inst.entryQitemId, new Date().toISOString());
     const bound = { step_id: "bound-step" };
     // The adapter probes its tables once, so it is built after the migration.
-    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db, systemClock), workflowInstances: new SqliteWorkflowInstances(db) });
     const stepOf = async (): Promise<unknown> => {
       const evaluation = await policy.evaluate(job());
       if (evaluation.action !== "send") throw new Error("expected a send, got " + evaluation.action);
@@ -437,7 +437,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "parity walk",
       createdBySession: "ops@rig",
     });
-    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db, systemClock), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, false));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");

@@ -8,6 +8,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { listNativeProcesses, nativeProcessListerOf, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
 import { spawnScenarioDaemon, runRig } from "./helpers/scenario-daemon.js";
@@ -88,7 +90,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     // hc's sweep reports the shell as the foreground again a moment after the agent is gone.
     await until(async () => (await foreground()) === "bash");
     expect(await foreground()).toBe("bash");
-    const observed = await observeClaudeDelivery({ target: pane, tmux: { getPanePid: (target) => new HcAdapter(must(scratch).client()).getPanePid(target) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
+    const observed = await observeClaudeDelivery({ target: pane, tmux: { getPanePid: (target) => new HcAdapter(must(scratch).client(), { clock: systemClock, monotonicClock: nodeMonotonicClock }).getPanePid(target) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
     const rows = await listNativeProcesses(createNodeProcessTable());
     const root = rows.find(row => row.pid === shellPid);
     expect(observed.state, JSON.stringify({ observed, root, children: rows.filter(row => row.ppid === shellPid || row.pgid === root?.tpgid), binding: sessions.getBindingForNode(node.id), node: must(rigs.getRig(rig.id)).nodes[0] })).toBe("idle_shell");
@@ -111,7 +113,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
       if (shellPid) {
         // Let the preserved fixture shell finish its exit/history writes before
         // the helper removes HOME. No production pane is touched by this test.
-        await new HcAdapter(must(scratch).client()).killSession(name);
+        await new HcAdapter(must(scratch).client(), { clock: systemClock, monotonicClock: nodeMonotonicClock }).killSession(name);
         await until(() => {
           try { process.kill(must(shellPid), 0); return false; } catch { return true; }
         });

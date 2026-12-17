@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { HcIdentity } from "../src/adapters/hc-identity.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcUnavailableError } from "../src/adapters/hc-client.js";
 import { classifyClaudePane, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { FakeHc, notFound, terminal } from "./helpers/hc-fake-client.js";
@@ -95,15 +97,15 @@ describe("TmuxAdapter.readPanePid", () => {
 
 describe("HcIdentity.readPanePid", () => {
   it("reads the pid of a live terminal", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(seat({ pid: 777 })))).readPanePid("t1")).resolves.toEqual({ state: "pid", pid: 777 });
+    await expect(new HcIdentity(new FakeHc(getting(seat({ pid: 777 }))), { clock: systemClock, monotonicClock: nodeMonotonicClock }).readPanePid("t1")).resolves.toEqual({ state: "pid", pid: 777 });
   });
   it("reads gone when hc says the terminal is not there, or it has finished", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).readPanePid("t1")).resolves.toEqual({ state: "gone" });
-    await expect(new HcIdentity(new FakeHc(getting(seat({ state: "finished", pid: 777, foreground: null })))).readPanePid("t1")).resolves.toEqual({ state: "gone" });
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); })), { clock: systemClock, monotonicClock: nodeMonotonicClock }).readPanePid("t1")).resolves.toEqual({ state: "gone" });
+    await expect(new HcIdentity(new FakeHc(getting(seat({ state: "finished", pid: 777, foreground: null }))), { clock: systemClock, monotonicClock: nodeMonotonicClock }).readPanePid("t1")).resolves.toEqual({ state: "gone" });
   });
   it("reads unknown when the core cannot be asked, or a live terminal shows no pid", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(() => { throw new HcUnavailableError("down"); }))).readPanePid("t1")).resolves.toEqual({ state: "unknown" });
-    for (const pid of [null, 0, -1]) await expect(new HcIdentity(new FakeHc(getting(seat({ pid })))).readPanePid("t1"), String(pid)).resolves.toEqual({ state: "unknown" });
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw new HcUnavailableError("down"); })), { clock: systemClock, monotonicClock: nodeMonotonicClock }).readPanePid("t1")).resolves.toEqual({ state: "unknown" });
+    for (const pid of [null, 0, -1]) await expect(new HcIdentity(new FakeHc(getting(seat({ pid }))), { clock: systemClock, monotonicClock: nodeMonotonicClock }).readPanePid("t1"), String(pid)).resolves.toEqual({ state: "unknown" });
   });
 });
 

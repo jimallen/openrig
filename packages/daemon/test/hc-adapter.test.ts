@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { HcCapture } from "../src/adapters/hc-capture.js";
 import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
@@ -49,7 +51,7 @@ const INHERITED_BY_DESIGN = [
 
 describe("HcAdapter", () => {
   it("refuses a client-window retarget on hc without invoking tmux", async () => {
-    const adapter = new HcAdapter(new FakeClient());
+    const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     expect(await adapter.switchClientWindow("client", mintSessionName("seat@rig"), 2)).toMatchObject({ ok: false, code: "unsupported" });
   });
 
@@ -68,7 +70,7 @@ describe("HcAdapter", () => {
   });
 
   it("the domain delivery verbs reach HcAdapter's own senders, not tmux (they delegate to the overridden sendText and sendKeys)", async () => {
-    const adapter = new HcAdapter(new FakeClient());
+    const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const seen: string[] = [];
     adapter.sendText = (target, text) => { seen.push(`text:${target}:${text}`); return Promise.resolve({ ok: true }); };
     adapter.sendKeys = (target, keys) => { seen.push(`keys:${target}:${keys.join("+")}`); return Promise.resolve({ ok: true }); };
@@ -80,7 +82,7 @@ describe("HcAdapter", () => {
   });
 
   it("the seat-identity and pane-hold verbs reach HcAdapter's own option methods, not tmux", async () => {
-    const adapter = new HcAdapter(new FakeClient());
+    const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const seen: string[] = [];
     adapter.setSessionOption = (session, key, value) => { seen.push(`set:${session}:${key}=${value}`); return Promise.resolve({ ok: true }); };
     adapter.getPaneLocalOption = (pane, option) => { seen.push(`get:${pane}:${option}`); return Promise.resolve("on"); };
@@ -103,7 +105,7 @@ describe("HcAdapter", () => {
   });
 
   it("clearSeatIdentity is best effort: a failing mark does not stop the rest, and nothing throws", async () => {
-    const adapter = new HcAdapter(new FakeClient());
+    const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const tried: string[] = [];
     adapter.setSessionOption = (_session, key) => { tried.push(key); return Promise.reject(new Error("gone")); };
     await expect(adapter.clearSeatIdentity(mintSessionName("qa@rig"))).resolves.toBeUndefined();
@@ -112,13 +114,13 @@ describe("HcAdapter", () => {
 
   it("reaches the core through each area", async () => {
     const client = new FakeClient();
-    await new HcAdapter(client).probeSession("qa@rig");
+    await new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock }).probeSession("qa@rig");
     expect(client.calls).toEqual(["terminal.get"]);
   });
 
   it("gives the lease check to launches once the guard is set", async () => {
     const client = new FakeClient();
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const guard: Partial<SeatDeliveryGuard> = { ownsLifecycle: () => false };
     adapter.deliveryGuard = guard as SeatDeliveryGuard;
     await expect(adapter.createSession("s", "/w", { OPENRIG_NODE_ID: "n" })).resolves.toMatchObject({ ok: false, code: "guard_lease_required" });
@@ -131,7 +133,7 @@ describe("HcAdapter", () => {
     const anchor = vi.spyOn(HcInput.prototype, "launchAnchor").mockReturnValue("/tmp/previous-launch.sh");
     const send = vi.spyOn(HcInput.prototype, "sendShellCommand").mockResolvedValue({ ok: true });
     try {
-      const adapter = new HcAdapter(new FakeClient());
+      const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(await adapter.createSession("s", "/w", {})).toEqual({ ok: true });
       expect(adapter.launchAnchor("s")).toBeNull();
       expect(await adapter.sendShellCommand("s", "first")).toEqual({ ok: true });
@@ -160,7 +162,7 @@ describe("HcAdapter", () => {
     const anchor = vi.spyOn(HcInput.prototype, "launchAnchor").mockReturnValue("/tmp/current-launch.sh");
     const send = vi.spyOn(HcInput.prototype, "sendShellCommand").mockResolvedValue({ ok: true });
     try {
-      const adapter = new HcAdapter(new RespawnClient());
+      const adapter = new HcAdapter(new RespawnClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(await adapter.createSession("s", "/w", {})).toMatchObject({ ok: true });
       await adapter.sendShellCommand("s", "first");
       await adapter.sendShellCommand("s", "second");
@@ -177,15 +179,15 @@ describe("HcAdapter", () => {
     const modes = vi.spyOn(HcCapture.prototype, "terminalModes");
     try {
       modes.mockResolvedValueOnce({ altScreen: false, mouse: false }).mockResolvedValueOnce({ altScreen: false, mouse: true });
-      const normal = new HcAdapter(new FakeClient());
+      const normal = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       await normal.sendShellCommand("s", "codex", undefined, { asTerminalProgram: true });
       expect(await normal.launchModeTransition("s")).toBe(true);
       modes.mockResolvedValueOnce({ altScreen: true, mouse: false }).mockResolvedValueOnce({ altScreen: true, mouse: false });
-      const alreadyAlt = new HcAdapter(new FakeClient());
+      const alreadyAlt = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       await alreadyAlt.sendShellCommand("s", "claude", undefined, { asTerminalProgram: true });
       expect(await alreadyAlt.launchModeTransition("s")).toBe(false);
       modes.mockResolvedValueOnce({ altScreen: false, mouse: true }).mockResolvedValueOnce({ altScreen: false, mouse: true });
-      const alreadyMouse = new HcAdapter(new FakeClient());
+      const alreadyMouse = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       await alreadyMouse.sendShellCommand("s", "codex", undefined, { asTerminalProgram: true });
       expect(await alreadyMouse.launchModeTransition("s")).toBe(false);
     } finally { send.mockRestore(); modes.mockRestore(); }
@@ -193,7 +195,7 @@ describe("HcAdapter", () => {
 
   it("runs a human action through the guard when there is one", async () => {
     const seen: string[] = [];
-    const adapter = new HcAdapter(new FakeClient());
+    const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const guard: Partial<SeatDeliveryGuard> = { humanInput: async (target, fn) => { seen.push(target); return fn(); } };
     adapter.deliveryGuard = guard as SeatDeliveryGuard;
     await expect(adapter.humanInput(hcTerminalName("a"), () => Promise.resolve(7))).resolves.toBe(7);
@@ -202,7 +204,7 @@ describe("HcAdapter", () => {
 
   it("answers what has no meaning on hc without touching the core", async () => {
     const client = new FakeClient();
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     await expect(adapter.setServerOption("mouse", "on")).resolves.toEqual({ ok: true });
     await expect(adapter.startServer()).resolves.toEqual({ ok: true });
     expect(adapter.peekSessionWindowSnapshot(0)).toBeNull();

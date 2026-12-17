@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { FakeHistory } from "./helpers/fake-watchdog-history.js";
 import type { WatchdogHistory } from "../src/domain/watchdog-history-log.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -55,7 +56,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    jobsRepo = new WatchdogJobsRepository(db);
+    jobsRepo = new WatchdogJobsRepository(db, systemClock);
     log = new WatchdogHistoryLog(db);
     app = buildApp({ eventBus: bus, jobsRepo, historyLog: log });
   });

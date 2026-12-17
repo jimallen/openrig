@@ -1,7 +1,7 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -52,7 +52,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     } } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     queue.attachActivityReader(session => ({ activity: session === "worker@rig" ? worker : owner, needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
-    jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
+    jobs = new WatchdogJobsRepository(db, systemClock); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
     const historyLog = new WatchdogHistoryLog(db);
     scheduler = new WatchdogScheduler({ clock: clockFrom(() => new Date()), jobsRepo: jobs, beforeTick: () => { queue.reconcileWaitReminders(); }, policyEngine: new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),

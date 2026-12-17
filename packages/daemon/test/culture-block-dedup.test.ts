@@ -11,6 +11,7 @@
 //      - literal $ sequences ($$, $&, $`, $') survive replacement unchanged;
 //      - out-of-scope malformed/unclosed culture markers are never stripped;
 //      - restoreMissingGuidance cleans stale rig culture blocks and stays cleanup-safe.
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -267,6 +268,7 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
         listFiles: (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []),
       };
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: tmuxStub({}),
         fsOps: piFs,
         stateRoot,
@@ -296,6 +298,7 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
         listFiles: (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []),
       };
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: tmuxStub({}),
         fsOps: piFs,
         stateRoot,
@@ -345,6 +348,7 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
         capturePaneContent: vi.fn(() => Promise.resolve("? for shortcuts")),
       };
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: agyTmux,
         fsOps: agyFs,
         stateRoot,
@@ -379,6 +383,7 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
         capturePaneContent: vi.fn(() => Promise.resolve("? for shortcuts")),
       };
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux: agyTmux,
         fsOps: agyFs,
         stateRoot,

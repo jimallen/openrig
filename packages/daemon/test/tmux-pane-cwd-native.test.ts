@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { must } from "./helpers/must.js";
@@ -17,7 +19,7 @@ describe.skipIf(!findHc())("hc seat paths", () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hc-cwd-"));
     const cwd = path.join(temp, "work|assets|120");
     fs.mkdirSync(cwd);
-    const adapter = new HcAdapter(scratch.client());
+    const adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     try {
       expect(await adapter.createSession("fixture", cwd)).toEqual({ ok: true });
       const terminal = await scratch.client().call<{ address: string; cols: number; rows: number }>("terminal.get", { terminal: hcTerminalName("fixture") });

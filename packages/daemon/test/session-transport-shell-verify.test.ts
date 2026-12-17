@@ -1,11 +1,11 @@
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcDelivery } from "../src/adapters/hc-delivery.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -36,7 +36,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
     fs.writeFileSync(rc, "PS1='❯ '; unset PROMPT_COMMAND; bind 'set enable-bracketed-paste on'\n");
     const db = createFullTestDb();
     try {
-      const hc = new HcAdapter(scratch.client());
+      const hc = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       await scratch.client().call("terminal.run", {
         argv: ["/bin/bash", "--noprofile", "--rcfile", rc, "-i"], name: hcTerminalName(sessionName), labels: { [SEAT_LABEL]: sessionName },
         cwd: scratch.root, no_parent: true, no_notify: true, outlive_parent: true,
@@ -54,7 +54,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName, attachmentType: "hc" });
-      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: hc, hcDelivery: new HcDelivery(hc.client, hc) });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: hc, hcDelivery: new HcDelivery(hc.client, hc, { clock: systemClock }) });
       // Hold the command in flight so there is exactly one (historical) shell prompt.
       const result = await transport.send(sessionName, "printf 'SHELL_VERIFY_RECEIPT\\n'; sleep 15", { verify: true });
       const capture = await hc.capturePaneContent(sessionName, 30);

@@ -32,6 +32,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import nodePath from "node:path";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -101,7 +102,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
     "the successor's EFFECTIVE model is the post-set-model canonical pin, and lineage survives",
     async () => {
       core = startHcScratch();
-      const realTmux = new HcAdapter(core.client());
+      const realTmux = new HcAdapter(core.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(await realTmux.listSessions(), "the private core shows no seat before this run starts one").toEqual([]);
 
       const SEAT = "dev-impl@s5f4-rig";

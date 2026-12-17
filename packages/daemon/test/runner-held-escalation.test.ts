@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-1ozn: proactive rig CoS escalation when a Pi runner holds messages behind a hung tool call (pauseReason === "runner_held").
 // Pins:
@@ -21,6 +20,7 @@ import { HookSeenStore, seatGateRoot } from "../src/adapters/hook-seen-store.js"
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { splitMarkedBlock } from "../src/adapters/seat-gate-marker.js";
 import { SeatGateStore, seatGateLogPath, type GateIntent } from "../src/adapters/seat-gate-store.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
@@ -153,8 +153,9 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       piRunner: piSeatRunner,
       db,
       rows: store,
-      hookStore: new HookSeenStore(seatGateRoot(home)),
+      hookStore: new HookSeenStore(seatGateRoot(home), systemClock),
       stateRoots: { pi: piRoot },
+      clock: systemClock,
       client: {
         call: <T,>(method: string): Promise<T> =>
           Promise.resolve((method === "terminal.get" ? terminalGetResult : terminalCaptureResult) as T),

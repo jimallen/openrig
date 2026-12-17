@@ -5,6 +5,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { HcCoreWatch, lossReason, probeCore, startCoreWithCli, type HcNotice, type HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { judgeHcVersion } from "../src/adapters/hc-version.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
@@ -37,7 +38,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
   const startWatch = (extra: Partial<ConstructorParameters<typeof HcCoreWatch>[0]> = {}) => {
     const cli = startCoreWithCli({ env: core.env });
     watch = new HcCoreWatch({
-      socketPath: core.socketPath, reconnectDelaysMs: [50, 100, 200], helloTimeoutMs: 2000,
+      socketPath: core.socketPath, clock: systemClock, reconnectDelaysMs: [50, 100, 200], helloTimeoutMs: 2000,
       startCore: async () => { starts++; await cli(); },
       onNotice: (n) => notices.push(n),
       ...extra,

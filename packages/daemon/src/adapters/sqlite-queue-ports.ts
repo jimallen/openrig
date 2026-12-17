@@ -14,6 +14,7 @@ import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
 import { SqliteQueueWakes } from "./sqlite-queue-wakes.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteWatchdogJobs } from "./sqlite-watchdog-jobs.js";
+import { systemClock } from "./system-clock.js";
 import { nodeProofFs } from "./node-proof-fs.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
@@ -132,7 +133,7 @@ export function sqliteQueuePorts(db: Database.Database): QueuePorts {
     wakes: new SqliteQueueWakes(db),
     telemetry: new SqliteQueueTransitionTelemetry(db),
     seats: new SqliteSeatReader(db),
-    watchdogJobs: new SqliteWatchdogJobs(db),
+    watchdogJobs: new SqliteWatchdogJobs(db, systemClock),
     recoveryOwner: new SqliteWaitingRecoveryOwner(db),
     proofFs: nodeProofFs,
     unitOfWork: {

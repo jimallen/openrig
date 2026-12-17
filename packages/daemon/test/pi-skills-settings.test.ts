@@ -1,5 +1,6 @@
 // workspaces-sgwi: declarative `pi.skills` in rig.yaml (Rig Spec value object + Pi runtime adapter settings.json reconciliation).
 
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -244,6 +245,7 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
       );
 
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: makeStubTmux(),
         fsOps: realFsOps(),
         stateRoot,
@@ -280,6 +282,7 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
       const sessionName = "build-impl@sgwi-rig";
 
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: makeStubTmux(),
         fsOps: realFsOps(),
         stateRoot,
@@ -308,6 +311,7 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
       fs.writeFileSync(settingsPath, original, "utf8");
 
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux: makeStubTmux(),
         fsOps: realFsOps(),
         stateRoot,
@@ -650,6 +654,7 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
 
       const skills = mustSkills(["!skills/**", "+skills/house-doctrine"]);
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: realFsOps(),
         stateRoot,
@@ -803,6 +808,7 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
 
       // 1. Real PiRuntimeAdapter with piSkillsFor omitted (this.piSkillsFor === undefined)
       const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: realFsOps(),
         stateRoot,

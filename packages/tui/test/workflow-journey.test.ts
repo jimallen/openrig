@@ -89,7 +89,7 @@ function fixture() {
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
-  const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
+  const jobs = new WatchdogJobsRepository(db, systemClock); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
   const runtime = composeWorkflowRuntime({ clock: systemClock, ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
   const projection = async () => toExecutionViewSnap(await buildExecutionView({ clock: systemClock, repository: createNodeWorkspaceRepository(), files: nodeExecutionViewFiles, sessions: new SqliteExecutionViewSessions(db), watchdogJobs: jobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, systemClock), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }));

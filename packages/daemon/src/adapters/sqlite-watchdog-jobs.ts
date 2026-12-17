@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { WatchdogJobsError, type WatchdogJob, type WatchdogPolicyName, type WatchdogJobState, type RegisterWatchdogJobInput, type EnsureAutoRegistrationInput } from "../domain/watchdog-jobs-repository.js";
-import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
+import { storedInstantOf, storedTimeOf, type Clock } from "../domain/time-values.js";
 import type { StopWatchdogJobResult, WatchdogJobs } from "../domain/watchdog-jobs.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
@@ -94,7 +94,7 @@ function detectWatchdogTable(db: Database.Database, tableName: string): boolean 
 
 export class SqliteWatchdogJobs implements WatchdogJobs {
   private readonly db: Database.Database;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   // GHOST-STAGE (e/Class-B): resolve the ARMING occupant's atom-B generation so a job carries the
   // generation that registered it. null/absent ⇒ UNKNOWN → the column stays NULL and the swap-time
   // gen predicate never matches it (never dropped on unknown). Injected in startup (SessionRegistry).
@@ -107,11 +107,11 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   private readonly hasEventsTable: boolean;
   constructor(
     db: Database.Database,
-    now: () => Date = () => new Date(),
+    clock: Clock,
     resolveOccupantGeneration?: (sessionName: string) => string | null,
   ) {
     this.db = db;
-    this.now = now;
+    this.clock = clock;
     this.resolveOccupantGeneration = resolveOccupantGeneration;
     bindSqliteConnection(this, db);
     this.hasGenColumn = detectWatchdogColumn(db, "registered_by_generation_uuid");
@@ -167,7 +167,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
         assertWatchdogRequirement(input.requiresJobId, this.getById(input.requiresJobId) !== null);
       }
       const jobId = ulid();
-      const registeredAt = this.now().toISOString();
+      const registeredAt = this.clock.now();
       // (e/Class-B): stamp the ARMING occupant's generation so a swap can drop THIS gen's armed jobs
       // (a stale wake firing into the successor's context is the ghost). NULL when unresolved/pre-063.
       const registeredByGeneration = this.hasGenColumn

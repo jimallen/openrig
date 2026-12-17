@@ -1,8 +1,7 @@
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -71,6 +70,7 @@ import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-t
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const NOT_JSON = "{not json";
 
@@ -293,7 +293,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
-    const watchdogJobsRepo = new WatchdogJobsRepository(db);
+    const watchdogJobsRepo = new WatchdogJobsRepository(db, systemClock);
     const ensureLines: string[] = [];
     const ensurer = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
     tmp = mkdtempSync(join(tmpdir(), "y1-stuck-"));
@@ -416,7 +416,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
   beforeEach(() => {
     db = memoryDb();
     repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
-    repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
+    repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, { now: () => instantOf(now) }));
     lines = [];
   });
   afterEach(() => db.close());

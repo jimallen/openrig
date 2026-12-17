@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -600,7 +601,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const piFs = { readFile: () => "{}", writeFile: () => { return; }, exists: () => true, mkdirp: () => { return; }, listFiles: () => [] };
       for (const [posture, expectedTrust] of [["full_bypass", "approve"], ["floor", "no-approve"]] as const) {
         const tmux = mockTmux();
-        const adapter = new PiRuntimeAdapter({ tmux, fsOps: piFs, stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js", sleep: async () => { await Promise.resolve(); } });
+        const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps: piFs, stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js", sleep: async () => { await Promise.resolve(); } });
         await adapter.launchHarness(binding2(posture), { name: mintSessionName("dev-pi@test-rig") });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         // RESOURCE TRUST wording: Pi's --approve/--no-approve govern resource trust, not permissions

@@ -107,11 +107,11 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      let jobs = new WatchdogJobsRepository(db);
+      let jobs = new WatchdogJobsRepository(db, systemClock);
       const original = armContinuityPolicy(CLAUDE_SEAT, jobs);
       expect(original).toHaveLength(2);
 
-      jobs = new WatchdogJobsRepository(db);
+      jobs = new WatchdogJobsRepository(db, systemClock);
       const changedInput = {
         ...CLAUDE_SEAT,
         mechanic: "new-mechanic@kernel",
@@ -131,7 +131,7 @@ describe("continuity policy materializer (S20 P4)", () => {
 
       const stoppedCutover = must(changedRows.find((job) => job.requiresJobId !== null));
       jobs.stop(stoppedCutover.jobId, "operator_stopped");
-      jobs = new WatchdogJobsRepository(db);
+      jobs = new WatchdogJobsRepository(db, systemClock);
       expect(armContinuityPolicy(changedInput, jobs).map((job) => job.jobId)).toEqual(
         changed.map((job) => job.jobId),
       );
@@ -140,7 +140,7 @@ describe("continuity policy materializer (S20 P4)", () => {
         terminalReason: "operator_stopped",
       });
 
-      jobs = new WatchdogJobsRepository(db);
+      jobs = new WatchdogJobsRepository(db, systemClock);
       const managed = armContinuityPolicy({
         ...CLAUDE_SEAT,
         compactionStrategy: "managed-compaction",
@@ -150,7 +150,7 @@ describe("continuity policy materializer (S20 P4)", () => {
       expect(jobs.listActive()).toHaveLength(1);
       expect(must(jobs.listActive()[0]).specYaml).toContain("continuity_mode: managed-compaction");
 
-      jobs = new WatchdogJobsRepository(db);
+      jobs = new WatchdogJobsRepository(db, systemClock);
       expect(armContinuityPolicy({
         ...CLAUDE_SEAT,
         compactionStrategy: "default-compaction",
@@ -161,13 +161,13 @@ describe("continuity policy materializer (S20 P4)", () => {
         { ...CLAUDE_SEAT, compactionStrategy: "handover" as const },
         { ...CLAUDE_SEAT, runtime: "codex" },
       ]) {
-        jobs = new WatchdogJobsRepository(db);
+        jobs = new WatchdogJobsRepository(db, systemClock);
         expect(armContinuityPolicy({
           ...CLAUDE_SEAT,
           compactionStrategy: "managed-compaction",
           mechanic: undefined,
         }, jobs)).toHaveLength(1);
-        jobs = new WatchdogJobsRepository(db);
+        jobs = new WatchdogJobsRepository(db, systemClock);
         expect(armContinuityPolicy(zeroJobInput, jobs)).toEqual([]);
         expect(jobs.listActive()).toEqual([]);
       }
@@ -186,14 +186,14 @@ describe("continuity policy materializer (S20 P4)", () => {
         { compactionStrategy: "handover" as const, runtime: "claude-code" },
         { compactionStrategy: "managed-compaction" as const, runtime: "codex" },
       ]) {
-        let jobs = new WatchdogJobsRepository(db);
+        let jobs = new WatchdogJobsRepository(db, systemClock);
         const original = new ContinuityPolicyMaterializer(jobs, () => watchedFilePath).arm({
           ...claudeSeat,
           sessionId: "original-session",
         });
         expect(original).toHaveLength(2);
 
-        jobs = new WatchdogJobsRepository(db);
+        jobs = new WatchdogJobsRepository(db, systemClock);
         const resolveWatchedFilePath = vi.fn(() => watchedFilePath);
         expect(new ContinuityPolicyMaterializer(jobs, resolveWatchedFilePath).arm({
           ...claudeSeat,
@@ -369,7 +369,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const jobs = new WatchdogJobsRepository(db, undefined, () => "target-generation-7");
+      const jobs = new WatchdogJobsRepository(db, systemClock, () => "target-generation-7");
       const history = new WatchdogHistoryLog(db);
       const job = jobs.register({
         policy: "context-usage-threshold",

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createSeatTerminalStatusReader } from "../src/adapters/hc-seat-terminal-status.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { deriveSeatPosture, refineSeatPosture } from "../src/domain/seat-posture.js";
 import { instantOf } from "../src/domain/time-values.js";
 
@@ -21,32 +22,32 @@ function fakeClient(reply: (params: Record<string, unknown>) => unknown) {
 describe("createSeatTerminalStatusReader", () => {
   it("asks the core for the seat's terminal by its digest name, and reads state, status and when the status began", async () => {
     const client = fakeClient(() => ({ state: "live", status: { state: "working" }, status_ms: 1_794_069_694_269, turn: 3 }));
-    const read = createSeatTerminalStatusReader(client);
+    const read = createSeatTerminalStatusReader(client, { clock: nodeMonotonicClock });
     expect(await read("build-arch@eztrack")).toEqual({ live: true, status: "working", sinceMs: 1_794_069_694_269 });
     expect(client.calls).toEqual([{ method: "terminal.get", params: { terminal: nameOf("build-arch@eztrack") } }]);
   });
 
   it("a finished terminal reads live:false; an unreported one reads status null; a missing status_ms reads null", async () => {
-    expect(await createSeatTerminalStatusReader(fakeClient(() => ({ state: "finished", status: null, status_ms: 5 })))("a@b")).toEqual({ live: false, status: null, sinceMs: 5 });
-    expect(await createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: null })))("a@b")).toEqual({ live: true, status: null, sinceMs: null });
+    expect(await createSeatTerminalStatusReader(fakeClient(() => ({ state: "finished", status: null, status_ms: 5 })), { clock: nodeMonotonicClock })("a@b")).toEqual({ live: false, status: null, sinceMs: 5 });
+    expect(await createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: null })), { clock: nodeMonotonicClock })("a@b")).toEqual({ live: true, status: null, sinceMs: null });
   });
 
   it("a status_ms that is not a finite number reads as no start time, never as one", async () => {
     for (const status_ms of ["1794069694269", null, Number.NaN, {}]) {
-      expect(await createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: "working" }, status_ms })))("a@b")).toEqual({ live: true, status: "working", sinceMs: null });
+      expect(await createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: "working" }, status_ms })), { clock: nodeMonotonicClock })("a@b")).toEqual({ live: true, status: "working", sinceMs: null });
     }
   });
 
   it("every failure is null: a refusal, a missing terminal, a core that is down", async () => {
     for (const err of [new Error("not_found"), new Error("hc core not reachable")]) {
-      expect(await createSeatTerminalStatusReader(fakeClient(() => { throw err; }))("a@b")).toBeNull();
+      expect(await createSeatTerminalStatusReader(fakeClient(() => { throw err; }), { clock: nodeMonotonicClock })("a@b")).toBeNull();
     }
   });
 
   it("a core that never answers is given up on after the timeout, whatever the client does with its own", async () => {
     const hung = fakeClient(() => new Promise(() => undefined));
     const started = Date.now();
-    expect(await createSeatTerminalStatusReader(hung, { timeoutMs: 60 })("a@b")).toBeNull();
+    expect(await createSeatTerminalStatusReader(hung, { timeoutMs: 60, clock: nodeMonotonicClock })("a@b")).toBeNull();
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
@@ -56,7 +57,7 @@ describe("createSeatTerminalStatusReader", () => {
     const on = (e: unknown) => unhandled.push(e);
     process.on("unhandledRejection", on);
     try {
-      expect(await createSeatTerminalStatusReader(late, { timeoutMs: 30 })("a@b")).toBeNull();
+      expect(await createSeatTerminalStatusReader(late, { timeoutMs: 30, clock: nodeMonotonicClock })("a@b")).toBeNull();
       await new Promise((r) => setTimeout(r, 250));
     } finally { process.off("unhandledRejection", on); }
     expect(unhandled).toEqual([]);
@@ -65,7 +66,7 @@ describe("createSeatTerminalStatusReader", () => {
   it("answers from a short cache, per seat, and asks again after it", async () => {
     let clock = 1_000;
     const client = fakeClient(() => ({ state: "live", status: { state: "working" }, status_ms: 1 }));
-    const read = createSeatTerminalStatusReader(client, { cacheMs: 5_000, now: () => clock });
+    const read = createSeatTerminalStatusReader(client, { cacheMs: 5_000, clock: { nowMs: () => clock } });
     await read("a@b"); await read("a@b"); await read("c@d");
     expect(client.calls.length).toBe(2);
     clock += 4_999; await read("a@b");
@@ -78,7 +79,7 @@ describe("createSeatTerminalStatusReader", () => {
   it("asks again at exactly the cache age (the entry is good only while younger than it)", async () => {
     let clock = 1_000;
     const client = fakeClient(() => ({ state: "live", status: { state: "working" }, status_ms: 1 }));
-    const read = createSeatTerminalStatusReader(client, { cacheMs: 5_000, now: () => clock });
+    const read = createSeatTerminalStatusReader(client, { cacheMs: 5_000, clock: { nowMs: () => clock } });
     await read("a@b");
     clock += 5_000; await read("a@b");
     expect(client.calls.length).toBe(2);
@@ -87,7 +88,7 @@ describe("createSeatTerminalStatusReader", () => {
   it("a failed read is cached too: a core that is down is asked once per cache window, not once per poll", async () => {
     let clock = 1_000;
     const client = fakeClient(() => { throw new Error("hc core not reachable"); });
-    const read = createSeatTerminalStatusReader(client, { cacheMs: 5_000, now: () => clock });
+    const read = createSeatTerminalStatusReader(client, { cacheMs: 5_000, clock: { nowMs: () => clock } });
     expect(await read("a@b")).toBeNull();
     expect(await read("a@b")).toBeNull();
     clock += 4_999; expect(await read("a@b")).toBeNull();
@@ -106,7 +107,7 @@ describe("createSeatTerminalStatusReader", () => {
     ["waiting", null],
     ["", null],
   ] as const)("workspaces-5di4: maps raw hc state %j to domain terminal activity %j across the port", async (rawState, expected) => {
-    const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawState }, status_ms: 1_794_069_694_269 })));
+    const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawState }, status_ms: 1_794_069_694_269 })), { clock: nodeMonotonicClock });
     expect(await read("a@b")).toEqual({ live: true, status: expected, sinceMs: 1_794_069_694_269 });
   });
 
@@ -120,12 +121,12 @@ describe("createSeatTerminalStatusReader", () => {
       now,
     );
     for (const rawDone of ["idle", "done", "error"]) {
-      const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawDone }, status_ms: afterMs })));
+      const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawDone }, status_ms: afterMs })), { clock: nodeMonotonicClock });
       const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", read, now);
       expect(refined, rawDone).toMatchObject({ kind: "idle", source: "hc_status", line: "idle: idle since 16:04Z (hc status)" });
     }
     for (const rawHold of ["blocked", "mystery"]) {
-      const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawHold }, status_ms: afterMs })));
+      const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawHold }, status_ms: afterMs })), { clock: nodeMonotonicClock });
       const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", read, now);
       expect(refined, rawHold).toEqual(prompt);
     }

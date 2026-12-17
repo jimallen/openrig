@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // OF-117: the workflow stores a decision rests on (the instance frontier the projector rewrites, the cached spec a projection
@@ -11,6 +10,7 @@ import { clockFrom } from "./helpers/clock-from.js";
 //
 // Deployed entrypoints: server.ts mounts routes/workflow.ts (WorkflowRuntime.listInstancesWithDeadline, specCache.listAll);
 // startup.ts runs runWorkflowBootSweep at boot; the projector reads WorkflowInstanceStore / WorkflowSpecCache by id.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -73,7 +73,7 @@ beforeEach(() => {
   const bus = new EventBus(new SqliteRigEventLog(db));
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
   queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-  watchdogRepo = new WatchdogJobsRepository(db);
+  watchdogRepo = new WatchdogJobsRepository(db, systemClock);
   runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
   tmp = mkdtempSync(join(tmpdir(), "of117-wf-"));
   specPath = join(tmp, "spec.yaml");

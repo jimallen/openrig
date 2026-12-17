@@ -19,6 +19,8 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcUnavailableError } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
@@ -63,7 +65,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
       if (!name) throw new HcUnavailableError("not asked in this test");
       return terminal({ address: params["terminal"] as string, labels: { [SEAT_LABEL]: name } });
     },
-  }));
+  }), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   let tick = 0;
   const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))),

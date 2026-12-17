@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import Database from "better-sqlite3";
-import { storedInstantMs } from "../domain/time-values.js";
+import { storedInstantMs, type Clock } from "../domain/time-values.js";
 
 /** Register `stored_instant_ms(text)`, storedInstantMs in SQL (epoch ms, NULL when unreadable), on a connection to the daemon's own
  *  database. Every factory of such a connection calls it, the read-only ones included (workspaces-6tqw), so a query ordering by a stored
@@ -37,17 +37,17 @@ export function isSqliteBusyError(err: unknown): err is Error {
  * everything but the connection that owns it; the HTTP edge only reads `snapshot()`.
  */
 export class SqliteBusyCounter {
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private count = 0;
   private lastAt: string | null = null;
 
-  constructor(now: () => Date = () => new Date()) {
-    this.now = now;
+  constructor(clock: Clock) {
+    this.clock = clock;
   }
 
   record(): void {
     this.count += 1;
-    this.lastAt = this.now().toISOString();
+    this.lastAt = this.clock.now();
   }
 
   snapshot(): { count: number; lastAt: string | null } {

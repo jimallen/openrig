@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
@@ -46,7 +48,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     migrate(db, ALL_MIGRATIONS);
     db.exec("INSERT INTO rigs(id,name) VALUES ('r','fixture')");
     guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-    adapter = new HcAdapter(core.client);
+    adapter = new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     adapter.deliveryGuard = guard;
   });
   afterAll(() => { db.close(); core.stop(); });
@@ -153,7 +155,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     const plain = await core.client.call<HcTerminal>("terminal.run", { argv: ["sleep", "120"], name: "person", no_parent: true, no_notify: true, outlive_parent: true });
     await expect(adapter.killSession(plain.address)).resolves.toMatchObject({ ok: false, code: "guard_target_unknown" });
     // Without a guard the refusal is the lifecycle's own: nothing else stands between the address and the kill.
-    await expect(new HcAdapter(core.client).killSession(plain.address)).resolves.toMatchObject({ ok: false, code: "not_a_seat" });
+    await expect(new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock }).killSession(plain.address)).resolves.toMatchObject({ ok: false, code: "not_a_seat" });
     expect((await core.client.call<HcTerminal>("terminal.get", { terminal: plain.address })).state).toBe("live");
     await core.client.call("terminal.kill", { terminal: plain.address });
   });

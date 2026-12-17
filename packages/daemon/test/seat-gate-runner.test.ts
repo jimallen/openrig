@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { PiRunnerState, RunnerRuntime } from "../src/adapters/pi-runner-protocol.js";
 import { gateLogRecord, seatGateLogPath, SeatGateStore } from "../src/adapters/seat-gate-store.js";
 import { must } from "./helpers/must.js";
@@ -25,7 +26,7 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
 
   const io = (): RunnerIo => ({
     sendRpc: (cmd) => { rpc.push(cmd); }, mirrorLine: (line) => { lines.push(line); }, mirrorAppend: () => undefined,
-    postActivity: () => undefined, writeSidecar: (state) => { sidecars.push(state); }, sessionFileExists: () => true, now: () => "2026-02-03T04:05:06Z",
+    postActivity: () => undefined, writeSidecar: (state) => { sidecars.push(state); }, sessionFileExists: () => true, clock: { now: () => parseInstant("2026-02-03T04:05:06.000Z") },
   });
   const launch = () => {
     core = new RunnerCore(io(), { sessionName: "s", launchId: "l" }, { runtime, gate: SeatGateStore.open(log, systemClock) });

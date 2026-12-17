@@ -13,6 +13,7 @@ import {
 } from "../src/adapters/pi-runner.js";
 import { PI_RUNNER_READY_MARKER, PI_RUNNER_EXIT_MARKER, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { extractPiUsageFacts } from "../src/domain/provider/pi/pi-usage-facts.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { openRouterChargeTarget } from "../src/domain/openrouter-charge.js";
 import { must } from "./helpers/must.js";
 
@@ -31,7 +32,7 @@ function fakeIo() {
     mirrorAppend: (text) => appends.push(text),
     postActivity: (payload) => { activity.push(payload); },
     writeSidecar: (state) => sidecars.push(state),
-    now: () => "2026-07-06T10:00:00Z",
+    clock: { now: () => parseInstant("2026-07-06T10:00:00.000Z") },
   };
   return { io, rpc, lines, appends, activity, sidecars };
 }
@@ -254,7 +255,7 @@ describe("RunnerCore identity + sidecar", () => {
     const { core, lines, sidecars, activity } = readyCore();
     core.handlePiExit(1);
     expect(lines.some((l) => l.startsWith(PI_RUNNER_EXIT_MARKER))).toBe(true);
-    expect(must(sidecars.at(-1)).exited).toEqual({ code: 1, at: "2026-07-06T10:00:00Z" });
+    expect(must(sidecars.at(-1)).exited).toEqual({ code: 1, at: "2026-07-06T10:00:00.000Z" });
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Stop", subtype: "pi_exited" });
   });
 
@@ -945,28 +946,30 @@ describe("prepareRunnerSidecar — the cursor survives the runner's own reset", 
 
   it("reads the prior cursor BEFORE overwriting, carries it in the pending record, returns it when resuming", () => {
     const fs = memFsOps({ [PATH]: prior });
-    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, () => "t2");
+    const t2 = parseInstant("2026-07-06T10:00:02.000Z");
+    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, { now: () => t2 });
     expect(catchUpSince).toBe("entry-42");
-    expect(JSON.parse(must(fs.files[PATH]))).toEqual({ ready: false, launchId: "launch-9", lastEntryId: "entry-42", updatedAt: "t2", seatGate: 1 });
+    expect(JSON.parse(must(fs.files[PATH]))).toEqual({ ready: false, launchId: "launch-9", lastEntryId: "entry-42", updatedAt: t2, seatGate: 1 });
   });
 
   it("fresh/fork (not resuming) returns no catch-up but still preserves the record's cursor", () => {
     const fs = memFsOps({ [PATH]: prior });
-    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", false, () => "t2");
+    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", false, { now: () => parseInstant("2026-07-06T10:00:02.000Z") });
     expect(catchUpSince).toBeUndefined();
     expect((JSON.parse(must(fs.files[PATH])) as { lastEntryId?: string }).lastEntryId).toBe("entry-42");
   });
 
   it("absent/unreadable prior sidecar -> pending without cursor, no catch-up", () => {
     const fs = memFsOps({});
-    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, () => "t2");
+    const t2 = parseInstant("2026-07-06T10:00:02.000Z");
+    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, { now: () => t2 });
     expect(catchUpSince).toBeUndefined();
-    expect(JSON.parse(must(fs.files[PATH]))).toEqual({ ready: false, launchId: "launch-9", updatedAt: "t2", seatGate: 1 });
+    expect(JSON.parse(must(fs.files[PATH]))).toEqual({ ready: false, launchId: "launch-9", updatedAt: t2, seatGate: 1 });
   });
 
   it("COMPOSED (the guard's red-green case): prior cursor -> prepare -> RunnerCore.start sends get_entries since", () => {
     const fs = memFsOps({ [PATH]: prior });
-    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, () => "t2");
+    const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, { now: () => parseInstant("2026-07-06T10:00:02.000Z") });
     const f = fakeIo();
     const core = new RunnerCore(f.io, { sessionName: SESSION, launchId: "launch-9" }, { catchUpSince });
     core.start();

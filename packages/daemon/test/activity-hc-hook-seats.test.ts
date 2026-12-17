@@ -11,6 +11,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { createSeatSelfReportReader, readPiRunnerSelfReportEvidence } from "../src/adapters/runner-self-report.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const SEAT = "node-hc-1";
@@ -178,7 +179,7 @@ describe("workspaces-adn: createSeatSelfReportReader routes each seat to its run
       runtimeOf: () => runtime,
       readFile: (path) => { read.push(path); return JSON.stringify(sidecarOf(true, NOW - 1_000)); },
       claude: (sessionName) => { claude.push(sessionName); return null; },
-      now: () => NOW,
+      clock: { now: () => instantOf(new Date(NOW)) },
     });
     return { fn, read, claude };
   }
@@ -213,7 +214,7 @@ function piReaderHarness(file: (nowMs: number) => string) {
     defaultWindowSeconds: 3,
     clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     selfReportReader: createSeatSelfReportReader({ openrigHome: "/home/x/.openrig", runtimeOf: () => "pi",
-      readFile: () => file(clock.now), claude: () => null, now: () => clock.now }),
+      readFile: () => file(clock.now), claude: () => null, clock: { now: () => instantOf(new Date(clock.now)) } }),
   });
   return { svc, db: seatDb("pi"), clock };
 }

@@ -33,6 +33,8 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
@@ -76,7 +78,7 @@ const runnable = available();
 const root = runnable ? fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-restart-native-")) : "";
 let core: HcScratch | undefined;
 const scratch = (): HcScratch => (core ??= startHcScratch());
-const host = (): HcAdapter => new HcAdapter(scratch().client());
+const host = (): HcAdapter => new HcAdapter(scratch().client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
 const terminalOf = (seat: string) => scratch().client().call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
 
 const STUB_C = `

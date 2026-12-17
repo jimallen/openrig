@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { describe, expect, it } from "vitest";
 import { classifyPiAssistantMessage, isProviderPolicyRefusal } from "../src/domain/model-error-loop-rule.js";
 import { PI_HARNESS_GUARD_POLICY_FILENAME, piHarnessGuardPolicyPath, resolvePiExtensions } from "../src/domain/provider/pi/pi-extension-policy.js";
@@ -72,7 +73,6 @@ describe("HarnessTax 2D — domain StopReason classifier (domain/model-error-loo
 
 describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recovery", () => {
   const T0 = Date.UTC(2026, 11, 4, 12, 0, 0);
-  const iso = (ms: number) => new Date(ms).toISOString();
 
   function makeRunner() {
     const rpc: Record<string, unknown>[] = [];
@@ -87,7 +87,7 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       postActivity: (p) => { activity.push(p); },
       writeSidecar: (s) => { sidecars.push(s); },
       sessionFileExists: () => true,
-      now: () => iso(clock),
+      clock: { now: () => instantOf(new Date(clock)) },
     };
     const core = new RunnerCore(io, { sessionName: "dev@rig", nodeId: "n1", generation: "g1", launchId: "l1" }, { runtime: "pi" });
     core.start();
@@ -105,7 +105,7 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
 
   it("length, empty stop, pending, and deferred never clear an active modelErrorLoop", () => {
     let t = T0;
-    const tracker = new ModelErrorLoopTracker("pi", () => { t += 1000; return iso(t); });
+    const tracker = new ModelErrorLoopTracker("pi", () => { t += 1000; return new Date(t).toISOString(); });
     const failEvent = { type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "terminated", content: [] } };
     for (let i = 0; i < 3; i++) {
       tracker.observe({ type: "agent_start" });

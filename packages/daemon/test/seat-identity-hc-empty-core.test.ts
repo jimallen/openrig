@@ -14,6 +14,8 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcUnavailableError } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
@@ -43,7 +45,7 @@ function hcHost(listing: () => ReturnType<typeof terminal>[]): HcAdapter {
   return new HcAdapter(new FakeHc({
     "terminal.list": () => ({ terminals: listing(), hidden_finished: 0 }),
     "terminal.get": () => { throw new HcUnavailableError("not asked in this test"); },
-  }));
+  }), { clock: systemClock, monotonicClock: nodeMonotonicClock });
 }
 /** OF-205 (b): a missing session is recorded when two polls in a row read it. */
 const twice = async (rec: SeatIdentityReconciler) => { await rec.reconcileAll(); await rec.reconcileAll(); };

@@ -15,6 +15,8 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { runtimeRungInventory } from "../src/domain/activity-taxonomy.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcIdentity } from "../src/adapters/hc-identity.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -80,8 +82,8 @@ describe("retired hook evidence through the real HTTP route", () => {
   it.runIf(findHc() !== null)("a differently named successor's first permission hook survives before the next sweep", async () => {
     const core = startHcScratch();
     cleanups.push(() => { core.cleanup();  return Promise.resolve(); });
-    const host = new HcAdapter(core.client());
-    const f = fixture(new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }));
+    const host = new HcAdapter(core.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
+    const f = fixture(new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS, clock: systemClock, monotonicClock: nodeMonotonicClock }));
     expect(await host.createSession(f.session.sessionName, "/tmp"), "the first occupant got a terminal").toEqual({ ok: true });
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)?.activity).toBe("idle-at-prompt");

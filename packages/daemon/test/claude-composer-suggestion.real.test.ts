@@ -11,6 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { ClaudeSeatHop, hcHopInput, type HopGuard } from "../src/adapters/seat-hops.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcClaudeComposerStyle } from "../src/adapters/hc-claude-composer-style.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { HcInput } from "../src/adapters/hc-input.js";
@@ -50,6 +51,7 @@ describe.skipIf(!HC)("Claude's faint suggestion on a real core (workspaces-6lw1)
     const db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
     hop = new ClaudeSeatHop({
       rows: store, guard, client: core.client, input: hcHopInput(new HcInput(core.client, new HcAttach(socket))),
+      clock: systemClock,
       eligibility: () => Promise.resolve({ ok: false as const, reason: "no socket" }),
       writeToSeat: () => Promise.resolve("none" as const),
       composerStyle: new HcClaudeComposerStyle(new HcViewer({ client: core.client, opener: new HcAttach(socket) })),

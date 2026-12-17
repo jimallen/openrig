@@ -1,10 +1,10 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-imsb: relayed POST /api/workflow/project stamps identity_provenance on the queue transition,
 // and lifecycleObligations / lastTransitionOf / buildExecutionView project optional identityProvenance onto
 // workflow boundary receipts and packet latest_transition (omitted when null or on pre-067 schemas).
+import { systemClock } from "../src/adapters/system-clock.js";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,7 +77,7 @@ function setupLifecycleWorld() {
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
-  const jobs = new SqliteWatchdogJobs(db);
+  const jobs = new SqliteWatchdogJobs(db, systemClock);
   queue.attachWatchdogJobsRepository(jobs);
   const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),

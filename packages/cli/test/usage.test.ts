@@ -440,6 +440,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     const { ALL_MIGRATIONS } = await import("../../daemon/src/db/all-migrations.js");
     const { SqliteEdgGraphStore } = await import("../../daemon/src/adapters/sqlite-edg-graph-store.js");
     const { graphRoutes } = await import("../../daemon/src/routes/graphs.js");
+    const { parseInstant } = await import("../../daemon/src/domain/time-values.js");
     const { validateGraph } = await import("../../daemon/src/domain/edg/edg-validator.js");
     const { Hono } = await import("hono");
 
@@ -447,7 +448,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     migrate(db, ALL_MIGRATIONS);
     const store = new SqliteEdgGraphStore(db);
     const app: InstanceType<typeof Hono> = new Hono();
-    app.route("/api/graphs", graphRoutes(store, { now: () => new Date("2026-12-15T12:00:00.000Z") }));
+    app.route("/api/graphs", graphRoutes(store, { clock: { now: () => parseInstant("2026-12-15T12:00:00.000Z") } }));
 
     const raw = { version: 1, graph_id: "e2e-g1", nodes: [{ id: "n", kind: "exec", argv: ["true"] }] };
     const checked = validateGraph(raw);

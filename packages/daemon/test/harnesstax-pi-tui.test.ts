@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import fs from "node:fs";
 import http from "node:http";
@@ -14,6 +13,8 @@ import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domai
 import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
 import { PI_CREDENTIAL_TABLE_PI_VERSIONS } from "../src/adapters/pi-readiness.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import {
   createPiTuiActivitySyncState,
   createPiTuiUsageSyncState,
@@ -652,6 +653,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       tmux,
       stateRoot,
       runnerEntryPath: "/dist/adapters/pi-runner.js",
+      clock: systemClock,
       fsOps: {
         readFile: (p) => fs.readFileSync(p, "utf8"),
         writeFile: (p, c) => { fs.mkdirSync(nodePath.dirname(p), { recursive: true }); fs.writeFileSync(p, c, "utf8"); },
@@ -719,6 +721,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
         stateRoot,
         runnerEntryPath: "/dist/adapters/pi-runner.js",
         launchMode: "tui",
+        clock: systemClock,
         tuiAssetsDir: piAssetsDir(),
         newLaunchId: () => "launch-tui-1",
       });
@@ -819,6 +822,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       stateRoot,
       runnerEntryPath: "/dist/adapters/pi-runner.js",
       launchMode: "tui",
+      clock: systemClock,
       fsOps: {
         readFile: (p) => fs.readFileSync(p, "utf8"),
         writeFile: (p, c) => { fs.writeFileSync(p, c, "utf8"); },
@@ -949,7 +953,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
           sessionName: sName,
           nodeId: nId,
           generation: liveGen,
-          now: () => now.toISOString(),
+          clock: { now: () => instantOf(now) },
           syncState,
           postActivity: async (payload) => {
             postedPayloads.push(payload);
@@ -1208,7 +1212,7 @@ const { pathToFileURL } = require("node:url");
       sessionName: sessionName("oversized-1609@demo"),
       nodeId: nodeId("n-oversized"),
       generation: "gen-oversized",
-      now: () => "2026-12-07T03:00:00Z",
+      clock: { now: () => parseInstant("2026-12-07T03:00:00.000Z") },
       syncState,
       postActivity: (payload) => {
         posted.push(payload);
@@ -1289,6 +1293,7 @@ const { pathToFileURL } = require("node:url");
     const count = await syncPiTuiActivityLog({
       activityLogPath: logPath,
       launchId: "s",
+      clock: systemClock,
       sessionName: sessionName("sym-1609@demo"),
       nodeId: nodeId("n-sym"),
       generation: "gen-sym",

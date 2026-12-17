@@ -14,6 +14,7 @@
 //   1.3 resuming an operator conversation copies it into the seat HOME without conversation_summaries.db, and the seat recalls its canary.
 //   1.4 an operator ambient skill does not reach the seat; an explicitly projected skill does.
 //   1.5 the live ~/.gemini/config of the account running the test is byte-identical before and after.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -179,6 +180,7 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
     fs.writeFileSync(path.join(skillsSrc, "proj-canary", "SKILL.md"),
       "---\nname: proj-canary\ndescription: Explicitly projected skill (dlno.6 canary).\n---\n\nThis skill was projected into the seat on purpose.\n");
     adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux, fsOps: realFsOps(), stateRoot, statusHookPath: HOOK_SCRIPT,
       operatorGeminiConfigDir: path.join(opHome, ".gemini", "config"), daemonHome: opHome,
       daemonXdgConfigHome: ie["XDG_CONFIG_HOME"], platform: "linux", perSeatHome: true,

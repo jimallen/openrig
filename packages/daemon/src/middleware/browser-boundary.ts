@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { hostname as osHostname } from "node:os";
 import type { Context, MiddlewareHandler } from "hono";
 import { detectTailscaleInterface } from "./peer-trust-gate.js";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
 
 /**
  * Browser boundary for /api/* (0.6.4). Runs once per request, before the remote
@@ -35,7 +36,7 @@ export interface BrowserBoundaryOptions {
   rediscoverAfterMs?: number;
   hostName?: () => string;
   warn?: (line: string) => void;
-  now?: () => number;
+  clock: MonotonicClock;
   /** Test hook: one call per guarded request. */
   onDecision?: ((decision: { outcome: "allow" | "refuse"; code?: BoundaryCode }) => void) | undefined;
 }
@@ -219,7 +220,6 @@ export function upgradeHostNeedsEarlyDecision(host: string | undefined | null): 
 }
 
 export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHandler {
-  const now = options.now ?? Date.now;
   const warn = options.warn ?? ((line: string) => { console.warn(line); });
   const timeoutMs = options.discoveryTimeoutMs ?? 1500;
   const rediscoverAfterMs = options.rediscoverAfterMs ?? 10_000;
@@ -248,7 +248,7 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
         // Unavailable, malformed or slow discovery never blocks loopback/IP use.
       } finally {
         if (timer) clearTimeout(timer);
-        lastDiscoveryAt = now();
+        lastDiscoveryAt = options.clock.nowMs();
         inflight = null;
       }
     })();
@@ -261,7 +261,7 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
 
   const acceptedTarget = async (hostname: string): Promise<boolean> => {
     if (knownTarget(hostname)) return true;
-    if (options.discoverSelfNames && (inflight || now() - lastDiscoveryAt >= rediscoverAfterMs)) {
+    if (options.discoverSelfNames && (inflight || options.clock.nowMs() - lastDiscoveryAt >= rediscoverAfterMs)) {
       await discover();
       return knownTarget(hostname);
     }

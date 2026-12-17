@@ -3,6 +3,7 @@ import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -212,7 +213,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       const now = new Date();
       const reset = new Date(now.getTime() + 15 * 60_000).toISOString();
       const staleAfter = new Date(now.getTime() + 30 * 60_000).toISOString();
-      repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
+      repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, { now: () => instantOf(now) }));
       const model = (seats: string[]) => () => Promise.resolve({
         bindings: [],
         signals: seats.map((seatSession) => ({

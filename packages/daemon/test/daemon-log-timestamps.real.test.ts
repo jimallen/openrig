@@ -63,9 +63,10 @@ process.on("SIGUSR2", () => { throw new Error("private-daemon-fatal-probe"); });
     const log = join(root, "forwarded.log");
     const fd = openSync(log, "a");
     const moduleUrl = pathToFileURL(resolve(daemonDist, "adapters/daemon-log-timestamps.js")).href;
+    const clockUrl = pathToFileURL(resolve(daemonDist, "adapters/system-clock.js")).href;
     const childCode = 'process.stdout.write("CHILD-OUT\\n"); process.stderr.write("CHILD-ERR\\n")';
-    const code = `import { spawn } from "node:child_process"; import { timestampDaemonOutput } from ${JSON.stringify(moduleUrl)};
-timestampDaemonOutput(process.stdout, process.stderr);
+    const code = `import { spawn } from "node:child_process"; import { timestampDaemonOutput } from ${JSON.stringify(moduleUrl)}; import { systemClock } from ${JSON.stringify(clockUrl)};
+timestampDaemonOutput(process.stdout, process.stderr, systemClock);
 const child = spawn(process.execPath, ["-e", ${JSON.stringify(childCode)}], { stdio: ["ignore", "pipe", "pipe"] });
 child.stdout.on("data", chunk => process.stdout.write(chunk)); child.stderr.on("data", chunk => process.stderr.write(chunk));
 child.on("exit", code => { process.exitCode = code ?? 1; });`;
@@ -90,9 +91,10 @@ child.on("exit", code => { process.exitCode = code ?? 1; });`;
   it("records a fatal error without changing Node's exit code or signal", async () => {
     const root = mkdtempSync(join(tmpdir(), "openrig-log-fatal-"));
     const moduleUrl = pathToFileURL(resolve(daemonDist, "adapters/daemon-log-timestamps.js")).href;
+    const clockUrl = pathToFileURL(resolve(daemonDist, "adapters/system-clock.js")).href;
     const run = async (monitor: boolean): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> => {
-      const code = `import { timestampDaemonOutput, monitorDaemonUncaughtExceptions } from ${JSON.stringify(moduleUrl)};
-const finish = timestampDaemonOutput(process.stdout, process.stderr); ${monitor ? "monitorDaemonUncaughtExceptions(finish);" : ""}
+      const code = `import { timestampDaemonOutput, monitorDaemonUncaughtExceptions } from ${JSON.stringify(moduleUrl)}; import { systemClock } from ${JSON.stringify(clockUrl)};
+const finish = timestampDaemonOutput(process.stdout, process.stderr, systemClock); ${monitor ? "monitorDaemonUncaughtExceptions(finish);" : ""}
 throw new Error("fatal-probe");`;
       const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
         cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root }, stdio: ["ignore", "pipe", "pipe"], timeout: 10_000, killSignal: "SIGKILL",
@@ -121,8 +123,9 @@ throw new Error("fatal-probe");`;
     const log = join(root, "fatal.log");
     const fd = openSync(log, "a");
     const moduleUrl = pathToFileURL(resolve(daemonDist, "adapters/daemon-log-timestamps.js")).href;
-    const code = `import { timestampDaemonOutput, monitorDaemonUncaughtExceptions } from ${JSON.stringify(moduleUrl)};
-const finish = timestampDaemonOutput(process.stdout, process.stderr);
+    const clockUrl = pathToFileURL(resolve(daemonDist, "adapters/system-clock.js")).href;
+    const code = `import { timestampDaemonOutput, monitorDaemonUncaughtExceptions } from ${JSON.stringify(moduleUrl)}; import { systemClock } from ${JSON.stringify(clockUrl)};
+const finish = timestampDaemonOutput(process.stdout, process.stderr, systemClock);
 monitorDaemonUncaughtExceptions(finish);
 process.stderr.write("partial"); throw new Error("first\\nsecond\\rthird");`;
     const child = spawn(process.execPath, ["--input-type=module", "-e", code], {

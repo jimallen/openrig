@@ -1,10 +1,10 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-vyp3: a wake whose Enter failed must not be re-pasted by an overdue boot sweep.
 // Real queue, transport and outbox use a private in-memory database and fake tmux; healthy boot is the control.
 // The separate hkrk-wake-submit-failed suite covers the wake ladder and failed-paste retry.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -79,7 +79,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", bootMode?: "health
     const store = instanceStoreOf(db);
     store.create({workflowName:"qa",workflowVersion:"1",createdBySession:"relay@test",initialFrontier:[item.qitemId],currentStepId:"work"});
     if (bootMode === "overdue") { const later = Date.now() + 6 * 3600_000; vi.useFakeTimers({toFake:["Date"]}); vi.setSystemTime(later); }
-    sweep = await runWorkflowBootSweep({instanceStore:store,queueRepo:repo,watchdogJobsRepo:new SqliteWatchdogJobs(db),clock: clockFrom(() => new Date())});
+    sweep = await runWorkflowBootSweep({instanceStore:store,queueRepo:repo,watchdogJobsRepo:new SqliteWatchdogJobs(db, systemClock),clock: clockFrom(() => new Date())});
   }
   const pastesAfterBoot = pastes.length;
   // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).

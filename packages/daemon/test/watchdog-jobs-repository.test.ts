@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -31,7 +32,7 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
       contextUsageWatchdogSchema,
       contextUsageWatchdogGenerationSchema,
     ]);
-    repo = new WatchdogJobsRepository(db);
+    repo = new WatchdogJobsRepository(db, systemClock);
   });
 
   afterEach(() => db.close());
@@ -94,7 +95,7 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
   it.each(["interval_seconds", "active_wake_interval_seconds", "delivery_retry_count"] as const)("marks damaged stored %s unavailable", (field) => {
     const full = createFullTestDb();
     try {
-      const jobs = new WatchdogJobsRepository(full);
+      const jobs = new WatchdogJobsRepository(full, systemClock);
       const job = jobs.register(validInput({ activeWakeIntervalSeconds: 30 }));
       full.prepare(`UPDATE watchdog_jobs SET ${field} = ? WHERE job_id = ?`).run(Buffer.from([1]), job.jobId);
       expect(jobs.getById(job.jobId)).toMatchObject({ numericUnavailable: { field, reason: "stored_numeric_unavailable" } });
@@ -121,7 +122,7 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
   it("refuses an unsafe delivery retry count", () => {
     const full = createFullTestDb();
     try {
-      const jobs = new WatchdogJobsRepository(full);
+      const jobs = new WatchdogJobsRepository(full, systemClock);
       const job = jobs.register(validInput());
       expect(() => { jobs.recordDeliveryRetry(job.jobId, null, "2026-01-01T00:00:00.000Z", Number.MAX_SAFE_INTEGER + 1); }).toThrow(WatchdogJobsError);
       expect(jobs.getById(job.jobId)?.deliveryRetryCount).toBeNull();
@@ -315,7 +316,7 @@ describe("WatchdogJobsRepository — generation stamps (Class-B)", () => {
     // 063 ALTERs BOTH queue_items + watchdog_jobs (one migration), so both tables must exist first.
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, watchdogJobsSchema, watchdogHistorySchema, occupantGenerationStampsSchema]);
     genBySession = new Map();
-    repo = new WatchdogJobsRepository(db, undefined, (s) => genBySession.get(s) ?? null);
+    repo = new WatchdogJobsRepository(db, systemClock, (s) => genBySession.get(s) ?? null);
   });
   afterEach(() => db.close());
 
@@ -365,7 +366,7 @@ describe("WatchdogJobsRepository — generation stamps (Class-B)", () => {
   it("pre-063 db (no gen column) degrades: register succeeds, gen NULL, drop no-ops (blast-radius containment)", () => {
     const bareDb = createDb();
     migrate(bareDb, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]); // NO 063
-    const bareRepo = new WatchdogJobsRepository(bareDb, undefined, () => "gen-x");
+    const bareRepo = new WatchdogJobsRepository(bareDb, systemClock, () => "gen-x");
     const job = bareRepo.register(input());
     expect(job.registeredByGeneration).toBeNull();
     expect(bareRepo.dropArmedByRegisteringGeneration("gen-x")).toBe(0);
@@ -381,7 +382,7 @@ describe("WatchdogJobsRepository — target-generation stamp (i-c, opt-in)", () 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, watchdogJobsSchema, watchdogHistorySchema, occupantGenerationStampsSchema, watchdogTargetGenerationSchema]);
-    repo = new WatchdogJobsRepository(db);
+    repo = new WatchdogJobsRepository(db, systemClock);
   });
   afterEach(() => db.close());
 
@@ -415,7 +416,7 @@ describe("WatchdogJobsRepository — target-generation stamp (i-c, opt-in)", () 
   it("pre-066 db (no target-gen column) degrades: register succeeds, targetGeneration NULL", () => {
     const bareDb = createDb();
     migrate(bareDb, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]); // NO 066
-    const bareRepo = new WatchdogJobsRepository(bareDb);
+    const bareRepo = new WatchdogJobsRepository(bareDb, systemClock);
     const job = bareRepo.register(input({ targetGenerationUuid: "gen-x" }));
     expect(job.targetGeneration).toBeNull(); // column absent → opt-in silently degrades to role-bound
     bareDb.close();
@@ -432,7 +433,7 @@ describe("WatchdogJobsRepository — W2c exact-tuple auto-registration", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    repo = new WatchdogJobsRepository(db);
+    repo = new WatchdogJobsRepository(db, systemClock);
   });
   afterEach(() => db.close());
 

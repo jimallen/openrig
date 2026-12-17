@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // OPR.0.4.6.WF1 FR-4 (G5): the startup resume sweep.
@@ -14,6 +13,7 @@ import { clockFrom } from "./helpers/clock-from.js";
 //   - zero in-flight instances = a no-op with no side effects;
 //   - one observable summary line naming counts.
 
+import { systemClock } from "../src/adapters/system-clock.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -109,7 +109,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
         },
       },
     });
-    watchdogRepo = new WatchdogJobsRepository(db);
+    watchdogRepo = new WatchdogJobsRepository(db, systemClock);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,

@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { activityRoutes } from "../src/routes/activity.js";
@@ -50,7 +51,7 @@ function runner(script?: (payload: Record<string, unknown>, n: number) => boolea
   const lines: string[] = [];
   const io: RunnerIo = {
     sendRpc: () => { return; }, mirrorLine: (l) => lines.push(l), mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
-    sessionFileExists: () => true, now: () => new Date(BASE).toISOString(), readFirstLine: () => HEADER,
+    sessionFileExists: () => true, clock: { now: () => instantOf(new Date(BASE)) }, readFirstLine: () => HEADER,
     postUsageFacts: async (payload) => {
       const typed = payload as { facts: unknown[] } & Record<string, unknown>;
       if (script) {

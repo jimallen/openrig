@@ -1,4 +1,3 @@
-import { systemClock } from "./system-clock.js";
 import { safeCredentialFetch } from "./verified-credential-fetch.js";
 // OPR.0.4.6.PI1 — the pane-hosted pi-runner (compiled entry in the daemon dist).
 //
@@ -49,6 +48,8 @@ import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../doma
 import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
 import { resolvePiExtensions, type PiExtensionSpec } from "../domain/provider/pi/pi-extension-policy.js";
 import { ModelErrorLoopTracker, isFinalAgentEnd } from "./pi-model-error-loop.js";
+import { systemClock } from "./system-clock.js";
+import type { Clock } from "../domain/time-values.js";
 import { PI_INCOMPLETE_CONTINUE_PROMPT, PI_TRANSPORT_CONTINUE_PROMPT, hasTransportFailureDiagnostic, transportRecoveryFor, type TransportRecoveryKind } from "./pi-transport-recovery.js";
 
 // ── Submitted input boundaries ─────────────────────────────────────────────
@@ -278,7 +279,7 @@ export interface RunnerIo {
   readSessionEntryIds?(path: string): Promise<ReadonlySet<string> | null>;
   /** hc cutover W37: tell herdr-core what the seat is doing (OSC 7501 on the pane). Absent outside an hc terminal. */
   reportHcStatus?: ((state: RunnerHcState) => void) | undefined;
-  now(): string;
+  readonly clock: Clock;
 }
 
 /** The `code` of a daemon refusal body (usage_facts_too_many, usage_body_too_large), or "http_413" when it has none. */
@@ -455,7 +456,7 @@ export class RunnerCore {
     // instance's own sidecar writes never regress it to undefined before a
     // newer entry supersedes it.
     this.lastEntryId = opts.catchUpSince;
-    this.modelErrorLoop = new ModelErrorLoopTracker(opts.runtime ?? "pi", () => this.io.now());
+    this.modelErrorLoop = new ModelErrorLoopTracker(opts.runtime ?? "pi", () => this.io.clock.now());
   }
   /** Runner readiness is the sidecar's acknowledged get_state, not RPC transport ready. */
   isReady(): boolean { return this.ready; }
@@ -605,7 +606,7 @@ export class RunnerCore {
     this.pasteLeftover = false;
     this.pasteOpen = false; // the `exited` record is the last word; an open paste cannot outlive the runner's answer
     this.io.mirrorLine(`[${this.runtime}-runner] EXITED ${this.runtime} exited (code ${String(code ?? "unknown")})`);
-    this.writeSidecar({ exited: { code, at: this.io.now() } });
+    this.writeSidecar({ exited: { code, at: this.io.clock.now() } });
     this.io.postActivity(this.activityPayload("Stop", `${this.runtime}_exited`));
   }
 
@@ -657,7 +658,7 @@ export class RunnerCore {
   /** o9o.13 + HarnessTax 2D: carry out the recovery the run that just ended called for (pi-transport-recovery.ts). */
   private recover(kind: TransportRecoveryKind): void {
     this.recoveryArmed = false;
-    const at = this.io.now();
+    const at = this.io.clock.now();
     if (kind === "connection_cap_continue") {
       this.transportRecovery = { kind, at, outcome: "resumed" };
       this.io.mirrorLine("[pi-runner] the provider closed the model connection at its 60-minute limit; OpenRig asks pi to continue the task");
@@ -696,7 +697,7 @@ export class RunnerCore {
     this.gateSends.clear();
     try { this.opts.gate?.reconcile(); } catch { this.gateWriteFailed(); }
     if (sessionFile !== expected) {
-      this.transportRecovery = { kind: "transport_reset", at: this.transportRecovery?.at ?? this.io.now(), outcome: "session_mismatch" };
+      this.transportRecovery = { kind: "transport_reset", at: this.transportRecovery?.at ?? this.io.clock.now(), outcome: "session_mismatch" };
       this.io.mirrorLine(`${PI_RUNNER_ERROR_MARKER} the restarted pi opened ${sessionFile ?? "no session file"}, not ${expected}; nothing was sent to it, relaunch the seat`);
       // Fail closed (verify-qa review of 5758abc9a, finding 2): a held message never goes into another session's history. The held blocks
       // were never admitted, so a marked one is not recorded as received; unmarked text is shown so the person can send it again.
@@ -709,7 +710,7 @@ export class RunnerCore {
       this.io.stopChild?.();
       return;
     }
-    this.transportRecovery = { kind: "transport_reset", at: this.transportRecovery?.at ?? this.io.now(), outcome: "resumed" };
+    this.transportRecovery = { kind: "transport_reset", at: this.transportRecovery?.at ?? this.io.clock.now(), outcome: "resumed" };
     this.io.mirrorLine(`[pi-runner] pi restarted on the same session (${expected})`);
     this.writeSidecar({});
     if (waiting.length > 0) { for (const held of waiting) this.handleUserBlock(held); return; }
@@ -1005,7 +1006,7 @@ export class RunnerCore {
       hookEvent: "SessionStart",
       sessionId: this.sessionId ?? "unknown",
       sessionFile: this.sessionFile ?? null,
-      occurredAt: this.io.now(),
+      occurredAt: this.io.clock.now(),
     });
   }
 
@@ -1018,7 +1019,7 @@ export class RunnerCore {
       hookEvent,
       subtype,
       ...(toolCallId ? { toolCallId } : {}),
-      occurredAt: this.io.now(),
+      occurredAt: this.io.clock.now(),
     };
   }
 
@@ -1034,9 +1035,9 @@ export class RunnerCore {
       // OF-88: the runner's turn state, for `rig send` readiness. OMP attention is NOT written here: it is display
       // evidence (the Notification hook, rig ps, the UI), never send gating.
       busy: this.streaming,
-      updatedAt: this.io.now(),
+      updatedAt: this.io.clock.now(),
       // OF-119: every write proves the runner is running; tickAlive() keeps proving it while nothing else is written.
-      aliveAt: this.io.now(),
+      aliveAt: this.io.clock.now(),
       ...(this.pasteOpen ? { pasteOpen: true } : {}),
       ...(this.pasteLeftover ? { pasteLeftover: true } : {}),
       ...(this.modelErrorLoop.current ? { modelErrorLoop: this.modelErrorLoop.current } : {}),
@@ -1258,14 +1259,14 @@ export function prepareRunnerSidecar(
   runnerStatePath: string,
   launchId: string,
   resuming: boolean,
-  now: () => string,
+  clock: Clock,
 ): { catchUpSince: string | undefined } {
   let prior: PiRunnerState | null = null;
   try {
     prior = fsOps.exists(runnerStatePath) ? parsePiRunnerState(fsOps.readFile(runnerStatePath)) : null;
   } catch { /* unreadable prior sidecar — treated as absent */ }
   try {
-    fsOps.writeFile(runnerStatePath, JSON.stringify(buildPendingRunnerState(launchId, now(), prior)));
+    fsOps.writeFile(runnerStatePath, JSON.stringify(buildPendingRunnerState(launchId, clock.now(), prior)));
   } catch { /* best-effort; the adapter pre-writes an equivalent pending record */ }
   return { catchUpSince: resuming ? prior?.lastEntryId : undefined };
 }
@@ -1275,10 +1276,10 @@ export function prepareRunnerSidecar(
  *  reader judges `aliveAt` by it and Node's timers stand still while a laptop sleeps: a plain 60 s interval would leave a
  *  healthy runner looking stale for up to 60 s after a wake, so the check notices the jump and writes at once. A runner
  *  whose event loop is blocked stops ticking, and `rig send` stops believing its last `busy` after the alive window. */
-export function startAliveTick(core: Pick<RunnerCore, "tickAlive">, everyMs: number = PI_SIDECAR_TICK_MS): ReturnType<typeof setInterval> {
-  let last = Date.now();
+export function startAliveTick(core: Pick<RunnerCore, "tickAlive">, clock: Clock, everyMs: number = PI_SIDECAR_TICK_MS): ReturnType<typeof setInterval> {
+  let last = Date.parse(clock.now());
   const timer = setInterval(() => {
-    const now = Date.now();
+    const now = Date.parse(clock.now());
     if (now - last < everyMs && now >= last) return; // a clock stepped back also writes
     last = now;
     core.tickAlive();
@@ -1401,7 +1402,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     paths.runnerStatePath,
     args.launchId,
     !!args.sessionFile,
-    () => new Date().toISOString(),
+    systemClock,
   );
 
   const endpoint = resolveActivityEndpoint(process.env);
@@ -1417,8 +1418,9 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     extraNames: args.envPassthrough,
   });
   const readMetadata = piSeatMetadataReader(args.operatorLoginDir); // workspaces-o9o.151: auth.json/models.json under the credential rule
+  const credentialNow = (): number => Date.parse(systemClock.now());
   const credentialEvidence = (): PiCredentialEvidence => piCredentialEvidence({
-    agentDir: paths.agentDir, cwd: args.cwd, env: childEnv, now: () => Date.now(), readFile: readMetadata,
+    agentDir: paths.agentDir, cwd: args.cwd, env: childEnv, now: credentialNow, readFile: readMetadata,
     statId: (file) => {
       try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }
       catch (error) { if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return "absent"; throw error; }
@@ -1439,7 +1441,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const resolvedExtensions = resolvePiExtensions(extensionSpecs, (file) => fs.existsSync(file));
   if (!resolvedExtensions.ok) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${resolvedExtensions.error}`));
-    const at = new Date().toISOString();
+    const at = systemClock.now();
     try {
       const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
       const exitedState: PiRunnerState = { ready: false, launchId: args.launchId, lastEntryId: pending?.lastEntryId, updatedAt: at, exited: { code: 127, at } };
@@ -1458,7 +1460,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     const applied = applyPiModelOverrides({ stateRoot: args.stateRoot, agentDir: paths.agentDir, overrides: args.modelOverrides });
     if (!applied.ok) {
       console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: model_overrides: ${applied.error}`));
-      const at = new Date().toISOString();
+      const at = systemClock.now();
       try {
         const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
         const exitedState: PiRunnerState = { ready: false, launchId: args.launchId, lastEntryId: pending?.lastEntryId, updatedAt: at, exited: { code: 78, at } };
@@ -1473,7 +1475,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   // (a missing operator file, a link that would dangle, a symlinked seat dir) ends the launch with the reason on the pane.
   const refuseLaunch = (message: string): void => {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${message}`));
-    const at = new Date().toISOString();
+    const at = systemClock.now();
     try {
       const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
       const exitedState: PiRunnerState = { ready: false, launchId: args.launchId, lastEntryId: pending?.lastEntryId, updatedAt: at, exited: { code: 78, at } };
@@ -1607,7 +1609,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     },
     writeSidecar: (state) => { writeSidecarAtomic(
       { writeFile: (p, c) => { fs.writeFileSync(p, c); }, rename: (a, b) => { fs.renameSync(a, b); } }, paths.runnerStatePath, state); },
-    now: () => new Date().toISOString(),
+    clock: systemClock,
     stopChild: () => { child.kill(); },
     restartChild: (sessionFile: string) => { restartPi(sessionFile); },
     sessionFileExists: (path) => fs.existsSync(path),
@@ -1652,7 +1654,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     core.handlePiLine(line);
   });
   attachStdout(child);
-  startAliveTick(core);
+  startAliveTick(core, systemClock);
   let reportedPiCapability = false;
   const attachStderr = (from: ChildProcessWithoutNullStreams) => readline.createInterface({ input: from.stderr }).on("line", (line) => {
     if (!line.trim() || replaced.has(from)) return;

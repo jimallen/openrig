@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HookSeenStore, seatGateFolder, seatGateRoot, transcriptMarkers } from "../src/adapters/hook-seen-store.js";
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { NONCE, SEAT, marker, sessionStart, stubSeat, submit, type StubSeat } from "./helpers/stub-claude-hook.js";
 import { must } from "./helpers/must.js";
@@ -17,9 +18,9 @@ function seat(): StubSeat {
   cleanups.push(() => { rmSync(home, { recursive: true, force: true }); });
   return stubSeat(home);
 }
-const storeOf = (s: StubSeat) => new HookSeenStore(seatGateRoot(s.home));
+const storeOf = (s: StubSeat) => new HookSeenStore(seatGateRoot(s.home), systemClock);
 function gateOf(s: StubSeat, nonce: string | null = NONCE) {
-  return hookSeatGate({ store: storeOf(s), nonceOf: () => nonce, transcriptsOf: () => [s.transcript], fileIncludes: () => false });
+  return hookSeatGate({ store: storeOf(s), nonceOf: () => nonce, transcriptsOf: () => [s.transcript], fileIncludes: () => false, clock: systemClock });
 }
 
 describe("the SeatGate over the seen store", () => {

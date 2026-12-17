@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-oi4t.23.98: corrupt-but-valid JSON shape pins for every RowColumnReader site
@@ -6,6 +5,7 @@ import { clockFrom } from "./helpers/clock-from.js";
 // Each test inserts syntactically valid JSON of the WRONG shape and verifies that the
 // reader routes it to the existing unreadable-row refusal (`UnreadableRowError`) or
 // listing `unreadable` mark rather than silently returning a mis-typed value.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -100,7 +100,7 @@ describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON s
   });
 
   it("sqlite-watchdog-history.ts:96 refuses non-object evaluation_notes on refuse reads and marks them in listings", () => {
-    const jobs = new SqliteWatchdogJobs(db);
+    const jobs = new SqliteWatchdogJobs(db, systemClock);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "message: m\n", targetSession: "impl@rig", registeredBySession: "cos@rig", intervalSeconds: 600 });
     const history = new SqliteWatchdogHistory(db);
     const row = history.record({ jobId: job.jobId, evaluatedAt: timeTextOf("2026-12-01T00:00:00.000Z"), outcome: "skipped", evaluationNotes: { n: 1 } });

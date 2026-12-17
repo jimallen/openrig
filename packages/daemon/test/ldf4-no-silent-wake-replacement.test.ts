@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-ldf4.3: end-to-end S4 split-brain regression + planned-handover positive control +
@@ -12,6 +11,7 @@ import { queueClock } from "./helpers/queue-clock.js";
 // Threat line: If any projection, watchdog, wake-ladder retry, or stuck-sweep path ignores
 // destination_node_id, a replacement seat reusing a removed seat's name gets silently woken
 // or misattributed for work qat8 already refused.
+import { systemClock } from "../src/adapters/system-clock.js";
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -207,7 +207,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       db,
       queueItems: ports.items,
       queueTransitions: ports.transitions,
-      watchdogJobs: new SqliteWatchdogJobs(db),
+      watchdogJobs: new SqliteWatchdogJobs(db, systemClock),
       seatActivity: { getSeatStateBySession: () => idleState(newNodeId) },
     });
     const gateJob = makePolicyJob("job-idle-gate-worker", "idle-gate-qitem", WORKER_SEAT);
@@ -364,7 +364,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       db,
       queueItems: ports.items,
       queueTransitions: ports.transitions,
-      watchdogJobs: new SqliteWatchdogJobs(db),
+      watchdogJobs: new SqliteWatchdogJobs(db, systemClock),
       seatActivity: { getSeatStateBySession: () => idleState(sameNodeId) },
     });
     const gateEval = await idlePolicy.evaluate(
@@ -457,7 +457,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       db,
       queueItems: ports.items,
       queueTransitions: ports.transitions,
-      watchdogJobs: new SqliteWatchdogJobs(db),
+      watchdogJobs: new SqliteWatchdogJobs(db, systemClock),
       seatActivity: { getSeatStateBySession: () => idleState(newNodeId) },
     });
     const gateEval = await idlePolicy.evaluate(

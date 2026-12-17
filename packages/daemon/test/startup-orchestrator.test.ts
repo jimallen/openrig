@@ -346,7 +346,7 @@ describe("StartupOrchestrator", () => {
         if (fail !== null && path === join(release, `${fail}.md`)) throw new Error("transient byte read failure");
         return readFileSync(path);
       }, writeFile: (_path: string, content: string) => { writes.push(content); }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
-      const pi = new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: io, stateRoot: root, runnerEntryPath: "/fixture" });
+      const pi = new PiRuntimeAdapter({ clock: systemClock, tmux: mockTmux(), fsOps: io, stateRoot: root, runnerEntryPath: "/fixture" });
       const adapter = mockAdapter({ deliverStartup: pi.deliverStartup.bind(pi) });
       const files: ResolvedStartupFile[] = roles.map((role) => ({ path: `${role}.md`, absolutePath: join(release, `${role}.md`), ownerRoot: release,
         orientation: "role", deliveryHint: "skill_install", required: true, appliesOn: ["fresh_start"] }));
@@ -2132,7 +2132,7 @@ describe("StartupOrchestrator", () => {
         readdir: () => [],
         listFiles: () => [],
       };
-      const agy = new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 1 });
+      const agy = new AgyRuntimeAdapter({ clock: systemClock, tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 1 });
       const launchHarness: RuntimeAdapter["launchHarness"] = (binding, options) => agy.launchHarness(binding, {
         name: mintSessionName(options.name),
         ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),
@@ -2183,10 +2183,10 @@ describe("StartupOrchestrator", () => {
       };
       const runtime = path.startsWith("pi_") ? "pi" : path.startsWith("stub_") ? "stub" : "agy";
       const actual = runtime === "pi"
-        ? new PiRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => { await Promise.resolve(); } })
+        ? new PiRuntimeAdapter({ clock: systemClock, tmux: t, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => { await Promise.resolve(); } })
         : runtime === "stub"
           ? new StubRuntimeAdapter({ tmux: t, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => { await Promise.resolve(); } })
-          : new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 5 });
+          : new AgyRuntimeAdapter({ clock: systemClock, tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 5 });
       const launchHarness: RuntimeAdapter["launchHarness"] = (binding, options) => actual.launchHarness(binding, {
         name: mintSessionName(options.name),
         ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),

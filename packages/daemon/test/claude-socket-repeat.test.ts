@@ -1,5 +1,6 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -17,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { HookSeenStore, seatGateFolder, seatGateRoot } from "../src/adapters/hook-seen-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -90,7 +92,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
       },
     };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi") },
+      db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home), systemClock), stateRoots: { pi: join(home, "pi") },
       client: fixtureClient,
       guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn(), outsideLifecycle: (_seat, fn) => fn(() => true) }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
       inbox: () => ({
@@ -98,7 +100,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
         writeToSeat: (_e, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
         transcriptOf: () => null,
       }),
-      fileIncludes: () => false, rolloutOf: () => null, now: () => now,
+      fileIncludes: () => false, rolloutOf: () => null, clock: { now: () => instantOf(new Date(now)) },
     });
     pump = new MessagePump({
       store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: store.headOf(SEAT)?.occupantGeneration ?? null }) }), held: { status: () => "held" },
@@ -114,7 +116,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     expect(result.ok).toBe(true);
   };
   /** Claude takes the queued line: the relay's hook records it, as the gate does for a line that landed. */
-  const gateRecords = () => { new HookSeenStore(seatGateRoot(home)).markReceived(SEAT, { id: ID, nonce: must(store.nonceOf(ID)) }); };
+  const gateRecords = () => { new HookSeenStore(seatGateRoot(home), systemClock).markReceived(SEAT, { id: ID, nonce: must(store.nonceOf(ID)) }); };
   /** The pump's own clock, a pass every 15 s (its pause recheck) for `ms`. */
   const run = async (ms: number) => { for (const end = now + ms; now < end;) { now += 15_000; await pump.tick(); } };
   const health = () => new SeatMessagingHealthSource(store, ports, clockFromDate(() => new Date(wall0 + (now - T0)))).coverage().flatMap((row) => ("reason" in row ? [row.reason] : []));

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
 import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
@@ -20,7 +21,7 @@ describe.skipIf(!findHc())("hc seat launch environment, read back by exact name"
   beforeAll(async () => {
     activeScratch = startHcScratch();
     scratch = activeScratch;
-    adapter = new HcAdapter(scratch.client());
+    adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     vi.stubEnv("SHELL", "/bin/sh");
     await expect(adapter.createSession("worker-long", scratch.root, {
       OPENRIG_NODE_ID: "neighbor-node", OPENRIG_SESSION_NAME: "worker-long", OPENRIG_RUNTIME: "terminal",

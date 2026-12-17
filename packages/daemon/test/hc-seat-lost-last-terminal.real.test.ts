@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
@@ -41,7 +43,7 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
   afterAll(() => { openDb?.close(); core.stop(); });
 
   it("a live terminal is not lost; after it ends, the next poll says session_missing and seat.lost reports it", async () => {
-    const rec = new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
+    const rec = new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock }), host: hostOfAdapter(new HcAdapter(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock })) });
     const store = new SqliteSeatReader(db);
     const lost = () => new SeatLostHealthSource({ clock: c1SystemClock, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null }).read();
     await rec.reconcileAll();

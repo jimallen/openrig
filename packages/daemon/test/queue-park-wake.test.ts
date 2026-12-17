@@ -1,6 +1,6 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -86,7 +86,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
         return Promise.resolve(transportResult);
       },
     });
-    jobs = new WatchdogJobsRepository(db);
+    jobs = new WatchdogJobsRepository(db, systemClock);
   });
 
   afterEach(() => db.close());

@@ -1,10 +1,11 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { classifyPaneActivity, classifyStyledFrame, probeSessionActivity } from "../src/domain/session-transport.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // verify-ops 2026-12-15: Claude 2.1.347 on hc 0.1.23, isolated private core.
@@ -58,13 +59,13 @@ function paintOpener(bytes: Buffer | null) {
 
 async function observedPaint(paint: string): Promise<string | null> {
   const source = paintOpener(Buffer.from(paint));
-  const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+  const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
   return capture.capturePaneContent("t1", 20, { escapeSequences: true });
 }
 
 describe("hc styled recheck", () => {
   it.each(["tmux", "hc"] as const)("poll and send agree on the %s adapter for matching faint text", async (kind) => {
-    const adapter = kind === "tmux" ? new TmuxAdapter(() => Promise.resolve("")) : new HcAdapter(new FakeHc({}));
+    const adapter = kind === "tmux" ? new TmuxAdapter(() => Promise.resolve("")) : new HcAdapter(new FakeHc({}), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const plain = "● Ready.\n\n❯\u00a0suggested text\n  ⏵⏵ accept edits on (shift+tab to cycle)\n";
     let styled = plain.replace("suggested text", "\x1b[2msuggested text\x1b[0m");
     const capture = kind === "tmux" ? vi.spyOn(adapter, "capturePaneContent") : vi.spyOn(HcCapture.prototype, "capturePaneContent");
@@ -86,7 +87,7 @@ describe("hc styled recheck", () => {
     const plain = fixture("draft-read.txt");
     for (const [paint, state] of [[raw, "attention"], [raw.replace("❯\u00a0x\r\n", "❯\u00a0\x1b[2mx\x1b[0m\r\n"), "agent_idle"]] as const) {
       const source = paintOpener(Buffer.from(paint));
-      const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+      const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
       const svc = new SeatStructuralActivityService({
         capturePaneContent: () => Promise.resolve(plain),
         captureStyledComposer: () => capture.capturePaneContent("t1", 20, { escapeSequences: true }),
@@ -96,7 +97,7 @@ describe("hc styled recheck", () => {
   });
   it("takes the captured first paint from an observer and detaches it", async () => {
     const source = paintOpener(Buffer.from(fixture("draft-paint.txt")));
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
     const styled = await capture.capturePaneContent("t1", 20, { escapeSequences: true });
     expect(styled).not.toBeNull();
     expect(classifyStyledFrame(styled ?? "", options).asIs).toMatchObject({ state: "attention", reason: "prompt_draft" });
@@ -122,27 +123,27 @@ describe("hc styled recheck", () => {
     ["unterminated composer", "screen\r\n❯\u00a0x"],
   ])("fails closed on %s", async (_case, paint) => {
     const source = paintOpener(Buffer.from(paint));
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     expect(source.detached()).toBe(1);
   });
 
   it("fails closed and detaches if no paint arrives", async () => {
     const source = paintOpener(null);
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     expect(source.detached()).toBe(1);
   });
 
   it("fails closed on an incomplete UTF-8 character", async () => {
     const source = paintOpener(Buffer.concat([Buffer.from("❯\u00a0"), Buffer.from([0xc3]), Buffer.from("\r\nfooter\r\n")]));
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
   });
 
   it("fails closed on an oversized paint", async () => {
     const source = paintOpener(Buffer.from(`${"x".repeat(1_000_001)}\r\n❯\u00a0x\r\n`));
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: source.opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     await new Promise<void>((resolve) => { setImmediate(resolve); });
     expect(source.detached()).toBe(1);
@@ -156,14 +157,14 @@ describe("hc styled recheck", () => {
       return Promise.resolve({ terminal: terminal(), observe: true, write: () => { return; }, resize: () => { return; },
         detach: () => { clearInterval(interval); clearTimeout(deadline); detached++; return Promise.resolve({ reason: "detached" }); } });
     } };
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 30, maxMs: 45 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 30, maxMs: 45 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     expect(detached).toBe(1);
   });
 
   it("fails closed when the observer stream is unavailable", async () => {
     const opener: HcAttachOpener = { open: () => Promise.reject(new Error("unavailable")) };
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
   });
 
@@ -173,7 +174,7 @@ describe("hc styled recheck", () => {
       setTimeout(() => { handlers.onData(Buffer.from("❯\u00a0\x1b[2mx\x1b[0m\r\n")); handlers.onEnd({ reason: "core_lost" }); }, 1);
       return Promise.resolve({ terminal: terminal(), observe: true, write: () => { return; }, resize: () => { return; }, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
     } };
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     await new Promise<void>((resolve) => { setImmediate(resolve); });
     expect(detached).toBe(1);
@@ -181,7 +182,7 @@ describe("hc styled recheck", () => {
 
   it("times out an attach that never completes", async () => {
     const opener: HcAttachOpener = { open: () => new Promise(() => { return; }) };
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
   });
 
@@ -189,7 +190,7 @@ describe("hc styled recheck", () => {
     let resolveOpen: ((attachment: HcAttachment) => void) | undefined;
     let detached = 0;
     const opener: HcAttachOpener = { open: () => new Promise((resolve) => { resolveOpen = resolve; }) };
-    const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
+    const capture = new HcCapture(new FakeHc({}), { monotonicClock: nodeMonotonicClock, paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     expect(resolveOpen).toBeDefined();
     resolveOpen?.({ terminal: terminal(), observe: true, write: () => { return; }, resize: () => { return; }, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });

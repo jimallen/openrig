@@ -25,6 +25,7 @@ import {
   type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { Clock } from "../domain/time-values.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
 export const PI_RUNNER_RUNTIMES: ReadonlySet<string> = new Set(["pi"]);
@@ -175,29 +176,28 @@ export function createSeatSelfReportReader(deps: {
   readFile: (path: string) => string;
   claude: (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null;
   codex?: (sessionName: string, seatNodeId: NodeId, nowMs: number) => ActivityEvidence | null;
-  now?: () => number;
+  clock: Clock;
 }): (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null {
-  const now = deps.now ?? Date.now;
   const lastSeq: Map<string, number> = new Map(); // per seat: strictly increasing, whatever the wall clock does
   return (sessionName, seatNodeId) => {
     const runtime = deps.runtimeOf(seatNodeId);
     let evd: ActivityEvidence | null;
     if (runtime === "codex") {
-      evd = deps.codex ? deps.codex(sessionName, seatNodeId, now()) : null;
+      evd = deps.codex ? deps.codex(sessionName, seatNodeId, Date.parse(deps.clock.now())) : null;
     } else if (runtime === "agy") {
       const { launchPath, statusPath } = agySeatPaths(nodePath.join(deps.openrigHome, "state", "agy"), sessionName);
       let launch: AgyLaunchState | null;
       let state: AgyStatusState | null;
       try { launch = parseAgyLaunchState(deps.readFile(launchPath)); } catch { launch = null; }
       try { state = parseAgyStatusState(deps.readFile(statusPath)); } catch { state = null; }
-      evd = readAgySelfReportEvidence({ state, launch, sessionName, seatNodeId, nowMs: now() });
+      evd = readAgySelfReportEvidence({ state, launch, sessionName, seatNodeId, nowMs: Date.parse(deps.clock.now()) });
     } else if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) {
       return deps.claude(sessionName, seatNodeId);
     } else {
       const { runnerStatePath } = piSeatPaths(nodePath.join(deps.openrigHome, "state", runtime), sessionName);
       let state: PiRunnerState | null;
       try { state = parsePiRunnerState(deps.readFile(runnerStatePath)); } catch { state = null; }
-      evd = readPiRunnerSelfReportEvidence({ state, runtime, sessionName, seatNodeId, nowMs: now() });
+      evd = readPiRunnerSelfReportEvidence({ state, runtime, sessionName, seatNodeId, nowMs: Date.parse(deps.clock.now()) });
     }
     if (!evd) return null;
     const key = `${evd.sourceId}\0${seatNodeId}\0${sessionName}`;

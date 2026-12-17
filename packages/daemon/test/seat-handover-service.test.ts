@@ -1,9 +1,9 @@
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
@@ -380,7 +380,7 @@ describe("SeatHandoverService", () => {
       const name = hcTerminalName("dev-impl@seat-rig");
       const identity = new HcIdentity(new FakeHc({ "terminal.get": () => respawned
         ? hcTerminal({ address: "t6", name, labels })
-        : hcTerminal({ address: "t5", name, labels: { [SEAT_LABEL]: "dev-impl@seat-rig" } }) }));
+        : hcTerminal({ address: "t5", name, labels: { [SEAT_LABEL]: "dev-impl@seat-rig" } }) }), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       listPanes.mockImplementation((target: string) => identity.listPanes(target));
       respawnPane.mockImplementation(() => { respawned = true; return Promise.resolve({ ok: false as const, code: "no_server", message: "no server running" }); });
       const result = await newService(hcTmux()).handover({ seatRef: "dev-impl@seat-rig", reason: "hc-f1", source: "fresh", operator: "orch-lead@seat-rig" });
@@ -607,7 +607,7 @@ describe("SeatHandoverService", () => {
     "keeps the role-bound watchdog baton on a distinct discovered successor when %s",
     async (initialState) => {
       const now = new Date("2026-04-24T18:30:00.000Z");
-      const jobsRepo = new WatchdogJobsRepository(db, () => now);
+      const jobsRepo = new WatchdogJobsRepository(db, { now: () => instantOf(now) });
       const autoRegistration = composeWatchdogAutoRegistration(db, {
         jobsRepo,
         settingsStore: stubOf<WatchdogSettingsStore>({
@@ -674,7 +674,7 @@ describe("SeatHandoverService", () => {
           deliver,
           clock: clockFrom(() => now),
           additionalPolicies: [composeIdleGateQitemPolicy({
-            db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
+            db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db, systemClock),
             seatActivity: { getSeatStateBySession: () => null },
           })],
         });
@@ -691,7 +691,7 @@ describe("SeatHandoverService", () => {
   it("neutralizes the retired watchdog when a real handover admits a noncanonical discovered successor", async () => {
     const now = new Date("2026-04-24T18:30:00.000Z");
     db.exec(watchdogHistorySchema.sql);
-    const jobsRepo = new WatchdogJobsRepository(db, () => now);
+    const jobsRepo = new WatchdogJobsRepository(db, { now: () => instantOf(now) });
     watchdogObserver = composeWatchdogAutoRegistration(db, {
       jobsRepo,
       settingsStore: stubOf<WatchdogSettingsStore>({
@@ -741,7 +741,7 @@ describe("SeatHandoverService", () => {
       deliver,
       clock: clockFrom(() => now),
       additionalPolicies: [composeIdleGateQitemPolicy({
-        db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
+        db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db, systemClock),
         seatActivity: { getSeatStateBySession: () => null },
       })],
     });
@@ -2043,7 +2043,7 @@ describe("SeatHandoverService", () => {
     seedSeat();
     const gen = (session: string) => sessionRegistry.currentOccupantGenerationForSession(session);
     const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration: gen });
-    const jobs = new WatchdogJobsRepository(db, undefined, gen);
+    const jobs = new WatchdogJobsRepository(db, systemClock, gen);
     queue.attachWatchdogJobsRepository(jobs);
     const row = await queue.create(stubOf<Parameters<QueueRepository["create"]>[0]>({ sourceSession: mintSessionName("orch-lead@seat-rig"), destinationSession: mintSessionName("dev-impl@seat-rig"), body: "work" }));
     queue.update(stubOf<Parameters<QueueRepository["update"]>[0]>({ qitemId: row.qitemId, actorSession: mintSessionName("dev-impl@seat-rig"), state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: check CI", wakeAfterSeconds: 1800 }));

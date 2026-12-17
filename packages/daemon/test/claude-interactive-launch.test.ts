@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
@@ -117,7 +118,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
         };
       },
     });
-    const hc = new HcAdapter(beforeForeground);
+    const hc = new HcAdapter(beforeForeground, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     try {
       await real.call("terminal.run", {
         argv: ["/bin/bash", "--noprofile", "--rcfile", rc, "-i"], env: { HOME: root }, name: hcTerminalName("early"), labels: { [SEAT_LABEL]: "early" },
@@ -133,7 +134,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
   it("starts all 36 executable/alias/function, corrected/fallback/legacy, fresh/fork/resume/restore cells", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-interactive-"));
     // The scratch core (and the interactive shells in its terminals) is armed against an owner that dies; see helpers/hc-scratch.ts.
-    const transport = new HcAdapter(activeScratch().client());
+    const transport = new HcAdapter(activeScratch().client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const fake = path.join(root, "off-path-claude"), recorder = path.join(root, "record.cjs"), cli = path.join(root, "paired-rig");
     fs.writeFileSync(recorder, `const fs = require('node:fs'); const cp = require('node:child_process');
 fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2), node:process.env.OPENRIG_NODE_ID,

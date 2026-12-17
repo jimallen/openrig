@@ -1,4 +1,5 @@
 import { queueClock } from "./helpers/queue-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ describe("watchdog job persistence port", () => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       const job = jobs.register({ policy: "periodic-reminder", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" });
       db.prepare("UPDATE watchdog_jobs SET registered_at = ?, last_evaluation_at = ? WHERE job_id = ?")
         .run("2026-01-01 00:00:00", "damaged", job.jobId);
@@ -47,7 +48,7 @@ describe("watchdog job persistence port", () => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       const transitions = { lastMeaningfulOf: () => null };
       const input = { at: queueClock(() => new Date()).now(),  qitemId: qitemId("qitem-20261126-aaaa"), blocker: null, initialSeconds: 60, maxSeconds: 600,
         message: "resume", owner: "a@rig", actor: "ops@kernel" };
@@ -68,7 +69,7 @@ describe("watchdog job persistence port", () => {
     try {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
       db.pragma("busy_timeout = 0");
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       other.exec("BEGIN IMMEDIATE");
       expect(() => jobs.register({ policy: "bad-policy", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" }))
         .toThrow(expect.objectContaining({ code: "policy_unknown" }));
@@ -87,7 +88,7 @@ describe("watchdog job persistence port", () => {
       other.pragma("busy_timeout = 0");
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
       db.exec("CREATE TABLE competing_write (value INTEGER)");
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       const find = jobs.findAutoRegistration.bind(jobs);
       let rivalError: unknown;
       vi.spyOn(jobs, "findAutoRegistration").mockImplementation((...args) => {
@@ -104,7 +105,7 @@ describe("watchdog job persistence port", () => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       const seen: boolean[] = [];
       const prepare = db.prepare.bind(db);
       vi.spyOn(db, "prepare").mockImplementation((sql) => {
@@ -121,7 +122,7 @@ describe("watchdog job persistence port", () => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       const seen: boolean[] = [];
       const eventInTxn: boolean[] = [];
       const prepare = db.prepare.bind(db);

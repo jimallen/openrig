@@ -6,6 +6,7 @@ import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { HcCapture, ObserverModeProbe } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 
 const rows = (text: string | null) => (text ?? "").split("\n").filter((line, i, all) => !(i === all.length - 1 && line === ""));
@@ -19,7 +20,7 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
 
   beforeAll(async () => {
     core.start();
-    capture = new HcCapture(core.client);
+    capture = new HcCapture(core.client, { monotonicClock: nodeMonotonicClock });
     await core.runSeat("n300@rig", `${NUMBERED(300)}; sleep 600`);
     await core.runSeat("wrap@rig", "printf 'HEAD\\n'; printf '%0500d\\n' 7; printf 'trail   \\n'; printf '   lead\\n\\nTAIL\\n'; sleep 600");
     await core.runSeat("style@rig", "printf '\\033[31mRED\\033[0m \\033[2mFAINT\\033[0m plain\\n'; sleep 600");
@@ -145,7 +146,7 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
   });
 
   it("reads null where the core is not running", async () => {
-    const gone = new HcCapture(new HcClient(`${core.root}/no-such.sock`));
+    const gone = new HcCapture(new HcClient(`${core.root}/no-such.sock`), { monotonicClock: nodeMonotonicClock });
     await expect(gone.capturePaneContent("n300@rig")).resolves.toBeNull();
     await expect(gone.capturePanesContent(["n300@rig"], 20, c1CaptureClock)).resolves.toBeNull();
   });

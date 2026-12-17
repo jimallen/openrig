@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -15,7 +16,7 @@ import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 describe.each(["sqlite", "fake"] as const)("watchdog history contract: %s", kind => {
   const db = createDb();
   migrate(db, [coreSchema, watchdogJobsSchema, watchdogHistorySchema]);
-  const jobs = new SqliteWatchdogJobs(db);
+  const jobs = new SqliteWatchdogJobs(db, systemClock);
   const makeJob = () => jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" }).jobId;
   const fake = new FakeHistory();
   const history: WatchdogHistory = kind === "sqlite" ? new SqliteWatchdogHistory(db) : fake;

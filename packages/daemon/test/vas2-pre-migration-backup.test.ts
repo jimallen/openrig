@@ -26,6 +26,7 @@ import {
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { FilePathSafetyError, PathSafety } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
@@ -178,7 +179,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
 
     const first = await createDaemon({
       dbPath,
-      preMigrationBackupNow: () => new Date("2026-12-08T15:50:00.000Z"),
+      preMigrationBackupClock: { now: () => parseInstant("2026-12-08T15:50:00.000Z") },
     });
     try {
       expect(first.preMigrationBackup.status).toBe("created");
@@ -230,7 +231,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
     logs.length = 0;
     const second = await createDaemon({
       dbPath,
-      preMigrationBackupNow: () => new Date("2026-12-08T15:51:00.000Z"),
+      preMigrationBackupClock: { now: () => parseInstant("2026-12-08T15:51:00.000Z") },
     });
     try {
       expect(second.preMigrationBackup).toEqual({ status: "skipped", reason: "no_pending_migrations" });

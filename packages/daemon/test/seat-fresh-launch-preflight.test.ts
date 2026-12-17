@@ -290,6 +290,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       fs.mkdirSync(geminiConfigDir, { recursive: true });
       fs.mkdirSync(antigravityCliDir, { recursive: true });
       const agyAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: makeNodeAgyFsOps(),
         stateRoot,
@@ -816,6 +817,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       fs.writeFileSync(badSettings, "{ broken json");
       const piSkills = normalizePiSkills(["!*", "+/tmp/skill"]) ?? [];
       const piAdapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         stateRoot: piStateRoot,
         runnerEntryPath: path.join(piStateRoot, "pi-runner.js"),
@@ -850,6 +852,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       const piStateRoot = makeTempDir("q0o2-pi-mcp-state-");
       paneCommand = "pi";
       const piAdapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         stateRoot: piStateRoot,
         runnerEntryPath: path.join(piStateRoot, "pi-runner.js"),
@@ -889,6 +892,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       fs.symlinkSync(outside, path.join(seatDir, "agent"));
       const piSkills = normalizePiSkills(["!*", "+/tmp/skill"]) ?? [];
       const piAdapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         stateRoot: piStateRoot,
         runnerEntryPath: path.join(piStateRoot, "pi-runner.js"),

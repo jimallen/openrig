@@ -220,8 +220,8 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
   const adapter: RuntimeAdapter = runtime === "codex"
     ? new CodexRuntimeAdapter({ tmux, fsOps, stateDir: stateRoot, codexHome: path.join(root, "codex-home"), sleep: () => Promise.resolve(), listProcesses: () => [] })
     : runtime === "pi"
-      ? new PiRuntimeAdapter({ tmux, fsOps, stateRoot, runnerEntryPath: path.join(root, "pi-runner.js") })
-      : new AgyRuntimeAdapter({ tmux, fsOps, stateRoot, statusHookPath: path.join(root, "agy-status-hook.sh") });
+      ? new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot, runnerEntryPath: path.join(root, "pi-runner.js") })
+      : new AgyRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot, statusHookPath: path.join(root, "agy-status-hook.sh") });
   let tokenCounter = 1;
   vi.spyOn(adapter, "launchHarness").mockImplementation(() => {
     paneCmd = runtime; // the stubbed launch leaves the runtime in the pane, as a real launch does

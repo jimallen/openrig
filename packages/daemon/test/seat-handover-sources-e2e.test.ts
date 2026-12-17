@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -60,7 +61,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const HC = findHc();
 let core: HcScratch | undefined;
 const scratch = (): HcScratch => (core ??= startHcScratch());
-const adapter = (): HcAdapter => new HcAdapter(scratch().client());
+const adapter = (): HcAdapter => new HcAdapter(scratch().client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
 
 const tempDirs: string[] = [];
 afterAll(() => {

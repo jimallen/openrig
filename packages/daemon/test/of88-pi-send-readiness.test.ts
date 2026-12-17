@@ -2,6 +2,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -64,7 +65,7 @@ describe("OF-88 runner: the sidecar carries the runner's turn state", () => {
     const sidecars: PiRunnerState[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
-      postActivity: () => undefined, writeSidecar: (s) => sidecars.push(s), now: () => "2026-10-27T10:00:00Z",
+      postActivity: () => undefined, writeSidecar: (s) => sidecars.push(s), clock: { now: () => parseInstant("2026-10-27T10:00:00.000Z") },
     };
     const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime });
     c.start();
@@ -86,7 +87,7 @@ describe("OF-88 runner: the sidecar carries the runner's turn state", () => {
     const activity: Record<string, unknown>[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
-      postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => sidecars.push(st), now: () => "2026-10-27T10:00:00Z",
+      postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => sidecars.push(st), clock: { now: () => parseInstant("2026-10-27T10:00:00.000Z") },
     };
     const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
     c.start();
@@ -140,7 +141,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
       getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(paneCommand),
     });
     const deps = {
-      tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js",
+      tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", clock: systemClock,
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p),
         writeFile: () => undefined, mkdirp: () => undefined },
     };
@@ -219,7 +220,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const activity: Record<string, unknown>[] = [];
     const core = new RunnerCore({
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
-      postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => { fs.writeFileSync(sidecarPath(), JSON.stringify(st)); }, now: () => new Date().toISOString(),
+      postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => { fs.writeFileSync(sidecarPath(), JSON.stringify(st)); }, clock: systemClock,
     }, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
     core.start();
     core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));
@@ -278,9 +279,10 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const store = new MessageStore(db);
     const hopInput = vi.fn(() => Promise.resolve({ ok: true as const }));
     const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot },
+      db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates"), systemClock), stateRoots: { pi: stateRoot },
       client: { call: () => Promise.reject(new Error("no core here")) }, guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
       inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      clock: systemClock,
     });
     const pump = new MessagePump({
       store, ports, obligations: new MessageObligations(), clock: () => Date.now(), log: () => undefined,

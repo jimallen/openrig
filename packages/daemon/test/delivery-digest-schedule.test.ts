@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { ensureDeliveryDigestSchedule } from "../src/domain/policies/delivery-digest-schedule.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -16,7 +17,7 @@ describe("delivery digest schedule", () => {
   it("reuses registrations and preserves an operator opt-out on restart", () => {
     const db = createFullTestDb();
     try {
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       ensureDeliveryDigestSchedule(jobs);
       const first = jobs.listAll();
       expect(first).toHaveLength(2);

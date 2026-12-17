@@ -15,10 +15,10 @@ describe("the slow-operation request middleware", () => {
     const requests: { site: string; durationMs: number }[] = [];
     const recorder = { recordRequest(site: string, durationMs: number): void { requests.push({ site, durationMs }); } };
     let clock = 1000;
-    const now = (): number => (clock += 5); // each now() advances 5ms → one 5ms tick brackets each request
+    const monoClock = { nowMs: (): number => (clock += 5) }; // each nowMs() advances 5ms → one 5ms tick brackets each request
 
     const app = new Hono();
-    app.use("*", createSlowOpRequestMiddleware(recorder, now));
+    app.use("*", createSlowOpRequestMiddleware(recorder, monoClock));
     app.get("/healthz", (c) => c.json({ status: "ok" }));
     // no /definitely-missing route → deterministic 404 (Hono default), never a load-dependent 200
 
@@ -36,7 +36,7 @@ describe("the slow-operation request middleware", () => {
   it("isolates a throwing request observer so the route keeps its exact successful status and body (hermetic)", async () => {
     const recorder = { recordRequest(): void { throw new Error("request observer sink failed"); } };
     const app = new Hono();
-    app.use("*", createSlowOpRequestMiddleware(recorder, () => 0));
+    app.use("*", createSlowOpRequestMiddleware(recorder, { nowMs: () => 0 }));
     app.get("/healthz", (c) => c.json({ status: "ok" }));
 
     const res = await app.request("/healthz");

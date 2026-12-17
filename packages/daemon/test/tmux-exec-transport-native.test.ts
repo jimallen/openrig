@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { must } from "./helpers/must.js";
@@ -21,7 +23,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
     scratch = activeScratch;
     root = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-exec-"));
     vi.stubEnv("SHELL", "/bin/sh");
-    const adapter = new HcAdapter(scratch.client());
+    const adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     // An unrelated seat on the same core: the listings below must show it and the operations must leave it alone.
     await adapter.createSession("anchor", root);
     const created = await adapter.createSession("seat a", root);
@@ -59,7 +61,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
     await vi.waitFor(async () => { expect((await adapter.probeSession("seat a")).state).toBe("absent"); }, { timeout: 10_000 });
     result["afterKill"] = (await adapter.listSessions()).map((s) => s.name);
     // The core is gone (nothing listens at this socket): the seat's state is unknown, not absent.
-    const unreachable = new HcAdapter(new HcClient(path.join(root, "no-core.sock")));
+    const unreachable = new HcAdapter(new HcClient(path.join(root, "no-core.sock")), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const probe = await unreachable.probeSession("seat a");
     result["noCoreProbe"] = probe.state;
     result["noCoreSessions"] = await unreachable.listSessions().then(() => "listed", (err: unknown) => (err instanceof Error ? err.message : String(err)));

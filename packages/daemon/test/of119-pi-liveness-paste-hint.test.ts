@@ -1,8 +1,8 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -36,6 +36,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { piSeatPaths, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, startAliveTick, wirePiRunnerInput, writeSidecarAtomic, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -62,7 +63,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
     const sidecars: PiRunnerState[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
-      postActivity: () => undefined, writeSidecar: (s) => sidecars.push(s), now: () => iso(clock.t),
+      postActivity: () => undefined, writeSidecar: (s) => sidecars.push(s), clock: { now: () => instantOf(new Date(clock.t)) },
     };
     const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime });
     return { c, sidecars, ready: () => { c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } })); } };
@@ -106,7 +107,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
     vi.useFakeTimers();
     try {
       const tickAlive = vi.fn();
-      const timer = startAliveTick({ tickAlive });
+      const timer = startAliveTick({ tickAlive }, systemClock);
       vi.advanceTimersByTime(10_000);
       expect(tickAlive).toHaveBeenCalledTimes(0);
       vi.setSystemTime(Date.now() + 3_600_000); // sleep: Date moved an hour, the timers did not
@@ -124,7 +125,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
     vi.useFakeTimers();
     try {
       const tickAlive = vi.fn();
-      const timer = startAliveTick({ tickAlive });
+      const timer = startAliveTick({ tickAlive }, systemClock);
       vi.advanceTimersByTime(10_000);
       vi.setSystemTime(Date.now() - 3_600_000);
       vi.advanceTimersByTime(5_000);
@@ -137,7 +138,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
     vi.useFakeTimers();
     try {
       const tickAlive = vi.fn();
-      const timer = startAliveTick({ tickAlive });
+      const timer = startAliveTick({ tickAlive }, systemClock);
       vi.advanceTimersByTime(59_999);
       expect(tickAlive).toHaveBeenCalledTimes(0);
       vi.advanceTimersByTime(1);
@@ -204,7 +205,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
       getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve("node"),
     });
     const deps = {
-      tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
+      tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", clock: { now: () => instantOf(new Date(NOW)) },
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const pi = new PiRuntimeAdapter(deps);

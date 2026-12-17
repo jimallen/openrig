@@ -22,7 +22,7 @@ import type {
   FreshLaunchPreflightTarget, FreshLaunchPreflightResult,
 } from "../domain/runtime-adapter.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
-import { instantOf } from "../domain/time-values.js";
+import type { Clock } from "../domain/time-values.js";
 import type { PiSeatLiveIdentity } from "../domain/provider/pi/pi-seat-identity.js";
 import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -106,8 +106,8 @@ export interface PiRuntimeAdapterDeps {
   piSkillsFor?: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
   /** Test seam for settings.json reconciliation I/O (defaults to realPiSettingsFs). */
   piSettingsFs?: PiSettingsFs;
-  /** The clock `sendReadiness` judges the sidecar's alive tick against (tests inject; defaults to the wall clock). */
-  now?: () => Date;
+  /** The clock `sendReadiness` judges the sidecar's alive tick against. */
+  clock: Clock;
   /** HarnessTax 3B-tui: "tui" launches interactive `pi` directly in the pane (with openrig-tui-bridge.mjs);
    *  "rpc" launches the legacy `pi-runner` wrapper. Live daemon wiring passes `resolvePiLaunchMode()` ("tui" default). */
   launchMode?: PiLaunchMode;
@@ -137,7 +137,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
   private piSkillsFor: ((sessionName: SessionName) => readonly PiSkillOverride[] | undefined) | undefined;
   private piSettingsFs: PiSettingsFs | undefined;
-  private now: () => Date;
+  private clock: Clock;
   private launchMode: PiLaunchMode;
   private tuiAssetsDir: string | undefined;
   private readSeatMcpServers: ((nodeId: NodeId) => SeatMcpSelection) | undefined;
@@ -147,7 +147,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
   constructor(deps: PiRuntimeAdapterDeps) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.usageFactsEnabled = deps.usageFactsEnabled ?? (() => false);
     this.openRouterChargeEnabled = deps.openRouterChargeEnabled ?? (() => false);
     this.envPassthroughFor = deps.envPassthroughFor ?? (() => []);
@@ -437,7 +437,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const prior = this.readRunnerState(sessionName);
     this.fs.writeFile(
       paths.runnerStatePath,
-      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior)),
+      JSON.stringify(buildPendingRunnerState(launchId, this.clock.now(), prior)),
     );
 
     const trust = piTrust(this.trustPosture, process.env, binding.launchPosture);
@@ -533,7 +533,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       // left by a runner that hung or was killed without an `exited` record; the pane can show another process, and the
       // READY line is still in scrollback, so neither makes the seat ready. A sidecar with no `aliveAt` is an older runner
       // and is believed as before (piSidecarAlive).
-      if (!piSidecarAlive(state, this.now().getTime())) {
+      if (!piSidecarAlive(state, Date.parse(this.clock.now()))) {
         return { ready: false, reason: `${this.runtime}-runner sidecar has had no alive tick for over ${String(PI_SIDECAR_ALIVE_WINDOW_MS / 1000)} s (the runner is gone or hung)`, code: "runner_stale" };
       }
       if (atShell) {
@@ -575,8 +575,9 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   sendReadiness(target: RunnerReadinessTarget): Promise<AgentActivity | null> {
     let state: PiRunnerState | null;
     try { state = this.readRunnerState(target.sessionName); } catch { return Promise.resolve(null); }
-    const nowMs = this.now().getTime();
-    const base = { evidenceSource: "runner_sidecar" as const, sampledAt: instantOf(new Date(nowMs)), evidence: null, runtime: this.runtime };
+    const sampledAt = this.clock.now();
+    const nowMs = Date.parse(sampledAt);
+    const base = { evidenceSource: "runner_sidecar" as const, sampledAt, evidence: null, runtime: this.runtime };
     // workspaces-d7l: the launch's own record, not yet replaced by its runner. Text typed now arrives before the runner reads its input,
     // split from its marker, so every direct send refuses (session-transport RUNNER_SEAM_FAILURES) until this launch's runner is ready.
     if (state && piLaunchPending(state)) return Promise.resolve({ ...base, state: "unknown", reason: RUNNER_STARTING_REASON });
@@ -604,7 +605,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const sessionFileExists = sessionFile !== null && this.fs.exists(sessionFile);
     return {
       ready: state.ready,
-      alive: piSidecarAlive(state, this.now().getTime()),
+      alive: piSidecarAlive(state, Date.parse(this.clock.now())),
       exited: state.exited !== undefined,
       sessionFile,
       sessionFileExists,
@@ -617,7 +618,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   readModelErrorLoop(sessionName: string): { observed: boolean; loop: PiModelErrorLoop | null; launchId?: string } {
     let state: PiRunnerState | null;
     try { state = this.readRunnerState(sessionName); } catch { return { observed: false, loop: null }; }
-    if (!state || !state.ready || state.exited || !piSidecarAlive(state, this.now().getTime())) return { observed: false, loop: null };
+    if (!state || !state.ready || state.exited || !piSidecarAlive(state, Date.parse(this.clock.now()))) return { observed: false, loop: null };
     const launchId = typeof state.launchId === "string" ? { launchId: state.launchId } : {};
     const l = state.modelErrorLoop as Partial<PiModelErrorLoop> | undefined;
     const isTime = (v: unknown): v is string => typeof v === "string" && Number.isFinite(Date.parse(v));

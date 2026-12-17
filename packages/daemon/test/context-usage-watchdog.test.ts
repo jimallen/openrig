@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync, readFileSync } from "node:fs";
@@ -8,6 +7,8 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
+import { instantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
@@ -66,7 +67,7 @@ describe("context-usage-threshold watchdog", () => {
         (id, node_id, generation_ordinal, generation_uuid, kind, boot_at)
        VALUES ('tenure-1', 'node-1', 1, 'gen-1', 'initial', '2026-08-28T09:00:00.000Z')`,
     ).run();
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     history = new WatchdogHistoryLog(db);
     bus = new EventBus(new SqliteRigEventLog(db));
     tmp = mkdtempSync(join(tmpdir(), "context-watchdog-"));  // workspaces-42t: mkdtemp, not a guessable name
@@ -217,7 +218,7 @@ describe("context-usage-threshold watchdog", () => {
        VALUES ('node-1', 'native-session-1', 'target@rig', 'known', ?, '2026-08-28T09:00:01.000Z')`,
     ).run(transcript);
 
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     const bound = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(bound.outcome).toMatchObject({
       action: "skip",
@@ -453,7 +454,7 @@ describe("context-usage-threshold watchdog", () => {
 
     // Daemon restart: the durable job must resolve the CURRENT generation's
     // small transcript B, never reuse predecessor transcript A (still large).
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     const below = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(below.outcome).toMatchObject({
       action: "skip",
@@ -466,12 +467,12 @@ describe("context-usage-threshold watchdog", () => {
     });
 
     writeFileSync(successorTranscript, "1234567890");
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(deliveries).toHaveLength(2);
     expect(repo.getByIdOrThrow(job.jobId).lastFiredGeneration).toBe("gen-2");
 
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     const repeat = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(repeat.outcome).toMatchObject({ action: "skip", reason: "threshold_already_fired" });
     expect(deliveries).toHaveLength(2);
@@ -494,7 +495,7 @@ describe("context-usage-threshold watchdog", () => {
 
     // A restart before the successor's first sample must wait, not measure
     // the predecessor transcript or permanently terminalize the active job.
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     const pending = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(pending.outcome).toMatchObject({
       action: "skip",
@@ -526,7 +527,7 @@ describe("context-usage-threshold watchdog", () => {
        VALUES ('node-1', 'successor-native-session', 'target@rig', 'known', ?, '2026-08-28T10:00:01.000Z')`,
     ).run(successorTranscript);
 
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     const fired = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(fired.outcome.action).toBe("send");
     expect(deliveries).toHaveLength(2);
@@ -536,7 +537,7 @@ describe("context-usage-threshold watchdog", () => {
       lastFiredGeneration: "gen-2",
     });
 
-    repo = new WatchdogJobsRepository(db, undefined, () => generation);
+    repo = new WatchdogJobsRepository(db, systemClock, () => generation);
     const repeat = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(repeat.outcome).toMatchObject({ action: "skip", reason: "threshold_already_fired" });
     expect(deliveries).toHaveLength(2);
@@ -567,7 +568,7 @@ describe("context-usage-threshold watchdog", () => {
     writeFileSync(transcript, "1234567890");
     let clockMs = Date.parse("2026-08-28T09:50:00.000Z");
     const now = () => new Date(clockMs++);
-    repo = new WatchdogJobsRepository(db, now, () => generation);
+    repo = new WatchdogJobsRepository(db, { now: () => instantOf(now()) }, () => generation);
     const prepare = register();
     const cutover = register({ requiresJobId: prepare.jobId });
     const passEngine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
@@ -655,7 +656,7 @@ describe("context-usage-threshold registration", () => {
   });
 
   function app() {
-    const jobsRepo = new WatchdogJobsRepository(db, undefined, () => "gen-1");
+    const jobsRepo = new WatchdogJobsRepository(db, systemClock, () => "gen-1");
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const historyLog = new WatchdogHistoryLog(db);
     const app: Hono<{ Variables: { eventBus: EventBus; watchdogJobsRepo: WatchdogJobsRepository; watchdogHistoryLog: WatchdogHistoryLog } }> = new Hono();

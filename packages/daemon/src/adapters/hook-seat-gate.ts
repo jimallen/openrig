@@ -11,7 +11,7 @@
 
 import fs from "node:fs";
 import { storedInstantOrNull } from "../domain/sqlite-time.js";
-import { instantOf } from "../domain/time-values.js";
+import { instantOf, type Clock } from "../domain/time-values.js";
 import type { GateLookup, GateLookupMode, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import { decideUnconfirmedBody } from "../domain/seat-messaging/unconfirmed-body-policy.js";
 export { BODY_GRACE_MS, MAX_UNCONFIRMED_RESENDS } from "../domain/seat-messaging/unconfirmed-body-policy.js";
@@ -30,13 +30,12 @@ export interface HookSeatGateDeps {
   bodyOnFile?: (path: string, bodySha256: string) => boolean | null;
   /** How long the agent's file may lag a record before the text is taken as lost. Default `BODY_GRACE_MS`. */
   bodyGraceMs?: number | undefined;
-  now?: (() => number) | undefined;
+  clock: Clock;
   /** How many times a part's record may be cleared and the part sent again for want of its text on file, before the gate stops (default `MAX_UNCONFIRMED_RESENDS`). */
   maxResends?: number | undefined;
 }
 
 export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
-  const now = deps.now ?? Date.now;
   /** null: the record stands. Otherwise what the gate says instead. */
   const bodyUnconfirmed = (seat: string, id: MessageId, nonce: string, record: SeenRecord): GateLookup | null => {
     if (record.bodySha256 === undefined || record.durable || deps.bodyOnFile === undefined) return null;
@@ -52,7 +51,7 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
     const marker = { id, nonce };
     const decision = decideUnconfirmedBody({
       evidence: unreadable ? "unreadable" : "missing",
-      delivery: { kind: "active", ageMs: now() - Date.parse(record.recordedAt), graceMs: deps.bodyGraceMs },
+      delivery: { kind: "active", ageMs: Date.parse(deps.clock.now()) - Date.parse(record.recordedAt), graceMs: deps.bodyGraceMs },
       resends: deps.store.resentOf(seat, marker), maxResends: deps.maxResends,
     });
     if (decision === "wait") return { kind: "unavailable", cause: unreadable ? "transcript_unreadable" : "body_unconfirmed" };

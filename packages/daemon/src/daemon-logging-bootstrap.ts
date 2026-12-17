@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { monitorDaemonUncaughtExceptions, timestampDaemonOutput } from "./adapters/daemon-log-timestamps.js";
+import { systemClock } from "./adapters/system-clock.js";
 
 // Only the daemon executable owns its process streams. Importers such as tests must retain theirs.
 function isDaemonEntry(): boolean {
@@ -17,6 +18,6 @@ function isDaemonEntry(): boolean {
 }
 
 if (isDaemonEntry()) {
-  const finishLine = timestampDaemonOutput(process.stdout, process.stderr);
+  const finishLine = timestampDaemonOutput(process.stdout, process.stderr, systemClock);
   monitorDaemonUncaughtExceptions(finishLine);
 }

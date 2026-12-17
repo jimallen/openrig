@@ -61,7 +61,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     queue.attachActivityReader(() => ({ activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
-    queue.attachWatchdogJobsRepository(new WatchdogJobsRepository(db));
+    queue.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, systemClock));
     stop = queue.startWaitReminders();
   });
   afterEach(() => {

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
@@ -59,7 +61,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
   it("preserves the exact trailing buffer of the pane and recovers an idle pane on output", async () => {
     const root = mkdtempSync(join(tmpdir(), "capture-hc-"));
     const client = new ReadWatchingClient(scratch.socketPath);
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const file = join(root, "seat.log");
     try {
       await catSeat("seat-a");
@@ -103,7 +105,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
     const client = new ReadWatchingClient(scratch.socketPath);
     // Exercise a nonzero capture duration, retaining the actual bytes.
     client.hold = () => 100;
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const file = join(root, "seat.log");
     const transcriptHas = (text: string) => { try { return readFileSync(file, "utf8").includes(text); } catch { return false; } };
     try {
@@ -139,7 +141,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       setTimeout(() => { slowCompleted = true; }, 4200);
       return 4200;
     };
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
     const file = store.getTranscriptPath("rig", "seat");
     try {

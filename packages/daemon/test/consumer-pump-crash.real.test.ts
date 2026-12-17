@@ -3,6 +3,7 @@
 // "agent" sees the text. What counts is that program's log.
 //
 // Boundary: the gate and hop are stubs and the seat is no real agent, so this proves the consumers' wiring and the pump, not any runtime.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -120,7 +121,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
       rows: () => on((h) => h.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Record<string, unknown>[]),
       /** A new occupant of the seat: a later launch, as `rig seat launch --fresh` registers one. */
       relaunch: () => { on((h) => { const s = new SessionRegistry(new SqliteSessionRecords(h)); forceSessionStatus(s, s.registerSession(node.id, mintSessionName(seat)).id, "running"); }); },
-      job: (input: { targetGenerationUuid?: string | null } = {}) => on((h) => new WatchdogJobsRepository(h).register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: seat }, message: "stand by" }), targetSession: seat, intervalSeconds: 60, registeredBySession: "test@rig", ...input }).jobId),
+      job: (input: { targetGenerationUuid?: string | null } = {}) => on((h) => new WatchdogJobsRepository(h, systemClock).register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: seat }, message: "stand by" }), targetSession: seat, intervalSeconds: 60, registeredBySession: "test@rig", ...input }).jobId),
     };
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;

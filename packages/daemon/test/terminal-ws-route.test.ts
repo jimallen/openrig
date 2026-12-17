@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { registerTerminalWs } from "../src/routes/terminal-ws.js";
 import { must } from "./helpers/must.js";
 
@@ -47,7 +48,7 @@ beforeAll(async () => {
     });
     await next();
   });
-  app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => { return; } }));
+  app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => { return; }, clock: nodeMonotonicClock }));
   registerTerminalWs(app, upgradeWebSocket, {});
   server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
   PORT = await listeningPort(server);
@@ -162,6 +163,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
     });
     app.use("/api/*", browserBoundary({
       webUiEnabled: true, warn: () => { return; },
+      clock: nodeMonotonicClock,
       allowedOrigins: "https://custom-dashboard.corp,https://custom-dashboard.corp:8443",
     }));
     registerTerminalWs(app, upgradeWebSocket, {});
@@ -633,7 +635,7 @@ describe("terminal WebSocket attach rejection", () => {
       });
       await next();
     });
-    app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => { return; } }));
+    app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => { return; }, clock: nodeMonotonicClock }));
     app.get("/healthz", (c) => c.text("ok"));
     registerTerminalWs(app, upgradeWebSocket, {});
     const localServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });

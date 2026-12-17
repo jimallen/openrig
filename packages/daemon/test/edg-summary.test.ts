@@ -9,6 +9,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { validateGraph } from "../src/domain/edg/edg-validator.js";
 import type { EdgGraphSnapshotWire } from "../src/edg-surface.js";
 import { graphRoutes } from "../src/routes/graphs.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { Hono } from "hono";
 
@@ -88,7 +89,7 @@ function makeSnapshot(opts: {
 
 function mountDeterministicGraphsApp(db: ReturnType<typeof createFullTestDb>, fixedNowIso: string): Hono {
   const app: Hono = new Hono();
-  app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), { now: () => new Date(fixedNowIso) }));
+  app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), { clock: { now: () => parseInstant(fixedNowIso) } }));
   return app;
 }
 

@@ -1,4 +1,4 @@
-import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { instantOf, instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
@@ -56,7 +56,6 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 
@@ -74,7 +73,7 @@ function runner(runtime: "pi" = "pi") {
   const io: RunnerIo = {
     sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
     postActivity: (p) => { activity.push(p); }, writeSidecar: (s) => { sidecars.push(s); },
-    sessionFileExists: () => true, now: () => iso(clock),
+    sessionFileExists: () => true, clock: { now: () => instantOf(new Date(clock)) },
   };
   const core = new RunnerCore(io, { sessionName: "devpi-a@some-rig", nodeId: "node-1", generation: "g1", launchId: "l1" }, { runtime });
   core.start();
@@ -419,7 +418,7 @@ describe("OF-286 a provider-rejected flag says what is wrong and what clears it"
   it("the adapter carries the reason from a live sidecar and drops one it does not know", () => {
     const live = { ready: true, updatedAt: iso(NOW - 1000), aliveAt: iso(NOW - 1000), busy: false };
     const adapterFor = (sidecar: Record<string, unknown>) => new PiRuntimeAdapter({
-      tmux: {} as TmuxAdapter, stateRoot: "/state", runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
+      tmux: {} as TmuxAdapter, stateRoot: "/state", runnerEntryPath: "/x/pi-runner.js", clock: { now: () => instantOf(new Date(NOW)) },
       fsOps: { readFile: () => JSON.stringify(sidecar), exists: () => true, writeFile: () => undefined, mkdirp: () => undefined },
     });
     expect(adapterFor({ ...live, modelErrorLoop: rejected }).modelErrorLoop("s@r")).toEqual(rejected);
@@ -457,7 +456,7 @@ describe("OF-286 the adapters read the flag only from a live sidecar", () => {
   const NOW = T0 + 3_600_000;
   const loop = { count: 4, total: 11, since: iso(NOW - 600_000), lastAt: iso(NOW - 60_000), lastError: "terminated" };
   const adapterFor = (sidecar: Record<string, unknown> | null, Adapter: AdapterClass = PiRuntimeAdapter) => new Adapter({
-    tmux: {} as TmuxAdapter, stateRoot: "/state", runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
+    tmux: {} as TmuxAdapter, stateRoot: "/state", runnerEntryPath: "/x/pi-runner.js", clock: { now: () => instantOf(new Date(NOW)) },
     fsOps: { readFile: () => JSON.stringify(sidecar), exists: () => sidecar !== null, writeFile: () => undefined, mkdirp: () => undefined },
   });
   const live = { ready: true, updatedAt: iso(NOW - 1000), aliveAt: iso(NOW - 1000), busy: true };
@@ -659,7 +658,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     for (const [Adapter, name] of [[PiRuntimeAdapter, "pi"]] as [AdapterClass, string][]) {
       const stateRoot = join(home, name);
       write(stateRoot, "a@r", true); write(stateRoot, "b@r", false);
-      const a = new Adapter({ tmux: {} as TmuxAdapter, stateRoot, runnerEntryPath: "/x", now: () => NOW,
+      const a = new Adapter({ tmux: {} as TmuxAdapter, stateRoot, runnerEntryPath: "/x", clock: { now: () => instantOf(NOW) },
         fsOps: { readFile: (p: string) => readFileSync(p, "utf-8"), exists: () => true, writeFile: () => undefined, mkdirp: () => undefined } });
       expect(await a.sendReadiness({ sessionName: "a@r", nodeId: null }), name).toEqual(await a.sendReadiness({ sessionName: "b@r", nodeId: null }));
       expect(a.modelErrorLoop("a@r"), name).not.toBeNull();

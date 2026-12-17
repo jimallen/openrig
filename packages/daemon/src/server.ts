@@ -41,6 +41,7 @@ import type { RigRecords } from "./domain/rig-records.js";
 import type { SessionRegistry } from "./domain/session-registry.js";
 import type { DaemonLifecycle } from "./domain/daemon-lifecycle.js";
 import type { BootEpoch } from "./domain/time-values.js";
+import { nodeMonotonicClock } from "./adapters/node-monotonic-clock.js";
 import type { EventBus } from "./domain/event-bus.js";
 import type { NodeLauncher } from "./domain/node-launcher.js";
 import type { FreshSeatTerminalDefaults } from "./domain/terminal/fresh-seat-terminal-defaults.js";
@@ -1006,7 +1007,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // middleware contract is unit-tested hermetically and this line is the pinned enable path. Registered
   // only when a recorder is wired (production); measurement-only + isolated (a throw never becomes a 500).
   if (deps.slowOpRecorder?.recordRequest) {
-    app.use("*", createSlowOpRequestMiddleware(deps.slowOpRecorder));
+    app.use("*", createSlowOpRequestMiddleware(deps.slowOpRecorder, nodeMonotonicClock));
   }
 
   // Browser boundary: target name and browser Origin, checked once per /api request
@@ -1017,6 +1018,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     allowedHosts: process.env["OPENRIG_ALLOWED_HOSTS"],
     discoverSelfNames: deps.selfNameDiscovery,
     onDecision: deps.browserBoundaryObserver,
+    clock: nodeMonotonicClock,
   }));
 
   // OPR.0.4.6.MH2 FR-2/FR-7 — the single-host READ-THROUGH edge (the read
@@ -1216,6 +1218,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
   app.route("/api/graphs", graphRoutes(deps.edgGraphStore ?? new SqliteEdgGraphStore(rigDb), {
+    clock: systemClock,
     resolveSessionCodeMode: (ownerSession) => resolveSessionCodeModeForEdg(rigDb, ownerSession),
   }));
   app.route("/api/telemetry", telemetryRoutes({

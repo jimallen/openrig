@@ -24,7 +24,7 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { setContextValue } from "./helpers/context.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
-import { instantOf } from "../src/domain/time-values.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
@@ -183,7 +183,7 @@ function runner(opts: { usageFacts?: boolean; runtime?: "pi"; header?: string | 
   const rpc: Record<string, unknown>[] = [];
   const io: RunnerIo = {
     sendRpc: (cmd) => rpc.push(cmd), mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
-    sessionFileExists: () => true, now: () => at(0),
+    sessionFileExists: () => true, clock: { now: () => parseInstant(at(0)) },
     postUsageFacts: (payload) => { posted.push(payload as Record<string, unknown> & { facts: { entryId: string; origin: string }[] }); return Promise.resolve(opts.accept ? opts.accept() : true); },
     readFirstLine: () => (opts.header === undefined ? HEADER() : typeof opts.header === "function" ? opts.header() : opts.header),
   };
@@ -466,7 +466,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
     hono.route("/api/activity", activityRoutes);
     const io: RunnerIo = {
       sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
-      sessionFileExists: () => true, now: () => at(0), readFirstLine: header,
+      sessionFileExists: () => true, clock: { now: () => parseInstant(at(0)) }, readFirstLine: header,
       readSessionEntryIds: async () => { parentReads.n += 1; return parentIds(); },
       postUsageFacts: async (payload) => (await hono.request("/api/activity/pi-usage", {
         method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(payload) })).ok,

@@ -18,6 +18,7 @@ import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { probeSessionActivity } from "../src/domain/session-transport.js";
 import { probePresence, classifySessionLiveness } from "../src/domain/session-liveness.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -63,7 +64,7 @@ describe("probePresence", () => {
 });
 
 describe("the real hc adapter aimed at a socket nobody listens on", () => {
-  const adapter = new HcAdapter(new HcClient("/nonexistent/hc-core.sock"));
+  const adapter = new HcAdapter(new HcClient("/nonexistent/hc-core.sock"), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   it("probeSession says transport_unavailable, and the decision readings are unknown and unreadable, never absent and dead", async () => {
     expect(await adapter.probeSession("seat@rig")).toMatchObject({ state: "transport_unavailable" });
     expect(await probePresence(adapter, hostOf(adapter), "seat@rig")).toBe("unknown");

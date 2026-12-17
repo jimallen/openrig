@@ -1,6 +1,7 @@
 // OF-200: an hc seat's agent is its terminal's own program, so the end of a runner IS the end of its terminal and readiness can no longer see
 // "the pane is back at a shell". These rows pin the one answer the three runner adapters (Pi / OMP, stub, PDA) give for that: `runner_exited`, read
 // only from an hc host that positively says the terminal is absent, and the old answer everywhere else.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import type { SessionProbe } from "../src/adapters/tmux.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "../src/adapters/runner-terminal-ended.js";
@@ -54,7 +55,7 @@ function endedTmux(kind: "tmux" | "hc", probe: SessionProbe): TmuxAdapter {
 const noFiles = { readFile: () => { throw new Error("ENOENT"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
 
 describe.each([
-  ["Pi", (tmux: TmuxAdapter) => new PiRuntimeAdapter({ tmux, fsOps: stubOf<ConstructorParameters<typeof PiRuntimeAdapter>[0]["fsOps"]>(noFiles), stateRoot: "/state", runnerEntryPath: "/r.js", sleep: () => Promise.resolve() }), "pi-runner exited: its terminal has ended"],
+  ["Pi", (tmux: TmuxAdapter) => new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps: stubOf<ConstructorParameters<typeof PiRuntimeAdapter>[0]["fsOps"]>(noFiles), stateRoot: "/state", runnerEntryPath: "/r.js", sleep: () => Promise.resolve() }), "pi-runner exited: its terminal has ended"],
   ["stub", (tmux: TmuxAdapter) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ ...noFiles, exists: () => true, readFile: () => JSON.stringify({ ready: true }) }) }), "stub-runner exited: its terminal has ended"],
 ] as const)("%s checkReady when the runner's terminal has finished", (_name, make, reason) => {
   const binding = stubOf<NodeBinding>({ tmuxSession: mintSessionName("dev@rig"), cwd: "/work" });

@@ -1,4 +1,5 @@
 // Real create/unpack/materialization and runtime projection; no native provider.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,7 +32,6 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const skill = (id: string) => `---\nname: ${id}\ndescription: A portable test skill\n---\n\nRead references/example.md and run scripts/helper.sh.\n`;
 const rigYaml = `version: "0.2"
@@ -147,7 +147,7 @@ describe("bundle-local skills", () => {
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) throw new Error(JSON.stringify(resolved));
     const tmux = {} as TmuxAdapter; // project() must not launch or contact a provider
-    const pi = new PiRuntimeAdapter({ tmux, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
+    const pi = new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
     const adapters: RuntimeAdapter[] = [new ClaudeCodeAdapter({ tmux, fsOps }), new CodexRuntimeAdapter({ tmux, fsOps }), pi];
     for (const adapter of adapters) {
       const member = { ...must(must(rig.pods[0]).members[0]), runtime: adapter.runtime, cwd };
@@ -211,7 +211,7 @@ describe("bundle-local skills", () => {
       const resolved = resolveAgentRef("local:agents/worker", installed, fsOps);
       if (!resolved.ok) throw new Error(JSON.stringify(resolved));
       const tmux = {} as TmuxAdapter;
-      const pi = new PiRuntimeAdapter({ tmux, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
+      const pi = new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
       for (const adapter of [new ClaudeCodeAdapter({ tmux, fsOps }), new CodexRuntimeAdapter({ tmux, fsOps }), pi]) {
         const cwd = path.join(root, `work-${adapter.runtime}`);
         fs.mkdirSync(cwd);
@@ -275,7 +275,7 @@ describe("bundle-local skills", () => {
         profileName: "default", member: must(must(rig.pods[0]).members[0]), pod: must(rig.pods[0]), rig, specRoot, homedir: path.join(root, "home") });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       if (!result.ok) throw new Error(result.errors.join("; "));
-      const pi = new PiRuntimeAdapter({ tmux: {} as TmuxAdapter, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
+      const pi = new PiRuntimeAdapter({ clock: systemClock, tmux: {} as TmuxAdapter, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
       const binding = { tmuxSession: "worker@portable", cwd: path.join(root, "work") } as NodeBinding;
       const target = path.dirname(must(pi.skillTargetPath(binding.tmuxSession, "portable")));
       const project = async (classification: string) => {
@@ -318,7 +318,7 @@ describe("bundle-local skills", () => {
     const cwd = path.join(root, "work");
     fs.mkdirSync(cwd, { recursive: true });
     const tmux = {} as TmuxAdapter;
-    const pi = new PiRuntimeAdapter({ tmux, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
+    const pi = new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
     for (const adapter of [new ClaudeCodeAdapter({ tmux, fsOps }), new CodexRuntimeAdapter({ tmux, fsOps }), pi] as RuntimeAdapter[]) {
       // Claude and Codex discovery scans the catalog, so the profile selects the dirty skill by name. Pi discovers
       // only its bundle, so there the System World selects it.
@@ -425,7 +425,7 @@ describe("bundle-local skills", () => {
   });
 
   it("names the Pi seat target even when a Claude copy already exists", () => {
-    const pi = new PiRuntimeAdapter({ tmux: {} as TmuxAdapter, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
+    const pi = new PiRuntimeAdapter({ clock: systemClock, tmux: {} as TmuxAdapter, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
     write("work/.claude/skills/portable/SKILL.md", skill("portable"));
     expect(pi.skillTargetPath(null, "portable")).toBeNull();
     expect(pi.skillTargetPath(mintSessionName("worker@portable"), "portable"))

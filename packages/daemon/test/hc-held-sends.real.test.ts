@@ -14,6 +14,8 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { HcDelivery, isBlindRetrySafe, type HcDeliveryOutcome, type HcPendingSend } from "../src/adapters/hc-delivery.js";
 import { HC_HELD_SEND_MEASURED_VERSIONS, HeldSends } from "../src/adapters/hc-held-sends.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { PRIVATE_CORE_CONFIG } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -112,7 +114,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     return { stop: async () => { clearInterval(timer); await viewer.detach().catch(() => undefined); } };
   }
 
-  const deliveryWith = (heldSends: HeldSends, timeoutMs: number) => new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: timeoutMs, heldSends }));
+  const deliveryWith = (heldSends: HeldSends, timeoutMs: number) => new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: timeoutMs, heldSends }), { clock: systemClock });
   const pending = (outcome: HcDeliveryOutcome): HcPendingSend => {
     if (outcome.state !== "waiting" && outcome.state !== "unknown") throw new Error(`expected a pending outcome, got ${JSON.stringify(outcome).slice(0, 200)}`);
     return outcome.pending;
@@ -137,7 +139,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
   it("a caller's timeout while a person types: the daemon HOLDS the connection, says so (held_by_core), and the core's answer then settles it delivered", async () => {
     const stub = await launch("turns");
     const typing = await person(stub.address);
-    const held = new HeldSends();
+    const held = new HeldSends(systemClock, nodeMonotonicClock);
     const d = deliveryWith(held, 1_500);
     const first = await d.deliver(stub.seat, "hold me <tok-h>", { token: "tok-h" });
     expect(first).toMatchObject({ state: "waiting", cause: "held_by_core" });
@@ -156,7 +158,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
   it("the cap: a hold that outlasts it ends as `cap`, the record RETRACTS to held_send_lost (never \"will arrive\"), and nothing is typed or resent later", async () => {
     const stub = await launch("turns");
     const typing = await person(stub.address);
-    const held = new HeldSends(Date.now, 1_500);                       // a 1.5 s cap, for the test
+    const held = new HeldSends(systemClock, nodeMonotonicClock, 1_500);                       // a 1.5 s cap, for the test
     const d = deliveryWith(held, 1_000);
     const first = await d.deliver(stub.seat, "cap me <tok-c>", { token: "tok-c" });
     expect(first).toMatchObject({ state: "waiting", cause: "held_by_core" });
@@ -176,7 +178,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     const b = await launch("turns");
     const typingA = await person(a.address);
     const typingB = await person(b.address);
-    const held = new HeldSends(Date.now, 30_000, 1);
+    const held = new HeldSends(systemClock, nodeMonotonicClock, 30_000, 1);
     const d = deliveryWith(held, 1_000);
     const first = await d.deliver(a.seat, "first <tok-1>", { token: "tok-1" });
     expect(first).toMatchObject({ state: "waiting", cause: "held_by_core" });
@@ -212,7 +214,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
       await typing.stop();
       await new Promise((resolve) => setTimeout(resolve, 8_000));
       expect(stub.stdin()).not.toContain("owner text");                // measured on 0.1.22: nothing delivers it once its client is gone
-      const verdict = await deliveryWith(new HeldSends(), 5_000).verify(said.pending);   // another process: it has no record of that hold
+      const verdict = await deliveryWith(new HeldSends(systemClock, nodeMonotonicClock), 5_000).verify(said.pending);   // another process: it has no record of that hold
       expect(verdict).toMatchObject({ state: "waiting", cause: "held_send_lost" });
       expect(isBlindRetrySafe(verdict)).toBe(false);                   // never delivered, never blindly resent
       expect(verdict.state === "waiting" && verdict.message).not.toMatch(/will arrive|It will/);

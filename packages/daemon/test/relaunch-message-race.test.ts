@@ -365,6 +365,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     const hop = new ClaudeSeatHop({
       rows: store, guard, input: { submitText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }) },
       client: { call: <T,>(): Promise<T> => Promise.resolve({ state: "live", status: { state: "idle" } } as T) },
+      clock: systemClock,
       eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint: { socketPath: "/s" } as NativeEndpointRow }),
       writeToSeat: (_endpoint, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
     });
@@ -412,6 +413,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     return new ClaudeSeatHop({
       rows: store, guard, input: { submitText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }) },
       client: { call: () => Promise.reject(new Error("no hc in this test")) },
+      clock: systemClock,
       eligibility,
       writeToSeat: async () => { events.push("socket write"); const written = await write(); events.push("socket write done"); return written; },
     });

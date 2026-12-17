@@ -20,6 +20,7 @@ import {
 } from "../domain/seat-messaging/seen-retention.js";
 import { promptMarkers as markersOfPrompt, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
 import type { NativeSeatGate } from "../domain/claude-native-inbox.js";
+import type { Clock } from "../domain/time-values.js";
 
 export { SEEN_RETENTION_MS, type SeenRetentionPolicy };
 
@@ -62,10 +63,10 @@ export type DeclaredTranscriptRead =
 
 export class HookSeenStore {
   private readonly root: string;
-  private readonly now: () => Date;
-  constructor(root: string, now: () => Date = () => new Date()) {
+  private readonly clock: Clock;
+  constructor(root: string, clock: Clock) {
     this.root = root;
-    this.now = now;
+    this.clock = clock;
   }
 
   private seatDir(seat: string): string { return nodePath.join(this.root, seatGateFolder(seat)); }
@@ -155,7 +156,7 @@ export class HookSeenStore {
     const file = nodePath.join(this.gaveUpDir(seat), this.markerName(marker));
     if (fs.existsSync(file)) return;
     fs.mkdirSync(this.gaveUpDir(seat), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file, JSON.stringify({ id: marker.id, at: this.now().toISOString() }), { mode: 0o600 });
+    fs.writeFileSync(file, JSON.stringify({ id: marker.id, at: this.clock.now() }), { mode: 0o600 });
   }
 
   /** The parts the gate gave up on in the last `sinceMs`, by seat. Older ones are deleted as they are found. */
@@ -171,7 +172,7 @@ export class HookSeenStore {
         try {
           const entry = JSON.parse(fs.readFileSync(nodePath.join(dir, name), "utf8")) as { id?: unknown; at?: unknown };
           if (typeof entry.id !== "string" || typeof entry.at !== "string") continue;
-          if (this.now().getTime() - Date.parse(entry.at) > sinceMs) { fs.rmSync(nodePath.join(dir, name), { force: true }); continue; }
+          if (Date.parse(this.clock.now()) - Date.parse(entry.at) > sinceMs) { fs.rmSync(nodePath.join(dir, name), { force: true }); continue; }
           found.push({ seat: decodeURIComponent(folder), id: entry.id, at: entry.at });
         } catch { /* unreadable: not a finding */ }
       }
@@ -218,7 +219,7 @@ export class HookSeenStore {
     const prior = this.read(seat, marker);
     fs.mkdirSync(this.seenDir(seat), { recursive: true, mode: 0o700 });
     this.replace(seat, prior.kind === "seen" ? { ...prior.record, durable: true }
-      : { id: marker.id, nonce: marker.nonce, recordedAt: this.now().toISOString(), via: "transcript", agentPid: null, transcriptPath: null, durable: true });
+      : { id: marker.id, nonce: marker.nonce, recordedAt: this.clock.now(), via: "transcript", agentPid: null, transcriptPath: null, durable: true });
   }
 
   /** The agent never took it: a resend may pass. */
@@ -235,7 +236,7 @@ export class HookSeenStore {
     records?: readonly SeenRecord[];
   }): SeatMarker[] {
     const records = input.records ?? this.list(seat);
-    const nowMs = this.now().getTime();
+    const nowMs = Date.parse(this.clock.now());
     const pruned: SeatMarker[] = [];
     for (const record of records) {
       if (!isSeenRecordPrunable(record, {

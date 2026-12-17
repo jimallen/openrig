@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { must } from "./helpers/must.js";
@@ -30,7 +32,7 @@ async function finalObservation(output: string) {
     `const tick = setInterval(() => { if (fs.existsSync(${JSON.stringify(gate)})) {\n` +
     `process.stdout.write(fs.readFileSync(${JSON.stringify(gate)}, "utf8") + "\\n"); clearInterval(tick);\n` +
     `setInterval(() => {}, 1000); } }, 5);\n`, { mode: 0o755 });
-  const adapter = new HcAdapter(activeScratch.client());
+  const adapter = new HcAdapter(activeScratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   try {
     // The pane's interactive bash saves history into HOME as it exits, racing the teardown's rmSync (ENOTEMPTY); keep that file out of home.
     await activeScratch.client().call("terminal.run", {

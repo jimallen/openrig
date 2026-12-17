@@ -436,7 +436,7 @@ describe("waiting face names the next action the existing ladder can actually ta
 
   it("projects a parked row's timer when the scheduler will fire it, not now or 1970 (#860)", async () => {
     const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Wait for the vendor", nudge: false });
-    const jobs = new WatchdogJobsRepository(db);
+    const jobs = new WatchdogJobsRepository(db, systemClock);
     const job = jobs.register({
       policy: "periodic-reminder",
       specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: resume\n",

@@ -16,6 +16,7 @@ import { reconcileCodexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { promptMarkers, spooledNote } from "../src/adapters/seat-gate-marker.js";
 import { GAVE_UP_WINDOW_MS, GateUnconfirmedHealthSource } from "../src/domain/seat-messaging/gate-unconfirmed-health.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,14 +52,14 @@ describe("OF-243: the note of a resent part", () => {
 describe("OF-243: the gate stops resending a part whose text never shows", () => {
   let home: string;
   let missing: string;
-  const store = () => new HookSeenStore(seatGateRoot(home), () => new Date(clock));
+  const store = () => new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(clock)) });
   let clock = T0;
   const recordPath = () => path.join(seatGateRoot(home), seatGateFolder(SEAT), "seen", createHash("sha256").update(`m:${NONCE}`).digest("hex"));
   const writeRecord = () => {
     fs.mkdirSync(path.dirname(recordPath()), { recursive: true });
     fs.writeFileSync(recordPath(), JSON.stringify({ id: "m", nonce: NONCE, recordedAt: new Date(clock).toISOString(), via: "hook", durable: false, agentPid: null, transcriptPath: null, bodySha256: sha(BODY) }));
   };
-  const gate = (maxResends?: number) => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => missing, now: () => clock, bodyGraceMs: 1000, ...(maxResends === undefined ? {} : { maxResends }) });
+  const gate = (maxResends?: number) => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => missing, clock: { now: () => instantOf(new Date(clock)) }, bodyGraceMs: 1000, ...(maxResends === undefined ? {} : { maxResends }) });
   /** One cycle: the relay writes its record, the grace passes, the pump reads the gate. */
   const cycle = async (g = gate()) => { writeRecord(); clock += 1000; return (await g.lookup(SEAT, messageId("m"))).kind; };
   beforeEach(() => {

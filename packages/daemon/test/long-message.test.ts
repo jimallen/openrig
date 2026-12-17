@@ -11,6 +11,7 @@ import { HOOK_GATE_VERSION, SPOOL_GATE_VERSION } from "../src/adapters/hook-gate
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { HookSeenStore, reconcileSeen, seatGateFolder, seatGateRoot, transcriptHasPrompt, transcriptMarkers } from "../src/adapters/hook-seen-store.js";
 import { promptMarkers, spooledNote, trailingMarkers } from "../src/adapters/seat-gate-marker.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { LONG_PART_BYTES, messageOfPart, partId, pastesWhole, splitLongMessage } from "../src/domain/seat-messaging/long-message.js";
 import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/message-ids.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -86,7 +87,7 @@ describe("the gate hook adds the text", () => {
     dir = path.join(seatGateRoot(home), seatGateFolder(SEAT));
   });
   afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
-  const store = () => new HookSeenStore(seatGateRoot(home));
+  const store = () => new HookSeenStore(seatGateRoot(home), systemClock);
 
   it("one JSON object, with the exact shape real Codex took, and the record after it", () => {
     const text = 'line "one"\nline two é';
@@ -217,11 +218,11 @@ describe("the gate hook adds the text", () => {
 describe("security F2: a caller's id of a part's shape", () => {
   it("round-trips: its own record is its own, and a real part's record is read under its row", async () => {
     const home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "long-"));
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     fs.mkdirSync(path.dirname(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json")), { recursive: true });
     fs.writeFileSync(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json"), JSON.stringify({ version: 2 }));
     const nonces: Record<string, string> = { "att.part1of1": NONCE, att: "c".repeat(32) };
-    const gate = hookSeatGate({ store, nonceOf: (id) => nonces[id] ?? null, transcriptsOf: () => [], fileIncludes: () => false });
+    const gate = hookSeatGate({ store, nonceOf: (id) => nonces[id] ?? null, transcriptsOf: () => [], fileIncludes: () => false, clock: systemClock });
     store.markReceived(SEAT, { id: "att.part1of1", nonce: NONCE });
     expect((await gate.lookup(SEAT, messageId("att.part1of1"))).kind).toBe("seen");
     store.markReceived(SEAT, { id: "att.part2of2", nonce: "c".repeat(32) });

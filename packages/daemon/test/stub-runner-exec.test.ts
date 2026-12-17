@@ -13,6 +13,7 @@ import { stubSeatScriptPath } from "../src/adapters/stub-runner-protocol.js";
 import type { CompactionResult } from "../src/adapters/stub-compaction.js";
 import type { RestoreResult } from "../src/adapters/stub-restore.js";
 import { must } from "./helpers/must.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 // Slice 51-01 items 6-8 — R1: the runner's SCRIPT-EXECUTION loop + the StubRunnerIO seam.
 //
@@ -50,7 +51,7 @@ function fakeIo(): StubRunnerIO & { lines: string[]; fireCount: number; restoreC
     postActivity(payload: Record<string, unknown>) { this.activities.push(payload); },
     // The real runner's die() exits the process; the fake records it so dispatch is testable.
     die(code: number) { this.died = true; this.diedCode = code; },
-    now() { return "2021-06-06T06:06:06.000Z"; },
+    clock: { now: () => parseInstant("2021-06-06T06:06:06.000Z") },
   };
   return state;
 }

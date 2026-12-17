@@ -1,6 +1,8 @@
 import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeAll, afterAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { must } from "./helpers/must.js";
@@ -13,7 +15,7 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
   let activeScratch: HcScratch | undefined;
   let adapter: HcAdapter;
   let names: string[] = [];
-  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; adapter = new HcAdapter(scratch.client()); }, 60_000);
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock }); }, 60_000);
   afterAll(() => { activeScratch?.cleanup(); });
   afterEach(async () => { for (const name of names) await adapter.killSession(name).catch(() => undefined); names = []; });
 

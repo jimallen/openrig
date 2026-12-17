@@ -3,6 +3,7 @@ import { HcAttach, type HcAttachEnd, type HcAttachOpener, type HcAttachment } fr
 import { HC_GENERATION, HcClient, HcError, HcUnavailableError, checkHcHello, resolveHcSocket, type HcHello, type HcTerminal } from "./hc-client.js";
 import { HC_HEARTBEAT_TIMEOUT_MS } from "./hc-core-watch.js";
 import { HcCapture } from "./hc-capture.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { ModeTracker, type TerminalModes } from "./hc-modes.js";
 import { hcSeatName, isAbsentFailure, isHcFailure } from "./hc-identity.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
@@ -287,7 +288,7 @@ export class HcViewer {
     this.client = options.client ?? new HcClient(socketPath);
     this.opener = options.opener ?? new HcAttach(socketPath);
     this.sizes = options.sizes ?? new CoreSizeSource(socketPath);
-    this.capture = options.capture ?? new HcCapture(this.client);
+    this.capture = options.capture ?? new HcCapture(this.client, { monotonicClock: nodeMonotonicClock });
     this.input = options.input;
     this.delays = options.reconnectDelaysMs ?? DEFAULT_RECONNECT_DELAYS_MS;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));

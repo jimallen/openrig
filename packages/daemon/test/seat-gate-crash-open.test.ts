@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { HookSeenStore, reconcileSeen, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { fileIncludes } from "../src/adapters/native-inbox-os.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { CRASH_PRELOAD, NONCE, SEAT, brokenRelay, marker, sessionStart, stubSeat, submit, type StubSeat } from "./helpers/stub-claude-hook.js";
 
@@ -20,7 +21,7 @@ function seat(): StubSeat {
   cleanups.push(() => { rmSync(home, { recursive: true, force: true }); });
   return stubSeat(home);
 }
-const storeOf = (s: StubSeat) => new HookSeenStore(seatGateRoot(s.home));
+const storeOf = (s: StubSeat) => new HookSeenStore(seatGateRoot(s.home), systemClock);
 const m1 = { id: "m-1", nonce: NONCE };
 const reconcile = (s: StubSeat, alive = false) => reconcileSeen({ store: storeOf(s), seat: SEAT, transcripts: [s.transcript], processAlive: () => alive });
 const prompt = `hello\n\n${marker("m-1")}`;
@@ -50,7 +51,7 @@ describe("a hook that crashes fails open: the prompt ran with no record", () => 
     const s = seat();
     sessionStart(s);
     submit(s, prompt, { relay: brokenRelay(s.home) });
-    const gate = hookSeatGate({ store: storeOf(s), nonceOf: () => NONCE, transcriptsOf: () => [s.transcript], fileIncludes });
+    const gate = hookSeatGate({ store: storeOf(s), nonceOf: () => NONCE, transcriptsOf: () => [s.transcript], fileIncludes, clock: systemClock });
     expect(await gate.lookup(SEAT, messageId("m-1"))).toMatchObject({ kind: "seen", record: { id: "m-1", nonce: NONCE } });
     expect(await gate.lookup(SEAT, messageId("m-never"))).toEqual({ kind: "not_seen" });
   });

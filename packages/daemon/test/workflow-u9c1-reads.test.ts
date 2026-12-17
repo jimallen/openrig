@@ -205,9 +205,9 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   afterEach(() => { a.close(); b.close(); });
 
   it("the keepalive policy refuses a workflowInstances on another connection and accepts its own", () => {
-    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
-    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
-    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(b), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
+    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a, systemClock), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
+    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a, systemClock), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
+    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(b, systemClock), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
   });
 
   it("the operating posture service uses injected records and files ports without holding a raw db handle", () => {

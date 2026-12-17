@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import nodePath from "node:path";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -99,7 +100,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
     async () => {
       // isolation FIRST: the private core must show no seat before this run starts one.
       core = startHcScratch();
-      const host = new HcAdapter(core.client());
+      const host = new HcAdapter(core.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(await host.listSessions()).toEqual([]);
 
       const SEAT = "dev-impl@mf-rig";

@@ -1,6 +1,6 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -631,7 +631,7 @@ describe("supported route effects and lifecycle preflight",()=>{
 
 it("automatic reminder records retained custody and no delivered fire or input",async()=>{
   const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
-  const jobs=new WatchdogJobsRepository(f.db), history=new WatchdogHistoryLog(f.db);
+  const jobs=new WatchdogJobsRepository(f.db, systemClock), history=new WatchdogHistoryLog(f.db);
   const job=jobs.register({policy:"periodic-reminder",targetSession:"worker@test",specYaml:"target:\n  session: worker@test\nmessage: reminder\n",intervalSeconds:60,registeredBySession:"sender@test"});
   const attempts:string[]=[];
   const engine=new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),jobsRepo:jobs,historyLog:history,evaluationUnitOfWork:new SqliteWatchdogEvaluationUnitOfWork(f.db,{jobsRepo:jobs,historyLog:history,eventBus:f.bus}),resolveTargetGeneration:()=>"g1",onWakeAttempt:x=>{attempts.push(x.deliveryStatus);},

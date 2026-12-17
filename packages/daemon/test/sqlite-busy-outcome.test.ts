@@ -79,7 +79,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
       c.set("queueRepo", repo);
       c.set("inboxHandler", inbox);
       c.set("outboxHandler", new OutboxHandler(writer));
-      c.set("watchdogJobsRepo", new WatchdogJobsRepository(writer));
+      c.set("watchdogJobsRepo", new WatchdogJobsRepository(writer, systemClock));
       c.set("watchdogHistoryLog", new WatchdogHistoryLog(writer));
       await next();
     });

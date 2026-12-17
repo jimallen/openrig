@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { HcClient, type HcHello } from "../src/adapters/hc-client.js";
 import { EMPTY_HC_VIEW, HC_HEARTBEAT_INTERVAL_MS, HC_HEARTBEAT_TIMEOUT_MS, HcCoreRefusedError, HcCoreWatch, lossReason, pinCallsToCore, probeCore, reduceHcView, turnsCompleted, verifyHello, type HcNotice, type HcStreamMessage, type HcView, type HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { HC_TESTED_VERSION } from "../src/adapters/hc-version.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
 
@@ -245,7 +247,7 @@ describe("HcCoreWatch against a scripted core", () => {
     cores.push(core);
     await core.listen();
     const notices: HcNotice[] = [];
-    const watch = new HcCoreWatch({ socketPath: core.socketPath, onNotice: (n) => notices.push(n), reconnectDelaysMs: [20], heartbeatTimeoutMs: 400, helloTimeoutMs: 400, ...options });
+    const watch = new HcCoreWatch({ socketPath: core.socketPath, clock: systemClock, onNotice: (n) => notices.push(n), reconnectDelaysMs: [20], heartbeatTimeoutMs: 400, helloTimeoutMs: 400, ...options });
     watches.push(watch);
     return { core, notices, watch };
   };
@@ -296,7 +298,7 @@ describe("HcCoreWatch against a scripted core", () => {
   // workspaces-ljrm: heardAt() bounds the Codex self-report (codex-hc-self-report.ts), since the view outlives a dead stream.
   it("heardAt: null before a connection; the time of the last line while streaming, moved by a heartbeat", async () => {
     const clock = { t: 1_000 };
-    const { core, watch } = await setup({ now: () => clock.t });
+    const { core, watch } = await setup({ clock: { now: () => instantOf(new Date(clock.t)) } });
     expect(watch.heardAt(), "before any connection").toBeNull();
     await watch.start();
     expect(watch.heardAt(), "the snapshot was heard").toBe(1_000);
@@ -307,7 +309,7 @@ describe("HcCoreWatch against a scripted core", () => {
   });
   it("heardAt: null once the stream dies of silence (the view stays as it was), and after stop", async () => {
     const clock = { t: 5_000 };
-    const { core, notices, watch } = await setup({ now: () => clock.t, heartbeatTimeoutMs: 150 });
+    const { core, notices, watch } = await setup({ clock: { now: () => instantOf(new Date(clock.t)) }, heartbeatTimeoutMs: 150 });
     core.snapshot = () => ({ seq: 3, terminals: [T("t1")] });
     await watch.start();
     expect(watch.heardAt()).toBe(5_000);
@@ -315,7 +317,7 @@ describe("HcCoreWatch against a scripted core", () => {
     await until(() => notices.some((n) => n.kind === "stream_dead"), "the stream declared dead");
     expect(watch.heardAt(), "a dead stream is not heard").toBeNull();
     expect([...watch.view().terminals.keys()], "the view is kept as it was").toEqual(["t1"]);
-    const live = await setup({ now: () => clock.t });
+    const live = await setup({ clock: { now: () => instantOf(new Date(clock.t)) } });
     await live.watch.start();
     expect(live.watch.heardAt(), "control: a streaming watch has heard").toBe(5_000);
     live.watch.stop();
@@ -365,7 +367,7 @@ describe("HcCoreWatch against a scripted core", () => {
     const dir = mkdtempSync(join(tmpdir(), "o9o165-w-"));
     let starts = 0;
     const watch = new HcCoreWatch({
-      socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20], startSettleMs: 20, startCore: () => { starts++; return Promise.resolve(); },
+      socketPath: join(dir, "none.sock"), clock: systemClock, reconnectDelaysMs: [20], startSettleMs: 20, startCore: () => { starts++; return Promise.resolve(); },
       thisInstanceCore: () => ({ kind: "unreadable", file: "/s/herdr-core/default/core.json", detail: "a symbolic link" }),
     });
     watches.push(watch);
@@ -531,7 +533,7 @@ describe("HcCoreWatch against a scripted core", () => {
   });
   it("keeps retrying, not refusing, while the core is unreachable, and reports it as unavailable", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hcw-"));
-    const watch = new HcCoreWatch({ socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20] });
+    const watch = new HcCoreWatch({ socketPath: join(dir, "none.sock"), clock: systemClock, reconnectDelaysMs: [20] });
     watches.push(watch);
     try {
       await expect(watch.start()).resolves.toBe("reconnecting");
@@ -544,7 +546,7 @@ describe("HcCoreWatch against a scripted core", () => {
   it("starts a core when its socket is gone, as after a reboot", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hcw-"));
     let starts = 0;
-    const watch = new HcCoreWatch({ socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20], startSettleMs: 20, startCore: () => { starts++; return Promise.resolve(); } });
+    const watch = new HcCoreWatch({ socketPath: join(dir, "none.sock"), clock: systemClock, reconnectDelaysMs: [20], startSettleMs: 20, startCore: () => { starts++; return Promise.resolve(); } });
     watches.push(watch);
     await watch.start();
     expect(starts).toBeGreaterThan(0);

@@ -12,6 +12,8 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcUnavailableError } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
@@ -53,7 +55,7 @@ function fixture(seatNames = [A]) {
       if (!name) throw new HcUnavailableError("not asked in this test");
       return terminal({ address: params["terminal"] as string, labels: { [SEAT_LABEL]: name } });
     },
-  }));
+  }), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   let tick = 0;
   const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), clock: { now: () => c1InstantOf((() => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)))()) } });
   const store = new SqliteSeatReader(db);

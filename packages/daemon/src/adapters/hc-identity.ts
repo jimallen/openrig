@@ -3,6 +3,8 @@ import { SEAT_LABEL, hcTerminalName, isSeatTerminal } from "./hc-seat.js";
 import type { SessionWindowSnapshot, TmuxPane, TmuxResult, TmuxSession, TmuxWindow } from "./tmux.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { PaneListRead, PanePidRead } from "../domain/seat-terminal.js";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
+import type { Clock } from "../domain/time-values.js";
 
 /** hc addresses (`t7`, or `machine/t7` for a terminal on another machine). The number after `t` is written in base 30: the digits
  *  and the letters `bcdfghjkmnpqrstvwxyz` (no vowels, no `l`), so the 20th terminal of a core is `t1b` and the 1,000th `t1t0`
@@ -138,11 +140,13 @@ export type ActivityClock = (terminal: HcTerminal) => number | null;
 
 export interface HcIdentityOptions {
   activity?: ActivityClock;
-  /** Epoch ms; injectable for tests. */
-  now?: () => number;
+  /** Wall clock for public snapshot timestamps (`snapshot.at`). */
+  clock: Clock;
+  /** Monotonic clock for private in-memory snapshot cache `maxAgeMs` TTL. */
+  monotonicClock: MonotonicClock;
 }
 
-interface SnapshotEntry { at: number; settled: boolean; result: Promise<SessionWindowSnapshot | null> }
+interface SnapshotEntry { atMono: number; settled: boolean; result: Promise<SessionWindowSnapshot | null> }
 
 /**
  * Pane identity, listing and options for seats held as hc terminals, behind the method names and return types of the tmux
@@ -156,12 +160,14 @@ export class HcIdentity {
   private readonly client: HcClient;
   private readonly options: HcIdentityOptions;
   private snapshot: SnapshotEntry | null = null;
-  private readonly now: () => number;
+  private readonly clock: Clock;
+  private readonly monotonicClock: MonotonicClock;
 
-  constructor(client: HcClient = new HcClient(), options: HcIdentityOptions = {}) {
+  constructor(client: HcClient, options: HcIdentityOptions) {
     this.client = client;
     this.options = options;
-    this.now = options.now ?? Date.now;
+    this.clock = options.clock;
+    this.monotonicClock = options.monotonicClock;
   }
 
   /** The terminal a target names, or null when it positively is not there. An unreachable core throws. */
@@ -288,10 +294,11 @@ export class HcIdentity {
   /** Every seat the core has, and each one's activity when a clock was given. Reuses a read that started less than `maxAgeMs` ago and
    *  joins one in flight; a failed read is not kept. Null when the core cannot be read. */
   async readSessionWindowSnapshot(maxAgeMs = 0): Promise<SessionWindowSnapshot | null> {
-    const now = this.now();
+    const nowMono = this.monotonicClock.nowMs();
     const current = this.snapshot;
-    if (current && (!current.settled || now - current.at < maxAgeMs)) return current.result;
-    const entry: SnapshotEntry = { at: now, settled: false, result: this.readListing(now) };
+    if (current && (!current.settled || nowMono - current.atMono < maxAgeMs)) return current.result;
+    const wallAt = Date.parse(this.clock.now());
+    const entry: SnapshotEntry = { atMono: nowMono, settled: false, result: this.readListing(wallAt) };
     this.snapshot = entry;
     void entry.result.then((value) => {
       entry.settled = true;

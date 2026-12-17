@@ -1,6 +1,7 @@
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { timestampDaemonOutput } from "../src/adapters/daemon-log-timestamps.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 describe("daemon log line timestamps", () => {
   it("prefixes fragmented, multiline and interleaved stdout/stderr writes once per physical line", async () => {
@@ -12,7 +13,7 @@ describe("daemon log line timestamps", () => {
     } });
     const stdout = sink(), stderr = sink();
     let ticks = 0;
-    timestampDaemonOutput(stdout, stderr, () => new Date(Date.UTC(2026, 11, 12, 0, 0, ticks++)));
+    timestampDaemonOutput(stdout, stderr, { now: () => instantOf(new Date(Date.UTC(2026, 11, 12, 0, 0, ticks++))) });
     expect(stdout.write("first")).toBe(true);
     expect(stderr.write(Buffer.from(" part\nsecond\n\n"))).toBe(true);
     await new Promise<void>((done, fail) => { stdout.write("last\n", (error) => { if (error) fail(error); else done(); }); });

@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
@@ -12,6 +11,7 @@ import { clockReading } from "./helpers/clock-reading.js";
 // busy_timeout. For recordHopPause, MessagePump.walkSeat catches and logs it, leaving the paused
 // row with attempts = 1 permanently — reproducing the nightly failure in
 // consumer-pump-crash.real.test.ts:219 ({ ack_evidence: "superseded", attempts: 1 } vs 0).
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -174,7 +174,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
   it("MessagePump + watchdogWakeObligation: a paused generation-bound wake superseded after a concurrent relaunch ends with attempts: 0 (not 1)", async () => {
     const { c1, c2, seat, nodeId, generation } = openSeededWalDb();
 
-    const jobs = new SqliteWatchdogJobs(c1);
+    const jobs = new SqliteWatchdogJobs(c1, systemClock);
     const { jobId } = jobs.register({
       policy: "periodic-reminder",
       specYaml: JSON.stringify({ target: { session: seat }, message: "stand by" }),

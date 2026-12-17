@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/seat-activity-service.js";
 import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { createSeatSelfReportReader } from "../src/adapters/runner-self-report.js";
 import {
   CODEX_HC_LIVENESS_WINDOW_MS, CODEX_HC_STATUS_SOURCE_ID, codexSeatTerminal, createCodexHcSelfReportReader, readCodexHcSelfReportEvidence,
@@ -69,7 +70,7 @@ function harness(runtime = "codex", opts: { windowActivity?: (nowMs: number) => 
       readFile: () => { throw new Error("no sidecar for a codex seat"); },
       claude,
       codex: createCodexHcSelfReportReader(() => state.view, () => state.binding, () => state.heard()),
-      now: () => clock.now,
+      clock: { now: () => instantOf(new Date(clock.now)) },
     }),
   });
   return { svc, db: seatDb(runtime, state.binding?.attachmentType ?? "tmux"), clock, state, claude };
@@ -158,7 +159,7 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
 
   it("control: the daemon has no hc core (no codex reader): a codex seat's rung is silent, and Claude's reader is not asked", () => {
     const claude = vi.fn((): ActivityEvidence | null => null);
-    const read = createSeatSelfReportReader({ openrigHome: "/x", runtimeOf: () => "codex", readFile: () => "", claude, now: () => 1 });
+    const read = createSeatSelfReportReader({ openrigHome: "/x", runtimeOf: () => "codex", readFile: () => "", claude, clock: { now: () => instantOf(new Date(1)) } });
     expect(read(NAME, mintNodeId(SEAT))).toBeNull();
     expect(claude).not.toHaveBeenCalled();
   });

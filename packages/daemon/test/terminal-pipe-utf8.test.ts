@@ -2,6 +2,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcInput } from "../src/adapters/hc-input.js";
@@ -97,6 +99,6 @@ process.stdout.write(Buffer.concat([bytes.subarray(2),Buffer.from(' café 中文
   // forward, so the production broker would fall back to pipe-pane, which hc refuses ("unsupported"). Delete `it.fails` when HcAdapter
   // (or terminal-ws) hands the registry the viewer.
   it("the seat host the daemon builds the broker from is a stream host (DEFECT: HcAdapter does not forward view())", () => {
-    expect(isStreamHost(new HcAdapter(scratch.client()))).toBe(true);
+    expect(isStreamHost(new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock }))).toBe(true);
   });
 });

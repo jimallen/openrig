@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.6 (EDG P3f Part 2): Mandatory RFC §6.3 end-to-end artery conformance suite.
@@ -34,6 +33,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
@@ -260,7 +260,7 @@ function bootDaemonStack(opts: {
   queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
 
   const edgGraphStore = new SqliteEdgGraphStore(db);
-  const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+  const watchdogJobsRepo = new SqliteWatchdogJobs(db, systemClock);
   const workflowStepTrails = new SqliteWorkflowStepTrails(db);
 
   const settingsStore = new SettingsStore(
@@ -355,7 +355,7 @@ function bootDaemonStack(opts: {
   });
   app.route("/api/workflow", workflowRoutes());
   app.route("/api/queue", queueRoutes());
-  app.route("/api/graphs", graphRoutes(edgGraphStore));
+  app.route("/api/graphs", graphRoutes(edgGraphStore, { clock: systemClock }));
 
   let closed = false;
   const shutdown = async () => {

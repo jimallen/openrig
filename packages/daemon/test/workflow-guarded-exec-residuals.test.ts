@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.7 (P3c follow-up): RED-first runtime pins for guarded_exec process-lifetime
@@ -12,6 +11,7 @@ import { clockFrom } from "./helpers/clock-from.js";
 //   - Q003: NodeEdgSpillPaths lstat-checks every ancestor segment under OPENRIG_HOME (edg, edg/runs,
 //     edg/runs/<safeGraph>) and refuses symlinks / non-directories while enforcing 0o700.
 import { instantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { execFileSync, spawn } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import {
@@ -287,7 +287,7 @@ function setupRuntimeHarness(opts: {
     killGraceMs: 120,
   });
   const rigDirectory = new SqliteWorkflowRigDirectory(db);
-  const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+  const watchdogJobsRepo = new SqliteWatchdogJobs(db, systemClock);
 
   const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),

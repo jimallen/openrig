@@ -35,6 +35,8 @@ import {
 import { parseStubScript, DEFAULT_STUB_SCRIPT, STUB_EXIT_BEFORE_READY_CODE, type StubScript } from "./stub-script.js";
 import { fireCompaction, type CompactionResult } from "./stub-compaction.js";
 import { fireRestore, type RestoreResult } from "./stub-restore.js";
+import { storedInstantOf, type Clock } from "../domain/time-values.js";
+import { systemClock } from "./system-clock.js";
 
 export interface StubRunnerArgs {
   sessionName: string;
@@ -100,7 +102,7 @@ export interface StubRunnerIO {
    *  then terminate the process. The real runner never returns from this. */
   die(code: number): void;
   /** Injectable clock (OPENRIG_TEST_CLOCK_NOW when set, real wall-clock otherwise). */
-  now(): string;
+  readonly clock: Clock;
 }
 
 /** mid_turn_death's exit code — 128+SIGKILL(9), the conventional "process killed" code,
@@ -147,7 +149,7 @@ export const SLOW_OUTPUT_CHUNKS = 3;
  *  harness reads. `say` mirrors its text; `emit compaction` fires the real seam; a
  *  not-yet-wired behavior mirrors an HONEST deferral (never a silent no-op). */
 export function executeStubScript(script: StubScript, io: StubRunnerIO, identity: StubActivityIdentity): void {
-  io.postActivity(stubActivityPayload(identity, "UserPromptSubmit", null, io.now()));
+  io.postActivity(stubActivityPayload(identity, "UserPromptSubmit", null, io.clock.now()));
   for (const step of script.steps) {
     if (step.kind === "say") {
       io.mirrorLine(step.text);
@@ -203,7 +205,7 @@ export function executeStubScript(script: StubScript, io: StubRunnerIO, identity
       `[stub] unknown behavior '${(step as { behavior: string }).behavior}' — not in the stub repertoire`,
     );
   }
-  io.postActivity(stubActivityPayload(identity, "Stop", null, io.now()));
+  io.postActivity(stubActivityPayload(identity, "Stop", null, io.clock.now()));
 }
 
 /** Resolve the seat's behavior script: the scenario-resolved script at
@@ -322,10 +324,15 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   if (typeof injectedClock === "string" && injectedClock.trim().length > 0) {
     console.error(STUB_CLOCK_ANNOUNCEMENT); // loud-on-active; absence stays silent (production)
   }
-  const nowIso = () => {
-    const injected = process.env["OPENRIG_TEST_CLOCK_NOW"];
-    return typeof injected === "string" && injected.trim().length > 0 ? injected : new Date().toISOString();
+  const stubClock: Clock = {
+    now: () => {
+      const injected = process.env["OPENRIG_TEST_CLOCK_NOW"];
+      return typeof injected === "string" && injected.trim().length > 0
+        ? (storedInstantOf(injected.trim()) ?? systemClock.now())
+        : systemClock.now();
+    },
   };
+  const nowIso = () => stubClock.now();
   // workspaces-o9o.29: the script is read BEFORE readiness, because its readiness can hold the seat short of ready or
   // end it before ready. A script that fails to parse keeps the old order: the seat reports ready, then says why the
   // script failed (below), so a broken scenario script is still loud on a live seat.
@@ -438,7 +445,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       recordExit(code);
       process.exit(code);
     },
-    now: nowIso,
+    clock: stubClock,
   };
   // SessionStart signals the seat came up (running); it precedes the turn's events.
   io.postActivity(stubActivityPayload(identity, "SessionStart", null, nowIso()));
@@ -462,7 +469,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
 
 /** workspaces-knd: the alive stamp is the wall clock, never the injected test clock: the daemon reads it against its own. */
 function aliveIso(): string {
-  return new Date().toISOString();
+  return systemClock.now();
 }
 
 /** Idle as the pane's live foreground process until SIGTERM, SIGINT or SIGHUP, which records the exit and ends the

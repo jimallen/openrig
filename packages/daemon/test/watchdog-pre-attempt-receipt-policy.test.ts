@@ -1,8 +1,8 @@
 import { clockFrom } from "./helpers/clock-from.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-40fq: unit pins per reason on BOTH receipt-bearing watchdog policies (idle-gate-qitem and
 // deadline-gated workflow-keepalive). Transient pre-attempt refusals (Bucket 1) stay unbanked and retry
 // once the condition clears; deterministic/ambiguous/post-write/unknown reasons remain unconfirmed and bank.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -70,7 +70,7 @@ function setupIdleGate(firstResult: WatchdogSendResult) {
      VALUES ('q-gate-1', '2026-07-03T07:00:00Z', '2026-07-03T07:00:00Z', 'src@r', ?, 'pending', 'routine', NULL, '["gate:guard"]', 'review')`,
   ).run(seat);
 
-  const jobs = new SqliteWatchdogJobs(db);
+  const jobs = new SqliteWatchdogJobs(db, systemClock);
   const history = new SqliteWatchdogHistory(db);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const { items: queueItems, transitions: queueTransitions } = sqliteQueuePorts(db);
@@ -138,7 +138,7 @@ function setupWorkflowKeepalive(firstResult: WatchdogSendResult) {
      VALUES ('q-wf-1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'creator@test-rig', ?, 'pending', 'routine', 'overdue step')`,
   ).run(seat);
 
-  const jobs = new SqliteWatchdogJobs(db);
+  const jobs = new SqliteWatchdogJobs(db, systemClock);
   const history = new SqliteWatchdogHistory(db);
   const bus = new EventBus(new SqliteRigEventLog(db));
   let deliveries = 0;

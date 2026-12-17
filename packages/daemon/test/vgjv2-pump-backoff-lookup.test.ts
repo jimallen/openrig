@@ -20,6 +20,7 @@ import { HookSeenStore, seatGateFolder, seatGateRoot, transcriptMarkers } from "
 import { codexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { seatMarkerKey } from "../src/adapters/seat-gate-marker.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import {
   ATTEMPT_BACKOFF_MS,
   MessagePump,
@@ -66,7 +67,7 @@ function setupWorld(opts?: {
   migrate(db, ALL_MIGRATIONS);
 
   const messages = new MessageStore(db);
-  const store = new HookSeenStore(seatGateRoot(home));
+  const store = new HookSeenStore(seatGateRoot(home), systemClock);
   const transcript = join(home, "live.jsonl");
   writeFileSync(transcript, `${userLine("initial session activity")}\n`);
   const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
@@ -85,6 +86,7 @@ function setupWorld(opts?: {
     nonceOf: (id) => messages.nonceOf(id),
     transcriptsOf: () => [transcript],
     fileIncludes,
+    clock: systemClock,
   });
   let now = T0;
   const advance = (ms: number) => { now += ms; };
@@ -365,7 +367,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
     migrate(db, ALL_MIGRATIONS);
 
     const messages = new MessageStore(db);
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     const rollout = join(home, "rollout.jsonl");
     writeFileSync(rollout, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "boot" }] } })}\n`);
     const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
@@ -376,6 +378,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
       store,
       nonceOf: (id) => messages.nonceOf(id),
       rolloutPathOf: () => rollout,
+      clock: systemClock,
     });
     const hopCalls: SeatMessage[] = [];
     const hop: LastHop = {

@@ -24,6 +24,7 @@ import { queueSeatTasks, sqliteOpenQueueRows } from "../src/adapters/queue-seat-
 import { taskRef, type SeatTasks, type SeatTasksReading } from "../src/domain/seat-tasks/seat-tasks.js";
 import { UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag } from "../src/domain/seat-tasks/unrepresented-seat-prompt.js";
 import { SPELL_ENDED_NOTE, UNREPRESENTED_SEAT_NOTICE_SOURCE, UnrepresentedSeatPromptNotifier } from "../src/adapters/unrepresented-seat-prompt-notice.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -104,7 +105,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
     inventory: () => { asked.inventory += 1; return inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)); },
     sources: () => [queueSource, trackerSource],
     config: () => ({ minutes: config.minutes }),
-    now: () => new Date(clock),
+    clock: { now: () => instantOf(new Date(clock)) },
     log: (line) => logs.push(line),
   });
   let current = notifier();

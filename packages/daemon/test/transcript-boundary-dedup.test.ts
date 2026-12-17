@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
@@ -35,7 +37,7 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
     const oldBoundary = "--- SESSION BOUNDARY: prior restore";
     const echoedBoundary = "--- SESSION BOUNDARY: latest restore";
     const client = new CountingClient(scratch.socketPath);
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     try {
       await scratch.client().call("terminal.run", {
         argv: ["sh", "-c", `printf '%s\\n' '${echoedBoundary}' 'stable terminal output'; sleep 60`], name: hcTerminalName(sessionName),

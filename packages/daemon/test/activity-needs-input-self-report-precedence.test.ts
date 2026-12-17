@@ -68,7 +68,7 @@ function harness() {
       claude: () => null,
       // The core streams throughout this harness, so it is heard at every read (workspaces-ljrm bounds a silent core).
       codex: createCodexHcSelfReportReader(() => state.view, () => ({ attachmentType: "hc", terminalAddress: "t-0001" }), () => clock.now),
-      now: () => clock.now,
+      clock: { now: () => instantOf(new Date(clock.now)) },
     }),
   });
   const db = seatDb();

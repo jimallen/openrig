@@ -5,6 +5,8 @@ import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 // stderr of a chained command; the chain, the halving of a failed chain and the fake `tmux` that tested them have no hc form.)
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
@@ -48,7 +50,7 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
   };
 
   it.each(PANE_TEXTS)("pane showing %j: a chunk-mate the core has no terminal for is marked missing, the rest are read", async (text) => {
-    const adapter = new HcAdapter(scratch.client());
+    const adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const names = await seats(adapter, text, 1);
     try {
       expect((await adapter.probeSession(must(names[1]))).state).toBe("absent");
@@ -63,7 +65,7 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
   // Not a regression of the conversion but a difference worth stating: tmux's killed session was gone from the batch; hc keeps a finished
   // terminal readable (hc-capture.real.test.ts), so a killed seat comes back with its last screen and is not marked missing.
   it("a killed seat is read at its last screen, not marked missing (a finished terminal stays readable)", async () => {
-    const adapter = new HcAdapter(scratch.client());
+    const adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const names = await seats(adapter, "no server running on /tmp/tmux-1000/default");
     const [first, second] = names;
     if (first === undefined || second === undefined) throw new Error("capture seats missing");
@@ -79,7 +81,7 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
 
   it("a seat whose read fails for a reason other than absence is left out for the caller to read alone, never marked missing", async () => {
     const client = new SelectiveClient(scratch.socketPath);
-    const adapter = new HcAdapter(client);
+    const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const names = await seats(adapter, "no server running on /tmp/tmux-1000/default");
     const [, , third] = names;
     if (third === undefined) throw new Error("third capture seat missing");

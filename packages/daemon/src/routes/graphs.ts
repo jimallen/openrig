@@ -4,6 +4,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
 import { EdgSummaryFilterError, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
+import type { Clock } from "../domain/time-values.js";
 
 async function readBody(c: Context): Promise<{ value: unknown } | { error: Response }> {
   const tooLarge = () => ({ error: c.json({ code: "graph_body_too_large", error: "Graph snapshot exceeds the body limit." }, 413) });
@@ -29,10 +30,9 @@ async function readBody(c: Context): Promise<{ value: unknown } | { error: Respo
 /** Read and record the daemon's EDG mirror through the domain-owned store. */
 export function graphRoutes(
   store: EdgGraphStore,
-  opts?: { now?: () => Date; resolveSessionCodeMode?: (ownerSession: string) => boolean | null },
+  opts: { clock: Clock; resolveSessionCodeMode?: (ownerSession: string) => boolean | null },
 ): Hono {
-  const now = opts?.now ?? (() => new Date());
-  const resolveSessionCodeMode = opts?.resolveSessionCodeMode;
+  const resolveSessionCodeMode = opts.resolveSessionCodeMode;
   const app = createRouteApp();
   app.post("/record", async c => {
     const body = await readBody(c);
@@ -54,7 +54,7 @@ export function graphRoutes(
     let filter;
     try {
       const searchParams = new URL(c.req.url).searchParams;
-      filter = parseEdgSummaryQueryEntries(searchParams.entries(), now().toISOString());
+      filter = parseEdgSummaryQueryEntries(searchParams.entries(), opts.clock.now());
     } catch (error) {
       if (error instanceof EdgSummaryFilterError) {
         return c.json({ code: "invalid_graph_summary_query", error: error.message }, 400);

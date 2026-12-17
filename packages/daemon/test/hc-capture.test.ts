@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient } from "../src/adapters/hc-client.js";
 import { HcCapture, type ModeSource } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { FakeHc, notFound } from "./helpers/hc-fake-client.js";
 import { captureLaunchOutput } from "../src/domain/terminal/launch-output.js";
 import { must } from "./helpers/must.js";
@@ -14,12 +15,12 @@ const answering = (read: (params: Record<string, unknown>) => unknown) => new Fa
 const BATCH = 24;
 /** A plain terminal: history is safe to read. The tests of the mode check itself are in hc-capture-modes.test.ts. */
 const SAFE: ModeSource = { modesOf: () => Promise.resolve({ altScreen: false, mouse: false }) };
-const capturing = (hc: HcClient) => new HcCapture(hc, { modes: SAFE });
+const capturing = (hc: HcClient) => new HcCapture(hc, { monotonicClock: nodeMonotonicClock, modes: SAFE });
 const down = () => { throw new HcUnavailableError("down"); };
 
 it("keeps current launch output visible when mouse mode clamps hc history to the screen", async () => {
   const hc = answering(() => reading("new composer", { complete: false, how: "screen" }));
-  const capture = new HcCapture(hc, { modes: { modesOf: () => Promise.resolve({ altScreen: false, mouse: true }) } });
+  const capture = new HcCapture(hc, { monotonicClock: nodeMonotonicClock, modes: { modesOf: () => Promise.resolve({ altScreen: false, mouse: true }) } });
   const source = {
     capturePaneContent: (target: string, lines?: number, opts?: { joinWrappedLines?: boolean }) => capture.capturePaneContent(target, lines, opts),
     capturePaneScreen: (target: string) => capture.capturePaneScreen(target),

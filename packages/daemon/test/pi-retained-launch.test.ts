@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -69,7 +70,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
   /** What a launch (stop + `rig launch`, fresh, `rig up --existing`, successor) types for this seat, with the daemon's lookups. */
   async function launchCommand(): Promise<string> {
     const fs = memFs(); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); },
+    const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); },
       ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
     expect((await adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).ok).toBe(true);
     return must(typed[0]);

@@ -2,6 +2,7 @@
 // Threat line: Disabling the oc6z/dlno.1 global-hooks refusal without active symlink-free per-seat HOME isolation —
 // or leaking an unguarded BASH_ENV into child test runners — lets operator hooks/permissions execute inside seats
 // or corrupts child-process HOME.
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -118,6 +119,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     const f = createFixture();
     const { tmux, sentCommands } = makeTmux();
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -194,6 +196,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
 
     // perSeatHome: false on linux -> MUST refuse global hooks.json
     const offAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -209,6 +212,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
 
     // perSeatHome: true on darwin -> MUST still refuse global hooks.json (Linux-only per C2)
     const darwinAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -323,6 +327,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     const { tmux } = makeTmux();
     const binding = makeBinding(f.cwd, "sym-auth@openrig");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -438,6 +443,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
       expect(sentCommands).toHaveLength(0);
 
       const launchAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps: makeRealFsOps(),
         stateRoot: f.stateRoot,
@@ -489,6 +495,7 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
 describe("workspaces-dlno.7: the per-seat HOME auth seed carries agy's signed-in marker", () => {
   function launchAdapter(f: ReturnType<typeof createFixture>, tmux: AgyTmuxSurface): AgyRuntimeAdapter {
     return new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -576,6 +583,7 @@ describe("workspaces-dlno.6: per-seat agy conversations are kept across relaunch
   function adapters(f: ReturnType<typeof createFixture>) {
     const { tmux } = makeTmux();
     const runtime = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux, fsOps: makeRealFsOps(), stateRoot: f.stateRoot, statusHookPath: "/opt/openrig/agy-status-hook.mjs",
       operatorGeminiConfigDir: f.operatorGeminiConfigDir, daemonHome: f.daemonHome, platform: "linux", perSeatHome: true,
       readinessPollMs: 1, readinessAttempts: 3, sleep: () => Promise.resolve(),

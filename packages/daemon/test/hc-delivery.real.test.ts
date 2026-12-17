@@ -8,6 +8,7 @@ import { HcHost } from "../src/adapters/hc-host.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { HcDelivery, hcPanePid, isBlindRetrySafe, type HcDeliveryOutcome, type HcPendingSend, type HcSubmitter } from "../src/adapters/hc-delivery.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { deliveryTokenFor, withDeliveryToken } from "../src/adapters/hc-delivery-token.js";
 import { sweepHcUnsettled } from "../src/domain/terminal/hc-unsettled-sweep.js";
 import type { OutboxEntry } from "../src/domain/outbox-handler.js";
@@ -125,7 +126,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     });
     return settled;
   }
-  const delivery = (timeoutMs: number) => new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: timeoutMs }));
+  const delivery = (timeoutMs: number) => new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: timeoutMs }), { clock: systemClock });
   const pending = (outcome: HcDeliveryOutcome): HcPendingSend => {
     if (outcome.state !== "waiting" && outcome.state !== "unknown") throw new Error(`expected a pending outcome, got ${JSON.stringify(outcome).slice(0, 200)}`);
     return outcome.pending;
@@ -274,21 +275,21 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
 
     it("a seat that carries the token but reports no status: the token is the paste, not the Enter, so waiting; nothing is sent again", async () => {
       const stub = await launch("plain");
-      const d = new HcDelivery(core.client, lossyThenRestart());
+      const d = new HcDelivery(core.client, lossyThenRestart(), { clock: systemClock });
       const token = deliveryTokenFor("delivery:window-1");
       const outcome = await d.deliver(stub.seat, withDeliveryToken("hello window", token), { token });
       // The token is on the screen and the plain stub reports no status: the paste is certain, the Enter is not shown. Waiting.
       expect(outcome).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
       expect(occurrences(stub.stdin(), "hello window")).toBe(1);
       // The retry of the same message: the token is already on the screen, so nothing is typed, and nothing is claimed.
-      const retry = await new HcDelivery(core.client, { submitText: () => Promise.reject(new Error("a retry typed into the seat")) }).deliver(stub.seat, withDeliveryToken("hello window", token), { token });
+      const retry = await new HcDelivery(core.client, { submitText: () => Promise.reject(new Error("a retry typed into the seat")) }, { clock: systemClock }).deliver(stub.seat, withDeliveryToken("hello window", token), { token });
       expect(retry).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
       expect(occurrences(stub.stdin(), "hello window")).toBe(1);
     }, 60_000);
 
     it("a seat that reports status and took the text: the turn it started settles it delivered", async () => {
       const stub = await launch("turns");
-      const d = new HcDelivery(core.client, lossyThenRestart());
+      const d = new HcDelivery(core.client, lossyThenRestart(), { clock: systemClock });
       const token = deliveryTokenFor("delivery:window-2");
       const outcome = await d.deliver(stub.seat, withDeliveryToken("hello window", token), { token });
       expect(outcome).toMatchObject({ state: "delivered", evidence: "turn_with_token" });
@@ -297,7 +298,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
 
     it("a plain terminal (no token, no status): not 'safe to resend'; it waits, and a sweep never settles it failed", async () => {
       const stub = await launch("plain");
-      const d = new HcDelivery(core.client, lossyThenRestart());
+      const d = new HcDelivery(core.client, lossyThenRestart(), { clock: systemClock });
       const outcome = await d.deliver(stub.seat, "hello window");
       expect(outcome).toMatchObject({ state: "waiting" });
       expect(isBlindRetrySafe(outcome)).toBe(false);
@@ -310,7 +311,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       // A seat with no token (a plain runner) that reports status: before, the restart plus "at rest, same turn" read as proof the
       // send was gone, the sweep settled the row `failed`, and the queue's retry typed the command again.
       const stub = await launch("turns,slash");
-      const d = new HcDelivery(core.client, lossyThenRestart());
+      const d = new HcDelivery(core.client, lossyThenRestart(), { clock: systemClock });
       const outcome = await d.deliver(stub.seat, "/x arg");
       expect(stub.stdin()).toContain("\x1b[200~/x arg\x1b[201~");  // the program took it, and ran it
       expect((await core.client.call<HcTerminal>("terminal.get", { terminal: stub.address })).turn).toBe(0);  // with no turn
@@ -330,7 +331,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const typing = delayed ? await person(stub.address) : null;
       const typingStops = delayed ? setTimeout(() => { void typing?.stop(); }, 3_500) : null;
       const token = deliveryTokenFor(`delivery:between-${how}-${String(n)}`);
-      const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }));
+      const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock });
       const racing = withToken ? d.deliver(stub.seat, withDeliveryToken("hello between", token), { token }) : d.deliver(stub.seat, "hello between");
       await until(() => existsSync(stub.marker), (seen) => seen, "the paste to reach the program", 10_000);
       if (how === "graceful") core.restart();
@@ -375,7 +376,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       expect(stub.stdin()).not.toContain("\r");  // the Enter never came
       // The restart really is later than the margin after the send, so the restart rule is what is being tested.
       expect(pending(first).sendStartedAtMs).toBeLessThan(Date.now() - 6_000);
-      const blind = new HcDelivery(new UnreadableScreen(core.socketPath), new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }));
+      const blind = new HcDelivery(new UnreadableScreen(core.socketPath), new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock });
       const verdict = await blind.verify(pending(first));
       expect(verdict).toMatchObject({ state: "waiting", cause: "screen_unreadable" });
       expect(isBlindRetrySafe(verdict)).toBe(false);
@@ -395,7 +396,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const { stub, first } = await restartBetween("graceful", mode, true, withToken);
       expect(stub.stdin()).toContain("\x1b[200~hello between");
       expect(stub.stdin()).not.toContain("\r");
-      const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }));
+      const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock });
       const verdict = await d.verify(pending(first));
       expect(verdict).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
       expect(isBlindRetrySafe(verdict)).toBe(false);
@@ -403,7 +404,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
 
     it("F2: a resend of the same token while the text sits unsubmitted types nothing and does not read delivered", async () => {
       const { stub, token } = await restartBetween("graceful", "turns,marker", true);
-      const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }));
+      const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock });
       const again = await d.deliver(stub.seat, withDeliveryToken("hello between", token), { token });
       expect(again).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
       expect(occurrences(stub.stdin(), "hello between")).toBe(1);
@@ -414,7 +415,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const { stub, first } = await restartBetween("graceful", "turns,marker", true, false);
       expect(stub.stdin()).toContain("\x1b[200~hello between");
       expect(stub.stdin()).not.toContain("\r");
-      const verdict = await new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 })).verify(pending(first));
+      const verdict = await new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock }).verify(pending(first));
       expect(verdict).toMatchObject({ state: "waiting", cause: "restart_unsettled" });
     }, 60_000);
 
@@ -422,7 +423,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const { stub, first } = await restartBetween("graceful", "turns,marker,collapse", true);
       expect(stub.stdin()).toContain("\x1b[200~hello between");
       expect(stub.stdin()).not.toContain("\r");
-      const verdict = await new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 })).verify(pending(first));
+      const verdict = await new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock }).verify(pending(first));
       expect(verdict).toMatchObject({ state: "waiting", cause: "restart_unsettled" });
     }, 60_000);
 
@@ -430,7 +431,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const { stub, first } = await restartBetween("graceful", "turns,marker,noecho", true, false);
       expect(stub.stdin()).toContain("\x1b[200~hello between");  // the paste landed ...
       expect(stub.stdin()).not.toContain("\r");                // ... the Enter did not ...
-      const verdict = await new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 })).verify(pending(first));
+      const verdict = await new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock }).verify(pending(first));
       expect(verdict).toMatchObject({ state: "waiting", cause: "restart_unsettled" });  // ... and the screen alone could not say so
       expect(isBlindRetrySafe(verdict)).toBe(false);
     }, 60_000);
@@ -476,7 +477,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     // the program gets the paste and then the Enter exactly once. A daemon that really dies is test/hc-held-sends.real.test.ts.
     const stub = await launch("turns,marker");
     const token = deliveryTokenFor("delivery:client-dies");
-    const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 100 }));
+    const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 100 }), { clock: systemClock });
     const first = await d.deliver(stub.seat, withDeliveryToken("hello client", token), { token });
     await until(() => stub.stdin(), (text) => text.includes("\r"), "the Enter, after the client was gone", 10_000);
     const settled = first.state === "delivered" ? first : await until(() => d.verify(pending(first)), (o) => o.state !== "waiting" && o.state !== "unknown", "the turn", 15_000);

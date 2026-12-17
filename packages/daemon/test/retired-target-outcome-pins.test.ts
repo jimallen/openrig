@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-43k2.20: pins for the retired-target and held-message retirement outcomes that no test observed before the
 // decisions moved from the adapters into the domain (base battery at 8c64f2eb2: 14 mutants survived the 32 reaching files).
@@ -18,6 +17,7 @@ import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-ret
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { HookSeenStore } from "../src/adapters/hook-seen-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { seatGateLogPath } from "../src/adapters/seat-gate-store.js";
 import { HOOK_GATE_VERSION } from "../src/adapters/hook-gate-version.js";
@@ -114,7 +114,7 @@ describe("retired target receipt verdicts (43k2.20 pins)", () => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const at = base.admittedAt;
     fs.writeFileSync(file, `${JSON.stringify({ op: "seen", at, markers: [marker], via: "test" })}\n${JSON.stringify({ op: "cleared", at, markers: [marker], via: "test" })}\n`);
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root), root, () => NOW);
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root, () => NOW);
     return (row) => receipts.receiptOf(row);
   }
 
@@ -135,7 +135,7 @@ describe("retired target receipt verdicts (43k2.20 pins)", () => {
     const file = seatGateLogPath(piSeatPaths(root, base.seat).seatRoot);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, "{torn");
-    expect(fileRetiredTargetReceipts(new HookSeenStore(root), root, () => NOW).receiptOf(base)).toEqual({ kind: "unknown", cause: "insufficient_evidence" });
+    expect(fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root, () => NOW).receiptOf(base)).toEqual({ kind: "unknown", cause: "insufficient_evidence" });
   });
 
   it("R7: absence is provable only inside the retention window", () => {

@@ -13,6 +13,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
@@ -55,7 +57,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const client = new KillFailingClient(scratch.socketPath);
-    const hc = new HcAdapter(client);
+    const hc = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     try {
       expect(await hc.createSession(sessionName, temp)).toEqual({ ok: true });
       const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;

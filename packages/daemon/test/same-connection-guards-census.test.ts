@@ -190,7 +190,7 @@ function on(db: DB) {
     checkpointStore: new SqliteCheckpointStore(db),
     continuityStates: new SqliteContinuityStates(db),
     podRepo: new SqlitePodRepository(db),
-    watchdogJobs: new SqliteWatchdogJobs(db),
+    watchdogJobs: new SqliteWatchdogJobs(db, systemClock),
     watchdogHistory: new SqliteWatchdogHistory(db),
     workflowInstances: new SqliteWorkflowInstances(db),
     workflowStepTrails: new SqliteWorkflowStepTrails(db),

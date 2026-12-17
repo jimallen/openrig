@@ -10,6 +10,9 @@ import { HC_GENERATION, HcClient, HcError, HcOutcomeUnknownError, type HcHeldEnd
 import { HC_HELD_SENDS_MAX, HC_HELD_SEND_CAP_MS, HC_HELD_SEND_MEASURED_VERSIONS, HeldSends } from "../src/adapters/hc-held-sends.js";
 import type { HcAttachOpener } from "../src/adapters/hc-attach.js";
 import { HcInput } from "../src/adapters/hc-input.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const HELLO = { generation: HC_GENERATION, version: "0.1.22", core: { id: "c", name: "n" }, framed: false, methods: [], features: [] };
@@ -143,7 +146,7 @@ function triggerHold(hold: { onHold?: () => void }): void {
 
   it("a hold is unknown until it starts, open while held, and ended with how it ended", () => {
     let t = 1_000;
-    const sends = new HeldSends(() => t);
+    const sends = new HeldSends({ now: () => instantOf(new Date(t)) }, { nowMs: () => t });
     const begun = must(sends.begin());
     expect(sends.state(begun.id)).toEqual({ kind: "unknown" });          // armed: the call is in flight and may not hold
     triggerHold(begun.hold);
@@ -154,11 +157,11 @@ function triggerHold(hold: { onHold?: () => void }): void {
   });
 
   it("an id this process never held is unknown (a hold of a daemon that has stopped)", () => {
-    expect(new HeldSends().state("not-a-hold")).toEqual({ kind: "unknown" });
+    expect(new HeldSends(systemClock, nodeMonotonicClock).state("not-a-hold")).toEqual({ kind: "unknown" });
   });
 
   it("releases a call that finished before it held, so nothing is kept for it", () => {
-    const sends = new HeldSends();
+    const sends = new HeldSends(systemClock, nodeMonotonicClock);
     const begun = must(sends.begin());
     expect(sends.openCount()).toBe(1);
     sends.release(begun.id);
@@ -169,7 +172,7 @@ function triggerHold(hold: { onHold?: () => void }): void {
   });
 
   it("refuses a hold at the concurrent bound and takes one again when a hold ends", () => {
-    const sends = new HeldSends(Date.now, 1_000, 2);
+    const sends = new HeldSends(systemClock, nodeMonotonicClock, 1_000, 2);
     const a = must(sends.begin());
     const b = must(sends.begin());
     expect(sends.begin()).toBeNull();
@@ -182,7 +185,7 @@ function triggerHold(hold: { onHold?: () => void }): void {
 
   it("forgets a finished hold after fifteen minutes, and only then", () => {
     let t = 0;
-    const sends = new HeldSends(() => t);
+    const sends = new HeldSends({ now: () => instantOf(new Date(t)) }, { nowMs: () => t });
     const a = must(sends.begin());
     triggerHold(a.hold);
     a.hold.onEnd({ kind: "closed", reason: "x" });
@@ -196,7 +199,7 @@ function triggerHold(hold: { onHold?: () => void }): void {
 
   it("tells the caller's own onEnd as well as keeping the record", () => {
     const heard: string[] = [];
-    const sends = new HeldSends();
+    const sends = new HeldSends(systemClock, nodeMonotonicClock);
     const begun = must(sends.begin((end) => { heard.push(end.kind); }));
     triggerHold(begun.hold);
     begun.hold.onEnd({ kind: "cap" });
@@ -214,7 +217,7 @@ describe("HcInput.submitText and the holds", () => {
     const captured: { held: Socket | null } = { held: null };
     let sentId = 0;
     const core = await fakeCore((id, socket) => { captured.held = socket; sentId = id; });
-    const sends = new HeldSends();
+    const sends = new HeldSends(systemClock, nodeMonotonicClock);
     const heard: string[] = [];
     const result = await input(core.path, sends).submitText("qa@rig", "hello", { onHeldEnd: (end) => { heard.push(end.kind); } });
     expect(result).toMatchObject({ ok: false, code: "delivery_outcome_unknown" });
@@ -230,14 +233,14 @@ describe("HcInput.submitText and the holds", () => {
 
   it("an answer in time is an ordinary success and leaves no hold behind", async () => {
     const core = await fakeCore((id, socket) => answer(socket, id, { started: true, status: "idle", turn: 1 }));
-    const sends = new HeldSends();
+    const sends = new HeldSends(systemClock, nodeMonotonicClock);
     await expect(input(core.path, sends, 2_000).submitText("qa@rig", "hello")).resolves.toMatchObject({ ok: true, turn: 1 });
     expect(sends.openCount()).toBe(0);
   });
 
   it("a send that finds the bound of holds reached is not held: it says so (heldLost) and carries no heldId, and the core's connection closes as before", async () => {
     const core = await fakeCore(() => { return; });
-    const sends = new HeldSends(Date.now, 1_000, 0);
+    const sends = new HeldSends(systemClock, nodeMonotonicClock, 1_000, 0);
     const result = await input(core.path, sends).submitText("qa@rig", "hello");
     expect(result).toMatchObject({ ok: false, code: "delivery_outcome_unknown" });
     expect(!result.ok && result.heldLost?.startsWith("not_held")).toBe(true);
@@ -248,7 +251,7 @@ describe("HcInput.submitText and the holds", () => {
 
   it("a call that fails without ever holding (the core refuses it) releases its slot and carries no heldId", async () => {
     const core = await fakeCore((id, socket) => socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "no such terminal", data: { kind: "not_found" } } })}\n`));
-    const sends = new HeldSends();
+    const sends = new HeldSends(systemClock, nodeMonotonicClock);
     const result = await input(core.path, sends, 2_000).submitText("qa@rig", "hello");
     expect(result).toMatchObject({ ok: false, code: "session_not_found" });
     expect(result.ok ? "x" : result.heldId).toBeUndefined();
@@ -257,7 +260,7 @@ describe("HcInput.submitText and the holds", () => {
 
   it("heldSendState answers from the registry the input was given, and `unknown` for an id it never held", async () => {
     const core = await fakeCore(() => { return; });
-    const sends = new HeldSends();
+    const sends = new HeldSends(systemClock, nodeMonotonicClock);
     const target = input(core.path, sends);
     const result = await target.submitText("qa@rig", "hello");
     expect(target.heldSendState(result.ok ? "" : must(result.heldId)).kind).toBe("open");

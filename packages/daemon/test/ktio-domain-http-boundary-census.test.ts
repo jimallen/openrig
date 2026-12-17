@@ -1,7 +1,5 @@
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-ktio: domain-wide hexagonal boundary rule forbidding hono imports and Response/Request construction
 // anywhere under packages/daemon/src/domain (baseline 0), AST census of every Hono route sub-app under
 // packages/daemon/src/routes, and route parity pins for DeliveryGuardError (409) and UnreadableRowError (422)
@@ -10,6 +8,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 // Threat (from bead workspaces-ktio): in scope ordinary domain code that imports hono or builds a Response or Request
 // (including through globalThis, an alias or element access); out of scope deliberate obfuscation (eval, dynamic import
 // strings, code generation).
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,6 +105,7 @@ import {
   violationKey,
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
@@ -339,7 +339,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       queueRepo: h.queueRepo,
     });
     const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
-    const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+    const watchdogJobsRepo = new SqliteWatchdogJobs(db, systemClock);
     const watchdogHistoryLog = new SqliteWatchdogHistory(db);
     const queuePorts = sqliteQueuePorts(db);
     const viewProjector = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { clock: systemClock });

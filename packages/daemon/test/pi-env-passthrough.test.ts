@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 // A Pi seat's extra environment names (spec member `env_passthrough`): the variables its pi child keeps beyond the
 // baseline, taken by name from the runner's own environment (the seat pane's, as a Codex seat inherits it). Names
@@ -220,7 +221,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
 
   it("a fresh launch asks for this session's names", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
+    const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
       sleep: async () => { await Promise.resolve(); }, envPassthroughFor: (s) => { asked.push(s); return NAMES; } });
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(true);
@@ -238,7 +239,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
 
   it("control: without a lookup, no --env-pass", async () => {
     const fs = memFs(); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); } });
+    const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); } });
     await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(typed[0]).not.toContain("--env-pass");
   });

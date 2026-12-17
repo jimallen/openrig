@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -297,7 +298,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
       },
       stateRoot,
       runnerEntryPath: "/fake/pi-runner.js",
-      now: () => new Date(nowMs),
+      clock: { now: () => instantOf(new Date(nowMs)) },
     });
 
     expect(adapter.readLiveIdentity(sName)).toEqual({

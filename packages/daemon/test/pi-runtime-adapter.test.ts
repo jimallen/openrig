@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { createHash } from "node:crypto";
 // OPR.0.4.6.PI1 — hermetic tests for the Pi runtime adapter, the resume
@@ -86,6 +87,7 @@ function readyState(sessionFile: string = SESSION_FILE, launchId?: string): stri
 
 function adapterWith(fs: PiAdapterFsOps, tmux: TmuxAdapter, trust?: "approve" | "no-approve") {
   return new PiRuntimeAdapter({
+      clock: systemClock,
     tmux, fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER,
     trustPosture: trust, sleep: async () => { await Promise.resolve(); },
   });
@@ -311,7 +313,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
         commands.push(text);
         return Promise.resolve({ ok: true as const });
       });
-      const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => { await Promise.resolve(); }, ...deps });
+      const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => { await Promise.resolve(); }, ...deps });
       expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
       enabled = commands.length >= 2; // switched on before the third launch, which reads it again
     }
@@ -328,7 +330,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
         commands.push(text);
         return Promise.resolve({ ok: true as const });
       });
-      const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => { await Promise.resolve(); }, ...deps });
+      const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => { await Promise.resolve(); }, ...deps });
       expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
     }
     expect(commands.map((c) => c.includes("--openrouter-charge"))).toEqual([false, false, false, true]);
@@ -557,6 +559,7 @@ describe("PiRuntimeAdapter.checkReady / readSessionFile", () => {
 
   it("workspaces-l61g: TUI mode relies on runner-state.json for readiness and says so when unreadable (ignoring stale pane READY), while keeping ERROR/EXITED fallbacks", async () => {
     const tuiAdapter = (fs: PiAdapterFsOps, tmux: TmuxAdapter) => new PiRuntimeAdapter({
+      clock: systemClock,
       tmux, fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, launchMode: "tui", sleep: () => Promise.resolve(),
     });
     const readyPane = vi.fn(() => Promise.resolve(`banner\n${PI_RUNNER_READY_MARKER} session=x\n`));

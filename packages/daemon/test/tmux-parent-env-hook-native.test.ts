@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
@@ -21,7 +23,7 @@ describe.skipIf(!findHc())("seat launch beside another terminal (hc)", () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hc-parent-env-"));
     vi.stubEnv("SHELL", "/bin/sh");
     vi.stubEnv("CLAUDECODE", "1");
-    const adapter = new HcAdapter(scratch.client());
+    const adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const get = (name: string) => scratch.client().call<{ address: string; pid: number; state: string }>("terminal.get", { terminal: hcTerminalName(name) });
     try {
       await scratch.client().call("terminal.run", {

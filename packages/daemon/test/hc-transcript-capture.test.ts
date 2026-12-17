@@ -43,7 +43,7 @@ function seatHost(seats: Record<string, TerminalModes>) {
   const probed: string[] = [];
   const hc = new FakeHc({ "terminal.read": (params) => ({ text: `screen of ${String(params["terminal"])}`, complete: true, how: "screen" }) });
   const source: ModeSource = { modesOf(ref) { probed.push(ref); return Promise.resolve(modeOf.get(ref) ?? null); } };
-  const capture = new HcCapture(hc, { modes: source });
+  const capture = new HcCapture(hc, { monotonicClock: { nowMs: () => Date.now() }, modes: source });
   const host: TranscriptHost = {
     capturePaneContent: (...a) => capture.capturePaneContent(...a),
     capturePanesContent: (...a) => capture.capturePanesContent(...a),

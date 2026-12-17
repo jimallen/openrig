@@ -2,6 +2,7 @@
 // Overlapping refreshes must not start a second post loop; charges post in bounded chunks.
 import { describe, it, expect } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { OpenRouterChargeLookup } from "../src/adapters/pi-openrouter-charge.js";
 
 const settleAll = async () => { for (let i = 0; i < 40; i += 1) await new Promise((r) => setTimeout(r, 0)); };
@@ -22,7 +23,7 @@ function gatedRunner() {
   let maxInFlight = 0;
   const io: RunnerIo = {
     sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
-    sessionFileExists: () => true, now: () => new Date(BASE).toISOString(), readFirstLine: () => HEADER,
+    sessionFileExists: () => true, clock: { now: () => instantOf(new Date(BASE)) }, readFirstLine: () => HEADER,
     postUsageFacts: async (payload) => {
       posts.push((payload as { facts: { entryId: string }[] }).facts.map((f) => f.entryId));
       inFlight += 1; maxInFlight = Math.max(maxInFlight, inFlight);

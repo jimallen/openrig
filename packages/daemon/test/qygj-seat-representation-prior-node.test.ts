@@ -19,6 +19,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { queueSeatTasks, sqliteOpenQueueRows } from "../src/adapters/queue-seat-tasks.js";
 import { UnrepresentedSeatPromptNotifier } from "../src/adapters/unrepresented-seat-prompt-notice.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -227,7 +228,7 @@ describe("workspaces-qygj: seat representation excludes prior-node open queue ro
       inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)),
       sources: () => [queueSource, { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }],
       config: () => ({ minutes: 30 }),
-      now: () => new Date(clock),
+      clock: { now: () => instantOf(new Date(clock)) },
       log: () => undefined,
     });
 

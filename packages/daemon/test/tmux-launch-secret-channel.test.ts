@@ -4,6 +4,8 @@ import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -51,7 +53,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
     scratch = activeScratch;
     home = fs.mkdtempSync(path.join(os.tmpdir(), "of46-"));
     vi.stubEnv("SHELL", "/bin/sh");
-    adapter = new HcAdapter(scratch.client());
+    adapter = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   }, 60_000);
   afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); if (home) fs.rmSync(home, { recursive: true, force: true }); });
 

@@ -28,6 +28,8 @@ import {
 } from "../src/adapters/hook-seen-store.js";
 import { reconcileCodexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { seatMarkerKey } from "../src/adapters/seat-gate-marker.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { isSeenRecordPrunable } from "../src/domain/seat-messaging/seen-retention.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -79,7 +81,7 @@ function codexUserLine(text: string): string {
 describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcripts", () => {
   it("CONTROL: scans a transcript holding a non-durable record and promotes it to durable:true", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     const pendingTranscript = join(home, "pending.jsonl");
     writeFileSync(pendingTranscript, `${claudeUserLine(`hi\n[openrig-msg m-pending:${NONCE}]`)}\n`);
     writeSeenRecord(home, SEAT, {
@@ -112,7 +114,7 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
 
   it("RED 1: does NOT re-scan historical transcripts whose seen records are all durable:true, while still scanning the live transcript", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     const currentTranscript = join(home, "current.jsonl");
     writeFileSync(currentTranscript, `${claudeUserLine(`live crashed hook\n[openrig-msg live-crash:${NONCE}]`)}\n`);
 
@@ -152,7 +154,7 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
 
   it("RED 2: nativeSeatGate.reconcile (boot & SessionStart fs path) never openSyncs historical durable-only transcripts", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     const currentTranscript = join(home, "current.jsonl");
     writeFileSync(currentTranscript, `${claudeUserLine("current")}\n`);
 
@@ -183,7 +185,7 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
 
   it("RED 3 (Codex restart): reconcileCodexSeatGate never reads historical durable-only rollouts while still scanning the current rollout", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     const currentRollout = join(home, "rollout-current.jsonl");
     writeFileSync(currentRollout, `${codexUserLine("current")}\n`);
 
@@ -219,7 +221,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
 
   it("R1: prunes an expired durable record on a retired transcript when no open message exists", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const current = join(home, "current.jsonl");
     const retired = join(home, "retired.jsonl");
     writeFileSync(current, `${claudeUserLine("active")}\n`);
@@ -250,7 +252,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
 
   it("R2-R4: never prunes non-durable, underage, invalid-timestamp, active-transcript, declared-transcript, or live-present records", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const current = join(home, "current.jsonl");
     const declared = join(home, "declared.jsonl");
     const retired = join(home, "retired.jsonl");
@@ -295,7 +297,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
 
   it("R5-R7: fails closed on open message, open parent of numbered part, throwing predicate, omitted retention, incomplete scan, and malformed files", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const current = join(home, "current.jsonl");
     const retired = join(home, "retired.jsonl");
     writeFileSync(current, `${claudeUserLine("active")}\n`);
@@ -394,7 +396,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
     expect(outbox.hasOpenMessage("m-absent")).toBe(false);
 
     // End-to-end nativeSeatGate with real SQLite retention wiring
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const current = join(home, "current.jsonl");
     const retired = join(home, "retired.jsonl");
     writeFileSync(current, `${claudeUserLine("active")}\n`);
@@ -413,7 +415,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
 
   it("N1a: prunes expired durable settled record when gate.json is absent (ENOENT) with [null] transcripts", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const oldRollout = join(home, "old-rollout.jsonl");
     const seenFile = writeSeenRecord(home, SEAT, {
       id: "m-enoent-gate",
@@ -432,7 +434,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
 
   it("N1b: fails closed (0 pruned) when gate.json is corrupt JSON with [null] transcripts", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const declaredRollout = join(home, "declared-rollout.jsonl");
     const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(seatDir, { recursive: true });
@@ -454,7 +456,7 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
 
   it("N1c: fails closed (0 pruned) when gate.json is unreadable (EISDIR) with [null] transcripts", () => {
     const home = tempHome();
-    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const store = new HookSeenStore(seatGateRoot(home), { now: () => instantOf(new Date(NOW_MS)) });
     const declaredRollout = join(home, "declared-rollout.jsonl");
     const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(join(seatDir, "gate.json"), { recursive: true });

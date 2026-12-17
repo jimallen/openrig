@@ -263,7 +263,7 @@ import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdenti
 import { SqliteSeatIdentityRunningSeats } from "./adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteSelfHostIdentityRecords } from "./adapters/sqlite-self-host-identity-records.js";
 import { SqliteDaemonLifecycle } from "./adapters/sqlite-daemon-lifecycle.js";
-import { instantOf, mintBootEpoch } from "./domain/time-values.js";
+import { instantOf, mintBootEpoch, type Clock } from "./domain/time-values.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getSelfHostId, setSelfHostId, setSelfHostIdSource } from "./domain/hosts/fanout-contract.js";
 import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } from "./domain/seat-messaging/far-daemon.js";
@@ -495,7 +495,7 @@ interface DaemonOptions {
   /** workspaces-vas2: override the number of pre-migration SQLite backups kept (defaults to OPENRIG_PRE_MIGRATION_BACKUP_KEEP or 5). */
   preMigrationBackupKeep?: number;
   /** workspaces-vas2: injectable clock for deterministic pre-migration backup timestamps in tests. */
-  preMigrationBackupNow?: () => Date;
+  preMigrationBackupClock?: Clock;
 }
 
 interface DaemonResult {
@@ -535,7 +535,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // reader. The resolved default remains the writer/network-reader/session root.
   const dbPath = opts?.dbPath ?? ":memory:";
   // The daemon's writable connection reports a busy lock to the request it ran for (middleware/sqlite-busy.ts answers it).
-  const sqliteBusyCounter = new SqliteBusyCounter();
+  const sqliteBusyCounter = new SqliteBusyCounter(systemClock);
   const db = createDb(dbPath, { observeBusy: true, busyCounter: sqliteBusyCounter });
   const sessionNameLookup = new SqliteSessionNameLookup(db);
   // workspaces-vas2: back up an existing migrated DB before applying any pending migration,
@@ -548,7 +548,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         dbPath,
         appliedCount: pendingState.appliedCount,
         pendingNames: pendingState.pending.map((m) => m.name),
-        now: opts?.preMigrationBackupNow ? opts.preMigrationBackupNow() : new Date(),
+        now: new Date((opts?.preMigrationBackupClock ?? systemClock).now()),
         keep: opts?.preMigrationBackupKeep ?? process.env[PRE_MIGRATION_BACKUP_KEEP_ENV],
       },
       new SqliteMigrationBackupAdapter(db),
@@ -745,7 +745,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // after SessionTransport is available so the engine can wire delivery.
   const watchdogJobsRepoInstance = new SqliteWatchdogJobs(
     db,
-    undefined, // now (default clock)
+    systemClock,
     // GHOST-STAGE (e/Class-B): stamp the arming occupant's generation so a swap can drop its armed jobs.
     (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
   );
@@ -772,17 +772,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   /** Why the latest core start was refused or failed (connectHcCore), null while starts go through; `rig health` shows it. */
   let hcCoreStartFailure: string | null = null;
   // OF-281: a relaunched seat's Herdr space and tab names are put back through `herdr-app` (rename only; each call bounded to 2 s; no app or no window is a no-op).
-  const hcAdapter = hcClient ? new HcAdapter(hcClient, { app: createHerdrAppCli(resolveOnPath("herdr-app", process.env["PATH"]) ?? "herdr-app", undefined, 2000) }) : undefined;
+  const hcAdapter = hcClient ? new HcAdapter(hcClient, { app: createHerdrAppCli(resolveOnPath("herdr-app", process.env["PATH"]) ?? "herdr-app", undefined, 2000), clock: systemClock, monotonicClock: nodeMonotonicClock }) : undefined;
   // A wrong generation or version throws here: the daemon must not start against a core it can't speak to.
   // Kept, not discarded: stopped at shutdown (index.ts), and a refusal after the first attempt refuses the client's calls.
   const hcCoreWatch = hcClient ? await connectHcCore({ socketPath: hcClient.socketPath, client: hcClient, onCoreVersion: (version) => { hcCoreVersion = version; }, onCoreStartFailure: (why) => { hcCoreStartFailure = why; } }) : undefined;
   // Not a startup gate only: every later call, attach and size watch to this core passes the same pin.
   if (hcClient && hcCoreWatch) pinCallsToCore(hcClient.socketPath, hcCoreWatch);
-  const hcDelivery = hcAdapter ? new HcDelivery(hcAdapter.client, hcAdapter) : undefined;
+  const hcDelivery = hcAdapter ? new HcDelivery(hcAdapter.client, hcAdapter, { clock: systemClock }) : undefined;
   // In-process delivery custody cannot survive a daemon restart. Preserve the uncertainty before any sender can run.
   outboxHandlerInstance.reconcileAbandonedDirect(hcDelivery ? "hc" : "tmux");
   // OF-267 (B): the busy report reads a Pi seat's terminal status from the same core the seats run on.
-  const seatTerminalStatus = hcClient ? createSeatTerminalStatusReader(hcClient) : undefined;
+  const seatTerminalStatus = hcClient ? createSeatTerminalStatusReader(hcClient, { clock: nodeMonotonicClock }) : undefined;
   const tmuxAdapter: TmuxAdapter = hcAdapter ?? new TmuxAdapter(opts?.tmuxExec ?? execCommand, undefined, argvExec);
   const hostEnvironment = createNodeHostEnvironment(() => tmuxAdapter.hostKind);
   // The MCP path judgement's file-system reads, naming this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain); every consumer is handed this one.
@@ -838,6 +838,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // pi and omp: their runner's sidecar (runner-state.json under the runtime's state root).
     selfReportReader: createSeatSelfReportReader({
       openrigHome: OPENRIG_HOME,
+      clock: systemClock,
       runtimeOf: (seatNodeId) => seatRuntimeQuery.get(seatNodeId)?.runtime ?? null,
       readFile: (path) => fs.readFileSync(path, "utf-8"),
       claude: (sessionName, seatNodeId) => {
@@ -1094,7 +1095,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const messageObligations = new MessageObligations();
   const seenRetention = { isMessageOpen: (id: string) => outboxHandlerInstance.hasOpenMessage(id) };
   const reconcileCodexSeat = (sessionName: SessionName, threadId: string | null) => {
-    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), sessionName, threadId === null ? null : contextUsageStore.readSeatCodexTranscriptPath(threadId, sessionName), seenRetention);
+    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), sessionName, threadId === null ? null : contextUsageStore.readSeatCodexTranscriptPath(threadId, sessionName), seenRetention);
     // Rows in `cleared` did not arrive: the pump resends them.
     if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
   };
@@ -1401,8 +1402,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); } });
   // OPR.0.4.6.PI1 — the RPC-first Pi adapter (runner-in-a-pane). Same fsOps
   // shape as the Codex adapter; seat isolation roots under piStateRoot.
-  const piAdapter = new PiRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); } }, stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, piSkillsFor, launchMode: piLaunchMode, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo });
-  const agyAdapter = new AgyRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }), readdir: (dir: string) => fs.readdirSync(dir), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, removeFile: (p: string) => { fs.unlinkSync(p); }, removeEmptyDir: removeEmptyAgySkillDir, realpath: (p: string) => fs.realpathSync(p), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, lstat: lstatKind, mkdir0700, writeFileAtomic: writeFileAtomic0600, writeFileBytesAtomic: writeFileAtomic0600, guardedRead: nodeGuardedReadOps }, stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath, preToolUseGuardBridgePath: agyPreToolUseGuardBridgePath, preToolUseGuard: readAgyPreToolUseGuardSetting, preToolUseGuardProbe: nodeAgyPreToolUseGuardBinaryProbe, operatorGeminiConfigDir, daemonHome, daemonXdgConfigHome: process.env["XDG_CONFIG_HOME"], explicitSkillSources: agyExplicitSkillSources, isSharedCwdAgents });
+  const piAdapter = new PiRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); } }, stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, piSkillsFor, launchMode: piLaunchMode, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, clock: systemClock });
+  const agyAdapter = new AgyRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }), readdir: (dir: string) => fs.readdirSync(dir), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, removeFile: (p: string) => { fs.unlinkSync(p); }, removeEmptyDir: removeEmptyAgySkillDir, realpath: (p: string) => fs.realpathSync(p), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, lstat: lstatKind, mkdir0700, writeFileAtomic: writeFileAtomic0600, writeFileBytesAtomic: writeFileAtomic0600, guardedRead: nodeGuardedReadOps }, stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath, preToolUseGuardBridgePath: agyPreToolUseGuardBridgePath, preToolUseGuard: readAgyPreToolUseGuardSetting, preToolUseGuardProbe: nodeAgyPreToolUseGuardBinaryProbe, operatorGeminiConfigDir, daemonHome, daemonXdgConfigHome: process.env["XDG_CONFIG_HOME"], explicitSkillSources: agyExplicitSkillSources, isSharedCwdAgents, clock: systemClock });
   // OPR.0.5.1.1 — the stub runtime adapter (Pi-shaped node-script runner in a pane).
   // Same fsOps shape as Pi; the compiled runner entry lives in the daemon dist.
   const { StubRuntimeAdapter } = await import("./adapters/stub-runtime-adapter.js");
@@ -1808,7 +1809,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const codexOpenCalls = new CodexRolloutOpenCalls(currentSessionCodexRollout);
   // Seat Messaging: one setting, read at boot, default on. Off, no pump and no health source exist, and every path is as it was.
   const localSeatMessagingPorts = opts?.seatMessagingPorts ?? (hcClient && hcAdapter ? new RuntimeSeatPorts({
-    db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot }, piRunner: piSeatRunner,
+    db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), stateRoots: { pi: piStateRoot }, piRunner: piSeatRunner,
     foregroundGroup: foregroundGroupProgramsOf(processTable), client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
@@ -1816,6 +1817,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     input: hcHopInput(hcAdapter),
     // workspaces-6lw1: an observer of its own, with no input, so this read can never type into a seat.
     claudeComposerStyle: new HcClaudeComposerStyle(new HcViewer({ client: hcClient, opener: new HcAttach(hcClient.socketPath) })),
+    clock: systemClock,
   }) : NO_SEAT_MESSAGING_PORTS);
   const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });
   const realSeatMessagingPorts = withFarSeats(localSeatMessagingPorts, farDaemons, (id) => seatMessages.senderOf(id));
@@ -1831,7 +1833,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatMessagingHealth = messagePumpEnabled ? [new SeatMessagingHealthSource(seatMessages, seatMessagingPorts, systemClock, seatMessagingSeatRef)] : [];
   // OF-243: a long message's part the gate stopped resending, because its text never showed on the agent's file.
   const { GateUnconfirmedHealthSource } = await import("./domain/seat-messaging/gate-unconfirmed-health.js");
-  const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), systemClock)] : [];
+  const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), systemClock)] : [];
   // OF-200: a seat whose agent ended its terminal is a finding (read-only; it restarts nothing).
   const seatLostHealth = new SeatLostHealthSource({
     clock: systemClock,
@@ -1966,6 +1968,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
     config: () => ({ minutes: Number(openSettingsStore().resolveOne("seat_tasks.prompt_minutes").value) }),
+    clock: systemClock,
   });
   // workspaces-gy8r PR-B: the add_member gate asks the configured tracker (the command source) whether the named task is open for the new seat;
   // with none configured, the task reference's shape is the whole check. OpenRig's own queue is not asked: an added seat names a tracker task.
@@ -2369,7 +2372,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionNames: sessionRecords.sessionNameLookup,
     seatDirectory,
     eventLog: eventBus.eventLog,
-    gate: nativeSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), processIsAlive, seenRetention),
+    gate: nativeSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), processIsAlive, seenRetention),
     onGateCleared: (_seat, marker) => { if (messagePumpEnabled) seatMessages.reopenCleared(messageId(marker.id), marker.nonce); },
     onSettled: createNativeSettlementHandler(nativeSettlementDeps),
     // OF-180 N2: a row unacked past the deadline with no prompt boundary since is named in the daemon log, once.
@@ -3375,7 +3378,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     let messagePump: MessagePump | undefined;
     const replacementReturns = new SqliteReplacementReturns(db);
     queueRepoInstance.attachReplacementReturns(replacementReturns);
-    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new RetiredReceiptJudge(new FileRetiredEvidence(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), piStateRoot), Date.now), replacementReturns, queueRepoInstance);
+    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new RetiredReceiptJudge(new FileRetiredEvidence(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), piStateRoot), Date.now), replacementReturns, queueRepoInstance);
     // workspaces-pocg.34 Q605: a cancel settles the message's replacement return whether or not the pump runs (the pump's hand-off cancels through
     // the same handler); without this, the pump-off cancel routes ended the row and left its cohort unsealed until the next boot's sweep.
     tmuxAdapter.messageCancel = (id, reason, actor) => retiredTargets.cancel(id, reason, instantOf(new Date()), actor);

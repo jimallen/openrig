@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, it, expect } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcInput } from "../src/adapters/hc-input.js";
@@ -54,7 +56,7 @@ describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriti
       unlink: p => fs.promises.unlink(p),
     };
     const input = new HcInput(scratch.client(), new HcAttach(scratch.socketPath), { fileOps: ops });
-    const reader = new HcAdapter(scratch.client());
+    const reader = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     await scratch.client().call("terminal.run", {
       argv: [zshPath, "-d", "-i"], env: { HOME: root, ZDOTDIR: zdot }, name: hcTerminalName("pane"), labels: { [SEAT_LABEL]: "pane" },
       cwd: root, no_parent: true, no_notify: true, outlive_parent: true,

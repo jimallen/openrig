@@ -412,7 +412,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteQueueTransitions(dbA),
         new SqliteQueueWakes(dbA),
         new SqliteWaitingRecoveryOwner(dbA),
-        new SqliteWatchdogJobs(dbA),
+        new SqliteWatchdogJobs(dbA, systemClock),
         new SqliteMissionControlActionStore(dbA),
         new OutboxHandler(dbA),
         new MessageStore(dbA),
@@ -457,7 +457,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteQueueTransitions(dbB),
         new SqliteQueueWakes(dbB),
         new SqliteWaitingRecoveryOwner(dbB),
-        new SqliteWatchdogJobs(dbB),
+        new SqliteWatchdogJobs(dbB, systemClock),
         new SqliteMissionControlActionStore(dbB),
         new OutboxHandler(dbB),
         new MessageStore(dbB),
@@ -521,12 +521,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const invDeps = { enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } } };
       const validInvA = new DefaultOccupantInvalidator({
         ...invDeps,
-        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA)),
+        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA, systemClock)),
         queue: occupantInvalidatorQueue(queueA),
       });
       const splitInv = new DefaultOccupantInvalidator({
         ...invDeps,
-        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA)),
+        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA, systemClock)),
         queue: occupantInvalidatorQueue(queueB),
       });
       const unknownWatchdogInv = new DefaultOccupantInvalidator({
@@ -536,7 +536,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       });
       const unknownQueueInv = new DefaultOccupantInvalidator({
         ...invDeps,
-        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA)),
+        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA, systemClock)),
         queue: { releaseClaimsByGeneration: () => 0 },
       });
       expect(sqliteConnectionForOccupantInvalidator(validInvA).sharesConnectionWith(dbA)).toBe(true);
@@ -563,7 +563,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const unknownTrails = stubOf<WorkflowStepTrails>({});
       const sessionNames = new SqliteSessionNameLookup(db);
       const queueItems = new SqliteQueueItems(db);
-      const watchdogJobs = new SqliteWatchdogJobs(db);
+      const watchdogJobs = new SqliteWatchdogJobs(db, systemClock);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const validSpecs = new SqliteWorkflowSpecs(db);
@@ -627,7 +627,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const sessionNames = new SqliteSessionNameLookup(db);
       const validItems = new SqliteQueueItems(db);
       const validTransitions = new SqliteQueueTransitions(db);
-      const validWatchdog = new SqliteWatchdogJobs(db);
+      const validWatchdog = new SqliteWatchdogJobs(db, systemClock);
       const validInstances = new SqliteWorkflowInstances(db);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
@@ -1271,12 +1271,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => composeWorkflowProjector(
         db, stubOf<ProjParams[1]>({}), validSessionNames, unknownInventory, eventBus, queueRepo,
         stubOf<ProjParams[6]>({}), stubOf<ProjParams[7]>({}), stubOf<ProjParams[8]>({}),
-        clockFrom(() => new Date()), stubOf<ProjParams[10]>({}), new SqliteWatchdogJobs(db),
+        clockFrom(() => new Date()), stubOf<ProjParams[10]>({}), new SqliteWatchdogJobs(db, systemClock),
       )).toThrow("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
       expect(() => composeWorkflowProjector(
         db, stubOf<ProjParams[1]>({}), validSessionNames, unknownServiceInventory, eventBus, queueRepo,
         stubOf<ProjParams[6]>({}), stubOf<ProjParams[7]>({}), stubOf<ProjParams[8]>({}),
-        clockFrom(() => new Date()), stubOf<ProjParams[10]>({}), new SqliteWatchdogJobs(db),
+        clockFrom(() => new Date()), stubOf<ProjParams[10]>({}), new SqliteWatchdogJobs(db, systemClock),
       )).toThrow("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
 
       const baseWorkflowDeps = {

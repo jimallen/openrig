@@ -33,7 +33,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    jobsRepo = new WatchdogJobsRepository(db);
+    jobsRepo = new WatchdogJobsRepository(db, systemClock);
     log = new WatchdogHistoryLog(db);
     deliveries = [];
   });
@@ -556,7 +556,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     jobsRepo.recordEvaluation(job.jobId, new Date(Date.now() - 5_000).toISOString(), true);
     // Simulate restart: new repo + new history-log + new engine + new scheduler
     // sharing the same DB handle. Phase A/B pattern; SQLite is canonical.
-    const repo2 = new WatchdogJobsRepository(db);
+    const repo2 = new WatchdogJobsRepository(db, systemClock);
     const log2 = new WatchdogHistoryLog(db);
     const engine2 = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: repo2,

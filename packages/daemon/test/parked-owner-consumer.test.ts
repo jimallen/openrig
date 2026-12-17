@@ -693,7 +693,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     const seat = parkedSeat({ obligations: { items: [{ qitemId: mintQitemId(qitemId), state: "in-progress", summary: null }], held: [] } });
     const log = new WatchdogHistoryLog(db);
     // A REAL registered job — watchdog_history rows are FK-bound to watchdog_jobs.
-    const jobsRepo = new WatchdogJobsRepository(db);
+    const jobsRepo = new WatchdogJobsRepository(db, systemClock);
     const job = jobsRepo.register({
       policy: PARKED_OWNER_POLICY_NAME,
       specYaml: `policy: ${PARKED_OWNER_POLICY_NAME}\ntarget:\n  session: ${makeRigAnchor(RIG)}\ninterval_seconds: 120\n`,
@@ -786,7 +786,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
 
   it("late-rig hard check (born-armed): createRig arms the supervisor job in the same act, no restart", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const jobsRepo = new WatchdogJobsRepository(db);
+    const jobsRepo = new WatchdogJobsRepository(db, systemClock);
     rigRepo.onRigCreated = (rig) => {
       const anchor = makeRigAnchor(rig.name);
       jobsRepo.ensureAutoRegistration({

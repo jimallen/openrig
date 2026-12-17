@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -58,7 +59,7 @@ function fixture(generation: string | null = GENERATION) {
   const payloads: Record<string, unknown>[] = [];
   const pending: Promise<Response>[] = [];
   const io: RunnerIo = {
-    sendRpc() { return; }, mirrorLine() { return; }, mirrorAppend() { return; }, writeSidecar() { return; }, now: () => NOW.toISOString(),
+    sendRpc() { return; }, mirrorLine() { return; }, mirrorAppend() { return; }, writeSidecar() { return; }, clock: { now: () => instantOf(NOW) },
     postActivity(payload) {
       payloads.push(payload);
       if (!payload["eventFamily"]) pending.push(Promise.resolve(post(payload)));

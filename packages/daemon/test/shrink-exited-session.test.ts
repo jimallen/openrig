@@ -1,5 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { join } from "node:path";
@@ -8,6 +6,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -43,8 +43,8 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const rig = rigRepo.createRig("shrink-fixture"), pod = podRepo.createPod(rig.id, "crew", "Crew");
       // The daemon's own adapter carries the delivery guard (a managed launch needs its lease); the seats are made by a second,
       // unguarded one over the same core, the way a person or an earlier daemon would have made them.
-      const seeder = new HcAdapter(scratch.client());
-      const hc = new HcAdapter(scratch.client());
+      const seeder = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
+      const hc = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       hc.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
         discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }), tmuxAdapter: hc });
@@ -78,7 +78,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
 
       // A conservative refusal control: a core that cannot be reached does not authorize removal. (tmux also had present,
       // permission-denied and binding-changed controls; they have no hc form, see the conversion note in the PR.)
-      const unreachable = new HcAdapter(new HcClient(join(scratch.root, "no-core.sock")));
+      const unreachable = new HcAdapter(new HcClient(join(scratch.root, "no-core.sock")), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       unreachable.deliveryGuard = hc.deliveryGuard;
       const outcome = await unreachable.killSession(sibling.name);
       expect(outcome.ok).toBe(false);

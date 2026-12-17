@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { PassThrough } from "node:stream";
 import { RunnerCore, wirePiRunnerInput, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const START = "\u001b[200~";
 const END = "\u001b[201~";
@@ -15,7 +16,7 @@ function wired() {
   const rpc: Record<string, unknown>[] = [];
   const io: RunnerIo = {
     sendRpc: (cmd) => rpc.push(cmd), mirrorLine: () => undefined, mirrorAppend: () => undefined,
-    postActivity: () => undefined, writeSidecar: () => undefined, now: () => "2026-10-27T10:00:00Z",
+    postActivity: () => undefined, writeSidecar: () => undefined, clock: { now: () => parseInstant("2026-10-27T10:00:00.000Z") },
   };
   const core = new RunnerCore(io, { sessionName: "devpi-a@some-rig", launchId: "l1" });
   const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,

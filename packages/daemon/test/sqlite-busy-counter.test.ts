@@ -7,13 +7,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { createDb, runInSqliteBusyScope, SqliteBusyCounter } from "../src/db/connection.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { createTestApp, migrationsForFullTestDb } from "./helpers/test-app.js";
 import { migrate } from "../src/db/migrate.js";
 
 describe("SqliteBusyCounter", () => {
   it("starts at zero with no time, then counts each record and stamps the last one from its clock", () => {
     const times = [new Date("2026-11-23T20:00:00.000Z"), new Date("2026-11-23T20:00:07.000Z")];
-    const counter = new SqliteBusyCounter(() => times.shift() ?? new Date(0));
+    const counter = new SqliteBusyCounter({ now: () => instantOf(times.shift() ?? new Date(0)) });
     expect(counter.snapshot()).toEqual({ count: 0, lastAt: null });
     counter.record();
     counter.record();
@@ -33,7 +35,7 @@ describe("the observed connection counts the busy errors it raises", () => {
     file = join(dir, "db.sqlite");
     holder = createDb(file);
     migrate(holder, migrationsForFullTestDb);
-    counter = new SqliteBusyCounter();
+    counter = new SqliteBusyCounter(systemClock);
     writer = createDb(file, { busyCounter: counter });
     writer.pragma("busy_timeout = 0");
   });
@@ -106,7 +108,7 @@ describe("the observed connection counts the busy errors it raises", () => {
 
 describe("/healthz shows the count, read-only, and only when the daemon wired a counter", () => {
   it("carries sqliteBusy {count,lastAt} from the counter, in the plain body and in the event-loop body", async () => {
-    const counter = new SqliteBusyCounter(() => new Date("2026-11-23T20:00:00.000Z"));
+    const counter = new SqliteBusyCounter({ now: () => parseInstant("2026-11-23T20:00:00.000Z") });
     counter.record();
     const db = createDb();
     migrate(db, migrationsForFullTestDb);
@@ -125,7 +127,7 @@ describe("/healthz shows the count, read-only, and only when the daemon wired a 
     const { EventLoopMonitor } = await import("../src/domain/event-loop-monitor.js");
     const { createNodeEventLoopProbe } = await import("../src/adapters/node-event-loop-probe.js");
     const { nodeMonotonicClock } = await import("../src/adapters/node-monotonic-clock.js");
-    const counter = new SqliteBusyCounter(() => new Date("2026-11-23T20:00:00.000Z"));
+    const counter = new SqliteBusyCounter({ now: () => parseInstant("2026-11-23T20:00:00.000Z") });
     counter.record();
     const db = createDb();
     migrate(db, migrationsForFullTestDb);

@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -15,6 +14,7 @@ import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { HcDelivery } from "../src/adapters/hc-delivery.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -98,7 +98,7 @@ describe.skipIf(!HC)("workspaces-aykx: a slash command sent to an agent seat rea
     seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT });
     transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(activeDb), seatInventoryFacts: testSeatInventoryFacts(activeDb), seatWriter: new SqliteSeatWriter(activeDb, sessionRegistry), outboxPorts: testOutboxPorts(activeDb), host: fixedHostEnvironment(),
       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(activeDb, new SqliteSessionNameLookup(activeDb)), eventBus }), eventBus,
-      hcDelivery: new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 5_000 })),
+      hcDelivery: new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 5_000 }), { clock: systemClock }),
       sleep: () => Promise.resolve(undefined),
       tmuxAdapter: tmuxStub({
         hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),

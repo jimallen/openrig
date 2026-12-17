@@ -19,6 +19,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -58,9 +59,10 @@ describe("the seats the pump serves", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "ports-"));
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: () => Promise.reject(new Error("no core here")) },
+      db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home), systemClock), stateRoots: roots(), client: { call: () => Promise.reject(new Error("no core here")) },
       guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
       inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      clock: systemClock,
     };
     ports = new RuntimeSeatPorts(portsDeps);
   });

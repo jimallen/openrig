@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -142,7 +143,7 @@ describe("the engine with a wake the pump carries", () => {
     f.db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('node-1', 'rig-1', 'dev')").run();
     f.db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES ('s-1', 'node-1', ?)").run(SEAT);
     f.db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind, boot_at) VALUES ('t-1', 'node-1', 1, 'gen-1', 'initial', '2026-08-28T09:00:00.000Z')").run();
-    const repo = new WatchdogJobsRepository(f.db, undefined, () => "gen-1");
+    const repo = new WatchdogJobsRepository(f.db, systemClock, () => "gen-1");
     const seen: { thresholdBeforeDeliver?: string | null } = {};
     const job = repo.register({ policy: "context-usage-threshold", specYaml: JSON.stringify({ policy: "context-usage-threshold", target: { session: SEAT }, message: "too big" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1", watchedFilePath: transcript, thresholdBytes: 1024 });
     const historyLog = new WatchdogHistoryLog(f.db);
@@ -179,7 +180,7 @@ describe("the engine with a wake the pump carries", () => {
 describe("a condition's receipt", () => {
   function engine() {
     const f = store();
-    const repo = new WatchdogJobsRepository(f.db);
+    const repo = new WatchdogJobsRepository(f.db, systemClock);
     const job = repo.register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: SEAT }, message: "stand by" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1" });
     const ids: string[] = [];
     const historyLog = new WatchdogHistoryLog(f.db);

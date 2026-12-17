@@ -3,6 +3,7 @@
 // Threat line: Allowing ambient ~/.gemini/config/skills/ leakage or unvalidated symlinks in skill projection
 // re-opens the oc6z ambient-customization bypass; conversely, enabling per-seat HOME without explicit
 // house-skill projection silently drops house-doctrine and lessons from jims-team agy seats.
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -189,6 +190,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     writeFileDeep(seat.skillsManifestPath, JSON.stringify({ exclude: ["house-doctrine"] }));
 
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -230,6 +232,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
 
     const { tmux } = makeTmux();
     const adapterOpts = {
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -308,6 +311,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     writeFileDeep(outsideSeed, "stolen: true\n");
 
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -396,6 +400,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
 
     const { tmux, sentCommands } = makeTmux();
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -480,6 +485,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     }
 
     const countAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -516,6 +522,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     }
 
     const bytesAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,
@@ -639,6 +646,7 @@ describe("workspaces-dlno.5 F1: explicit skill reconciliation is bounded by the 
     const { f, declared, outside } = reconcileFixture();
     let current: readonly { sourceRoot: string }[] = declared;
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux().tmux,
       fsOps: makeRealFsOps(),
       stateRoot: f.stateRoot,

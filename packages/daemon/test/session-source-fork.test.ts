@@ -1033,6 +1033,7 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
     });
 
     const adapter = new PiRuntimeAdapter({
+      clock: systemClock,
       tmux: mockShellCommand(tmux),
       fsOps: {
         readFile: (p: string) => { if (!(p in files)) throw new Error("ENOENT"); return must(files[p]); },

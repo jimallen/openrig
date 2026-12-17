@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import ts from "typescript";
@@ -105,8 +106,8 @@ describe("registration consumes injected facts", () => {
         fake.rows.push(row);
       }
       const service = kind === "sqlite"
-        ? composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(db), settingsStore: openSettingsStore() })
-        : new WatchdogAutoRegistration({ facts: fake, jobsRepo: new SqliteWatchdogJobs(db), settingsStore: openSettingsStore() });
+        ? composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(db, systemClock), settingsStore: openSettingsStore() })
+        : new WatchdogAutoRegistration({ facts: fake, jobsRepo: new SqliteWatchdogJobs(db, systemClock), settingsStore: openSettingsStore() });
       const audit = vi.spyOn(service, "assertCoverage").mockReturnValue(null);
       service.assertLiveSeatCoverage();
       expect(audit).toHaveBeenCalledExactlyOnceWith(second, sessionName("qa-live@rig"));
@@ -116,8 +117,8 @@ describe("registration consumes injected facts", () => {
     const db = createFullTestDb(); const other = createFullTestDb();
     const settingsStore = openSettingsStore();
     try {
-      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(db), settingsStore })).not.toThrow();
-      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(other), settingsStore }))
+      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(db, systemClock), settingsStore })).not.toThrow();
+      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(other, systemClock), settingsStore }))
         .toThrow("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
     } finally { other.close(); db.close(); }
   });
@@ -129,7 +130,7 @@ describe("registration consumes injected facts", () => {
     const warn = vi.fn();
     vi.stubEnv("OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER", "all");
     try {
-      const jobs = new SqliteWatchdogJobs(db);
+      const jobs = new SqliteWatchdogJobs(db, systemClock);
       jobs.register({ policy: "idle-gate-qitem", specYaml: "policy: idle-gate-qitem", targetSession: "dev-old@rig", intervalSeconds: 60, registeredBySession: "daemon@kernel" });
       const service = new WatchdogAutoRegistration({ facts, jobsRepo: jobs, settingsStore: openSettingsStore(), warn });
       expect(service.ensure(first, sessionName("dev-new@rig"))?.targetSession).toBe("dev-new@rig");
@@ -144,7 +145,7 @@ describe("registration consumes injected facts", () => {
     const db = createFullTestDb();
     const facts = new FakeFacts(); facts.rigs.set(first, "other-rig");
     const lookup = vi.spyOn(facts, "rigNameOfSeat");
-    const jobs = new SqliteWatchdogJobs(db);
+    const jobs = new SqliteWatchdogJobs(db, systemClock);
     const settings = openSettingsStore();
     try {
       const service = new WatchdogAutoRegistration({ facts, jobsRepo: jobs, settingsStore: settings });

@@ -159,7 +159,7 @@ function buildHarness(db: Database.Database, opts: HarnessOptions) {
         () => ({ attachmentType: "hc", terminalAddress: `t-${opts.nodeId}` }),
         () => nowMs,
       ),
-      now: () => nowMs,
+      clock: { now: () => instantOf(new Date(nowMs)) },
     }),
   });
 

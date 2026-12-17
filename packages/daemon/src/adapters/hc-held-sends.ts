@@ -17,7 +17,11 @@
 // RE-MEASURE when herdr-core changes: HC_HELD_SEND_MEASURED_VERSIONS names the versions the assumption was measured on, and
 // test/hc-held-sends.real.test.ts fails on any other installed version until the three measurements are repeated.
 import { randomUUID } from "node:crypto";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
+import type { Clock } from "../domain/time-values.js";
 import type { HcHeldEnd, HcHold } from "./hc-client.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
+import { systemClock } from "./system-clock.js";
 import { HC_HELD_SEND_CAP_MS } from "../transport-budget.js";
 export { HC_HELD_SEND_CAP_MS } from "../transport-budget.js";
 
@@ -37,20 +41,23 @@ export type HeldSendState =
   /** No record in this process: a hold made by a daemon that has since stopped (its connection died with it), or one that was never made. */
   | { kind: "unknown" };
 
-type Entry = { phase: "armed" } | { phase: "open"; sinceMs: number } | { phase: "ended"; end: HcHeldEnd; atMs: number };
+type Entry = { phase: "armed" } | { phase: "open"; sinceMs: number } | { phase: "ended"; end: HcHeldEnd; atMs: number; endedAtMonoMs: number };
 
 export class HeldSends {
-  private readonly now: () => number;
+  private readonly clock: Clock;
+  private readonly monotonicClock: MonotonicClock;
   private readonly capMs: number;
   private readonly max: number;
   private readonly entries: Map<string, Entry> = new Map();
 
   constructor(
-    now: () => number = Date.now,
+    clock: Clock,
+    monotonicClock: MonotonicClock,
     capMs: number = HC_HELD_SEND_CAP_MS,
     max: number = HC_HELD_SENDS_MAX,
   ) {
-    this.now = now;
+    this.clock = clock;
+    this.monotonicClock = monotonicClock;
     this.capMs = capMs;
     this.max = max;
   }
@@ -64,8 +71,8 @@ export class HeldSends {
     this.entries.set(id, { phase: "armed" });
     const hold: HcHold = {
       capMs: this.capMs,
-      onHold: () => { this.entries.set(id, { phase: "open", sinceMs: this.now() }); },
-      onEnd: (end) => { this.entries.set(id, { phase: "ended", end, atMs: this.now() }); onEnd?.(end); },
+      onHold: () => { this.entries.set(id, { phase: "open", sinceMs: Date.parse(this.clock.now()) }); },
+      onEnd: (end) => { this.entries.set(id, { phase: "ended", end, atMs: Date.parse(this.clock.now()), endedAtMonoMs: this.monotonicClock.nowMs() }); onEnd?.(end); },
     };
     return { id, hold };
   }
@@ -89,10 +96,10 @@ export class HeldSends {
   }
 
   private prune(): void {
-    const cutoff = this.now() - KEEP_ENDED_MS;
-    for (const [id, entry] of this.entries) if (entry.phase === "ended" && entry.atMs < cutoff) this.entries.delete(id);
+    const cutoff = this.monotonicClock.nowMs() - KEEP_ENDED_MS;
+    for (const [id, entry] of this.entries) if (entry.phase === "ended" && entry.endedAtMonoMs < cutoff) this.entries.delete(id);
   }
 }
 
 /** The daemon's one registry: several HcInput instances exist (the adapter, the terminal websocket) and a verify must see any hold. */
-export const sharedHeldSends: HeldSends = new HeldSends();
+export const sharedHeldSends: HeldSends = new HeldSends(systemClock, nodeMonotonicClock);

@@ -1,4 +1,5 @@
 import { setOff } from "../domain/active-occupant.js";
+import type { Clock } from "../domain/time-values.js";
 import { createHash } from "node:crypto";
 import { type HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
@@ -87,7 +88,7 @@ export interface HcSubmitter {
 
 export interface HcDeliveryOptions {
   /** Wall clock, injectable so a test can put it far from the real one. */
-  now?: () => number;
+  clock: Clock;
   /** How much history a token is looked for in. */
   tokenLines?: number;
 }
@@ -119,13 +120,13 @@ type Observation =
 export class HcDelivery {
   private readonly client: HcClient;
   private readonly submitter: HcSubmitter;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly tokenLines: number;
 
-  constructor(client: HcClient, submitter: HcSubmitter, options: HcDeliveryOptions = {}) {
+  constructor(client: HcClient, submitter: HcSubmitter, options: HcDeliveryOptions) {
     this.client = client;
     this.submitter = submitter;
-    this.now = options.now ?? Date.now;
+    this.clock = options.clock;
     this.tokenLines = options.tokenLines ?? TOKEN_HISTORY_LINES;
   }
 
@@ -143,7 +144,7 @@ export class HcDelivery {
     }
     const screen = await this.readScreen(seat);
     const pending: HcPendingSend = {
-      version: 1, seat, address: pre.facts.terminal.address, token: options.token ?? null, sendStartedAtMs: this.now(),
+      version: 1, seat, address: pre.facts.terminal.address, token: options.token ?? null, sendStartedAtMs: Date.parse(this.clock.now()),
       preTurn: pre.facts.terminal.turn ?? 0, preStatus: status, preReported: pre.facts.terminal.reported === true,
       commandLed: startsLikeCommand(text), preScreen: screen === null ? null : hashScreen(screen), pasteEchoes: options.pasteEchoes === true,
     };
@@ -264,7 +265,7 @@ export class HcDelivery {
   /** When the core now answering started, from its own uptime; null when it cannot say. */
   private async coreStartedAt(): Promise<number | null> {
     try {
-      const at = this.now();
+      const at = Date.parse(this.clock.now());
       const status = await this.client.call<{ uptime_ms?: number }>("server.status");
       return typeof status.uptime_ms === "number" ? at - status.uptime_ms : null;
     } catch {

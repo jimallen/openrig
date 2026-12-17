@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { testPumpCustody } from "./helpers/pump-custody.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -25,6 +24,7 @@ import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -66,7 +66,8 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1", "--no-approve"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: piRoot },
+      db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home), systemClock), stateRoots: { pi: piRoot },
+      clock: systemClock,
       client: { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get" ? { address: "t1", state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T) },
       guard: { target: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn() },
       input: {

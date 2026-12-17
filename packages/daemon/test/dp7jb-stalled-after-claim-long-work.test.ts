@@ -63,7 +63,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });
-    repo.attachWatchdogJobsRepository(new SqliteWatchdogJobs(db));
+    repo.attachWatchdogJobsRepository(new SqliteWatchdogJobs(db, systemClock));
     repo.attachActivityReader(() => ({
       activity: ownerState,
       needsInput: { count: 0, reason: null },

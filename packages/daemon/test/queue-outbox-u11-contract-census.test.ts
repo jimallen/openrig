@@ -809,11 +809,11 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     expect(outboxErr.message).toBe(
       "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
     );
-    expect(() => { composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(other)); }).toThrow(
+    expect(() => { composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(other, systemClock)); }).toThrow(
       "QueueRepository: watchdog jobs must use the same database connection as db",
     );
     // Same-DB controls succeed.
-    expect(() => { composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(db)); }).not.toThrow();
+    expect(() => { composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(db, systemClock)); }).not.toThrow();
     expect(() => { composed.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory); }).not.toThrow();
 
     // 3. OutboxPorts guard moved to adapters/sqlite-outbox-ports.ts with verbatim text.

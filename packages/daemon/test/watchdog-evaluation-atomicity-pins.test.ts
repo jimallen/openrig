@@ -5,6 +5,7 @@ import { clockFrom } from "./helpers/clock-from.js";
 // when a write fails mid-way (jobsRepo + historyLog + eventBus commit together
 // or leave nothing written).
 
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -70,7 +71,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
       watchdogDeliveryRetrySchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    jobsRepo = new SqliteWatchdogJobs(db);
+    jobsRepo = new SqliteWatchdogJobs(db, systemClock);
     historyLog = new SqliteWatchdogHistory(db);
     notified = [];
     bus.subscribe((ev) => {

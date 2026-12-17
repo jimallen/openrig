@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { spawn, type ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { piSeatPaths, PI_RUNNER_READY_MARKER, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { seatGateLogPath, SeatGateStore } from "../src/adapters/seat-gate-store.js";
 import { must } from "./helpers/must.js";
@@ -188,7 +189,7 @@ function core() {
     mirrorAppend: () => { return; },
     postActivity: () => { return; },
     writeSidecar: (state) => { sidecars.push(state); },
-    now: () => "2026-11-16T21:00:00.000Z",
+    clock: { now: () => parseInstant("2026-11-16T21:00:00.000Z") },
     restartChild: (sessionFile: string) => { restarts.push(sessionFile); },
   };
   const c = new RunnerCore(io, { sessionName: "fixture", launchId: "launch-1" }, { runtime: "pi" });
@@ -303,7 +304,7 @@ describe("o9o.13: what a recovery leaves behind", () => {
       const log = seatGateLogPath(dir);
       const rpc: Record<string, unknown>[] = [];
       const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; },
-        writeSidecar: () => { return; }, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => { return; } } as RunnerIo;
+        writeSidecar: () => { return; }, clock: { now: () => parseInstant("2026-11-16T21:00:00.000Z") }, restartChild: () => { return; } } as RunnerIo;
       const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log, systemClock) });
       const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
       c.start();
@@ -334,7 +335,7 @@ describe("o9o.13 (verify-qa review): messages held during a restart", () => {
     const lines: string[] = [];
     let stopped = 0;
     const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: (l: string) => { lines.push(l); }, mirrorAppend: () => { return; }, postActivity: () => { return; },
-      writeSidecar: () => { return; }, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => { return; }, stopChild: () => { stopped++; } } as RunnerIo;
+      writeSidecar: () => { return; }, clock: { now: () => parseInstant("2026-11-16T21:00:00.000Z") }, restartChild: () => { return; }, stopChild: () => { stopped++; } } as RunnerIo;
     const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log, systemClock) });
     const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
     c.start();

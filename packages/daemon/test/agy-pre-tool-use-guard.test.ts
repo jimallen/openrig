@@ -1,5 +1,6 @@
 // workspaces-x0hp3: unit, subprocess, adapter-site, and wiring-parity pins for
 // operator-configured Antigravity (`agy`) PreToolUse run_command guard injection (bash-guard).
+import { systemClock } from "../src/adapters/system-clock.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -740,6 +741,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const fsOps = makeFakeFsOps();
     const { tmux } = makeReadyTmux();
     const missingGuardAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps,
       stateRoot: "/state/agy",
@@ -759,6 +761,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     if (!res.ok) expect(res.error).toContain("/missing/bash-guard");
 
     const throwingReaderAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps,
       stateRoot: "/state/agy",
@@ -780,6 +783,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const fsOps = makeFakeFsOps();
     const { tmux, sendShellCommand } = makeReadyTmux();
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps,
       stateRoot: "/state/agy",
@@ -811,6 +815,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     fsPerSeat.mkdirp("/home/op");
     const tmuxPerSeat = makeReadyTmux();
     const perSeatAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: tmuxPerSeat.tmux,
       fsOps: fsPerSeat,
       stateRoot: "/state/agy",
@@ -837,6 +842,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
     const fsMissing = makeFakeFsOps();
     const tmuxMissing = makeReadyTmux();
     const missingAdapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: tmuxMissing.tmux,
       fsOps: fsMissing,
       stateRoot: "/state/agy",
@@ -869,6 +875,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
       const fsOps = makeFakeFsOps();
       const { tmux, sendShellCommand } = makeReadyTmux();
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps,
         stateRoot: "/state/agy",
@@ -990,6 +997,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
       const fsOps = makeFakeFsOps();
       const { tmux, sendShellCommand } = makeReadyTmux();
       const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps,
         stateRoot: "/state/agy",

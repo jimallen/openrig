@@ -30,7 +30,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     migrate(db, schema === "current" ? ALL_MIGRATIONS : ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql"));
     const bus = new EventBus(new SqliteRigEventLog(db));
     repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
-    jobs = new WatchdogJobsRepository(db);
+    jobs = new WatchdogJobsRepository(db, systemClock);
     app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
     app.route("/api/queue", queueRoutes());

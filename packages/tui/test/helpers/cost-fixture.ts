@@ -75,7 +75,7 @@ export function costApp(db: () => Database.Database): Hono {
 /** Real telemetry + EDG graphs routes over the same store, at a fixed time (workspaces-8fw0g). */
 export function costAndGraphsApp(db: () => Database.Database): Hono {
   const app = costApp(db);
-  app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db()), { now: () => new Date(NOW) }));
+  app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db()), { clock: { now: () => parseInstant(NOW) } }));
   return app;
 }
 

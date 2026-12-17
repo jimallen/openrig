@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -117,7 +118,7 @@ setInterval(() => {}, 1000);
         vi.stubEnv("TMPDIR", longTmpdir);
         expect(Buffer.byteLength(`/bin/sh ${quote(defaultTmuxFileOps().tmpName())}`)).toBeGreaterThan(512);
       }
-      const tmux = new HcAdapter(scratch.client());
+      const tmux = new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const send = vi.spyOn(tmux, "sendShellCommand");
       // hc reports a terminal's foreground process on its next sweep (about 0.4 s after the start; see the it.fails in
       // claude-interactive-launch.test.ts), where tmux knew `pane_current_command` at once. Launch once it is there.
@@ -137,7 +138,7 @@ setInterval(() => {}, 1000);
         const result = await adapter.resume(mintSessionName(session), "pi_session_file", parent, cwd, model);
         expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
       } else {
-        const adapter = new PiRuntimeAdapter({ tmux, fsOps, stateRoot, runnerEntryPath: runner, seatLaunchEnvironment,
+        const adapter = new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot, runnerEntryPath: runner, seatLaunchEnvironment,
           sleep: () => new Promise(resolve => setTimeout(resolve, 25)), newLaunchId: () => "attempt" });
         const result = await adapter.launchHarness(stubOf<NodeBinding>({ tmuxSession: mintSessionName(session), cwd, model, nodeId: mintNodeId("fixture-node"), launchGeneration: "reserved-generation" }),
           { name: mintSessionName(session), ...(launchMode === "fork" ? { forkSource: { kind: "native_id" as const, value: parent } } : {}) });
@@ -173,7 +174,7 @@ setInterval(() => {}, 1000);
       if (launchMode === "fork") expect(received.args[received.args.indexOf("--fork") + 1]).toBe(parent);
       if (model) expect(received.args[received.args.indexOf("--model") + 1]).toBe(model);
       if (canonical) return; // Argument-delivery floor; readiness needs real interactive shell job control.
-      const readiness = new PiRuntimeAdapter({ tmux, fsOps, stateRoot, runnerEntryPath: runner });
+      const readiness = new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot, runnerEntryPath: runner });
       const binding = stubOf<NodeBinding>({ tmuxSession: mintSessionName(session), cwd });
       // The foreground is reported on hc's sweep, so "the runner is the foreground" is true a moment after the runner started.
       for (let attempt = 0; attempt < 400 && !(await readiness.checkReady(binding)).ready; attempt++) {
@@ -191,7 +192,7 @@ setInterval(() => {}, 1000);
       expect(await readiness.checkReady(binding)).toMatchObject({ ready: false, code: "runner_exited" });
     } finally {
       vi.unstubAllEnvs();
-      await new HcAdapter(scratch.client()).killSession(session);
+      await new HcAdapter(scratch.client(), { clock: systemClock, monotonicClock: nodeMonotonicClock }).killSession(session);
       if (routeServer?.listening) await new Promise<void>(resolve => routeServer.close(() => { resolve(); }));
       fs.rmSync(temp, { recursive: true, force: true });
     }

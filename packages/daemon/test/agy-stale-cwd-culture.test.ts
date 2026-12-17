@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
@@ -146,6 +147,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
 
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
@@ -183,6 +185,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
@@ -219,6 +222,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
@@ -252,6 +256,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
@@ -284,6 +289,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
   it("strips stale seat-folder managed blocks on agy project, launchHarness, and AgyResumeAdapter.resume", async () => {
     const repo = createNodeWorkspaceRepository();
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
@@ -373,6 +379,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
@@ -437,6 +444,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: realFs,
       stateRoot,
@@ -464,6 +472,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,

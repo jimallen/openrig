@@ -1,10 +1,10 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // A seat swap stops the watchdog jobs the retiring occupant registered, so a stale wake doesn't reach the successor.
 // A blocked row's current park timer is different: it wakes the seat that still owns the row, and the successor
 // inherits that row. It survives the swap; every other job the retiring generation registered still stops.
 // Real queue, watchdog and session repositories on a full test DB, wired as startup.ts wires them.
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -62,7 +62,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     gen = (session) => sessionRegistry.currentOccupantGenerationForSession(session);
     bus = new EventBus(new SqliteRigEventLog(db));
     queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration: gen });
-    jobs = new WatchdogJobsRepository(db, undefined, gen);
+    jobs = new WatchdogJobsRepository(db, systemClock, gen);
     queue.attachWatchdogJobsRepository(jobs);
     invalidator = new DefaultOccupantInvalidator({
       enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } }, watchdog: occupantInvalidatorWatchdog(jobs), queue: occupantInvalidatorQueue(queue),

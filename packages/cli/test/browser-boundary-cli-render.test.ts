@@ -12,6 +12,7 @@ import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { psCommand } from "../src/commands/ps.js";
 import { sendCommand } from "../src/commands/send.js";
 import { browserBoundary } from "../../daemon/src/middleware/browser-boundary.js";
+import { nodeMonotonicClock } from "../../daemon/src/adapters/node-monotonic-clock.js";
 
 let refusalBody = "";
 let server: http.Server;
@@ -19,7 +20,7 @@ let port = 0;
 
 beforeAll(async () => {
   const daemon = new Hono();
-  daemon.use("/api/*", browserBoundary({ webUiEnabled: false, warn: () => { /* noop */ } }));
+  daemon.use("/api/*", browserBoundary({ webUiEnabled: false, warn: () => { /* noop */ }, clock: nodeMonotonicClock }));
   daemon.all("/api/*", (c) => c.json({ ok: true }));
   const res = await daemon.request("/api/ps", { headers: { Host: "unlisted.example:7433" } });
   refusalBody = await res.text();

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { codexRolloutMarkers, codexSeatGate, reconcileCodexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { HOOK_GATE_VERSION } from "../src/adapters/hook-gate-version.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HookSeenStore, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { CRASH_PRELOAD, NONCE, RELAY, SEAT, brokenRelay, codexHookEnv, codexSessionStart, marker, rolloutUserLine, stubCodexSeat, submitToCodex, type StubCodexSeat } from "./helpers/stub-codex-hook.js";
@@ -24,11 +25,11 @@ function seat(): StubCodexSeat {
   codexSessionStart(s);
   return s;
 }
-const storeOf = (s: StubCodexSeat) => new HookSeenStore(seatGateRoot(s.home));
+const storeOf = (s: StubCodexSeat) => new HookSeenStore(seatGateRoot(s.home), systemClock);
 const seenDir = (s: StubCodexSeat) => join(s.home, "state", "seat-gates", encodeURIComponent(SEAT), "seen");
 const seenFile = (s: StubCodexSeat, id: string, nonce = NONCE) => join(seenDir(s), createHash("sha256").update(`${id}:${nonce}`).digest("hex"));
 const gate = (s: StubCodexSeat, rollout: string | null = s.rollout, nonce: string | null = NONCE) =>
-  codexSeatGate({ store: storeOf(s), nonceOf: () => nonce, rolloutPathOf: () => rollout });
+  codexSeatGate({ store: storeOf(s), nonceOf: () => nonce, rolloutPathOf: () => rollout, clock: systemClock });
 const look = (s: StubCodexSeat, id: string, rollout: string | null = s.rollout, nonce: string | null = NONCE) => gate(s, rollout, nonce).lookup(SEAT, messageId(id));
 const reconcile = (s: StubCodexSeat, rollout: string | null = s.rollout) => reconcileCodexSeatGate(storeOf(s), SEAT, rollout);
 

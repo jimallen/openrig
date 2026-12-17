@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -25,7 +26,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml = "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n") {
   const db = createDb(); databases.push(db);
   migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
-  const jobs = new SqliteWatchdogJobs(db);
+  const jobs = new SqliteWatchdogJobs(db, systemClock);
   const history = new SqliteWatchdogHistory(db);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const job = jobs.register({
@@ -93,7 +94,7 @@ describe("periodic reminder delivery retries", () => {
   it("keeps the same occurrence through failures and bounds attempts", async () => {
     const db = createDb(); databases.push(db);
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
-    const jobs = new SqliteWatchdogJobs(db);
+    const jobs = new SqliteWatchdogJobs(db, systemClock);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
     let now = Date.parse(must(job.registeredAt)) + 604800000;
     const ids: (string | undefined)[] = [];
@@ -122,7 +123,7 @@ describe("periodic reminder delivery retries", () => {
   it("changes the occurrence only after a retry succeeds", async () => {
     const db = createDb(); databases.push(db);
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
-    const jobs = new SqliteWatchdogJobs(db);
+    const jobs = new SqliteWatchdogJobs(db, systemClock);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
     let now = Date.parse(must(job.registeredAt)) + 604800000;
     const ids: (string | undefined)[] = [];

@@ -15,9 +15,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HcClient, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcCoreWatch, pinCallsToCore, startCoreWithCli, type HcNotice } from "../src/adapters/hc-core-watch.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusal-health.js";
 import { HcUntestedVersionHealthSource } from "../src/domain/terminal/hc-untested-version-health.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { until } from "./hc-private-core.js";
 import { assertPrivateHcEnv, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { must } from "./helpers/must.js";
@@ -70,7 +70,7 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
     const seat = await scratch.client().call<HcTerminal>("terminal.run", { argv: ["sleep", "300"], name: "s-swap", labels: { "openrig.seat": "w@rig" }, no_parent: true, no_notify: true, outlive_parent: true });
     scratch.refreshOrphanGuard();
     watch = new HcCoreWatch({
-      socketPath: scratch.socketPath, reconnectDelaysMs: [50, 100, 200], helloTimeoutMs: 2000,
+      socketPath: scratch.socketPath, clock: systemClock, reconnectDelaysMs: [50, 100, 200], helloTimeoutMs: 2000,
       startCore: async () => { await startCoreWithCli({ env: scratch.env, hcPath: bin(version) })(); },
       onNotice: (n) => {
         notices.push(n);

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileRetiredTargetReceipts } from "./helpers/retired-target-receipts.js";
 import { HookSeenStore, seatGateFolder } from "../src/adapters/hook-seen-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
@@ -19,7 +20,7 @@ describe("retired target receipt evidence", () => {
     const seat = "dev-test@rig";
     const row = { id: messageId("message-1"), seat, nonce: "nonce", gateFamily: "hook" as const,
       attempted: true, writeUncertain: false, admittedAt: instantOf(new Date()) };
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root), root);
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root);
     expect(receipts.receiptOf(row).kind).toBe("unknown");
   });
   it("treats a hook fail-open transcript marker as received", () => {
@@ -27,7 +28,7 @@ describe("retired target receipt evidence", () => {
     const seat = "dev-test@rig";
     const row = { id: messageId("message-1"), seat, nonce: "1234567890abcdef", gateFamily: "hook" as const,
       attempted: true, writeUncertain: false, admittedAt: instantOf(new Date()) };
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root), root);
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root);
     const folder = path.join(root, seatGateFolder(seat));
     fs.mkdirSync(folder, { recursive: true });
     const transcript = path.join(root, "transcript.jsonl");
@@ -43,7 +44,7 @@ describe("retired target receipt evidence", () => {
     const folder = path.join(root, seatGateFolder(seat)); fs.mkdirSync(folder, { recursive: true });
     const rollout = path.join(root, "rollout.jsonl");
     fs.writeFileSync(path.join(folder, "gate.json"), JSON.stringify({ version: 1, transcriptPath: rollout }));
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root), root);
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root);
     expect(receipts.receiptOf(row).kind).toBe("unknown");
     fs.writeFileSync(rollout, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `hello\n[openrig-msg message-1:${row.nonce}]` }] } })}\n`);
     expect(receipts.receiptOf(row).kind).toBe("received");
@@ -51,7 +52,7 @@ describe("retired target receipt evidence", () => {
   });
   it("preserves a matching receipt after the target is gone", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "retired-receipt-")); roots.push(root);
-    const store = new HookSeenStore(root);
+    const store = new HookSeenStore(root, systemClock);
     const row = { id: messageId("message-1"), seat: "dev-test@rig", nonce: "nonce", gateFamily: "hook" as const,
       attempted: true, writeUncertain: false, admittedAt: instantOf(new Date()) };
     store.markReceived(row.seat, { id: row.id, nonce: row.nonce });
@@ -62,7 +63,7 @@ describe("retired target receipt evidence", () => {
 
   it("keeps missing, uncertain and expired evidence distinct from absence", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "retired-receipt-")); roots.push(root);
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root), root, () => Date.parse("2026-12-12T00:00:00Z"));
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root, () => Date.parse("2026-12-12T00:00:00Z"));
     const row = { id: messageId("message-1"), seat: "dev-test@rig", nonce: "nonce", gateFamily: "hook" as const,
       attempted: true, writeUncertain: false, admittedAt: parseInstant("2026-12-11T00:00:00.000Z") };
     expect(receipts.receiptOf(row).kind).toBe("unknown");
@@ -85,7 +86,7 @@ describe("retired target receipt evidence", () => {
     const content = JSON.stringify({ id: row.id, nonce: row.nonce, recordedAt: row.admittedAt, via: "hook", durable: false,
       agentPid: null, transcriptPath: null, bodySha256: "a".repeat(64) });
     fs.writeFileSync(file, content);
-    expect(fileRetiredTargetReceipts(new HookSeenStore(root), root).receiptOf(row).kind).toBe("unknown");
+    expect(fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root).receiptOf(row).kind).toBe("unknown");
     expect(fs.readFileSync(file, "utf8")).toBe(content);
   });
 
@@ -98,7 +99,7 @@ describe("retired target receipt evidence", () => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const at = row.admittedAt;
     fs.writeFileSync(file, `${JSON.stringify({ op: "seen", at, markers: [marker], via: "test" })}\n`);
-    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root), root);
+    const receipts = fileRetiredTargetReceipts(new HookSeenStore(root, systemClock), root);
     expect(receipts.receiptOf(row).kind).toBe("received");
     expect(receipts.receiptOf({ ...row, gateFamily: null }).kind).toBe("received");
     fs.appendFileSync(file, `${JSON.stringify({ op: "cleared", at, markers: [marker], via: "test" })}\n`);

@@ -108,7 +108,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   it("idle-gate wake identifies the oldest pending gate by instant", async () => {
     row("qitem-old", older, JSON.stringify(["gate:guard"])); row("qitem-new", newer, JSON.stringify(["gate:guard"]));
     const activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: older } as ArbitratedSeatState;
-    const policy = composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db), seatActivity: { getSeatStateBySession: () => activity } });
+    const policy = composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db, systemClock), seatActivity: { getSeatStateBySession: () => activity } });
     const job = { jobId: "job-1", policy: "idle-gate-qitem", target: { session: seat }, intervalSeconds: 30,
       activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null,
       lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;
@@ -141,7 +141,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   it("unreadable first: the idle-gate wake names the gate whose time is unreadable", async () => {
     row("qitem-readable", older, JSON.stringify(["gate:guard"])); row("qitem-damaged", damaged, JSON.stringify(["gate:guard"]));
     const activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: older } as ArbitratedSeatState;
-    const policy = composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db), seatActivity: { getSeatStateBySession: () => activity } });
+    const policy = composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db, systemClock), seatActivity: { getSeatStateBySession: () => activity } });
     const job = { jobId: "job-1", policy: "idle-gate-qitem", target: { session: seat }, intervalSeconds: 30,
       activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null,
       lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;

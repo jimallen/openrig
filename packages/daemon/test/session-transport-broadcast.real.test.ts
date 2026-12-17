@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -21,6 +20,7 @@ import type Database from "better-sqlite3";
 import { Hono } from "hono";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { HcDelivery } from "../src/adapters/hc-delivery.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -104,7 +104,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
       seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: seat });
     }
     for (const seat of SEATS) await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat) })).text, (t) => t.includes("READY"), `${seat} first paint`);
-    const delivery = new HcDelivery(core.client, new HcInput(core.client, attach));
+    const delivery = new HcDelivery(core.client, new HcInput(core.client, attach), { clock: systemClock });
     const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery, sleep: () => Promise.resolve(undefined),
       tmuxAdapter: tmuxStub({

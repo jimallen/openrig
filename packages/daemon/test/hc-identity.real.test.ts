@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcIdentity, sessionEnvLabels } from "../src/adapters/hc-identity.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
@@ -21,7 +23,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
 
   beforeAll(async () => {
     core.start();
-    identity = new HcIdentity(core.client);
+    identity = new HcIdentity(core.client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     host = new HcHost(core.client, { daemonEnv: { PATH: process.env["PATH"], HOME: core.env["HOME"], SHELL: "/bin/sh" } });
     await expect(host.createSession("qa@rig", core.root, { OPENRIG_NODE_ID: "node-qa" })).resolves.toEqual({ ok: true });
     await expect(host.createSession("dev@rig", core.root)).resolves.toEqual({ ok: true });
@@ -110,7 +112,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
     await core.runSeat("rep@rig", "printf '\\033]7501;state=working:app=t\\033\\\\'; sleep 600");
     // HcTerminal does not declare status_ms yet (hc-client.ts is not this piece's), so the clock narrows it.
     const statusSeconds = (t: HcTerminal) => ("status_ms" in t && typeof t.status_ms === "number" ? t.status_ms / 1000 : null);
-    const clocked = new HcIdentity(core.client, { activity: statusSeconds });
+    const clocked = new HcIdentity(core.client, { activity: statusSeconds, clock: systemClock, monotonicClock: nodeMonotonicClock });
     await expect.poll(async () => (await clocked.readAllSessionWindowActivity())?.has("rep@rig")).toBe(true);
     const activity = must(await clocked.readAllSessionWindowActivity());
     expect(activity.size).toBe(1);
@@ -128,7 +130,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
   });
 
   it("throws, and does not list nothing, where the core is not running", async () => {
-    const gone = new HcIdentity(new HcClient(`${core.root}/no-such.sock`));
+    const gone = new HcIdentity(new HcClient(`${core.root}/no-such.sock`), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     await expect(gone.listSessions()).rejects.toThrow();
     await expect(gone.readAllPaneProcesses()).resolves.toBeNull();
     await expect(gone.isPaneDead("qa@rig")).resolves.toBe(false);

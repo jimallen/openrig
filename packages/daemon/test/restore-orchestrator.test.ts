@@ -2,6 +2,7 @@ import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -5167,10 +5168,10 @@ describe("RestoreOrchestrator", () => {
       mkdirp: () => { return; }, readdir: () => [], listFiles: () => [],
     };
     const actual = runtime === "pi"
-      ? new PiRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => { await Promise.resolve(); } })
+      ? new PiRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => { await Promise.resolve(); } })
       : runtime === "stub"
         ? new StubRuntimeAdapter({ tmux, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => { await Promise.resolve(); } })
-        : new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 5 });
+        : new AgyRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 5 });
     const adapter: RuntimeAdapter = {
       runtime,
       listInstalled: () => Promise.resolve([]),
@@ -5246,7 +5247,7 @@ describe("RestoreOrchestrator", () => {
       exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
       mkdirp: () => { return; }, readdir: () => [], listFiles: () => [],
     };
-    const actual = new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 1 });
+    const actual = new AgyRuntimeAdapter({ clock: systemClock, tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 1 });
     const adapter: RuntimeAdapter = {
       runtime: "agy",
       listInstalled: () => Promise.resolve([]),

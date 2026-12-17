@@ -1,4 +1,3 @@
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.5 (EDG P3c, lane irreversible): RED-first & security/transactional runtime suite for
@@ -7,6 +6,7 @@ import { clockFrom } from "./helpers/clock-from.js";
 // confinement, env secret stripping, 0o600 O_NOFOLLOW spill files, timeout process-group kill, rollback atomicity,
 // BR-2 boot-sweep crash recovery (zero re-execution), and per-rig concurrency cap + shutdown drain.
 import { instantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -258,7 +258,7 @@ function setupHarness(opts: {
       killGraceMs: opts.killGraceMs ?? 250,
     });
   const spillPaths = new NodeEdgSpillPaths(opts.openrigHome);
-  const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+  const watchdogJobsRepo = new SqliteWatchdogJobs(db, systemClock);
 
   const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),

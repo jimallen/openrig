@@ -10,6 +10,7 @@ import { CodexPasteHop } from "../src/adapters/codex-paste-hop.js";
 import { hcHopInput } from "../src/adapters/seat-hops.js";
 import { codexSeatGate, reconcileCodexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { HookSeenStore, seatGateRoot } from "../src/adapters/hook-seen-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { resolveHcSocket, type HcTerminal } from "../src/adapters/hc-client.js";
@@ -122,10 +123,10 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     const body = `one\n${marker("a")}`;
     await attempt(s.name, "a", body);
     await count(s.prompts, 1);
-    const store = new HookSeenStore(seatGateRoot(home));
+    const store = new HookSeenStore(seatGateRoot(home), systemClock);
     const relayEnv = { PATH: process.env["PATH"], OPENRIG_HOME: home, OPENRIG_SESSION_NAME: s.name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" };
     execFileSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "SessionStart" }), env: relayEnv });
-    const gate = codexSeatGate({ store, nonceOf: () => NONCE, rolloutPathOf: () => s.rollout });
+    const gate = codexSeatGate({ store, nonceOf: () => NONCE, rolloutPathOf: () => s.rollout, clock: systemClock });
     await expect(gate.lookup(s.name, messageId("a"))).resolves.toMatchObject({ kind: "seen" });
     expect(reconcileCodexSeatGate(store, s.name, s.rollout)).toEqual({ received: [{ id: "a", nonce: NONCE }], cleared: [], unsettled: [] });
     const hookRun = execFileSync(process.execPath, [RELAY], {

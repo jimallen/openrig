@@ -119,6 +119,7 @@ async function runStartupScenario(opts: {
     let adapter: RuntimeAdapter;
     if (opts.runtime === "pi") {
       adapter = new PiRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps,
         stateRoot: "/state/pi",
@@ -137,6 +138,7 @@ async function runStartupScenario(opts: {
       });
     } else if (opts.runtime === "agy") {
       adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
         tmux,
         fsOps,
         stateRoot: "/state/agy",
@@ -525,6 +527,7 @@ describe("workspaces-iefen: classifyLaunchFailurePane unit edge cases", () => {
       capturePaneContent: vi.fn(() => Promise.resolve("zsh: command not found: agy\n$ ")),
     });
     const adapter = new AgyRuntimeAdapter({
+      clock: systemClock,
       tmux,
       fsOps,
       stateRoot: "/state/agy",

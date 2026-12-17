@@ -9,6 +9,7 @@ import { serve, upgradeWebSocket } from "@hono/node-server";
 import { newNodeWebSocketOption, type NodeWebSocketOption } from "../src/adapters/node-websocket.js";
 import WebSocket from "ws";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 import { DaemonClient as CliDaemonClient } from "../../cli/src/client.js";
@@ -62,6 +63,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     app.use("/api/*", browserBoundary({
       webUiEnabled: true, hostName: () => "box-1.local",
       discoverSelfNames: () => Promise.resolve([SELF]), warn: () => { return; },
+      clock: nodeMonotonicClock,
       onDecision: (d) => decisions.push(d.code ?? d.outcome),
     }));
     app.get("/api/ping", (c) => { handled++; return c.json({ ok: true }); });
