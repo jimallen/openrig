@@ -123,7 +123,8 @@ export interface StepSelector {
   choose(eligible: readonly StepId[], context: SelectorContext): Promise<{ readonly kind: "chose"; readonly step: StepId } | { readonly kind: "abstained"; readonly reason: string }>;
 }
 
-export interface Clock { now(): Instant }
+// The wall clock is a shared-kernel port (domain/time-values.ts, workspaces-43k2.76 C0); the EDG contract re-exports it unchanged.
+export type { Clock } from "../time-values.js";
 
 export interface RunIdSource { mint(): GraphId }
 

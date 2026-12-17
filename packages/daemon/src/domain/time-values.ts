@@ -35,6 +35,21 @@ export class InvalidTimeValueError extends Error {
   }
 }
 
+/** The wall clock as the domain reads it (workspaces-43k2.76 C0: moved here from domain/edg/ports.ts so every context shares one port beside
+ * Instant; edg re-exports it). Domain code takes a Clock and never reads Date.now() / new Date() itself; the composition root supplies the
+ * real one, tests a fake. A reading is an Instant, so a moment cannot be confused with a duration or a bare number.
+ */
+export interface Clock { now(): Instant }
+
+/** This daemon process as a domain value (workspaces-43k2.76 C0, agreed with workspaces-43k2.74, whose F002 sites pass exactly this shape): its pid, and
+ * the wall clock in epoch milliseconds for the uniqueness token of a temp or staging name. Domain code never reads process.pid or Date.now() for
+ * these; the composition root supplies the real process (adapters/node-process-identity.ts).
+ */
+export interface ProcessIdentity {
+  readonly pid: number;
+  now(): number;
+}
+
 /** A moment the daemon reads off its own clock. An invalid Date (NaN time) is refused, as toISOString itself would. */
 export function instantOf(date: Date): Instant {
   if (Number.isNaN(date.getTime())) throw new InvalidTimeValueError("instant", "Invalid Date", "the date holds no moment");
