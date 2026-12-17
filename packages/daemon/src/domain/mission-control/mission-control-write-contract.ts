@@ -40,7 +40,7 @@
 //                closure_target+handed_off_to=<destination>;
 //                creates new qitem at destination (4-step canonical)
 
-import { instantOf, type Instant } from "../time-values.js";
+import type { Instant, Clock } from "../time-values.js";
 import type { QueueItem, QueueRepository } from "../queue-repository.js";
 import { MissionControlActionLogError, type MissionControlActionEntry, type MissionControlVerb } from "./mission-control-action-log.js";
 import type { MissionControlActionInput, MissionControlRefusal } from "./mission-control-write-decisions.js";
@@ -108,28 +108,27 @@ export type MissionControlOutcome<Applied> = { ok: true; applied: Applied } | { 
  * propagates unchanged: the contract translates it.
  */
 export interface MissionControlWriteStore {
-  applyClosure(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<ClosureApplied>;
-  applyAnnotation(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<AnnotationApplied>;
-  applyResolution(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<ResolutionApplied>;
+  applyClosure(input: MissionControlActionInput, clock: Clock): MissionControlOutcome<ClosureApplied>;
+  applyAnnotation(input: MissionControlActionInput, clock: Clock): MissionControlOutcome<AnnotationApplied>;
+  applyResolution(input: MissionControlActionInput, clock: Clock): MissionControlOutcome<ResolutionApplied>;
 }
 
 interface WriteContractDeps {
   store: MissionControlWriteStore;
   /** The notification after commit and the closed item read back for the result; the facts a decision uses and the writes go through the store. */
   queueRepo: QueueRepository;
-  now: () => Date;
+  clock: Clock;
 }
 
 export class MissionControlWriteContract {
   private readonly store: MissionControlWriteStore;
   private readonly queueRepo: QueueRepository;
-  private readonly now: () => Date;
-  private readonly evaluatedAt = (): Instant => instantOf(this.now());
+  private readonly clock: Clock;
 
   constructor(deps: WriteContractDeps) {
     this.store = deps.store;
     this.queueRepo = deps.queueRepo;
-    this.now = deps.now;
+    this.clock = deps.clock;
   }
 
   /**
@@ -147,7 +146,7 @@ export class MissionControlWriteContract {
 
     let applied: ClosureApplied;
     try {
-      applied = this.accept(this.store.applyClosure(input, this.evaluatedAt));
+      applied = this.accept(this.store.applyClosure(input, this.clock));
     } catch (err) {
       throw translateActionLogError(err);
     }
@@ -197,7 +196,7 @@ export class MissionControlWriteContract {
    */
   private annotateOnly(input: MissionControlActionInput): MissionControlActionResult {
     // An audit-log refusal here propagates as it always did (annotate had no translation).
-    const applied = this.accept(this.store.applyAnnotation(input, this.evaluatedAt));
+    const applied = this.accept(this.store.applyAnnotation(input, this.clock));
 
     return {
       actionId: applied.action.actionId,
@@ -238,7 +237,7 @@ export class MissionControlWriteContract {
   private async resolveParked(input: MissionControlActionInput): Promise<MissionControlActionResult> {
     let applied: ResolutionApplied;
     try {
-      applied = this.accept(this.store.applyResolution(input, this.evaluatedAt));
+      applied = this.accept(this.store.applyResolution(input, this.clock));
     } catch (err) {
       throw translateActionLogError(err);
     }

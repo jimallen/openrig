@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +48,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
       VALUES (?, '2026-01-01', 'pending', 'author@rig', 'ALERT', 'human-required')`).run(id);
     return `${id}:${String(result.lastInsertRowid)}`;
   };
-  const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs, () => new Date()).load()];
+  const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs, clockReading(() => new Date())).load()];
   const app = new Hono();
   app.use("*", async (c, next) => {
     setContextValue(c, "queueRepo", queueRepo);

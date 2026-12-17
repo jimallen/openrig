@@ -12,6 +12,7 @@
 // the relay's history IS the subsystem's history — enabling the subsystem replays nothing the
 // relay already delivered (the enable-time backlog rule survives the cutover by construction).
 
+import type { Clock } from "../../time-values.js";
 import type { CredentialFileReader } from "../../credential-file.js";
 import { setOff } from "../../active-occupant.js";
 import { ChannelRecovery } from "./channel-recovery.js";
@@ -79,7 +80,7 @@ export interface SlackWireOpts {
   /** Socket Mode clock and timers are supplied by the composition root. */
   socketTime: SocketInboundTimePort;
   /** The wall clock of the Slack state stores and the thread-seat map (workspaces-43k2.76 C8: supplied by the composition root). */
-  now: () => Date;
+  clock: Clock;
   /** Injectable seams (tests): sweep cadence, registry surface. */
   outboundIntervalMs?: number;
   inboundRetryIntervalMs?: number;
@@ -284,12 +285,12 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       },
     });
   };
-  const outboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-outbound-seen.jsonl"), opts.stateFiles, opts.now);
-  const delivered = new SeenStore(path.join(stateDir(opts.home), "slack-delivered-decisions.jsonl"), opts.stateFiles, opts.now);
-  const attempted = new SeenStore(path.join(stateDir(opts.home), "slack-attempted-decisions.jsonl"), opts.stateFiles, opts.now);
+  const outboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-outbound-seen.jsonl"), opts.stateFiles, opts.clock);
+  const delivered = new SeenStore(path.join(stateDir(opts.home), "slack-delivered-decisions.jsonl"), opts.stateFiles, opts.clock);
+  const attempted = new SeenStore(path.join(stateDir(opts.home), "slack-attempted-decisions.jsonl"), opts.stateFiles, opts.clock);
 
   // S10 thread routing — queue rows carry the rebuild stamps.
-  const threadMap = new ThreadSeatMap(opts.threadSeatMappings, opts.now);
+  const threadMap = new ThreadSeatMap(opts.threadSeatMappings, opts.clock);
   // #192 — the channel a payload posts to: its seat's (or rig's) mapped channel, else the
   // default. The seat is the row's agent side (queue-access projects it into sourceSession for
   // requests, blocked items and resolved decisions alike); an aggregate digest has none and
@@ -733,9 +734,9 @@ if (kind === "slack" && b.handle) return b.handle;
   let deadActions: DeadLetterStore<SlackBlockActions> | undefined;
 
   if (inboundReady) {
-    const inboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-inbound-seen.jsonl"), opts.stateFiles, opts.now);
-    dead = new DeadLetterStore<SlackEvent>(path.join(stateDir(opts.home), "slack-inbound-deadletter.jsonl"), opts.stateFiles, opts.now);
-    const receipts = new InboundReceiptStore(path.join(stateDir(opts.home), "slack-inbound-receipts.jsonl"), opts.stateFiles, opts.now);
+    const inboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-inbound-seen.jsonl"), opts.stateFiles, opts.clock);
+    dead = new DeadLetterStore<SlackEvent>(path.join(stateDir(opts.home), "slack-inbound-deadletter.jsonl"), opts.stateFiles, opts.clock);
+    const receipts = new InboundReceiptStore(path.join(stateDir(opts.home), "slack-inbound-receipts.jsonl"), opts.stateFiles, opts.clock);
     const registry: RegistrySurface = registrySurface;
     const router = new InboundRouter({
       queue: ports,
@@ -751,7 +752,7 @@ if (kind === "slack" && b.handle) return b.handle;
       // a failed hand-back is retried with the event dead-letters, and each click is confirmed
       // in the decision's thread (a bot post, so inbound never ingests it).
       recordHumanAnswer: (input) => opts.queueRepo.recordHumanAnswer(input),
-      actionDeadLetter: (deadActions = new DeadLetterStore<SlackBlockActions>(path.join(stateDir(opts.home), "slack-inbound-action-deadletter.jsonl"), opts.stateFiles, opts.now)),
+      actionDeadLetter: (deadActions = new DeadLetterStore<SlackBlockActions>(path.join(stateDir(opts.home), "slack-inbound-action-deadletter.jsonl"), opts.stateFiles, opts.clock)),
       ...(bot ? {
         // A stopped run posts nothing, and its rate-limit wait ends with the run: after a restart the click's
         // redelivery belongs to the new router, which must not race a stale retry from this one.

@@ -13,7 +13,7 @@
 // ask and seat (the thread's root may belong to another ask), so a reaction on it can find its ask. Its
 // stamp names its own message_ts and the thread's thread_ts; the root queries below never see these.
 
-import { instantOf, type Instant } from "../../time-values.js";
+import type { Instant, Clock } from "../../time-values.js";
 import type { NewThreadMapping, StoredThreadMapping, ThreadPartMapping, ThreadSeatMappings } from "./thread-seat-mappings.js";
 
 export interface ThreadMapping {
@@ -62,19 +62,17 @@ function publicMapping(row: StoredThreadMapping | null): ThreadMapping | null {
 
 export class ThreadSeatMap {
   private readonly mappings: ThreadSeatMappings;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   constructor(
     mappings: ThreadSeatMappings,
-    now: () => Date,
+    clock: Clock,
   ) {
     this.mappings = mappings;
-    this.now = now;
+    this.clock = clock;
   }
 
   private currentInstant(): Instant {
-    const date = this.now();
-    date.toISOString(); // Preserve the clock's original RangeError for an invalid date.
-    return instantOf(date);
+    return this.clock.now();
   }
 
   /** A replayed root keeps its original row. */

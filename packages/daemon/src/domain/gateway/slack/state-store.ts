@@ -16,6 +16,7 @@
 //                     with received recorded before filtering and a final disposition.
 //
 // FS + clock are injected so the whole thing is unit-testable with no real disk.
+import type { Clock } from "../../time-values.js";
 import path from "node:path";
 
 export interface StateFsOps {
@@ -59,15 +60,15 @@ export interface SeenRecord {
 export class SeenStore {
   private readonly file: string;
   private readonly fsops: StateFsOps;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   constructor(
     file: string,
     fsops: StateFsOps,
-    now: () => Date,
+    clock: Clock,
   ) {
     this.file = file;
     this.fsops = fsops;
-    this.now = now;
+    this.clock = clock;
   }
 
   load(): Set<string> {
@@ -83,7 +84,7 @@ export class SeenStore {
   /** Append a seen record. MUST be called only after the guarded side effect succeeds. */
   mark(id: string, status: string): void {
     this.fsops.mkdirp(path.dirname(this.file));
-    this.fsops.appendFileSync(this.file, JSON.stringify({ id, ts: this.now().toISOString(), status }) + "\n");
+    this.fsops.appendFileSync(this.file, JSON.stringify({ id, ts: this.clock.now(), status }) + "\n");
   }
 
   /**
@@ -93,7 +94,7 @@ export class SeenStore {
   seed(ids: string[], status = "seeded"): number {
     if (ids.length === 0) return 0;
     this.fsops.mkdirp(path.dirname(this.file));
-    const at = this.now().toISOString();
+    const at = this.clock.now();
     const chunk = ids.map((id) => JSON.stringify({ id, ts: at, status })).join("\n") + "\n";
     this.fsops.appendFileSync(this.file, chunk);
     return ids.length;
@@ -121,22 +122,22 @@ export interface DeadLetterEntry<T = unknown> {
 export class DeadLetterStore<T = unknown> {
   private readonly file: string;
   private readonly fsops: StateFsOps;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   constructor(
     file: string,
     fsops: StateFsOps,
-    now: () => Date,
+    clock: Clock,
   ) {
     this.file = file;
     this.fsops = fsops;
-    this.now = now;
+    this.clock = clock;
   }
 
   append(ev: T, attempts: number): void {
     this.fsops.mkdirp(path.dirname(this.file));
     this.fsops.appendFileSync(
       this.file,
-      JSON.stringify({ ev, at: this.now().toISOString(), attempts } satisfies DeadLetterEntry<T>) + "\n",
+      JSON.stringify({ ev, at: this.clock.now(), attempts } satisfies DeadLetterEntry<T>) + "\n",
     );
   }
 
@@ -225,20 +226,20 @@ export interface InboundReceipt {
 export class InboundReceiptStore {
   private readonly file: string;
   private readonly fsops: StateFsOps;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   constructor(
     file: string,
     fsops: StateFsOps,
-    now: () => Date,
+    clock: Clock,
   ) {
     this.file = file;
     this.fsops = fsops;
-    this.now = now;
+    this.clock = clock;
   }
 
   append(receipt: Omit<InboundReceipt, "at">): void {
     this.fsops.mkdirp(path.dirname(this.file));
-    this.fsops.appendFileSync(this.file, JSON.stringify({ at: this.now().toISOString(), ...receipt } satisfies InboundReceipt) + "\n");
+    this.fsops.appendFileSync(this.file, JSON.stringify({ at: this.clock.now(), ...receipt } satisfies InboundReceipt) + "\n");
   }
 
   readAll(): InboundReceipt[] {

@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -44,7 +45,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
 
   afterEach(() => db.close());
@@ -224,7 +225,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
 
   it("ATOMIC ROLLBACK: handoff with invalid destination rolls back source close + audit + new qitem", async () => {
     const failingRepo = composeQueueRepository(db, bus, { validateRig: () => false });
-    const failingContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+    const failingContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
       queueRepo: failingRepo,
@@ -285,7 +286,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
       },
     });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
 
   afterEach(() => db.close());

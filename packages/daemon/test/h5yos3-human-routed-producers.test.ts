@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-h5yos.3: workflow and Mission Control producers either carry a truthful summary and evidence_ref when an item
 // goes to, or parks on, a human-class session (human@kernel/host, *@external), or refuse clearly before any write.
 // - A human never owns an ordinary workflow step: entry, serial and DAG projection, resume and re-route refuse with
@@ -540,7 +541,7 @@ describe("h5yos.3 Mission Control route/handoff/hold to a human-class session", 
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
+    contract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
   });
   afterEach(() => db.close());
 

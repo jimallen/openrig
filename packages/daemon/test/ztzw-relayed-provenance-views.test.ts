@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-ztzw: Mission Control action & queue transition view models carry identityProvenance so CLI and TUI
 // surfaces distinguish relayed (relay:v1, asserted one hop away and never verified here) from local actions.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -265,7 +266,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({ now: () => new Date(),
+    const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()),
       store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),
       queueRepo,
     });

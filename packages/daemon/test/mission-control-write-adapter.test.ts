@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-pocg.18: the mission-control write contract holds no Database and no transaction. Its RULES are pure decisions over facts
 // (mission-control-write-decisions.ts, driven here over plain facts, no database); the owning adapter (SqliteMissionControlWriteStore) applies a
 // plan atomically on its own connection. Rows: the decisions' refusals and plans; atomicity in both directions (a failure after the queue write
@@ -153,7 +154,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
   }
 
   const contractWith = (over: { eventBus?: EventBus; store?: MissionControlActionStore } = {}): MissionControlWriteContract =>
-    new MissionControlWriteContract({ now: () => new Date(),
+    new MissionControlWriteContract({ clock: clockReading(() => new Date()),
       store: new SqliteMissionControlWriteStore({ db, eventBus: over.eventBus ?? bus, queueRepo, actionLog: new MissionControlActionLog(over.store ?? actionStore) }),
       queueRepo,
     });
@@ -294,7 +295,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       const unstaged = new UnstagedQueue(db, bus, { validateRig: () => true });
       const item = await pending();
       const before = snapshot();
-      const contract = new MissionControlWriteContract({ now: () => new Date(),
+      const contract = new MissionControlWriteContract({ clock: clockReading(() => new Date()),
         store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: unstaged, actionLog: new MissionControlActionLog(actionStore) }),
         queueRepo: unstaged,
       });
@@ -343,7 +344,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
 
   describe("a true decider: the adapter reads the facts inside its own transaction (verify-sec FAIL 1; red at 8b4e72007, the state verify-sec reviewed)", () => {
     const storeOn = (): SqliteMissionControlWriteStore => new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog: new MissionControlActionLog(actionStore) });
-    const contractMoving = (move: () => void): MissionControlWriteContract => new MissionControlWriteContract({ now: () => new Date(), store: interleaving(storeOn(), move), queueRepo });
+    const contractMoving = (move: () => void): MissionControlWriteContract => new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: interleaving(storeOn(), move), queueRepo });
     const snapshot = () => ({ queue: count("queue_items"), transitions: count("queue_transitions"), events: count("events"), actions: count("mission_control_actions") });
 
     it("a closing verb records the TRUE before-state when the source moved after the contract began (it used to record the stale one)", async () => {
@@ -364,13 +365,13 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       const open: boolean[] = [];
       const reads: string[] = [];
       const clock = (): Instant => { open.push(db.inTransaction); reads.push("t"); return parseInstant("2026-11-24T00:00:00.000Z"); };
-      const annotated = store.applyAnnotation({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "n" }, clock);
+      const annotated = store.applyAnnotation({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "n" }, clockReading(clock));
       expect(annotated.ok && annotated.applied.evaluatedAt).toBe("2026-11-24T00:00:00.000Z");
-      const closure = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clock);
+      const closure = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clockReading(clock));
       expect(closure.ok && closure.applied.evaluatedAt).toBe("2026-11-24T00:00:00.000Z");
-      const refused = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clock);
+      const refused = store.applyClosure({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }, clockReading(clock));
       expect(refused.ok).toBe(false);
-      const resolved = store.applyResolution({ verb: "resolve", qitemId: item.qitemId, actorSession: "human@r", decision: "go" }, clock);
+      const resolved = store.applyResolution({ verb: "resolve", qitemId: item.qitemId, actorSession: "human@r", decision: "go" }, clockReading(clock));
       expect(resolved.ok).toBe(false);
       expect(reads).toHaveLength(4);
       expect(open).toEqual([true, true, true, true]);
@@ -675,7 +676,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
         db.transaction(() => {
           const out = store.applyClosure(
             { verb: "handoff", qitemId: closureItem.qitemId, actorSession: "human@r", destinationSession: "next@rig", notify: false },
-            evaluatedAt,
+            clockReading(evaluatedAt),
           );
           expect(out.ok).toBe(true);
           throw new Error("outer-rollback");
@@ -692,7 +693,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
         db.transaction(() => {
           const out = store.applyAnnotation(
             { verb: "annotate", qitemId: annotateItem.qitemId, actorSession: "human@r", annotation: "rolled-back" },
-            evaluatedAt,
+            clockReading(evaluatedAt),
           );
           expect(out.ok).toBe(true);
           throw new Error("outer-rollback");
@@ -709,7 +710,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
         db.transaction(() => {
           const out = store.applyResolution(
             { verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "rolled-back", notify: false },
-            evaluatedAt,
+            clockReading(evaluatedAt),
           );
           expect(out.ok).toBe(true);
           throw new Error("outer-rollback");

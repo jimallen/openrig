@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 — identity policy receipts (A1.2): the structured attribution header (rig/host/seat/
 // session) rides every outbound post in ONE honest bot identity; ZERO per-message
@@ -95,9 +96,9 @@ describe("customize ABSENCE — posted bytes carry the app identity ONLY", () =>
       channel: "C1",
       sourceLabel: "vm",
       transport,
-      delivered: new SeenStore("/del.jsonl", fsx, clock),
-      attempted: new SeenStore("/att.jsonl", fsx, clock),
-      outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+      delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)),
+      attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+      outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
       resolveMentionUserId: () => "U012AB3CD", // even at maximum loudness…
     });
     const out = await deliver(decision({

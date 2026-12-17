@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-43k2.76 C8: the gateway and mission-control files read no ambient clock, pid or stdio, and the three sites that had no
 // seam (the channel-operation receipt, the archived human fragment, the recently-active row with no timestamp) read the injected clock.
 import { describe, expect, it } from "vitest";
@@ -59,12 +60,27 @@ describe("the no-seam sites read the injected clock", () => {
 
   it("a recently-active row with no timestamp falls back to the injected clock, not the host's", async () => {
     const layer = new MissionControlReadLayer({
-      now: () => new Date(FIXED),
+      clock: clockReading(() => new Date(FIXED)),
       queueRepo: stubOf<QueueRepository>({}),
       viewProjector: stubOf<ViewProjector>({ show }),
       fleetCliCapability: stubOf<MissionControlFleetCliCapability>({}),
     });
     const result = await layer.readView("recently-active");
     expect(result.rows.map((r) => r.lastUpdate)).toEqual([FIXED]);
+  });
+});
+
+// CoS ruling (R90 F1, 2026-12-17): a time that escapes comes through the shared Clock port, never a raw () => Date or () => Instant callback.
+const RAW_TIME_CALLBACK = /\(\)\s*(?::\s*(?:Date|Instant)\s*)?=>\s*(?:Date|Instant)\b|\(\)\s*:\s*(?:Date|Instant)\s*=>/g;
+const rawTimeCallbacks = (text: string): string[] => [...text.matchAll(RAW_TIME_CALLBACK)].map((m) => m[0]);
+const C8_THREADING_FILES = ["gateway/slack/slack-subsystem.ts", "gateway/human-readiness-query.ts", "gateway/slack-enable-operation.ts"] as const;
+
+describe("C8 files take wall-clock time through the shared Clock port", () => {
+  it("the detector finds each raw callback shape (positive control)", () => {
+    const planted = "now: () => Date; clock: () => Instant; const f = (): Instant => i; clock: Clock; at: (x: number) => Date;";
+    expect(rawTimeCallbacks(planted)).toEqual(["() => Date", "() => Instant", "(): Instant =>"]);
+  });
+  it.each([...C8_FILES, ...C8_THREADING_FILES])("%s declares no raw time callback", (file) => {
+    expect(rawTimeCallbacks(readFileSync(join(DOMAIN, file), "utf8"))).toEqual([]);
   });
 });

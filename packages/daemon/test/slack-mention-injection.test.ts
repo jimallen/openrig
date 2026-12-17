@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 FIX ROUND 1 (R2 B1) — the mention-injection posted-byte discriminator, driven through the
 // REAL subsystemSlackDeliver seam. Contract (mini-req 4): "escalations mention, all else
@@ -53,9 +54,9 @@ function makeDeliver(transport: SlackTransport, mention?: string) {
     channel: "C1",
     sourceLabel: "vm",
     transport,
-    delivered: new SeenStore("/del.jsonl", fsx, clock),
-    attempted: new SeenStore("/att.jsonl", fsx, clock),
-    outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+    delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)),
+    attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+    outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
     resolveMentionUserId: () => mention,
   });
 }

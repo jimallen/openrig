@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { afterEach, expect, it } from "vitest";
 import fs from "node:fs";
@@ -12,18 +13,18 @@ function tornFile() {
   const file = path.join(dir, "records.jsonl"); fs.writeFileSync(file, '{"torn":"unfinished'); return file;
 }
 it("retains a new seen id after a crash left an unterminated append", () => {
-  const file = tornFile(); new SeenStore(file, nodeStateFs, () => new Date()).mark("new-message", "posted");
-  expect([...new SeenStore(file, nodeStateFs, () => new Date()).load()]).toEqual(["new-message"]);
+  const file = tornFile(); new SeenStore(file, nodeStateFs, clockReading(() => new Date())).mark("new-message", "posted");
+  expect([...new SeenStore(file, nodeStateFs, clockReading(() => new Date())).load()]).toEqual(["new-message"]);
 });
 it("retains every seeded id after a torn append", () => {
-  const file = tornFile(); new SeenStore(file, nodeStateFs, () => new Date()).seed(["one", "two"]);
-  expect([...new SeenStore(file, nodeStateFs, () => new Date()).load()]).toEqual(["one", "two"]);
+  const file = tornFile(); new SeenStore(file, nodeStateFs, clockReading(() => new Date())).seed(["one", "two"]);
+  expect([...new SeenStore(file, nodeStateFs, clockReading(() => new Date())).load()]).toEqual(["one", "two"]);
 });
 it("retains the first new dead letter after a torn append", () => {
-  const file = tornFile(); new DeadLetterStore(file, nodeStateFs, () => new Date()).append({ event: "owed" }, 1);
-  expect(new DeadLetterStore(file, nodeStateFs, () => new Date()).readAll()).toEqual([expect.objectContaining({ ev: { event: "owed" }, attempts: 1 })]);
+  const file = tornFile(); new DeadLetterStore(file, nodeStateFs, clockReading(() => new Date())).append({ event: "owed" }, 1);
+  expect(new DeadLetterStore(file, nodeStateFs, clockReading(() => new Date())).readAll()).toEqual([expect.objectContaining({ ev: { event: "owed" }, attempts: 1 })]);
 });
 it("retains the first new inbound receipt after a torn append", () => {
-  const file = tornFile(); new InboundReceiptStore(file, nodeStateFs, () => new Date()).append({ generation: 1, status: "received", envelopeId: "new-envelope" });
-  expect(new InboundReceiptStore(file, nodeStateFs, () => new Date()).readAll()).toEqual([expect.objectContaining({ envelopeId: "new-envelope", status: "received" })]);
+  const file = tornFile(); new InboundReceiptStore(file, nodeStateFs, clockReading(() => new Date())).append({ generation: 1, status: "received", envelopeId: "new-envelope" });
+  expect(new InboundReceiptStore(file, nodeStateFs, clockReading(() => new Date())).readAll()).toEqual([expect.objectContaining({ envelopeId: "new-envelope", status: "received" })]);
 });

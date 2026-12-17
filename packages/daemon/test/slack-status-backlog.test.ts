@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -49,7 +50,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
   const writeActionBacklog = (entries: number) => { writeRecords("slack-inbound-action-deadletter.jsonl", entries); };
   const build = () => {
     const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-    return buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });
+    return buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });
   };
 
   it("reports the retained dead-letter records awaiting retry on an enabled connector", () => {
@@ -115,7 +116,7 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   it("treats an absent file as a real empty set", () => {
-    const store: DeadLetterStore<{ t: number }> = new DeadLetterStore(join(home, "absent.jsonl"), nodeStateFs, () => new Date());
+    const store: DeadLetterStore<{ t: number }> = new DeadLetterStore(join(home, "absent.jsonl"), nodeStateFs, clockReading(() => new Date()));
     const result = store.readResult();
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.entries).toEqual([]);
@@ -124,7 +125,7 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   it("names a read failure instead of reporting an empty set", () => {
     const file = join(home, "adir.jsonl");
     mkdirSync(file, { recursive: true });
-    const result = new DeadLetterStore<{ t: number }>(file, nodeStateFs, () => new Date()).readResult();
+    const result = new DeadLetterStore<{ t: number }>(file, nodeStateFs, clockReading(() => new Date())).readResult();
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).not.toHaveLength(0);
   });
@@ -132,6 +133,6 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   it("readAll still returns the entries for a healthy file", () => {
     const file = join(home, "ok.jsonl");
     writeFileSync(file, JSON.stringify({ ev: { t: 1 }, at: "2026-10-08T00:00:00Z", attempts: 1 }) + "\n");
-    expect(new DeadLetterStore<{ t: number }>(file, nodeStateFs, () => new Date()).readAll()).toHaveLength(1);
+    expect(new DeadLetterStore<{ t: number }>(file, nodeStateFs, clockReading(() => new Date())).readAll()).toHaveLength(1);
   });
 });

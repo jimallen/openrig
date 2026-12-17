@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // workspaces-ilu0, slice 5: Gateway resolves the bot token from the environment it is handed, never from the process.
@@ -41,14 +42,14 @@ describe("Health human readiness through Gateway's supplied environment", () => 
 
   it("a token in the handed environment resolves; the answer moves on to the gateway state", async () => {
     const home = homeWithHuman();
-    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", false, makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: fakeToken("fake") }, slackTransport: noSlackHttp, configFiles: nodeSlackConfigFiles }));
+    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", false, makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: fakeToken("fake") }, slackTransport: noSlackHttp, configFiles: nodeSlackConfigFiles }));
     expect(r.reason).toBe("gateway subsystem is inactive");
   });
 
   it("reports readiness when configured and both connector checks succeed", async () => {
     const home = homeWithHuman();
     const token = fakeToken("ready");
-    const query = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token }, configFiles: nodeSlackConfigFiles,
+    const query = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token }, configFiles: nodeSlackConfigFiles,
       slackTransport: slackTransportFromFetch(() => Promise.resolve(new Response(JSON.stringify({ ok: true, channel: { is_member: true } }), { status: 200, headers: { "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(",") } }))) });
     const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", true, query);
     expect(r).toEqual({ ready: true, reason: "required scopes and channel membership verified" });
@@ -58,7 +59,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
   it("a token only in the process environment is not seen", async () => {
     vi.stubEnv("SLACK_BOT_TOKEN", fakeToken("process"));
     const home = homeWithHuman();
-    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", false, makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: {}, slackTransport: noSlackHttp, configFiles: nodeSlackConfigFiles }));
+    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", false, makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: {}, slackTransport: noSlackHttp, configFiles: nodeSlackConfigFiles }));
     expect(r.reason).toBe("connector configuration is incomplete (bot token or channel missing)");
   });
 
@@ -70,7 +71,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: envFile }, home);
     const credentials = credentialFilesFrom({ [envFile]: `SLACK_BOT_TOKEN=${fileToken}\n` });
     const observed: string[] = [];
-    const query = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: credentials, env: { SLACK_BOT_TOKEN: envToken }, configFiles: nodeSlackConfigFiles,
+    const query = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: credentials, env: { SLACK_BOT_TOKEN: envToken }, configFiles: nodeSlackConfigFiles,
       slackTransport: slackTransportFromFetch((_url, init) => {
         observed.push(new Headers(init?.headers).get("authorization") ?? "");
         return Promise.resolve(new Response(JSON.stringify({ ok: true, channel: { is_member: true } }), { headers: { "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(",") } }));
@@ -82,7 +83,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
     expect(JSON.stringify(result)).not.toContain(envToken);
 
     observed.length = 0;
-    const fileOnly = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: credentials, env: {}, configFiles: nodeSlackConfigFiles,
+    const fileOnly = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: credentials, env: {}, configFiles: nodeSlackConfigFiles,
       slackTransport: slackTransportFromFetch((_url, init) => {
         observed.push(new Headers(init?.headers).get("authorization") ?? "");
         return Promise.resolve(new Response(JSON.stringify({ ok: true, channel: { is_member: true } }), { headers: { "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(",") } }));
@@ -95,7 +96,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
   it("reports unreadable connector configuration as incomplete", async () => {
     const home = homeWithHuman();
     const files = { ...nodeSlackConfigFiles, readOwnConfig: () => ({ ok: false as const, problem: "missing" as const, message: "unreadable" }) };
-    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", false, makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: fakeToken("fake") }, slackTransport: noSlackHttp, configFiles: files }));
+    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", false, makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: fakeToken("fake") }, slackTransport: noSlackHttp, configFiles: files }));
     expect(r).toEqual({ ready: false, reason: "connector configuration is incomplete (bot token or channel missing)" });
   });
 
@@ -103,7 +104,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
     const home = homeWithHuman();
     const token = fakeToken("echoed");
     const logs = [vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
-    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", true, makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token },
+    const r = await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", true, makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token },
       slackTransport: slackTransportFromFetch(() => Promise.reject(new Error(`probe failed: ${token}`))), configFiles: nodeSlackConfigFiles }));
     expect(r.ready).toBe(false);
     expect(JSON.stringify(r)).not.toContain(token);
@@ -114,7 +115,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
   it("redacts a token echoed by the channel membership check", async () => {
     const home = homeWithHuman();
     const token = fakeToken("membership");
-    const query = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token }, configFiles: nodeSlackConfigFiles,
+    const query = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token }, configFiles: nodeSlackConfigFiles,
       slackTransport: slackTransportFromFetch((url) => url.endsWith("/auth.test")
         ? Promise.resolve(new Response(JSON.stringify({ ok: true }), { headers: { "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(",") } }))
         : Promise.reject(new Error(`membership failed: ${token}`))) });
@@ -128,7 +129,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
     const home = homeWithHuman();
     const token = fakeToken("config-error");
     const files = { ...nodeSlackConfigFiles, readOwnConfig: () => { throw new Error(`cannot load ${token}`); } };
-    const query = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token }, configFiles: files, slackTransport: noSlackHttp });
+    const query = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token }, configFiles: files, slackTransport: noSlackHttp });
     let caught: unknown;
     try { await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", true, query); } catch (error) { caught = error; }
     expect(caught).toBeInstanceOf(Error);
@@ -142,7 +143,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
     const envFile = join(home, "test.env");
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: envFile }, home);
     const credentials = { ...NO_CREDENTIAL_FILES, read: () => { throw new Error(`cannot read ${token}`); } };
-    const query = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: credentials, env: {}, configFiles: nodeSlackConfigFiles, slackTransport: noSlackHttp });
+    const query = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: credentials, env: {}, configFiles: nodeSlackConfigFiles, slackTransport: noSlackHttp });
     let caught: unknown;
     try { await healthHumanReadiness(nodeHumanRegistryFiles, home, "alex@external", true, query); } catch (error) { caught = error; }
     expect(caught).toBeInstanceOf(Error);
@@ -153,7 +154,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
   it("routes the same Gateway read through the real human lookup without exposing an echoed token", async () => {
     const home = homeWithHuman();
     const token = fakeToken("route");
-    const query = makeHumanReadinessQuery({ now: () => new Date(), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token },
+    const query = makeHumanReadinessQuery({ clock: clockReading(() => new Date()), home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token },
       slackTransport: slackTransportFromFetch(() => Promise.reject(new Error(`probe failed: ${token}`))), configFiles: nodeSlackConfigFiles });
     const app: Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }> = new Hono();
     app.use("*", async (c, next) => { c.set("gatewaySubsystem", { status: () => ({ state: "active" }) }); await next(); });

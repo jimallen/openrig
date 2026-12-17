@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 CUTOVER — the slice-11 locked receipts, carried through the relay→subsystem cutover
@@ -78,9 +79,9 @@ function capturingFetch(status = 200): { transport: SlackTransport; calls: { url
 
 /** Compose the REAL subsystem outbound path over a temp home: driver → wire → delivery. */
 function composeOutbound(home: string, port: OutboundQueuePort, transport: SlackTransport, fsx = memFs()) {
-  const outboundSeen = new SeenStore("/s/outbound-seen.jsonl", fsx, clock);
-  const delivered = new SeenStore("/s/delivered.jsonl", fsx, clock);
-  const attempted = new SeenStore("/s/attempted.jsonl", fsx, clock);
+  const outboundSeen = new SeenStore("/s/outbound-seen.jsonl", fsx, clockReading(clock));
+  const delivered = new SeenStore("/s/delivered.jsonl", fsx, clockReading(clock));
+  const attempted = new SeenStore("/s/attempted.jsonl", fsx, clockReading(clock));
   let release: (q: string) => void = () => { return; };
   const deliver = subsystemSlackDeliver({
     botToken: "xox" + "b-EXAMPLE-fake",
@@ -180,7 +181,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
 
   it("item 9: enable seeds the backlog as history — the next sweep posts NOTHING (no replay storm)", async () => {
     const fsx = memFs();
-    const seen = new SeenStore("/s/outbound-seen.jsonl", fsx, clock);
+    const seen = new SeenStore("/s/outbound-seen.jsonl", fsx, clockReading(clock));
     const seed = await seedBacklogAsHistory({ queue: fakePort([ALERT]), seen, filter: { minimumLevel: "NOTICE" } });
     expect(seed.seeded).toBe(1);
     expect(seed.onlineStatus).toMatch(/ENABLED/);
@@ -195,7 +196,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     const many = Array.from({ length: 150 }, (_, i) => ({
       qitemId: mintQitemId(`q-${String(i)}`), destinationSession: "human-founder@kernel", tags: ["founder-alert"], state: "pending", summary: `s${String(i)}`,
     }));
-    const seen = new SeenStore("/s/seen.jsonl", memFs(), clock);
+    const seen = new SeenStore("/s/seen.jsonl", memFs(), clockReading(clock));
     const seed = await seedBacklogAsHistory({ queue: fakePort(many), seen, filter: { minimumLevel: "NOTICE" } });
     expect(seed.seeded).toBe(150);
     expect(seen.load().size).toBe(150);
@@ -227,8 +228,8 @@ describe("Slice-11 INBOUND routing — never-drop, on the in-process queue port 
       },
     };
     const fs = memFs();
-    const seen = new SeenStore("/s/seen.jsonl", fs, clock);
-    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fs, clock);
+    const seen = new SeenStore("/s/seen.jsonl", fs, clockReading(clock));
+    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fs, clockReading(clock));
     const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }) });
     return { seen, dead, router, createCount: () => n };
   };
@@ -287,8 +288,8 @@ describe("Slice-11 INBOUND handleEnvelope — fast-ack (item 8, unchanged)", () 
     const fs = memFs();
     return new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-x")) },
-      seen: new SeenStore("/s/seen.jsonl", fs, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fs, clock),
+      seen: new SeenStore("/s/seen.jsonl", fs, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fs, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }),
     });
@@ -321,8 +322,8 @@ describe("P28 — ignore-path telemetry discriminates the rejection branch (unch
   const mkRouterStub = () =>
     new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-p28")) },
-      seen: new SeenStore("/s/p28.jsonl", memFs(), clock),
-      deadLetter: new DeadLetterStore("/s/p28d.jsonl", memFs(), clock),
+      seen: new SeenStore("/s/p28.jsonl", memFs(), clockReading(clock)),
+      deadLetter: new DeadLetterStore("/s/p28d.jsonl", memFs(), clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
     });

@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF2 — full-featured spec language: parser strictness for the
 // new fields (FR-6), the gates[]/prefer parse-removals (FR-4/FR-5),
@@ -717,7 +718,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // THE CONTINUATION PROOF: the shipped resolve verb unparks the gate
       // item; the step owner then projects onward and the flow completes —
       // no restart, no new machinery.
-      const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+      const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo,

@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 port: the slice-11 transport receipts, re-homed onto the daemon's socket-inbound
 // service (runInboundLoop moved verbatim from the retired CLI runner; the queue seam is the
@@ -63,11 +64,11 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
   it("reports a failed open as disconnected instead of leaving the connector apparently connecting", async () => {
     const fsx = memFs();
     const logs: string[] = [];
-    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
+    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clockReading(clock));
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
-      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
     });
@@ -93,8 +94,8 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const logs: string[] = [];
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
-      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
     });
@@ -113,8 +114,8 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const logs: string[] = [];
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
-      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
     });
@@ -134,11 +135,11 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
 
   it("abandons a socket that never opens and reconnects instead of staying connecting forever", async () => {
     const fsx = memFs();
-    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
+    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clockReading(clock));
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
-      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       log: () => { return; },
@@ -189,11 +190,11 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
 
   it("retries after an error before open even though no close follows it", async () => {
     const fsx = memFs();
-    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
+    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clockReading(clock));
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
-      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       log: () => { return; },
@@ -224,9 +225,9 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const fsx = memFs((path, data) => {
       if (path.endsWith("inbound-receipts.jsonl") && data.includes('"status":"received"')) order.push("received");
     });
-    const seen = new SeenStore("/s/seen.jsonl", fsx, clock);
-    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fsx, clock);
-    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
+    const seen = new SeenStore("/s/seen.jsonl", fsx, clockReading(clock));
+    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fsx, clockReading(clock));
+    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clockReading(clock));
     const queue = { createQitem: () => Promise.resolve(mintQitemId("qitem-xyz")) };
     const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }), log: () => { return; } });
 
@@ -300,12 +301,12 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
 describe("a throwing socket factory is logged and retried, never an unhandled rejection (8w5l)", () => {
   function rig() {
     const fsx = memFs();
-    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
+    const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clockReading(clock));
     const logs: string[] = [];
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
-      seen: new SeenStore("/s/seen.jsonl", fsx, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(clock)),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       log: () => { return; },

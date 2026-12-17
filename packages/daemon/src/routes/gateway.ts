@@ -79,7 +79,7 @@ export function gatewayRoutes(opts: {
     if (!registry.ok) return c.json({ error: "human_registry_unavailable", message: registry.error }, 503);
     const human = registry.entities.find((candidate) => candidate.entityId === entityId);
     if (!human) return c.json({ error: "human_not_found", entityId }, 404);
-    const query = opts.humanReadinessQuery ?? makeHumanReadinessQuery({ now: () => new Date(), home, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport });
+    const query = opts.humanReadinessQuery ?? makeHumanReadinessQuery({ clock: systemClock, home, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport });
     const readiness = await query.read(human, gatewayState);
     return c.json({ ok: true, readiness });
   });
@@ -110,7 +110,7 @@ export function gatewayRoutes(opts: {
             "Register a human with rig gateway human add, or repair and re-project the existing human registry before enabling delivery.",
         }, 503) });
         if (!queueRepo) throw new Error("queueRepo is required to seed Slack delivery backlog");
-        const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"), stateFiles, () => new Date());
+        const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"), stateFiles, systemClock);
         return seedBacklogAsHistory({
           queue: makeQueuePorts(queueRepo, { loadHumanRegistry: () => registry }), seen,
           filter: { minimumLevel: config.minimumLevelThatPosts },

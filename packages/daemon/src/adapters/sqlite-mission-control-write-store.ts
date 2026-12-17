@@ -5,7 +5,7 @@
 // on are the facts the write is made on. The domain never sees the connection or the transaction. A refusal from the audit log propagates
 // unchanged (the contract translates it); a decision's refusal comes back as a value and wrote nothing.
 
-import type { Instant } from "../domain/time-values.js";
+import type { Clock } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
@@ -78,11 +78,11 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
     }
   }
 
-  applyClosure(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<ClosureApplied> {
+  applyClosure(input: MissionControlActionInput, clock: Clock): MissionControlOutcome<ClosureApplied> {
     const persistedEvents: PersistedEvent[] = [];
     const outcome = this.db.transaction((): MissionControlOutcome<ClosureApplied> => {
       // 0. The facts, read inside this transaction, and the pure decision over them: the plan is made on what is about to be written over.
-      const evaluatedAt = clock();  // the one read of the time, inside the transaction, before the decision
+      const evaluatedAt = clock.now();  // the one read of the time, inside the transaction, before the decision
       const decision = decideClosure({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt });
       if (!decision.ok) return { ok: false, refusal: decision.refusal };
       const plan = decision.plan;
@@ -131,10 +131,10 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
     return outcome;
   }
 
-  applyAnnotation(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<AnnotationApplied> {
+  applyAnnotation(input: MissionControlActionInput, clock: Clock): MissionControlOutcome<AnnotationApplied> {
     const persistedEvents: PersistedEvent[] = [];
     const outcome = this.db.transaction((): MissionControlOutcome<AnnotationApplied> => {
-      const evaluatedAt = clock();  // the one read of the time, inside the transaction, before the decision
+      const evaluatedAt = clock.now();  // the one read of the time, inside the transaction, before the decision
       const decision = decideAnnotation({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt });
       if (!decision.ok) return { ok: false, refusal: decision.refusal };
       const plan = decision.plan;
@@ -146,10 +146,10 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
     return outcome;
   }
 
-  applyResolution(input: MissionControlActionInput, clock: () => Instant): MissionControlOutcome<ResolutionApplied> {
+  applyResolution(input: MissionControlActionInput, clock: Clock): MissionControlOutcome<ResolutionApplied> {
     const persistedEvents: PersistedEvent[] = [];
     const outcome = this.db.transaction((): MissionControlOutcome<ResolutionApplied> => {
-      const evaluatedAt = clock();  // the one read of the time, inside the transaction, before the decision
+      const evaluatedAt = clock.now();  // the one read of the time, inside the transaction, before the decision
       const decision = decideResolution({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt });
       if (!decision.ok) return { ok: false, refusal: decision.refusal };
       const plan = decision.plan;

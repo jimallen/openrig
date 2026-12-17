@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // OPR.0.5.6.2 — inbound images/files: the deferred half of images-both-ways.
 // The T1076 seam cleanly IGNORES file-bearing events (ingestDecision rejects
@@ -84,8 +85,8 @@ function harness(opts?: {
   });
   const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
     queue: { createQitem: (input) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-f-${String(rows.length)}`)); } },
-    seen: new SeenStore("/s.jsonl", fs, clock),
-    deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
+    seen: new SeenStore("/s.jsonl", fs, clockReading(clock)),
+    deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clockReading(clock)),
     destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "founder@humans" }),
     resolveRoute: makeThreadRouteResolver({
@@ -379,8 +380,8 @@ describe("inbound Slack boundary coercion parity (R49 F1)", () => {
     const fsMem = memFs();
     const rows: Landed[] = [];
     const router = new InboundRouter({
-      seen: new SeenStore("/seen.json", fsMem, () => new Date()),
-      deadLetter: new DeadLetterStore("/dl.json", fsMem, () => new Date()),
+      seen: new SeenStore("/seen.json", fsMem, clockReading(() => new Date())),
+      deadLetter: new DeadLetterStore("/dl.json", fsMem, clockReading(() => new Date())),
       queue: {
         createQitem: (i) => {
           rows.push({ source: i.source, destination: i.destination, tags: i.tags ?? [], summary: i.summary, body: i.body });
@@ -418,8 +419,8 @@ describe("inbound Slack boundary coercion parity (R49 F1)", () => {
     const rows: Landed[] = [];
     const decisions: string[] = [];
     const router = new InboundRouter({
-      seen: new SeenStore("/seen.json", fsMem, () => new Date()),
-      deadLetter: new DeadLetterStore("/dl.json", fsMem, () => new Date()),
+      seen: new SeenStore("/seen.json", fsMem, clockReading(() => new Date())),
+      deadLetter: new DeadLetterStore("/dl.json", fsMem, clockReading(() => new Date())),
       queue: {
         createQitem: (i) => {
           rows.push({ source: i.source, destination: i.destination, tags: i.tags ?? [], summary: i.summary, body: i.body });

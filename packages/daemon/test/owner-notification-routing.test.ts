@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -192,7 +193,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     });
     expect(must(first[0]).notificationKey).toContain(`${row.qitemId}:`);
 
-    const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date());
+    const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, clockReading(() => new Date()));
     seen.mark(must(must(first[0]).notificationKey), "posted");
     repo.update({ qitemId: row.qitemId, actorSession: "watchdog@system", transitionNote: "unchanged 15m park wake" });
     const unchanged = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
@@ -242,7 +243,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       evidenceRef: "/proof/decision.md",
       transitionNote: "parked",
     });
-    const contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+    const contract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
       queueRepo: repo,
@@ -298,7 +299,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     const posts: Record<string, unknown>[] = [];
-    const wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const wire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -318,7 +319,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       expect(JSON.stringify(posts[0])).toContain("<@UFOUNDER>");
       expect(await ports.listHumanAlerts({ minimumLevel: "NOTICE" })).toEqual([]);
 
-      const contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+      const contract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo: repo,
@@ -388,7 +389,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       }));
     });
 
-    const firstWire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const firstWire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -407,7 +408,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       firstWire.stop();
     }
 
-    const replayWire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const replayWire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -470,7 +471,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       }));
     });
 
-    const firstWire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const firstWire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -486,7 +487,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       firstWire.stop();
     }
 
-    const replayWire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const replayWire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -507,7 +508,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       expect(must(receipts[0]).transitionNote).toContain("thread_ts=1724.9100");
 
       const resolveRoute = makeThreadRouteResolver({
-        map: new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()),
+        map: new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date())),
         unroutedDestination: "operator-agent@kernel",
       });
       const reply: SlackEvent = {
@@ -524,7 +525,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         correlationQitemId: row.qitemId,
       });
 
-      const contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+      const contract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo: repo,
@@ -532,8 +533,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       }), queueRepo: repo });
       const router = new InboundRouter({
         queue: ports,
-        seen: new SeenStore(join(home, "inbound-seen.jsonl"), nodeStateFs, () => new Date()),
-        deadLetter: new DeadLetterStore<SlackEvent>(join(home, "inbound-dead.jsonl"), nodeStateFs, () => new Date()),
+        seen: new SeenStore(join(home, "inbound-seen.jsonl"), nodeStateFs, clockReading(() => new Date())),
+        deadLetter: new DeadLetterStore<SlackEvent>(join(home, "inbound-dead.jsonl"), nodeStateFs, clockReading(() => new Date())),
         destination: "operator-agent@kernel",
         resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
         resolveRoute,
@@ -578,7 +579,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       tier: "human-gate",
       nudge: false,
     });
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date());
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date()));
     map.open({
       threadTs: "T-DIRECT",
       channel: "C-OWNER",
@@ -586,7 +587,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       seat: "driver@rig",
       conversationId: direct.qitemId,
     });
-    const resolver = makeHumanReplyResolver(directRepo, new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+    const resolver = makeHumanReplyResolver(directRepo, new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
       queueRepo: directRepo,
@@ -594,8 +595,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     }), queueRepo: directRepo }));
     const router = new InboundRouter({
       queue: makeQueuePorts(directRepo, { loadHumanRegistry: () => registry }),
-      seen: new SeenStore(join(home, "direct-inbound-seen.jsonl"), nodeStateFs, () => new Date()),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "direct-inbound-dead.jsonl"), nodeStateFs, () => new Date()),
+      seen: new SeenStore(join(home, "direct-inbound-seen.jsonl"), nodeStateFs, clockReading(() => new Date())),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "direct-inbound-dead.jsonl"), nodeStateFs, clockReading(() => new Date())),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       resolveRoute: makeThreadRouteResolver({ map, unroutedDestination: "operator-agent@kernel" }),

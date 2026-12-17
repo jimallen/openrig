@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 — durability through failure, duplicate ABSENCE pinned (proof contract):
@@ -67,14 +68,14 @@ function slackDouble(opts: { timeoutFirstPost: boolean; timeoutLanded: boolean; 
 
 function harness(transport: SlackTransport) {
   const fsx = memFs();
-  const outboundSeen = new SeenStore("/seen.jsonl", fsx, clock);
+  const outboundSeen = new SeenStore("/seen.jsonl", fsx, clockReading(clock));
   const deliver = subsystemSlackDeliver({
     botToken: "xox" + "b-EXAMPLE-fake",
     channel: "C1",
     sourceLabel: "vm",
     transport,
-    delivered: new SeenStore("/del.jsonl", fsx, clock),
-    attempted: new SeenStore("/att.jsonl", fsx, clock),
+    delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)),
+    attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
     outboundSeen,
   });
   return { deliver, outboundSeen };

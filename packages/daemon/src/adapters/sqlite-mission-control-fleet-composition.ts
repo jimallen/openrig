@@ -26,6 +26,6 @@ export function composeMissionControlFleetCliCapability(
     eventBus: deps.eventBus,
     rigRepo: deps.rigRepo,
     probeRig: deps.probeRig,
-    now: deps.now,
+    clock: deps.clock,
   });
 }

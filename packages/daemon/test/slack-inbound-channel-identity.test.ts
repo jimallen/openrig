@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { describe, expect, it } from "vitest";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { handleEnvelope, InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
@@ -37,8 +38,8 @@ function makeRouter(failCalls: number[] = [], waitToCreate?: () => Promise<void>
         return must(input.qitemId);
       },
     }),
-    seen: new SeenStore("/seen.jsonl", fs, () => new Date()),
-    deadLetter: new DeadLetterStore<SlackEvent>("/dead.jsonl", fs, () => new Date()),
+    seen: new SeenStore("/seen.jsonl", fs, clockReading(() => new Date())),
+    deadLetter: new DeadLetterStore<SlackEvent>("/dead.jsonl", fs, clockReading(() => new Date())),
     destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "founder@external" }),
   });

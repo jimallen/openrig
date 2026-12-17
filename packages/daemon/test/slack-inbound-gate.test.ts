@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { describe, it, expect } from "vitest";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { makeInboundSenderResolver, type RegistrySurface } from "../src/domain/gateway/slack/inbound-admission.js";
@@ -37,8 +38,8 @@ function makeRouter(resolveSender: (u: string) => { admitted: true; source: stri
       return Promise.resolve(mintQitemId("qitem-in-9"));
     },
   };
-  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clock);
-  const router = new InboundRouter({ queue, seen: new SeenStore("/s.jsonl", fs, clock), deadLetter: dead, destination: "operator-agent@kernel", resolveSender, log: (m) => logs.push(m) });
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clockReading(clock));
+  const router = new InboundRouter({ queue, seen: new SeenStore("/s.jsonl", fs, clockReading(clock)), deadLetter: dead, destination: "operator-agent@kernel", resolveSender, log: (m) => logs.push(m) });
   return { router, creates, logs, dead };
 }
 const srcOf = (creates: { source: string }[]): string | undefined => creates[0]?.source;

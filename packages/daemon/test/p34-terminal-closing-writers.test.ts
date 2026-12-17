@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // P34 — TERMINAL-CLOSING WRITERS ONTO THE W1 PRIMITIVES.
 //
@@ -154,7 +155,7 @@ function makeHarness(): Harness {
     db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
   });
-  const mc = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+  const mc = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
     db,
     eventBus: bus,
     queueRepo: repo,

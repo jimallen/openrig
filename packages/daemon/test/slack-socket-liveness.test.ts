@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // Socket Mode liveness. On Build (10-09) a connection reported "connected" for an hour while Slack
 // delivered nothing to it, and two button presses were lost. These tests drive the real socket
@@ -67,11 +68,11 @@ describe("Socket Mode liveness", () => {
     openFails = false;
     openCalls = 0;
     const fsx = memFs();
-    receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, () => new Date());
+    receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clockReading(() => new Date()));
     router = new InboundRouter({
       queue: { createQitem: () => { landed += 1; return Promise.resolve(mintQitemId("qitem-x")); } },
-      seen: new SeenStore("/s/seen.jsonl", fsx, () => new Date()),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, () => new Date()),
+      seen: new SeenStore("/s/seen.jsonl", fsx, clockReading(() => new Date())),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clockReading(() => new Date())),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       log: () => { return; },

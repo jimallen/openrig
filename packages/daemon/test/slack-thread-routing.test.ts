@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -46,7 +47,7 @@ const flush = () => new Promise((r) => setTimeout(r, 5));
 
 describe("thread↔seat map — exact-lookup semantics", () => {
   it("open → resolveByThread → close: state transitions, mapping never lost", () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T1", channel: "C1", human: "human-founder@kernel", seat: "dev-driver@v-openrig-build", conversationId: "qitem-1" });
     expect(map.resolveByThread("T1")).toMatchObject({ seat: "dev-driver@v-openrig-build", state: "open" });
     map.close("T1");
@@ -54,14 +55,14 @@ describe("thread↔seat map — exact-lookup semantics", () => {
   });
 
   it("open is idempotent on thread_ts (a replayed root keeps ONE row, the first mapping)", () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T1", channel: "C1", human: "h", seat: "seat-a@r", conversationId: "q1" });
     map.open({ threadTs: "T1", channel: "C1", human: "h", seat: "seat-B@r", conversationId: "q2" }); // replay/dup
     expect(must(map.resolveByThread("T1")).seat).toBe("seat-a@r"); // never silently remapped
   });
 
   it("resolveOpenForPair reuses only OPEN conversations of exactly that pair", () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T1", channel: "C1", human: "h1", seat: "s1", conversationId: "q1" });
     map.open({ threadTs: "T2", channel: "C1", human: "h1", seat: "s2", conversationId: "q2" });
     map.close("T1");
@@ -71,7 +72,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
   });
 
   it("resolveOpenForConversation never aliases two human gates sharing one human+seat pair", () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T1", channel: "C1", human: "h1", seat: "s1", conversationId: "q1" });
     map.open({ threadTs: "T2", channel: "C1", human: "h1", seat: "s1", conversationId: "q2" });
     expect(map.resolveOpenForConversation("h1", "s1", "q1")?.threadTs).toBe("T1");
@@ -81,7 +82,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
 
   it("REBUILD from queue-row stamps: lost table re-derives; malformed stamps skipped loudly-countable; live rows never overwritten", () => {
     const db = mapDb();
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(clock));
     const stamp1 = formatPostedStamp({ threadTs: "T1", messageTs: "T1", channel: "C1", human: "h1", seat: "s1", conversationId: "q1" });
     const stamp2 = formatPostedStamp({ threadTs: "T2", messageTs: "T2", channel: "C1", human: "h2", seat: "s2", conversationId: "q2" });
     expect(parsePostedStamp(stamp1)).toMatchObject({ threadTs: "T1", seat: "s1" });
@@ -95,7 +96,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
   });
 
   it("maps a message posted into a thread to its own ask by channel, and rebuilds it from its stamp (#899)", () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T1", channel: "C1", human: "h1", seat: "s1", conversationId: "q1" });
     const reply = { messageTs: "P2", channel: "C1", threadTs: "T1", seat: "s2", conversationId: "q2" };
     map.recordPart(reply);
@@ -105,7 +106,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     expect(map.resolveByThread("P2")).toBeNull(); // a reply never becomes a thread root
     expect(must(map.resolveByConversation("q1")).threadTs).toBe("T1");
     // A lost table rebuilds replies from their stamps, which name the reply, the thread, its seat and its ask.
-    const rebuilt = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const rebuilt = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     const stamp = (messageTs: string, seat = "s1", conversationId = "q1") =>
       formatPostedStamp({ threadTs: "T1", messageTs, channel: "C1", human: "h1", seat, conversationId });
     expect(rebuilt.rebuildFromStamps([stamp("T1"), stamp("P2", "s2", "q2"), stamp("P3"), stamp("P2", "s2", "q2")])).toEqual({ inserted: 3, skipped: 1 });
@@ -114,7 +115,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
   });
 
   it("routes a reaction on a message posted into a thread to its own ask's seat, and ignores any other (#899)", () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T1", channel: "C1", human: "h1", seat: "s1", conversationId: "q1" });
     map.recordPart({ messageTs: "P2", channel: "C1", threadTs: "T1", seat: "s1", conversationId: "q1" }); // q1's own reply part
     map.recordPart({ messageTs: "P3", channel: "C1", threadTs: "T1", seat: "s2", conversationId: "q2" }); // q2, posted into q1's thread
@@ -144,12 +145,12 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     const allNewest = { byConversation: "1700000100.000200", openForConversation: "1700000100.000200", openForPair: "1700000100.000200" };
     // A rebuild stamps opened_at with rebuild time, so an older root read later looks newer.
     let tick = 0;
-    const ticking = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), () => new Date(Date.UTC(2026, 7, 27, 0, 0, tick++)));
+    const ticking = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(() => new Date(Date.UTC(2026, 7, 27, 0, 0, tick++))));
     ticking.rebuildFromStamps([root("1700000100.000200"), root("1700000000.000100")]);
     expect(newest(ticking)).toEqual(allNewest);
     // Equal opened_at (one fast rebuild): still Slack's order, whichever row went in first.
     for (const order of [["1700000100.000200", "1700000000.000100"], ["1700000000.000100", "1700000100.000200"]]) {
-      const tied = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+      const tied = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
       tied.rebuildFromStamps(order.map(root));
       expect(newest(tied)).toEqual(allNewest);
     }
@@ -158,7 +159,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
 
 describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () => {
   function harness() {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     map.open({ threadTs: "T-OPEN", channel: "C1", human: "mike@external", seat: "dev-driver@v-openrig-build", conversationId: "q-open" });
     map.open({ threadTs: "T-CLOSED", channel: "C1", human: "mike@external", seat: "review-r1@v-openrig-build", conversationId: "q-closed" });
     map.close("T-CLOSED");
@@ -166,8 +167,8 @@ describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () =
     const fs = memFs();
     const router = new InboundRouter({
       queue: { createQitem: (i) => { creates.push({ destination: i.destination, tags: i.tags }); return Promise.resolve(mintQitemId(`qitem-${String(creates.length)}`)); } },
-      seen: new SeenStore("/s.jsonl", fs, clock),
-      deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
+      seen: new SeenStore("/s.jsonl", fs, clockReading(clock)),
+      deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clockReading(clock)),
       destination: "orch-lead@v-openrig-build",
       resolveSender: () => ({ admitted: true, source: "mike@external" }),
       resolveRoute: makeThreadRouteResolver({ map, unroutedDestination: "orch-lead@v-openrig-build" }),
@@ -229,7 +230,7 @@ describe("outbound threading through the REAL delivery path (one reply root per 
   }
 
   it("two qitems to the same pair get distinct roots; another episode of one qitem reuses only its own root", async () => {
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clockReading(clock));
     const fsx = memFs();
     const { transport, bodies } = capturing("1724");
     const stamps: string[] = [];
@@ -238,9 +239,9 @@ describe("outbound threading through the REAL delivery path (one reply root per 
       channel: "C1",
       sourceLabel: "vm",
       transport,
-      delivered: new SeenStore("/del.jsonl", fsx, clock),
-      attempted: new SeenStore("/att.jsonl", fsx, clock),
-      outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+      delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)),
+      attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+      outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
       resolveThreadTs: (p) => map.resolveOpenForConversation(p.destinationSession ?? "", p.sourceSession ?? "", p.qitemId)?.threadTs,
       onPostedRoot: (p, ts) => {
         map.open({ threadTs: ts, channel: "C1", human: p.destinationSession ?? "", seat: p.sourceSession ?? "", conversationId: p.qitemId });
@@ -286,13 +287,13 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
         : { ok: true, ts: "1800.1" };
       return Promise.resolve(new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } }));
     });
-    const attempted = new SeenStore("/att.jsonl", fsx, clock);
+    const attempted = new SeenStore("/att.jsonl", fsx, clockReading(clock));
     attempted.mark("d-1", "attempted"); // an earlier attempt with an unknown outcome
     const roots: string[] = [];
     const deliver = subsystemSlackDeliver({
       botToken: "xox" + "b-EXAMPLE-fake", channel: "C0DEFAULT", sourceLabel: "vm", transport,
       resolveChannel: (p) => (p.sourceSession === "pr@my-rig" ? "C0EXAMPLE2" : "C0DEFAULT"),
-      delivered: new SeenStore("/del.jsonl", fsx, clock), attempted, outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+      delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)), attempted, outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
       readLocalImage: () => ({ bytes: new Uint8Array([1, 2, 3]), filename: "shot.png" }),
       onPostedRoot: (_p, ts, channel) => { roots.push(`${channel}:${ts}`); },
     });

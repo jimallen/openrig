@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
@@ -26,8 +27,8 @@ it("retains new and still-failing events across overlapping retries while succes
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
-  const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date());
-  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore(join(home, "dead.jsonl"), nodeStateFs, () => new Date());
+  const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, clockReading(() => new Date()));
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore(join(home, "dead.jsonl"), nodeStateFs, clockReading(() => new Date()));
   let started!: () => void;
   let release!: () => void;
   const downloading: Promise<void> = new Promise((resolve) => { started = resolve; });
@@ -91,7 +92,7 @@ it("retains new and still-failing events across overlapping retries while succes
 it("keeps later identical appends when replacing a processed action snapshot", () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-action-batch-"));
   try {
-    const store = new DeadLetterStore(join(home, "actions.jsonl"), nodeStateFs, () => new Date("2026-10-01T00:00:00Z"));
+    const store = new DeadLetterStore(join(home, "actions.jsonl"), nodeStateFs, clockReading(() => new Date("2026-10-01T00:00:00Z")));
     store.append({ type: "block_actions", action: "first" }, 1);
     const snapshot = store.readAll();
     store.append({ type: "block_actions", action: "first" }, 1);

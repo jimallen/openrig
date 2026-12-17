@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,7 +75,7 @@ describe("gateway durable persistence ports", () => {
   it("writes seen records through the supplied Slack state port", () => {
     const append = vi.fn();
     const files: StateFsOps = { readFileSync: () => "", readFileIfPresent: () => null, appendFileSync: append, writeFileSync: () => { return; }, rename: () => { return; }, mkdirp: () => { return; } };
-    new SeenStore("/private/seen", files, () => new Date("2026-01-01T00:00:00Z")).mark("message-1", "posted");
+    new SeenStore("/private/seen", files, clockReading(() => new Date("2026-01-01T00:00:00Z"))).mark("message-1", "posted");
     expect(append).toHaveBeenCalledWith("/private/seen", expect.stringContaining('"id":"message-1"'));
   });
 });

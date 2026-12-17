@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // #300: the uploaded file's title carries the queue summary, so it must be redacted like the
 // message text. Hermetic: a fake Slack at the fetch boundary; no network, no real token.
@@ -59,8 +60,8 @@ describe("#300 Slack file-upload title", () => {
     const { transport, calls } = slack();
     const deliver = subsystemSlackDeliver({
       botToken: "xox" + "b-EXAMPLE-fake", channel: "C-TEST", sourceLabel: "vm", transport,
-      delivered: new SeenStore("/del.jsonl", fsx, clock), attempted: new SeenStore("/att.jsonl", fsx, clock),
-      outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+      delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)), attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+      outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
       readLocalImage: (p) => (p === "/tmp/shot.png" ? { bytes: new Uint8Array(16), filename: "shot.png" } : null),
       log: () => { return; },
     });

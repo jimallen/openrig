@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -289,10 +290,10 @@ describe("structured human questions (#193)", () => {
       rateLimitThreadPosts = 0;
       rateLimited = 0;
       sockets = [];
-      const contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo });
+      const contract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo });
       const realResolve = makeHumanReplyResolver(repo, contract);
       resolveOverride = undefined;
-      wire = buildSlackGatewayWire(wireOpts = { now: () => new Date(),
+      wire = buildSlackGatewayWire(wireOpts = { clock: clockReading(() => new Date()),
         bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles,
         credentialFiles: TMP_CREDENTIAL_FILES,
         env: {},
@@ -326,7 +327,7 @@ describe("structured human questions (#193)", () => {
     let decisionId: string;
     let resolveOverride: ((input: { qitemId: string; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">) | undefined;
     // The inbound receipt ledger: every envelope ends with one typed disposition.
-    const finals = (envelopeId: string) => new InboundReceiptStore(join(home, "state", "slack-inbound-receipts.jsonl"), nodeStateFs, () => new Date()).readAll()
+    const finals = (envelopeId: string) => new InboundReceiptStore(join(home, "state", "slack-inbound-receipts.jsonl"), nodeStateFs, clockReading(() => new Date())).readAll()
       .filter((r) => r.envelopeId === envelopeId && r.status !== "received");
     const threadAcks = () => posts.filter((p) => p["thread_ts"] === "1.1").map((p) => String(p["text"]));
 
@@ -683,7 +684,7 @@ describe("structured human questions (#193)", () => {
         if (input.qitemId === decisionId && input.state === "done") throw new Error("injected close failure");
         return realAppend(input);
       });
-      const resolver = makeHumanReplyResolver(repo, new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+      const resolver = makeHumanReplyResolver(repo, new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
         db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
       }), queueRepo: repo }));
       const input = { qitemId: mintQitemId(decisionId), actorSession: human, decision: "Neither — use DuckDB" };
@@ -712,9 +713,9 @@ describe("a click reply with nothing to post it", () => {
   it("records no reply when no bot token can post one", async () => {
     const dir = mkdtempSync(join(tmpdir(), "click-no-bot-"));
     try {
-      const seen = new SeenStore(join(dir, "seen.jsonl"), nodeStateFs, () => new Date());
+      const seen = new SeenStore(join(dir, "seen.jsonl"), nodeStateFs, clockReading(() => new Date()));
       const router = new InboundRouter({
-        queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-x")) }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl"), nodeStateFs, () => new Date()),
+        queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-x")) }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl"), nodeStateFs, clockReading(() => new Date())),
         destination: "operator-agent@kernel", resolveSender: () => ({ admitted: false, teaching: "not registered" }),
       });
       const strangerClick = { type: "block_actions", user: { id: "USTRANGER" }, channel: { id: "C1" },

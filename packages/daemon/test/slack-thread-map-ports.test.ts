@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -18,7 +19,7 @@ import { threadSeatMapSchema } from "../src/db/migrations/072_thread_seat_map.js
 import { threadPartMapSchema } from "../src/db/migrations/097_thread_part_map.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { ThreadSeatMap, formatPostedStamp } from "../src/domain/gateway/slack/thread-seat-map.js";
-import { storedTimeOf, type Instant } from "../src/domain/time-values.js";
+import { InvalidTimeValueError, storedTimeOf, type Instant } from "../src/domain/time-values.js";
 import type { NewThreadMapping, StoredThreadMapping, ThreadPartMapping, ThreadSeatMappings } from "../src/domain/gateway/slack/thread-seat-mappings.js";
 
 class MemoryThreadSeatMappings implements ThreadSeatMappings {
@@ -62,16 +63,16 @@ describe.each([
   it("retains the invalid clock refusal without writing a root", () => {
     const fixture = create();
     try {
-      const map = new ThreadSeatMap(fixture.store, () => new Date(Number.NaN));
-      expect(() => { map.open({ threadTs: "1", channel: "C", human: "h", seat: "s", conversationId: "q" }); }).toThrow(RangeError);
-      expect(() => { map.close("1"); }).toThrow(RangeError);
+      const map = new ThreadSeatMap(fixture.store, clockReading(() => new Date(Number.NaN)));
+      expect(() => { map.open({ threadTs: "1", channel: "C", human: "h", seat: "s", conversationId: "q" }); }).toThrow(InvalidTimeValueError);
+      expect(() => { map.close("1"); }).toThrow(InvalidTimeValueError);
       expect(map.resolveByThread("1")).toBeNull();
     } finally { fixture.close(); }
   });
   it("keeps exact roots, part channels and replay counts while choosing newest open thread", () => {
     const fixture = create();
     try {
-      const map = new ThreadSeatMap(fixture.store, () => new Date("2026-01-02T03:04:05.000Z"));
+      const map = new ThreadSeatMap(fixture.store, clockReading(() => new Date("2026-01-02T03:04:05.000Z")));
       const root = { threadTs: "10.1", channel: "C1", human: "h", seat: "s", conversationId: "q1" };
       map.open(root);
       map.open({ ...root, seat: "wrong", conversationId: "wrong" });
@@ -98,7 +99,7 @@ describe.each([
 it("uses the descending thread text to break equal numeric timestamp ties", () => {
   const fixture = sqliteMappings();
   try {
-    const map = new ThreadSeatMap(fixture.store, () => new Date("2026-01-02T03:04:05.000Z"));
+    const map = new ThreadSeatMap(fixture.store, clockReading(() => new Date("2026-01-02T03:04:05.000Z")));
     const root = { channel: "C", human: "h", seat: "s", conversationId: "q" };
     map.open({ ...root, threadTs: "10.10" });
     map.open({ ...root, threadTs: "10.1" });
@@ -117,10 +118,10 @@ it("retains malformed stored timestamps without inventing an instant", () => {
     const store = new SqliteThreadSeatMappings(db);
     expect(store.byThread("1")?.openedAt).toEqual({ at: null, text: "broken opened" });
     expect(store.byThread("1")?.closedAt).toEqual({ at: null, text: "broken closed" });
-    expect(new ThreadSeatMap(store, () => new Date()).resolveByThread("1")).toMatchObject({ openedAt: "broken opened", closedAt: "broken closed" });
+    expect(new ThreadSeatMap(store, clockReading(() => new Date())).resolveByThread("1")).toMatchObject({ openedAt: "broken opened", closedAt: "broken closed" });
     const blob = Buffer.from([0x61, 0x62]);
     db.prepare("UPDATE thread_seat_map SET closed_at = ? WHERE thread_ts = ?").run(blob, "1");
     expect(store.byThread("1")?.closedAt).toEqual({ nonText: blob });
-    expect(new ThreadSeatMap(store, () => new Date()).resolveByThread("1")?.closedAt).toEqual(blob);
+    expect(new ThreadSeatMap(store, clockReading(() => new Date())).resolveByThread("1")?.closedAt).toEqual(blob);
   } finally { db.close(); }
 });

@@ -21,7 +21,7 @@
 // are the primary read path. Filesystem/CLI fallbacks are for graceful
 // degradation only.
 
-import { compareStoredInstants } from "../time-values.js";
+import { compareStoredInstants, type Clock } from "../time-values.js";
 import { noHumanRegistry, type LoadResult } from "../gateway/ports.js";
 import { operatorSeatOf } from "../user-settings/ports.js";
 import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
@@ -104,7 +104,7 @@ interface ReadLayerDeps {
   defaultOperatorSession?: string;
   /** The instance's human registry; absent: nobody is registered (the composition root hands the loader for its home). */
   loadHumanRegistry?: () => LoadResult;
-  now: () => Date;
+  clock: Clock;
 }
 
 // Explicit operator selection remains supported. Without it, discover the single
@@ -127,10 +127,10 @@ export class MissionControlReadLayer {
   private readonly fleetCliCapability: MissionControlFleetCliCapability;
   private readonly defaultOperatorSession: string;
   private readonly loadHumanRegistry: () => LoadResult;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
   constructor(deps: ReadLayerDeps) {
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.queueRepo = deps.queueRepo;
     this.viewProjector = deps.viewProjector;
     this.streamStore = deps.streamStore;
@@ -258,7 +258,7 @@ export class MissionControlReadLayer {
     // Delegates to PL-004 Phase B's built-in `recently-active` view.
     const result = this.viewProjector.show("recently-active");
     const rows: CompactStatusRow[] = result.rows.map((row) =>
-      builtinViewRowToCompactRow("recently-active", row, this.now),
+      builtinViewRowToCompactRow("recently-active", row, this.clock),
     );
     return {
       viewName: "recently-active",
@@ -356,7 +356,7 @@ function fleetRowToCompactRow(r: FleetRollupRow): CompactStatusRow {
 function builtinViewRowToCompactRow(
   viewName: string,
   row: Record<string, unknown>,
-  now: () => Date,
+  clock: Clock,
 ): CompactStatusRow {
   const get = (k: string): string | null => {
     const v = row[k];
@@ -373,7 +373,7 @@ function builtinViewRowToCompactRow(
     nextAction: null,
     pendingHumanDecision: null,
     readCost: "summary-only",
-    lastUpdate: get("ts_updated") ?? get("ts_emitted") ?? now().toISOString(),
+    lastUpdate: get("ts_updated") ?? get("ts_emitted") ?? clock.now(),
     confidenceFreshness: get("priority") ?? null,
     evidenceLink: null,
     qitemId: get("qitem_id"),

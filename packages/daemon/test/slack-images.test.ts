@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 — outbound images via the EXTERNAL-UPLOAD flow (files.upload is sunset and dead).
 // Hermetic, fixture-backed: the three legs (getUploadURLExternal → byte POST → complete with
@@ -76,9 +77,9 @@ function makeDeliver(transport: SlackTransport, logs: string[] = []) {
     channel: "C-TEST",
     sourceLabel: "vm",
     transport,
-    delivered: new SeenStore("/del.jsonl", fsx, clock),
-      attempted: new SeenStore("/att.jsonl", fsx, clock),
-    outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+    delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)),
+      attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+    outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
     readLocalImage: (p) => (p === "/tmp/founder-shot.png" ? { bytes: new Uint8Array(2048), filename: "founder-shot.png" } : null),
     log: (m) => logs.push(m),
   });
@@ -165,8 +166,8 @@ describe("local attachments: images, video and PDF from disk, size-capped, misse
     const fsx = memFs();
     return subsystemSlackDeliver({
       botToken: "xox" + "b-EXAMPLE-fake", channel: "C-TEST", sourceLabel: "vm", transport,
-      delivered: new SeenStore("/del.jsonl", fsx, clock), attempted: new SeenStore("/att.jsonl", fsx, clock),
-      outboundSeen: new SeenStore("/seen.jsonl", fsx, clock), log: (m) => logs.push(m),
+      delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)), attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+      outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)), log: (m) => logs.push(m),
     });
   }
 
@@ -345,9 +346,9 @@ describe("#47 — a non-image https evidenceRef never becomes a Block Kit image 
         channel: "C-TEST",
         sourceLabel: "vm",
         transport,
-        delivered: new SeenStore("/del.jsonl", fsx, clock),
-        attempted: new SeenStore("/att.jsonl", fsx, clock),
-        outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+        delivered: new SeenStore("/del.jsonl", fsx, clockReading(clock)),
+        attempted: new SeenStore("/att.jsonl", fsx, clockReading(clock)),
+        outboundSeen: new SeenStore("/seen.jsonl", fsx, clockReading(clock)),
         readLocalImage: (p) => { seenRefs.push(p); return null; },
         log: () => { return; },
       });

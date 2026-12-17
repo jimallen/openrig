@@ -16,6 +16,7 @@
 // Single notification target (the operator's phone). MVP context:
 // no multi-user routing, no per-user opt-in matrix.
 
+import type { Clock } from "../time-values.js";
 import type { QueueItems } from "../queue-items.js";
 import type { EventBus } from "../event-bus.js";
 import type { PersistedEvent } from "../rig-event-types.js";
@@ -36,7 +37,7 @@ export interface NotificationDispatcherDeps {
    */
   includeVerbCompletion?: boolean;
   missionControlBaseUrl?: string | undefined;
-  now: () => Date;
+  clock: Clock;
 }
 
 export class MissionControlNotificationDispatcher {
@@ -45,7 +46,7 @@ export class MissionControlNotificationDispatcher {
   private readonly adapter: NotificationAdapter;
   private readonly includeVerbCompletion: boolean;
   private readonly missionControlBaseUrl: string | null;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private unsubscribe: (() => void) | null = null;
   /** Per-(qitem_id, mechanism) drop set for once-per-qitem dedup. */
   private readonly dispatchedKeys: Set<string> = new Set();
@@ -56,7 +57,7 @@ export class MissionControlNotificationDispatcher {
     this.adapter = deps.adapter;
     this.includeVerbCompletion = Boolean(deps.includeVerbCompletion);
     this.missionControlBaseUrl = normalizeBaseUrl(deps.missionControlBaseUrl);
-    this.now = deps.now;
+    this.clock = deps.clock;
   }
 
   /** Subscribe to relevant EventBus events. Idempotent. */
@@ -90,7 +91,7 @@ export class MissionControlNotificationDispatcher {
   }> {
     const payload: NotificationPayload = {
       title: "Mission Control test notification",
-      body: `Synthetic test from OpenRig daemon at ${this.now().toISOString()}`,
+      body: `Synthetic test from OpenRig daemon at ${this.clock.now()}`,
       tags: ["openrig", "mission-control", "test"],
     };
     const result = await this.adapter.send(payload);
@@ -168,7 +169,7 @@ export class MissionControlNotificationDispatcher {
       mechanism: this.adapter.mechanism,
       target: this.adapter.target,
       qitemId,
-      sentAt: this.now().toISOString(),
+      sentAt: this.clock.now(),
     });
   }
 
@@ -179,7 +180,7 @@ export class MissionControlNotificationDispatcher {
       target: this.adapter.target,
       qitemId,
       error,
-      failedAt: this.now().toISOString(),
+      failedAt: this.clock.now(),
     });
   }
 

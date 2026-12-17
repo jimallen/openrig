@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // Real queue and Slack wire, with private canaries and a fake Slack transport.
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -47,7 +48,7 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
     const secrets = join(home, "fake.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-token\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT", secretsEnvFile: secrets }, home);
-    wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, stateFiles: nodeStateFs, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
+    wire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, stateFiles: nodeStateFs, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       readLocalImage: (ref) => defaultReadLocalImage(ref, instanceCredentialPaths(home, { legacyRiggedHome: join(home, "legacy"), dbPath: null, transcriptsRoots: [] })),
       log: (message) => logs.push(message),
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },

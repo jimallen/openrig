@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -65,12 +66,12 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     const bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
-    readLayer = new MissionControlReadLayer({ now: () => new Date(),
+    writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    readLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),
       queueRepo,
       viewProjector: composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock }),
       streamStore: new StreamStore(new SqliteStreamItems(db, bus), bus),
-      fleetCliCapability: composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
+      fleetCliCapability: composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
       defaultOperatorSession: "human-operator@kernel",
     });
   });

@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -35,7 +36,7 @@ describe("workspaces-3gvk: fleet rollup reads the newest rows through a bound on
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body, priority)
     VALUES (?, ?, ?, 'sender@rig', 'worker@rig', ?, '[]', 'body', 'routine')`).run(id, at, at, state);
   const rollup = async () => {
-    const service = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
+    const service = composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
     return (await service.rollupFleet()).rows.find((r) => r.rigName === "rig");
   };
   const tipIds = () => (db.prepare(TIP).all({ like }) as { qitem_id: string }[]).map((r) => r.qitem_id);

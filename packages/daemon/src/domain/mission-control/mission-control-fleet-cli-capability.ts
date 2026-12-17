@@ -2,6 +2,7 @@
 // CLI observations. Unobserved capabilities and versions remain unknown;
 // unavailable fields alone do not establish that a CLI version is outdated.
 
+import type { Clock } from "../time-values.js";
 import type { EventBus } from "../event-bus.js";
 import type { RigRepository } from "../rig-repository.js";
 import type { QueueItems } from "../queue-items.js";
@@ -51,7 +52,7 @@ export interface CliCapabilityDeps {
    */
   probeRig?: ((rigName: string) => Promise<CliCapabilityObservation>) | undefined;
   /** Override clock for tests. */
-  now: () => Date;
+  clock: Clock;
 }
 
 /** How many of a rig's newest queue rows the rollup reads. */
@@ -90,7 +91,7 @@ export class MissionControlFleetCliCapability {
   private readonly eventBus: EventBus;
   private readonly rigRepo: RigRepository;
   private readonly probeRig: NonNullable<CliCapabilityDeps["probeRig"]>;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
   /** Per-(rig, field) once-per-session log set. Cleared on daemon restart. */
   private readonly loggedDriftKeys: Set<string> = new Set();
@@ -100,7 +101,7 @@ export class MissionControlFleetCliCapability {
     this.eventBus = deps.eventBus;
     this.rigRepo = deps.rigRepo;
     this.probeRig = deps.probeRig ?? makeLocalCliCapabilityProbe();
-    this.now = deps.now;
+    this.clock = deps.clock;
   }
 
   async rollupFleet(): Promise<FleetRollup> {
@@ -163,7 +164,7 @@ export class MissionControlFleetCliCapability {
     const key = `${rigName}::${missingField}`;
     if (this.loggedDriftKeys.has(key)) return;
     this.loggedDriftKeys.add(key);
-    const observedAt = this.now().toISOString();
+    const observedAt = this.clock.now();
     this.eventBus.emit({
       type: "mission_control.cli_drift_detected",
       rigName,
@@ -195,7 +196,7 @@ export class MissionControlFleetCliCapability {
         activityState: "idle",
         lifecycleState: null,
         attentionReason: null,
-        lastUpdate: this.now().toISOString(),
+        lastUpdate: this.clock.now(),
       };
     }
     const lastUpdate = newest.updatedAt?.text ?? null;

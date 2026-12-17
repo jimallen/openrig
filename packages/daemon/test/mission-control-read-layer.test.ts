@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -48,8 +49,8 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const fleetCli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
-    readLayer = new MissionControlReadLayer({ now: () => new Date(),
+    const fleetCli = composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    readLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),
       queueRepo,
       viewProjector,
       streamStore,

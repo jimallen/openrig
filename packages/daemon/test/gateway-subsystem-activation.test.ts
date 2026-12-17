@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -53,7 +54,7 @@ describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem c
     const home = mkdtempSync(join(tmpdir(), "s10-gw-"));
     try {
       const failing = new mod.GatewaySubsystem({
-        now: () => new Date(),
+        clock: clockReading(() => new Date()),
         bufferFiles: nodeDispatchBufferFiles,
         home,
         wire: () => {

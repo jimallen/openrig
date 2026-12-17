@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-gukv1: MessageStore.recordHopPause and every sibling read-then-write transaction in
 // sqlite-outbox-entries.ts must acquire SQLite's write lock up front (BEGIN IMMEDIATE) so a
 // concurrent WAL writer honors busy_timeout instead of failing immediately with SQLITE_BUSY_SNAPSHOT.
@@ -593,7 +594,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const store = new SqliteMissionControlWriteStore({ db: proxied, eventBus: bus, queueRepo, actionLog });
     const outcome = store.applyClosure(
       { verb: "handoff", qitemId: created.qitemId, actorSession: "lead@r1", destinationSession: seat, body: "next step" },
-      () => parseInstant("2026-12-17T06:00:00.000Z"),
+      clockReading(() => parseInstant("2026-12-17T06:00:00.000Z")),
     );
     expect(outcome.ok).toBe(true);
     expect(stats().interloperAttempted).toBe(true);

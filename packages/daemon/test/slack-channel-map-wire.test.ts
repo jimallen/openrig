@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -65,7 +66,7 @@ describe("#192 channel map through the real Slack wire", () => {
     writeFileSync(secrets, `SLACK_BOT_TOKEN=xox` + `b-EXAMPLE-fake\n${inbound ? "SLACK_APP_TOKEN=xapp-EXAMPLE-fake\n" : ""}`, { mode: 0o600 });
     const cfg: SlackConnectorConfig = { ...DEFAULT_CONFIG, enabled: true, channel: defaultChannel, secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE", ...(channelMap ? { channelMap } : {}) };
     saveConfig(cfg, home);
-    activeWire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    activeWire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       wsFactory: () => { const ws: WsLike = { send: () => { return; }, close: () => { return; }, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
       inboundMaxConnects: 1,
@@ -123,7 +124,7 @@ describe("#192 channel map through the real Slack wire", () => {
     const readLocalImage = vi.fn((p: string) => p === imagePath ? { bytes: new Uint8Array([1, 2, 3]), filename: "proof.png" } : null);
     const urls: string[] = [];
     let uploaded: number[] = [];
-    wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
+    wire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, readLocalImage,
       transport: slackTransportFromFetch(async (url, init) => {
         urls.push(url);
@@ -158,7 +159,7 @@ describe("#192 channel map through the real Slack wire", () => {
     rewire(MAP);
     const pr = await ask("pr@my-rig");
     await deliver(pr.qitemId);
-    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", seat: "pr@my-rig" });
+    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date())).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", seat: "pr@my-rig" });
     const stamp = repo.transitionLog.listForQitem(pr.qitemId).map((t) => t.transitionNote ?? "").map(parsePostedStamp).find(Boolean);
     expect(stamp).toMatchObject({ channel: "C0EXAMPLE2", threadTs: "1.1" });
   });
@@ -167,7 +168,7 @@ describe("#192 channel map through the real Slack wire", () => {
     rewire(undefined);
     const pr = await ask("pr@my-rig");
     expect((await deliver(pr.qitemId))["channel"]).toBe("C0DEFAULT");
-    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")?.channel).toBe("C0DEFAULT");
+    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date())).resolveByThread("1.1")?.channel).toBe("C0DEFAULT");
   });
 
   it("another episode of the same item threads under its root, in the root's channel", async () => {
@@ -271,7 +272,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await vi.waitFor(() => { expect(repo.getById(pr.qitemId)?.deliveryOutcome).toBe("posted"); });
     expect(historyChannels).toEqual(["C0EXAMPLE2"]);
     expect(posts.length).toBe(before); // reconciled by marker: no repost, no duplicate in C0EXAMPLE3
-    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", conversationId: pr.qitemId });
+    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date())).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", conversationId: pr.qitemId });
   });
 
   it("an ambiguous own-thread attempt that landed is reconciled in its root's channel after a remap", async () => {
@@ -429,7 +430,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await deliver(pr.qitemId);
     expect(posts.length).toBeGreaterThan(2);
     expect(new Set(posts.map((p) => p["channel"]))).toEqual(new Set(["C0EXAMPLE2"]));
-    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date());
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date()));
     for (let n = 2; n <= posts.length; n++) {
       expect(map.partOf(`${String(n)}.1`, "C0EXAMPLE2")).toMatchObject({ threadTs: "1.1", seat: "pr@my-rig", conversationId: pr.qitemId });
       expect(map.partOf(`${String(n)}.1`, "C0DEFAULT")).toBeNull();
@@ -494,7 +495,7 @@ describe("#192 channel map through the real Slack wire", () => {
   });
 
   it("history recovery is unchanged: only the default channel is scanned, with today's status shape", async () => {
-    const seen = new SeenStore(join(home, "state", "slack-inbound-seen.jsonl"), nodeStateFs, () => new Date());
+    const seen = new SeenStore(join(home, "state", "slack-inbound-seen.jsonl"), nodeStateFs, clockReading(() => new Date()));
     for (const channel of ["C0DEFAULT", "C0EXAMPLE1", "C0EXAMPLE2"]) seen.mark(`${channel}:1000.000001`, "landed");
     rewire(MAP, true);
     await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
@@ -512,7 +513,7 @@ describe("#192 channel map through the real Slack wire", () => {
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT", secretsEnvFile: secrets,
       channelMap: [{ match: "pr@my-rig", channel: "C0EXAMPLE2", inbound: "lead@my-rig" }] }));
-    wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, log: (m) => logs.push(m),
+    wire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, log: (m) => logs.push(m),
       transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
     stops.push(() => { wire.stop(); }); wire.startServices?.();
     expect(logs.some((l) => l.includes("IGNORING unsupported field(s) channelMap[0].inbound"))).toBe(true);

@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-pocg.9 U2: the mission-control action log, its audit browse and the rig-mode store behind ports.
 // The domain rules (the verbs and their required fields, the page-size clamp, the binding validation and the most-specific-scope
 // resolution) run over in-memory fakes of the outbound ports; one contract table runs the SAME rows over the fake and over the SQLite
@@ -244,7 +245,7 @@ describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () 
   const handle = () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]); return db; };
   const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => {
     const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-    return new MissionControlWriteContract({ now: () => new Date(),
+    return new MissionControlWriteContract({ clock: clockReading(() => new Date()),
       store: new SqliteMissionControlWriteStore({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), queueRepo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)) }),
       queueRepo,
     });

@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-ktio: domain-wide hexagonal boundary rule forbidding hono imports and Response/Request construction
 // anywhere under packages/daemon/src/domain (baseline 0), AST census of every Hono route sub-app under
 // packages/daemon/src/routes, and route parity pins for DeliveryGuardError (409) and UnreadableRowError (422)
@@ -341,11 +342,11 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const queuePorts = sqliteQueuePorts(db);
     const viewProjector = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { clock: systemClock });
     const streamStore = new StreamStore(new SqliteStreamItems(db, h.eventBus), h.eventBus);
-    const missionControlReadLayer = new MissionControlReadLayer({ now: () => new Date(),
+    const missionControlReadLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),
       queueRepo: h.queueRepo,
       viewProjector,
       streamStore,
-      fleetCliCapability: new MissionControlFleetCliCapability({ now: () => new Date(),
+      fleetCliCapability: new MissionControlFleetCliCapability({ clock: clockReading(() => new Date()),
         queueItems: queuePorts.items,
         eventBus: h.eventBus,
         rigRepo: h.rigRepo,
@@ -386,7 +387,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       gitRepoPath: null,
       now: () => "2026-07-08T00:00:00Z",
     });
-    const gatewaySubsystem = new GatewaySubsystem({ now: () => new Date(),
+    const gatewaySubsystem = new GatewaySubsystem({ clock: clockReading(() => new Date()),
       bufferFiles: nodeDispatchBufferFiles,
       home: "/tmp/ktio-boundary-test",
       wire: () => { throw new Error("unwired in ktio boundary test"); },

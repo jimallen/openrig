@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -29,12 +30,12 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   const queueRepo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
   saveConfig({...DEFAULT_CONFIG,enabled:true,channel:"C1",inboundDestination:"owner@test"},home);
   vi.stubEnv("SLACK_BOT_TOKEN","fixture-bot");vi.stubEnv("SLACK_APP_TOKEN","fixture-app");
-  new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs, () => new Date()).mark("C1:1000.000001","landed");
-  new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
+  new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs, clockReading(() => new Date())).mark("C1:1000.000001","landed");
+  new ThreadSeatMap(new SqliteThreadSeatMappings(db), clockReading(() => new Date())).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
   const calls:string[]=[];
   let opened!:()=>void;const ready: Promise<void>=new Promise(resolve=>{opened=resolve;});
   const ws:WsLike={send:()=>{ return; },close:()=>{ return; },onopen:null,onclose:null,onmessage:null,onerror:null};
-  const subsystem=new GatewaySubsystem({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
+  const subsystem=new GatewaySubsystem({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
     registry:{loadHumanRegistry:()=>({ok:true as const,entities:[]}),resolveSlackHandle:()=>({kind:"registered" as const,address:"human-fixture@external",entityId:"fixture",handle:"U1"})},
     transport:slackTransportFromFetch(url=>{calls.push(url);return Promise.resolve(Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false}));}),
     wsFactory:()=>{opened();return ws;}})});

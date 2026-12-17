@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 // #899 — a thread reply sent with "Also send to #channel" ticked arrives as
 // `message` with subtype `thread_broadcast`, still carrying its thread_ts. It
 // used to be ignored with reason=subtype, so the asking seat never saw the
@@ -36,8 +37,8 @@ function harness(mapped: Record<string, string>) {
   });
   const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
     queue: { createQitem: (input: Landed) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-${String(rows.length)}`)); } },
-    seen: new SeenStore("/s.jsonl", fs, clock),
-    deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
+    seen: new SeenStore("/s.jsonl", fs, clockReading(clock)),
+    deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clockReading(clock)),
     destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "founder@humans" }),
     resolveRoute: makeThreadRouteResolver({

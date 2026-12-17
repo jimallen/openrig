@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -32,9 +33,9 @@ function fixture() {
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => !queueDown });
-  const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops, () => new Date());
-  const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops, () => new Date());
-  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead", fsops, () => new Date());
+  const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops, clockReading(() => new Date()));
+  const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops, clockReading(() => new Date()));
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead", fsops, clockReading(() => new Date()));
   const store = new ChannelCoverageStore("/s/coverage", fsops);
   const deps: InboundDeps = { queue: makeQueuePorts(repo), seen, deadLetter: dead, destination: "owner@test",
     resolveSender: user => user === "U1" ? { admitted: true, source: "human-fixture@external" } : { admitted: false, teaching: "register" } };
@@ -120,7 +121,7 @@ it.each([undefined, "thread_broadcast"])("persists %s short-page progress across
 });
 
 it.each(["open", "closed", "superseded", "unmapped"])("recovers broadcast replies through the real %s thread route and deduplicates live replay", async state => {
-  const f = fixture(); const map = new ThreadSeatMap(new SqliteThreadSeatMappings(f.db), () => new Date());
+  const f = fixture(); const map = new ThreadSeatMap(new SqliteThreadSeatMappings(f.db), clockReading(() => new Date()));
   if (state !== "unmapped") {
     map.open({ threadTs: "900.1", channel: "C1", human: "human-fixture@external", seat: "asker@test", conversationId: "q-original" });
     if (state === "closed") map.close("900.1");
@@ -161,7 +162,7 @@ it("recovers broadcast replies in page order around live duplicates without admi
 });
 
 it("retains a failed broadcast reply's thread through checkpointed dead-letter recovery", async () => {
-  const f = fixture(); const map = new ThreadSeatMap(new SqliteThreadSeatMappings(f.db), () => new Date());
+  const f = fixture(); const map = new ThreadSeatMap(new SqliteThreadSeatMappings(f.db), clockReading(() => new Date()));
   map.open({ threadTs: "900.1", channel: "C1", human: "human-fixture@external", seat: "asker@test", conversationId: "q-original" });
   f.deps.resolveRoute = makeThreadRouteResolver({ map, unroutedDestination: "owner@test" });
   const r = f.recovery(); f.down(true);

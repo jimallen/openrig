@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-ca02.3: every domain site below used to read a port that threw, and compared the platform's error code itself
 // (ENOENT, ENOTDIR) to tell "nothing is there" from "could not be read". The port now answers in the domain's words and the
 // node adapter does the mapping (adapters/node-file-io.ts). Each row drives a site through its public entry with a fake
@@ -115,8 +116,8 @@ describe("the Slack state stores read their files in the domain's words", () => 
     expect(m.files.size).toBe(0);
   });
   it("an absent dead-letter file is an empty list; an unreadable one names its reason", () => {
-    expect(new DeadLetterStore("/s/dead", memory(() => null).fsops, () => new Date()).readResult()).toEqual({ ok: true, entries: [] });
-    expect(new DeadLetterStore("/s/dead", memory(() => { throw new Error("denied"); }).fsops, () => new Date()).readResult()).toEqual({ ok: false, reason: "denied" });
+    expect(new DeadLetterStore("/s/dead", memory(() => null).fsops, clockReading(() => new Date())).readResult()).toEqual({ ok: true, entries: [] });
+    expect(new DeadLetterStore("/s/dead", memory(() => { throw new Error("denied"); }).fsops, clockReading(() => new Date())).readResult()).toEqual({ ok: false, reason: "denied" });
   });
 });
 

@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -96,7 +97,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
 
   it("subsystem dispatch() refuses honestly when failed, and restart() recovers", () => {
     let attempts = 0;
-    const subsystem = new GatewaySubsystem({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles,
+    const subsystem = new GatewaySubsystem({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles,
       home,
       wire: () => {
         attempts++;

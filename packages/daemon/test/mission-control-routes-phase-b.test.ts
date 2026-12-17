@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -60,15 +61,15 @@ function buildApp(opts: {
   const viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
   const streamStore = new StreamStore(new SqliteStreamItems(db, opts.bus), opts.bus);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const fleetCli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
+  const fleetCli = composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+  const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
     db,
     eventBus: opts.bus,
     queueRepo: opts.queueRepo,
     actionLog,
   }), queueRepo: opts.queueRepo });
-  const readLayer = new MissionControlReadLayer({ now: () => new Date(),
+  const readLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),
     queueRepo: opts.queueRepo,
     viewProjector,
     streamStore,
@@ -79,7 +80,7 @@ function buildApp(opts: {
   let dispatcher: MissionControlNotificationDispatcher | null = null;
   if (opts.withDispatcher) {
     adapter = new FakeAdapter();
-    dispatcher = new MissionControlNotificationDispatcher({ now: () => new Date(),
+    dispatcher = new MissionControlNotificationDispatcher({ clock: clockReading(() => new Date()),
       queueItems: sqliteQueuePorts(db).items,
       eventBus: opts.bus,
       adapter,

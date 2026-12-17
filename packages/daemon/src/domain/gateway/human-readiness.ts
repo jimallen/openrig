@@ -1,3 +1,4 @@
+import type { Clock } from "../time-values.js";
 import type { HumanFragment } from "./human-registry.js";
 import type { SlackConnectorConfig } from "./slack/config.js";
 import { verifyScopes, verifyChannelMembership, type ScopeVerdict, type SlackTransport } from "./slack/slack-api.js";
@@ -29,7 +30,7 @@ export interface HumanDeliveryReadinessDeps {
   slackTransport: SlackTransport;
   verifyScopes?: (token: string, required: string[]) => Promise<ScopeVerdict>;
   verifyMembership?: (token: string, channel: string) => Promise<{ ok: boolean; isMember: boolean; error?: string }>;
-  now: () => Date;
+  clock: Clock;
 }
 
 /** Resolve the registered human's PRIMARY binding to delivery truth in one record.
@@ -40,7 +41,7 @@ export async function resolveHumanDeliveryReadiness(
 ): Promise<HumanDeliveryReadiness> {
   const primary = input.human.connectorBindings.find((binding) => binding.role === "primary");
   if (!primary) throw new Error(`resolveHumanDeliveryReadiness: human '${input.human.entityId}' has no primary connector binding`);
-  const checkedAt = deps.now().toISOString();
+  const checkedAt = deps.clock.now();
   const base = {
     connector: { kind: primary.kind, ref: primary.connectorRef },
     checkedAt,

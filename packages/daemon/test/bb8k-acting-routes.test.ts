@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { clockReading } from "./helpers/clock-reading.js";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -113,7 +114,7 @@ function world(enforce: string, answer: SeatCredentialAnswer = { kind: "absent" 
     queueRepo,
   });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({ now: () => new Date(),
+  const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()),
     store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),
     queueRepo,
   });

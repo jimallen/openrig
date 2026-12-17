@@ -14,6 +14,7 @@
 // cause named, visible on the health surface — it never throws into daemon boot (a broken
 // gateway must not take the daemon down) and never reads as silently active.
 
+import type { Clock } from "../time-values.js";
 import { DispatchBuffer, type DispatchBufferFiles } from "./dispatch-buffer.js";
 import { GatewayDispatcher, type DispatchResult } from "./dispatcher.js";
 import type { OutboundDecision } from "./protocol.js";
@@ -109,7 +110,7 @@ export interface GatewaySubsystemDeps {
    *  induce a wiring failure and pin the honest-failure contract. */
   wire: () => GatewayWire;
   log?: (msg: string) => void;
-  now: () => Date;
+  clock: Clock;
 }
 
 export class GatewaySubsystem {
@@ -132,7 +133,7 @@ export class GatewaySubsystem {
       this.wireHandle = this.deps.wire();
       this.state = "active";
       this.reason = undefined;
-      this.activatedAt = this.deps.now().toISOString();
+      this.activatedAt = this.deps.clock.now();
       this.deps.log?.("gateway subsystem active (in-process)");
     } catch (e) {
       this.state = "failed";

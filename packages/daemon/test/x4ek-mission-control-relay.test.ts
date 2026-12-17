@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { Hono, type Context } from "hono";
@@ -29,7 +30,7 @@ async function destination(enforce: boolean) {
   const bus = new EventBus(new SqliteRigEventLog(db));
   const queue = composeQueueRepository(db, bus, { validateRig: () => true });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: queue, actionLog }), queueRepo: queue });
+  const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: queue, actionLog }), queueRepo: queue });
   const item = await queue.create({ sourceSession: "sender@rig", destinationSession: "worker@rig", body: "private fixture" });
   const peers: string[] = [];
   const app = new Hono();

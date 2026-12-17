@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -153,7 +154,7 @@ describe("Slack sweep selection", () => {
 
   it("enable seeds selected episodes; an old seen key does not hide a newer episode", async () => {
     row("seed"); const first = notify("seed");
-    const seen = new SeenStore(join(home, "seen"), nodeStateFs, () => new Date()); const dispatch = vi.fn<(...args: unknown[]) => { ok: true; decisionId: string }>(() => ({ ok: true as const, decisionId: "d" }));
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs, clockReading(() => new Date())); const dispatch = vi.fn<(...args: unknown[]) => { ok: true; decisionId: string }>(() => ({ ok: true as const, decisionId: "d" }));
     expect((await seedBacklogAsHistory({ queue: ports(), seen, filter: {} })).seeded).toBe(1);
     const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch });
     expect((await driver.sweepOnce()).dispatched).toEqual([]);
@@ -166,7 +167,7 @@ describe("Slack sweep selection", () => {
 
   it("dispatch refusal retries, while pending-buffer reconstruction suppresses a duplicate dispatch", async () => {
     row("retry"); const key = notify("retry");
-    const seen = new SeenStore(join(home, "seen"), nodeStateFs, () => new Date());
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs, clockReading(() => new Date()));
     const dispatch = vi.fn(() => ({ ok: false as const, error: "fixture refusal" }));
     const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch });
     expect((await driver.sweepOnce()).refused).toHaveLength(1);
@@ -189,7 +190,7 @@ describe("Slack sweep selection", () => {
       "### Workflow gate: mission@1 step plan_signoff\n\nWorkflow instance: 01M4EXAMPLE\nContinuation: rig workflow project --instance 01M4EXAMPLE",
     );
     notify("gate");
-    const seen = new SeenStore(join(home, "seen"), nodeStateFs, () => new Date());
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs, clockReading(() => new Date()));
     const dispatch = vi.fn<(...args: unknown[]) => { ok: true; decisionId: string }>(() => ({ ok: true as const, decisionId: "d" }));
     expect((await new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch }).sweepOnce()).dispatched).toEqual(["gate"]);
     const payload = dispatch.mock.calls[0]?.[2] as import("../src/domain/gateway/slack/outbound-driver.js").OutboundPostPayload;

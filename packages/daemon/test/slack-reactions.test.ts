@@ -1,3 +1,4 @@
+import { clockReading } from "./helpers/clock-reading.js";
 // #899 — an emoji reaction on an ask reaches the seat that asked, as a fact that seat
 // interprets: who reacted, with which emoji, on which ask. It neither answers nor closes the
 // ask. A reaction on any other message is ignored.
@@ -47,7 +48,7 @@ function harness(opts: { admitted?: boolean; failCreates?: number; newerRoot?: s
       : ts === "400.7" ? { threadTs: "400.0", seat: "other@rig", conversationId: "qitem-ask-2" }
       : null,
   });
-  const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clock);
+  const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clockReading(clock));
   const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
     queue: {
       createQitem: (input) => {
@@ -57,7 +58,7 @@ function harness(opts: { admitted?: boolean; failCreates?: number; newerRoot?: s
         return Promise.resolve(mintQitemId(landed.qitemId));
       },
     },
-    seen: new SeenStore("/s.jsonl", fs, clock),
+    seen: new SeenStore("/s.jsonl", fs, clockReading(clock)),
     deadLetter,
     destination: "operator-agent@kernel",
     resolveSender: () => opts.admitted === false ? { admitted: false, teaching: "not registered" } : { admitted: true, source: "founder@humans" },
@@ -162,10 +163,10 @@ describe("#899 reactions on an ask", () => {
 
     const fs = memFs();
     const logs: string[] = [];
-    const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore("/dead-missing", fs, clock);
+    const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore("/dead-missing", fs, clockReading(clock));
     const failing = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
       queue: { createQitem: () => { throw new Error("must not create a row"); } },
-      seen: new SeenStore("/seen-missing", fs, clock), deadLetter, destination: "operator-agent@kernel",
+      seen: new SeenStore("/seen-missing", fs, clockReading(clock)), deadLetter, destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "founder@humans" }),
       resolveRoute: () => { throw new Error("route unavailable"); },
       log: (message: string) => { logs.push(message); },

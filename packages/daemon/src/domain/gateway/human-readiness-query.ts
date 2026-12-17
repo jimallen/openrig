@@ -1,3 +1,4 @@
+import type { Clock } from "../time-values.js";
 import type { CredentialFileReader } from "../credential-file.js";
 import { loadHumanRegistry, type HumanFragment, type HumanRegistryFiles } from "./human-registry.js";
 import { resolveHumanDeliveryReadiness, type HumanDeliveryReadiness } from "./human-readiness.js";
@@ -16,14 +17,14 @@ export function makeHumanReadinessQuery(deps: {
   credentialFiles: CredentialFileReader;
   env: Record<string, string | undefined>;
   slackTransport: SlackTransport;
-  now: () => Date;
+  clock: Clock;
 }): HumanReadinessQuery {
   return {
     async read(human, gatewayState) {
       try {
         const config = loadConfig(deps.home, deps.configFiles);
         const token = resolveSecret("SLACK_BOT_TOKEN", { envFile: config.secretsEnvFile ?? undefined, credentialFiles: deps.credentialFiles, env: deps.env });
-        const result = await resolveHumanDeliveryReadiness({ human, config, gatewayState, botToken: token }, { slackTransport: deps.slackTransport, now: deps.now });
+        const result = await resolveHumanDeliveryReadiness({ human, config, gatewayState, botToken: token }, { slackTransport: deps.slackTransport, clock: deps.clock });
         if (!token) return result;
         const redact = (value: string): string => value.split(token).join("[redacted]");
         return { ...result, connector: { kind: redact(result.connector.kind), ref: redact(result.connector.ref) },

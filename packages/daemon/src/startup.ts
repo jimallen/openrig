@@ -1847,7 +1847,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy, clock: systemClock,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
-    humanReadiness: async (address) => healthHumanReadiness(nodeHumanRegistryFiles, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", (await import("./domain/gateway/human-readiness-query.js")).makeHumanReadinessQuery({ now: () => new Date(), home: OPENRIG_HOME, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport })),
+    humanReadiness: async (address) => healthHumanReadiness(nodeHumanRegistryFiles, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", (await import("./domain/gateway/human-readiness-query.js")).makeHumanReadinessQuery({ clock: systemClock, home: OPENRIG_HOME, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport })),
   });
   // OPR.0.4.3.20 FR-4 — inject contextUsageStore so refresh() can null-fill a
   // Claude token from the sidecar during periodic/manual snapshot refresh.
@@ -2910,13 +2910,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // surfaces and writes through the atomic 7-verb contract.
   if (deps.queueRepo && deps.viewProjector) {
     const mcActionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const mcWriteContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
+    const mcWriteContract = new MissionControlWriteContract({ clock: systemClock, store: new SqliteMissionControlWriteStore({
       db,
       eventBus,
       queueRepo: deps.queueRepo,
       actionLog: mcActionLog,
     }), queueRepo: deps.queueRepo });
-    const mcFleetCliCapability = composeMissionControlFleetCliCapability({ now: () => new Date(),
+    const mcFleetCliCapability = composeMissionControlFleetCliCapability({ clock: systemClock,
       db,
       queueItems: queuePorts.items,
       eventBus,
@@ -2932,7 +2932,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // hardcoded constant. The setting reads OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME
     // env var first, then ~/.openrig/config.json, then the derived
     // default — same cascade as every other typed setting.
-    const mcReadLayer = new MissionControlReadLayer({ now: () => new Date(),
+    const mcReadLayer = new MissionControlReadLayer({ clock: systemClock,
       queueRepo: deps.queueRepo,
       viewProjector: deps.viewProjector,
       streamStore: deps.streamStore,
@@ -2980,7 +2980,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       if (adapter.disabled) {
         // Target URL failed validation; warning was logged and daemon starts with notifications disabled.
       } else {
-        const dispatcher = new MissionControlNotificationDispatcher({ now: () => new Date(),
+        const dispatcher = new MissionControlNotificationDispatcher({ clock: systemClock,
           queueItems: queuePorts.items,
           eventBus,
           adapter,
@@ -3927,10 +3927,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { buildSlackGatewayWire, makeHumanReplyResolver } = await import("./domain/gateway/slack/slack-subsystem.js");
   const { SqliteThreadSeatMappings } = await import("./adapters/sqlite-thread-seat-mappings.js");
   const slackSocketPort = createNodeSlackSocketPort();
-  const gatewaySubsystem = new GatewaySubsystem({ now: () => new Date(),
+  const gatewaySubsystem = new GatewaySubsystem({ clock: systemClock,
     bufferFiles: nodeDispatchBufferFiles,
     home: OPENRIG_HOME,
-    wire: () => buildSlackGatewayWire({ now: () => new Date(),
+    wire: () => buildSlackGatewayWire({ clock: systemClock,
       humanFiles: nodeHumanRegistryFiles,
       bufferFiles: nodeDispatchBufferFiles,
       home: OPENRIG_HOME,
