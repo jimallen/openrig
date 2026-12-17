@@ -290,7 +290,7 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   let headSeen = false;
   for (let i = statusStart; i >= Math.max(0, lines.length - 20); i--) {
     const rawLine = lines[i];
-    if (rawLine === undefined || !rawLine.startsWith(indent)) break;
+    if (!rawLine?.startsWith(indent)) break;
     const line = rawLine.slice(indent.length);
     const livePatterns = options.timerlessStatusIsLive
       ? [CLAUDE_LIVE_STATUS_PATTERN, CLAUDE_TIMERLESS_STATUS_PATTERN, ...MID_WORK_PATTERNS]
@@ -1584,9 +1584,9 @@ export class SessionTransport {
 
   /** Positive tmux absence only; a delayed reply cannot describe a replacement. */
   private recordSessionMissingVerdict(target: SessionAbsenceTarget | undefined, observedAt: Instant): void {
-    if (!target || target.pane === null) return;
+    if (target?.pane == null) return;
     const current = this.absenceProbeTarget(target.sessionName);
-    if (!current || current.sessionId !== target.sessionId || current.nodeId !== target.nodeId
+    if (current?.sessionId !== target.sessionId || current.nodeId !== target.nodeId
       || current.pane !== target.pane) return;
     this.seatWriter.recordIdentityVerdict(seatId(target.rigId, target.logicalId), identityOfVerdict({
       nodeId: target.nodeId,
@@ -2238,7 +2238,7 @@ export class SessionTransport {
         const target = guard.target(sessionName);
         for (const id of opts.committedOutboxIds) {
           const entry = outbox.getById(id);
-          if (!entry || entry.destinationSession !== sessionName) throw new Error("Committed wake target/ID mismatch");
+          if (entry?.destinationSession !== sessionName) throw new Error("Committed wake target/ID mismatch");
           if (entry.guardBinding && JSON.stringify(entry.guardBinding) !== JSON.stringify(target)) {
             return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "Committed wake recipient identity changed; no input written." };
           }
@@ -2332,7 +2332,7 @@ export class SessionTransport {
           outbox.atomically(() => {
             for (const id of ids) {
               const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
-              if (opts?.committedOutboxIds && (!prior || prior.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
+              if (opts?.committedOutboxIds && (prior?.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
               outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? opts?.messageClass ?? "content", messageState: prior.messageState ?? undefined } : {
                 outboxId: id, senderSession: this.resolveAttributedSender(text, opts), destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
                 messageClass: opts?.messageClass ?? "content",
@@ -3161,7 +3161,7 @@ export class SessionTransport {
         const verified = postCount > preCount;
         return observe({ ok: true, sessionName, ...hcPath, ...interaction, verified, outcome: verified ? "delivered" : "rendered-unconfirmed", ...(sendAdvisory ? { warning: sendAdvisory } : {}), ...(waitMode ? { sent: true, ...waitEvidence } : {}) });
       } catch {
-        if (observed && observed.post.state === "not_reached") {
+        if (observed?.post.state === "not_reached") {
           observed.post = { state: "unavailable", cause: "capture_error", capturedAt: this.now().toISOString(), captureSeq };
         }
         return observe({ ok: true, sessionName, ...hcPath, ...interaction, verified: false, outcome: "rendered-unconfirmed", ...(sendAdvisory ? { warning: sendAdvisory } : {}), ...(waitMode ? { sent: true, ...waitEvidence } : {}) });
@@ -3339,7 +3339,7 @@ export class SessionTransport {
       // launcher alone, missing observations or a native process elsewhere cannot clear it.
       const native = await verifyCodexPaneProcess({ target: sessionName, tmux: this.tmuxAdapter,
         listProcesses: this.listProcesses, expectedToken: resumeToken });
-      if (native && await this.tmuxAdapter.getPanePid(pane).catch(() => null) === native.panePid) return null;
+      if (native) { if (await this.tmuxAdapter.getPanePid(pane).catch(() => null) === native.panePid) return null; }
     }
     return paneCommand.replace(/^-/, "");
   }
@@ -3386,7 +3386,7 @@ export class SessionTransport {
     if (runtime !== "pi") return null;
     let latest: AgentActivity | null | undefined;
     try { latest = this.agentActivityStore?.getLatestForNode({ sessionName, now: this.now() }); } catch { return null; }
-    if (!latest || latest.evidenceSource !== "runtime_hook" || latest.rawEvent !== "Notification") return null;
+    if (latest?.evidenceSource !== "runtime_hook" || latest.rawEvent !== "Notification") return null;
     if (!latestHookWaitsOnPerson(latest, runtime)) return null;
     if (latest.rawSubtype === "runtime_error") {
       return `the seat's runner last reported a model or runtime error (runtime_error) that no new turn has cleared; sent anyway (the runner accepts input).`;
@@ -3421,8 +3421,7 @@ export class SessionTransport {
     // waiting person still refuses one, as it does for every other send.
     if (
       input.readinessFromPaneOnly &&
-      hookActivity &&
-      hookActivity.evidenceSource === "runtime_hook" &&
+      hookActivity?.evidenceSource === "runtime_hook" &&
       hookActivity.stale !== true &&
       this.hookFreshForSend(hookActivity, now) &&
       (hookActivity.state === "running" || hookActivity.state === "needs_input")
@@ -3434,8 +3433,7 @@ export class SessionTransport {
     // "safe to send now" — fall through to the real-time capture-pane probe (also Codex's sole guard).
     if (
       !input.readinessFromPaneOnly &&
-      hookActivity &&
-      hookActivity.evidenceSource === "runtime_hook" &&
+      hookActivity?.evidenceSource === "runtime_hook" &&
       hookActivity.stale !== true
     ) {
       // Fresh hook (within the 15s send window): authoritative for any state.
@@ -3495,8 +3493,7 @@ export class SessionTransport {
       probe.state === "idle" &&
       probe.reason === "idle_prompt" &&
       CODEX_EMPTY_COMPOSER_PATTERN.test(probe.evidence ?? "") &&
-      hookActivity &&
-      hookActivity.evidenceSource === "runtime_hook" &&
+      hookActivity?.evidenceSource === "runtime_hook" &&
       hookActivity.stale !== true &&
       (hookActivity.state === "running" || hookActivity.state === "needs_input")
     ) {
@@ -3582,7 +3579,7 @@ export class SessionTransport {
       return withEnv(`daemon-ingest link DOWN — the activity store is not configured on this daemon (ingest returns 503)`);
     }
     const latest = store.getLatestForNode({ sessionName, now: this.now() });
-    if (!latest || latest.evidenceSource !== "runtime_hook") {
+    if (latest?.evidenceSource !== "runtime_hook") {
       return withEnv(`no activity hook is stored for this seat — which link failed is not identified: the relay may never have posted (it needs OPENRIG_RUNTIME and the relay URL in the agent process), Codex hook-trust may be uncleared, or ingest may have refused posts (a 4xx refusal, or 503 unconfigured)`);
     }
     const ageMs = latest.eventAt ? this.now().getTime() - Date.parse(latest.eventAt) : NaN;

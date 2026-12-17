@@ -428,8 +428,8 @@ export class CodexInPlaceRestart {
     progress.stage = "pane hold";
     const set = await this.deps.tmux.holdPane(pane);
     const readBack = await this.deps.tmux.readPaneHold(pane);
-    if (readBack === undefined || !readBack.held) {
-      const undo = readBack === undefined || readBack.setting !== priorHoldSetting ? await this.deps.tmux.restorePaneHold(pane, priorHoldSetting) : { ok: true as const };
+    if (!readBack?.held) {
+      const undo = readBack?.setting !== priorHoldSetting ? await this.deps.tmux.restorePaneHold(pane, priorHoldSetting) : { ok: true as const };
       const why = !set.ok ? set.message : readBack === undefined ? "the setting could not be read back" : `it reads back as ${readBack.setting ?? "unset"}`;
       return { ...report, outcome: "not_started", recoveryCommand,
         ...(undo.ok ? {} : { warnings: [...report.warnings, `the pane hold could not be put back to ${priorHoldSetting ?? "unset"}: ${undo.message}`] }),
@@ -733,7 +733,7 @@ export class CodexInPlaceRestart {
     if (!panePid) return null;
     const observation = await verifyCodexPaneProcess({ target: pane, tmux: { getPanePid: () => Promise.resolve(panePid) },
       listProcesses: () => rows, ...(token ? { expectedToken: token } : {}) });
-    return observation && observation.panePid === panePid ? { process: observation.process, panePid, rows } : null;
+    return observation?.panePid === panePid ? { process: observation.process, panePid, rows } : null;
   }
 
   /** Shell-backed, after the resume is typed: until a Codex on this conversation shows in the pane, within the stop's own timing (the

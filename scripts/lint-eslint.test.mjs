@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES, UNIFIED_SIGNATURES_FILES } from "../eslint.config.mjs";
+import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES, PREFER_OPTIONAL_CHAIN_FILES, UNIFIED_SIGNATURES_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -4377,6 +4377,63 @@ test("a run that was killed, could not start or exited non-zero is never read as
   assert.equal(exitOf({ status: 2, signal: null }), 2);
   assert.equal(exitOf({ status: null, signal: "SIGKILL" }), 1);
   assert.equal(exitOf({ status: null, signal: null, error: new Error("ENOENT") }), 1);
+});
+
+test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/prefer-optional-chain";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 30);
+  const slice_workspaces_oi4t_23_101_files = [
+    "packages/daemon/src/domain/session-transport.ts",
+    "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
+    "packages/daemon/src/adapters/hc-identity.ts",
+    "packages/daemon/src/domain/seat-activity-service.ts",
+    "packages/daemon/src/domain/seat/seat-conversation-selection.ts",
+    "packages/daemon/src/domain/queue-repository.ts",
+    "packages/daemon/test/helpers/scoped-delete-census.ts",
+    "packages/cli/src/commands/status.ts",
+    "packages/cli/src/lib/codex-auth.ts",
+    "packages/daemon/src/adapters/sqlite-rig-repository-records.ts",
+    "packages/daemon/src/domain/skill/skill-catalog.ts",
+    "packages/daemon/src/routes/provider.ts",
+    "packages/cli/src/lib/scope/progress-edit.ts",
+    "packages/daemon/src/adapters/seat-hops.ts",
+    "packages/daemon/src/adapters/stub-runtime-adapter.ts",
+    "packages/daemon/src/domain/edg-continuation/edg-continuation-service.ts",
+    "packages/daemon/src/domain/instance-privacy.ts",
+    "packages/daemon/src/domain/seat-restart-in-place.ts",
+    "packages/daemon/src/domain/worktree/worktree-process-classification.ts",
+    "packages/tui/src/render.ts",
+    "packages/ui/src/components/terminal/FocusedTerminal.tsx",
+    "packages/ui/twin/capture/a11y-scan.ts",
+    "packages/cli/src/commands/project-worker.ts",
+    "packages/cli/src/mcp-server.ts",
+    "packages/daemon/src/adapters/hc-lifecycle.ts",
+    "packages/daemon/src/domain/agent-activity-store.ts",
+    "packages/daemon/src/domain/agent-images/fork-image-decision.ts",
+    "packages/daemon/src/domain/bootstrap-orchestrator.ts",
+    "packages/daemon/src/domain/claude-native-inbox.ts",
+    "packages/daemon/src/domain/edg/in-memory-edg-graph-store.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_101_files) {
+    assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.101 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
+  }
+  for (const rel of PREFER_OPTIONAL_CHAIN_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, PREFER_OPTIONAL_CHAIN_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tPocProbe(x: { a?: number } | undefined): boolean { return Boolean(x && x.a); }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on chained nullish property check`,
+  );
 });
 
 test("npm run lint runs ESLint and ShellCheck", () => {

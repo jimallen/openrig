@@ -194,7 +194,7 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
  */
 async function release(held: Held): Promise<void> {
   const proc = held.proc;
-  if (proc && proc.exitCode === null && proc.signalCode === null) {
+  if (proc?.exitCode === null && proc.signalCode === null) {
     await new Promise<void>((resolve) => {
       const kill = setTimeout(() => proc.kill("SIGKILL"), 5000);
       proc.once("exit", () => { clearTimeout(kill); resolve(); });
@@ -203,13 +203,13 @@ async function release(held: Held): Promise<void> {
   }
   if (held.profile && held.tmpRoot) {
     try {
-      const r = reap({ profile: held.profile, tmpRoot: held.tmpRoot, ...(held.chrome && held.chrome.start ? { chrome: held.chrome } : {}) });
+      const r = reap({ profile: held.profile, tmpRoot: held.tmpRoot, ...(held.chrome?.start ? { chrome: held.chrome } : {}) });
       if (r.refused !== null) process.stderr.write(`twin:a11y warning — cleanup refused: ${r.refused}\n`);
     } catch (e) {
       process.stderr.write(`twin:a11y warning — could not remove the Chrome profile ${held.profile}: ${(e as Error).message}\n`);
     }
   }
-  if (held.reaper && held.reaper.exitCode === null && held.reaper.signalCode === null) { try { held.reaper.kill("SIGKILL"); } catch { /* gone */ } }
+  if (held.reaper?.exitCode === null && held.reaper.signalCode === null) { try { held.reaper.kill("SIGKILL"); } catch { /* gone */ } }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -352,7 +352,7 @@ export class ClaudeNativeInbox {
     if (!input.claudePid || !this.deps.processStartedAt) return null;
     const snapshot = this.endpointSnapshotFor(input.nodeId);
     const prior = snapshot ? this.endpointRow(snapshot) : null;
-    if (!prior || prior.probeResult !== "pass" || !prior.claudeVersion || !prior.execPath) return null;
+    if (prior?.probeResult !== "pass" || !prior.claudeVersion || !prior.execPath) return null;
     if (prior.claudePid !== input.claudePid || prior.socketPath !== input.socketPath
       || prior.sessionName !== input.sessionName || prior.generation !== input.generation) return null;
     let started: Date | null;
@@ -399,7 +399,7 @@ export class ClaudeNativeInbox {
     if (expectedNodeId !== undefined && this.seatOf(sessionName)?.nodeId !== expectedNodeId) return { ok: false, reason: "guard_target_changed" };
     if (seat.runtime !== "claude-code") return { ok: false, reason: "runtime_not_claude" };
     const endpoint = this.endpointFor(seat.nodeId);
-    if (!endpoint || !endpoint.socketPath || !endpoint.claudePid) return { ok: false, reason: "no_endpoint" };
+    if (!endpoint?.socketPath || !endpoint.claudePid) return { ok: false, reason: "no_endpoint" };
     if (endpoint.sessionName !== sessionName) return { ok: false, reason: "endpoint_session_mismatch" };
     this.reprobeSoon(endpoint, sessionName);
     if (endpoint.probeResult !== "pass") return { ok: false, reason: `probe_${endpoint.probeResult ?? "missing"}` };

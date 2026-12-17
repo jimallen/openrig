@@ -150,7 +150,7 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read: ty
     candidateSetVersion: string; decisions: {streamItemId: string; bodyHash: string; decision?: WireDecision | null}[];
   } : null;
   if (packet && (!Array.isArray(packet.decisions) || packet.decisions.length > 100 || new Set(packet.decisions.map(x => x.streamItemId)).size !== packet.decisions.length)) throw Error("decisions must contain at most 100 unique stream item IDs");
-  if (!experiment && (!packet || packet.candidateSetVersion !== candidates.version)) throw Error("fresh decisions bound to this candidateSetVersion are required; no attempts started");
+  if (!experiment && (packet?.candidateSetVersion !== candidates.version)) throw Error("fresh decisions bound to this candidateSetVersion are required; no attempts started");
   if (experiment && packet) throw Error("choose one source of decisions");
   const worker = new StreamClassificationWorker({
     session, classifierVersion: opts.classifierVersion, taxonomyVersion: taxonomy.version, evidenceEpoch: opts.evidenceEpoch,
@@ -172,7 +172,7 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read: ty
     stream: {getById: id => get(`/api/stream/${encodeURIComponent(id)}`)},
     classify: experiment ? experiment.decide(prepared) : request => {
       if (snapshot.unavailable.length) return Promise.resolve({kind: "abstain", reason: `candidate sources unavailable: ${snapshot.unavailable.join("; ")}`});
-      if (!packet || packet.candidateSetVersion !== candidates.version) return Promise.resolve({kind: "abstain", reason: "decisions unavailable for this candidate snapshot"});
+      if (packet?.candidateSetVersion !== candidates.version) return Promise.resolve({kind: "abstain", reason: "decisions unavailable for this candidate snapshot"});
       const selected = packet.decisions.find(x => x.streamItemId === request.item.streamItemId && x.bodyHash === hash(request.item.body));
       if (!selected?.decision) return Promise.resolve({kind: "abstain", reason: "decision unavailable for exact stream item bytes"});
       const decision = selected.decision;

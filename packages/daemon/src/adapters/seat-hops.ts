@@ -181,7 +181,7 @@ async function deliveryTarget(guard: HopGuard, client: HopClient, seat: string, 
   if (id === undefined) return undefined;
   try {
     const target = guard.targetOfNode?.(id);
-    if (!target || target.session !== seat || target.pane === null || !guard.terminalAddressIsUnique?.(id, target.pane)) return { kind: "paused", reason: "target_ambiguous" };
+    if (target?.session !== seat || target.pane === null || !guard.terminalAddressIsUnique?.(id, target.pane)) return { kind: "paused", reason: "target_ambiguous" };
     const found = await client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
     if (!found.address) return { kind: "paused", reason: "target_ambiguous" };
     // HC can expose the restarted terminal before its node binding is updated. A mismatch proves no safe write,
@@ -320,7 +320,7 @@ export function readClaudeComposer(screen: string): string | null {
   let start = lines.length - 1;
   while (start >= 0) {
     const line = lines[start];
-    if (line !== undefined && line.trimStart().startsWith("❯")) break;
+    if (line?.trimStart().startsWith("❯")) break;
     start -= 1;
   }
   if (start < 0) return null;
@@ -471,7 +471,7 @@ export class ClaudeSeatHop implements LastHop {
     let nodeAddress: string | undefined;
     if (message.nodeAddressed && message.expectedNodeId !== undefined) {
       const current = this.deps.guard.targetOfNode?.(message.expectedNodeId);
-      if (!current || current.nodeId !== message.expectedNodeId || current.session !== message.seat || current.pane === null
+      if (current?.nodeId !== message.expectedNodeId || current.session !== message.seat || current.pane === null
         || !this.deps.guard.terminalAddressIsUnique?.(message.expectedNodeId, current.pane)) return { kind: "paused", reason: "target_ambiguous" };
       if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
       nodeAddress = current.pane;
@@ -704,7 +704,7 @@ export class CodexSeatHop implements LastHop {
       // Only a reachable seat, outside a lifecycle lease, can prove the replacement is seated.
       if (!clear()) return { kind: "paused", reason: "busy" };
       const again = identity();
-      if (again === null || again.nodeId !== current.nodeId || again.occupant !== current.occupant) return { kind: "paused", reason: "busy" };
+      if (again?.nodeId !== current.nodeId || again.occupant !== current.occupant) return { kind: "paused", reason: "busy" };
       for (const [key, hold] of holds) if (changedOccupant(hold.identity, current)) holds.delete(key);
       if (holds.size === 0) this.pendingSocket.delete(message.seat);
     }

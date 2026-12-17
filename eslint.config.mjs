@@ -5338,6 +5338,39 @@ export const UNIFIED_SIGNATURES_FILES = [
   "packages/daemon/src/adapters/node-websocket.ts",
 ];
 
+export const PREFER_OPTIONAL_CHAIN_FILES = [
+  "packages/daemon/src/domain/session-transport.ts",
+  "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
+  "packages/daemon/src/adapters/hc-identity.ts",
+  "packages/daemon/src/domain/seat-activity-service.ts",
+  "packages/daemon/src/domain/seat/seat-conversation-selection.ts",
+  "packages/daemon/src/domain/queue-repository.ts",
+  "packages/daemon/test/helpers/scoped-delete-census.ts",
+  "packages/cli/src/commands/status.ts",
+  "packages/cli/src/lib/codex-auth.ts",
+  "packages/daemon/src/adapters/sqlite-rig-repository-records.ts",
+  "packages/daemon/src/domain/skill/skill-catalog.ts",
+  "packages/daemon/src/routes/provider.ts",
+  "packages/cli/src/lib/scope/progress-edit.ts",
+  "packages/daemon/src/adapters/seat-hops.ts",
+  "packages/daemon/src/adapters/stub-runtime-adapter.ts",
+  "packages/daemon/src/domain/edg-continuation/edg-continuation-service.ts",
+  "packages/daemon/src/domain/instance-privacy.ts",
+  "packages/daemon/src/domain/seat-restart-in-place.ts",
+  "packages/daemon/src/domain/worktree/worktree-process-classification.ts",
+  "packages/tui/src/render.ts",
+  "packages/ui/src/components/terminal/FocusedTerminal.tsx",
+  "packages/ui/twin/capture/a11y-scan.ts",
+  "packages/cli/src/commands/project-worker.ts",
+  "packages/cli/src/mcp-server.ts",
+  "packages/daemon/src/adapters/hc-lifecycle.ts",
+  "packages/daemon/src/domain/agent-activity-store.ts",
+  "packages/daemon/src/domain/agent-images/fork-image-decision.ts",
+  "packages/daemon/src/domain/bootstrap-orchestrator.ts",
+  "packages/daemon/src/domain/claude-native-inbox.ts",
+  "packages/daemon/src/domain/edg/in-memory-edg-graph-store.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -5530,6 +5563,13 @@ export default defineConfig(
     files: UNIFIED_SIGNATURES_FILES,
     rules: {
       "@typescript-eslint/unified-signatures": "error",
+    },
+  },
+  {
+    name: "openrig/prefer-optional-chain",
+    files: PREFER_OPTIONAL_CHAIN_FILES,
+    rules: {
+      "@typescript-eslint/prefer-optional-chain": "error",
     },
   },
 );

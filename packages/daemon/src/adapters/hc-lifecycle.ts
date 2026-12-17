@@ -150,7 +150,7 @@ export class HcLifecycle {
   private async killUnchecked(name: string, check: () => void): Promise<TmuxResult> {
     try {
       const found = await this.find(name);
-      if (found === null || found.state !== "live") return { ok: false, code: "session_not_found", message: `${name}: no live terminal` };
+      if (found?.state !== "live") return { ok: false, code: "session_not_found", message: `${name}: no live terminal` };
       if (!isSeatTerminal(found) && !isProbeOf(found, name)) return { ok: false, code: "not_a_seat", message: `${name}: the terminal is not a seat's, so it is not killed` };
       const result = await this.kill(name, found, check);
       if (result.ok) { this.freshManaged.delete(name); this.freshProbes.delete(name); }
@@ -327,7 +327,7 @@ export class HcLifecycle {
     } catch (err) {
       return failure(err, seat);
     }
-    if (terminal === null || terminal.state !== "live" || terminal.pid == null || terminal.address.includes("/")) {
+    if (terminal?.state !== "live" || terminal.pid == null || terminal.address.includes("/")) {
       return { ok: false, code: "pane_pid_unavailable", message: `Could not resolve a live local pid for "${seat}".` };
     }
     if (!Number.isInteger(terminal.pid) || terminal.pid <= 1) {

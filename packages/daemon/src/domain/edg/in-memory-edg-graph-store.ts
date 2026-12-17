@@ -41,7 +41,7 @@ export class InMemoryEdgGraphStore implements EdgGraphStore {
   }
   compareAndSwapGraphStatus(id: string, expectedStatus: GraphStatus, nextStatus: GraphStatus, updatedAt: TimeText): boolean {
     const graph = this.graphs.get(id);
-    if (graph === undefined || graph.status.kind !== expectedStatus.kind) return false;
+    if (graph?.status.kind !== expectedStatus.kind) return false;
     this.graphs.set(id, { ...graph, status: structuredClone(nextStatus), updatedAt });
     return true;
   }
@@ -57,7 +57,7 @@ export class InMemoryEdgGraphStore implements EdgGraphStore {
   }
   updateExecution(execution: StoredEdgExecution): boolean {
     const old = this.executions.get(execution.executionId);
-    if (old === undefined || old.graphId !== execution.graphId || old.nodeId !== execution.nodeId || old.attempt !== execution.attempt) return false;
+    if (old?.graphId !== execution.graphId || old.nodeId !== execution.nodeId || old.attempt !== execution.attempt) return false;
     this.executions.set(execution.executionId, structuredClone(execution));
     return true;
   }

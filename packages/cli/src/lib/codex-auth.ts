@@ -59,12 +59,12 @@ function lstatSafe(p: string): fs.Stats | null {
 
 function isDir(p: string): boolean {
   const st = lstatSafe(p);
-  return st !== null && st.isDirectory();
+  return st?.isDirectory() ?? false;
 }
 
 function isFile(p: string): boolean {
   const st = lstatSafe(p);
-  return st !== null && st.isFile();
+  return st?.isFile() ?? false;
 }
 
 /** Octal permission string (e.g. "600") or null when the path is absent/unstatable. */
@@ -306,12 +306,12 @@ export type AuthSaveResult =
 export function authSave(paths: CodexAuthPaths, name: string): AuthSaveResult {
   if (!validateProfileName(name)) return { ok: false, reason: "invalid_profile" };
   const srcStat = lstatSafe(paths.activeAuth);
-  if (srcStat === null || !srcStat.isFile()) return { ok: false, reason: "not_configured" };
+  if (!srcStat?.isFile()) return { ok: false, reason: "not_configured" };
   const target = path.join(paths.profileDir, `${name}.json`);
   // Refuse a symlinked profile-dir BEFORE mkdir/chmod so we never follow it out of CODEX_HOME or
   // mutate the outside target's mode.
   const pdStat = lstatSafe(paths.profileDir);
-  if (pdStat !== null && pdStat.isSymbolicLink()) return { ok: false, reason: "unsafe_path" };
+  if (pdStat?.isSymbolicLink()) return { ok: false, reason: "unsafe_path" };
   try {
     fs.mkdirSync(paths.profileDir, { recursive: true });
     fs.chmodSync(paths.profileDir, 0o700);

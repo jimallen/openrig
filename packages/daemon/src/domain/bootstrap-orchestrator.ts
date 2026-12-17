@@ -280,7 +280,7 @@ export class BootstrapOrchestrator {
           const manifestYaml = this.deps.bundleIo.reader.readText(manifestPath);
           const raw: unknown = parsePodBundleManifest(manifestYaml);
           const rawObj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-          if (rawObj && rawObj["schema_version"] === 2) {
+          if (rawObj?.["schema_version"] === 2) {
             bundleSchemaVersion = 2;
           }
           // The minimum-version verdict (workspaces-egy6.10): decided here, once, for every path that applies a bundle.

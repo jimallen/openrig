@@ -152,13 +152,12 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
     if (input.snapshotProvesUidPresent === true && target === null) {
       return { kind: "exited_process", reason: `pid ${String(input.pid)} is no longer present in ps snapshot` };
     }
-    if (target && target.pid === input.pid && target.uid === input.currentUid && typeof target.state === "string" && isZombieProcessState(target.state)) {
+    if (target?.pid === input.pid && target.uid === input.currentUid && typeof target.state === "string" && isZombieProcessState(target.state)) {
       return { kind: "exited_zombie_process", reason: `pid ${String(input.pid)} (${target.command || "<empty>"}) is an exited zombie (state ${target.state}) with no cwd` };
     }
     if (
       input.ownProbePids?.has(input.pid)
-      && target
-      && target.pid === input.pid
+      && target?.pid === input.pid
       && target.uid === input.currentUid
       && OWN_PROBE_COMMANDS.has(target.command)
     ) {
@@ -180,7 +179,7 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
     }
 
     const node = input.readNode(curPid);
-    if (!node || node.pid !== curPid) {
+    if (node?.pid !== curPid) {
       return { kind: "unclassified", reason: `ancestry unreadable at pid ${String(curPid)}` };
     }
     leafCommand ??= node.command;

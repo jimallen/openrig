@@ -965,7 +965,7 @@ export function extractWatchedQitemIds(rootQitemId: string | null, executions: r
   if (rootTarget) watched.add(rootTarget.qitemId);
   for (const exec of executions) {
     const receipt = deserializeVerifiedStepReceipt(exec);
-    if (receipt && receipt.outcome.kind === "action_completed" && receipt.outcome.successorQitemId) {
+    if (receipt?.outcome.kind === "action_completed" && receipt.outcome.successorQitemId) {
       watched.add(receipt.outcome.successorQitemId);
     }
   }
@@ -1526,7 +1526,7 @@ export class EdgContinuationService<TItem = unknown> {
       fwd.payload && typeof fwd.payload === "object" && !Array.isArray(fwd.payload)
         ? (fwd.payload as Record<string, unknown>)
         : null;
-    if (!createdRec || createdRec["qitemId"] !== prepared.successorId) {
+    if (createdRec?.["qitemId"] !== prepared.successorId) {
       const detail = `remote create echoed mismatched qitemId (expected ${prepared.successorId}, got ${String(createdRec?.["qitemId"])})`;
       const { fallbackWakeQitemId } = this.recordIndeterminateCrossHostWake({
         sourceQitemId: input.qitemId,
@@ -1683,7 +1683,7 @@ export class EdgContinuationService<TItem = unknown> {
     readonly snapshot: ContinuationQueueItemSnapshot;
   }): Promise<void> {
     const graph = this.committer.getGraphById(input.graphId);
-    if (!graph || graph.status.kind !== "active") return;
+    if (graph?.status.kind !== "active") return;
     let outcome: EvaluateAndClaimOutcome;
     try {
       outcome = this.committer.evaluateAndClaimInTransaction(

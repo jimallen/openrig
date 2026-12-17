@@ -204,7 +204,7 @@ export class SeatActivityService {
     this.sessionToSeat.delete(paneId);
     const seat = seatNodeId ? this.ladder.get(seatNodeId) : undefined;
     // An old session's teardown must never erase its successor's evidence.
-    if (!seat || seat.sessionName !== paneId) return;
+    if (seat?.sessionName !== paneId) return;
     seat.retired = true;
     seat.sources.clear();
     seat.pendingIdle = null;
@@ -253,7 +253,7 @@ export class SeatActivityService {
       // touching the launch machinery.
       for (const r of tmuxRows) {
         const known = this.ladder.get(r.nodeId);
-        if (!known || known.inventory === null || known.sessionName !== r.sessionName) {
+        if (known?.inventory == null || known.sessionName !== r.sessionName) {
           this.declareRungInventory(
             { seatNodeId: r.nodeId, sessionName: r.sessionName },
             runtimeRungInventory(r.runtime),
@@ -525,7 +525,7 @@ export class SeatActivityService {
     let best: ActivityEvidence | null = null;
     for (const entry of seat.sources.values()) {
       const evd = kind === "activity" ? entry.latestActivity : entry.latest;
-      if (!evd || evd.rung !== rung) continue;
+      if (evd?.rung !== rung) continue;
       if (!best || evd.seq > best.seq) best = evd;
     }
     return best;
@@ -539,7 +539,7 @@ export class SeatActivityService {
     if (evidence.activity === undefined) return;
     if (this.rungTrust(seat, evidence.rung) !== "trial") return;
     const authority = this.rawCandidate(seat, { excludeRung: evidence.rung });
-    if (!authority || authority.activity === undefined) return;
+    if (authority?.activity === undefined) return;
     const entry = seat.promotion.get(evidence.rung) ?? { agreements: 0, firstAgreementAtMs: null };
     if (authority.activity === evidence.activity) {
       entry.agreements += 1;
@@ -569,7 +569,7 @@ export class SeatActivityService {
       if (rung === opts.excludeRung) continue;
       if (this.rungTrust(seat, rung) !== "authoritative") continue;
       const evd = this.latestByRung(seat, rung, "activity");
-      if (!evd || evd.activity === undefined) continue;
+      if (evd?.activity === undefined) continue;
       if (rung === "lifecycle-hooks" && !hookHoldsAuthority(seat, evd, nowMs)) continue;
       if (evd.staleAfterMs !== undefined && nowMs - Date.parse(evd.observedAt) > evd.staleAfterMs) continue;
       return evd;
@@ -632,7 +632,7 @@ export class SeatActivityService {
     const hook = this.latestByRung(seat, "lifecycle-hooks", "activity");
     const sampler = this.latestByRung(seat, "window-sampling", "activity");
     const nowMs = this.now().getTime();
-    const hookFresh = hook && hook.activity !== undefined && hookHoldsAuthority(seat, hook, nowMs);
+    const hookFresh = hook?.activity !== undefined && hookHoldsAuthority(seat, hook, nowMs);
     const contradicts = hookFresh && hook.activity === "working"
       && sampler?.activity === "idle-at-prompt"
       && this.rungTrust(seat, "window-sampling") === "authoritative";

@@ -223,7 +223,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
 
   const sendScroll = useCallback((offset: number) => {
     const wsc = wsRef.current;
-    if (wsc && wsc.readyState === WebSocket.OPEN) {
+    if (wsc?.readyState === WebSocket.OPEN) {
       wsc.send(JSON.stringify({ type: "scroll", offset }));
     }
   }, []);
@@ -396,7 +396,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
 
         term.onData((data: string) => {
           const wsc = wsRef.current;
-          if (!wsc || wsc.readyState !== WebSocket.OPEN) return;
+          if (wsc?.readyState !== WebSocket.OPEN) return;
           // OPR.0.4.0.39: typing returns to the live bottom before sending input.
           if (scrollOffsetRef.current > 0) {
             scrollOffsetRef.current = 0;
@@ -417,7 +417,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
         };
         scrollHandlerTerm.attachCustomWheelEventHandler((ev: WheelEvent) => {
           const wsc = wsRef.current;
-          if (!wsc || wsc.readyState !== WebSocket.OPEN) return true;
+          if (wsc?.readyState !== WebSocket.OPEN) return true;
           const STEP = 3;
           if (ev.deltaY < 0) {
             scrollOffsetRef.current += STEP;

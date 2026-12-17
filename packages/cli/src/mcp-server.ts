@@ -62,7 +62,7 @@ function mapResult(
   }
 
   // Level 3: Tool-specific structural failure
-  if (structuralCheck && structuralCheck(data)) {
+  if (structuralCheck?.(data)) {
     return { content: [{ type: "text", text }], isError: true };
   }
 
@@ -241,7 +241,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
           // Structural failure: digest invalid or integrity check failed
           if (data["digestValid"] === false) return true;
           const integrity = data["integrityResult"] as { passed?: boolean } | undefined;
-          if (integrity && integrity.passed === false) return true;
+          if (integrity?.passed === false) return true;
           return false;
         });
       } catch (err) {
