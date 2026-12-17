@@ -246,7 +246,7 @@ describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes 
       "verify-ops@eztrack",
       outputPath,
       { lines: 100, pollIntervalMs: 60_000 },
-      nodeLoopYield,
+      nodeLoopYield, undefined, { pid: process.pid, now: Date.now },
     );
     await new Promise((r) => setImmediate(r));
     stopTranscriptRotation("verify-ops@eztrack");

@@ -695,6 +695,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // pocg.9.10 Q1: the Queue aggregate's persistence ports, one pair over the daemon's connection.
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = composeQueueRepositoryFromPorts(db, eventBus, queuePorts, {
+    now: Date.now,
     settings: daemonSettings,
     loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
@@ -865,7 +866,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     lifecycleHeld: (nodeId) => deliveryGuard.lifecycleHeld(nodeId),
     lifecycleHeldCount: () => deliveryGuard.lifecycleHeldCount(),
     // OF-247 (a): the ceiling's per-seat term includes the readiness window a seat's launch waits, as the launch resolves it.
-    readinessTimeoutMs: () => resolveReadinessTimeoutMs(undefined, readinessSettings),
+    readinessTimeoutMs: () => resolveReadinessTimeoutMs(undefined, readinessSettings, (message) => { process.stderr.write(message); }),
   });
 
   // Read transcript config from env (passed by CLI via PNS-T02 config surface)
@@ -898,6 +899,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const compatibleTranscriptsRoot = nodePath.resolve(hostEnvironment.statePath(TRANSCRIPTS_FOLDER));
   const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : nodePath.resolve(transcriptsPath);
   const transcriptStore = new TranscriptStore({
+    now: Date.now,
+    processId: process.pid,
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
     loopYield: nodeLoopYield,
@@ -1378,7 +1381,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { AgyRuntimeAdapter } = await import("./adapters/agy-runtime-adapter.js");
 
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
   const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
@@ -1461,6 +1464,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       ? opts.pluginReleaseClient
       : process.env["OPENRIG_NO_PLUGIN_FETCH"] === "1" ? null : fetchClient;
     const vendorService = new PluginVendorService({
+      processIdentity: { pid: process.pid, now: Date.now },
       vendoredAssetsDir,
       userPluginsDir,
       fs: realFs,
@@ -1707,6 +1711,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Also threaded through WhoamiService + routes below (same single instance).
   const { ContextUsageStore } = await import("./domain/context-usage-store.js");
   const contextUsageOpts = {
+    now: Date.now,
     healthSamples: new SqliteContextUsageSamples(db),
     host: hostEnvironment,
     stateDir: OPENRIG_HOME,
@@ -2479,7 +2484,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     backgroundHeldSeatNotifier,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
-    psProjectionService: new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
+    psProjectionService: new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
     upRouter: new UpCommandRouter({
       fsOps: {
         exists: (p: string) => fs.existsSync(p),
@@ -2559,7 +2564,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     askService: (() => {
       // P19 A5 (finding graduated): inject seatActivity like the attention path
       // (line ~919) — one terminalActive truth, never two divergent projections.
-      const psProjectionService = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
+      const psProjectionService = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
       const chatRepoForAsk = opts?.chatMessages ?? new SqliteChatMessages(db);
       const historyQuery = new HistoryQuery({
         host: hostEnvironment,
@@ -2628,6 +2633,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // slice 22 populated-VM-env story both depend on this symmetry.
     // Provider caches belong to their selected provider homes, not OPENRIG_HOME.
     pluginDiscoveryService: new PluginDiscoveryService({
+      processIdentity: { pid: process.pid, now: Date.now },
       files: nodePluginDiscoveryFiles,
       guardedRead: nodeGuardedReadOps,
       openrigPluginsDir: getDefaultOpenRigPath("plugins"),

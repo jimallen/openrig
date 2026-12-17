@@ -34,7 +34,7 @@ describe("PsProjectionService", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
+    ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
   });
 
   afterEach(() => { db.close(); });
@@ -115,6 +115,14 @@ describe("PsProjectionService", () => {
   });
 
   // T4: Uptime from earliest running session
+  it("calculates uptime from the injected clock", () => {
+    const rigId = seedRig("fixed-clock");
+    const node = seedNode(rigId, "dev");
+    seedSession(node, "running", "2001-02-03 00:00:00");
+    const fixed = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), now: () => Date.parse("2001-02-03T00:02:00.000Z") });
+    expect(requirePresent(fixed.getEntries()[0]).uptime).toBe("2m");
+  });
+
   it("uptime computed from earliest running session", () => {
     const rigId = seedRig("uptime-test");
     const n1 = seedNode(rigId, "dev");
@@ -415,7 +423,7 @@ describe("PsProjectionService", () => {
       seedSession(n1, "running");
       const paneId = `tmux-${n1}`;
       const seatActivity = makeSeatActivityFor({ [paneId]: true });
-      const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
+      const psWithActivity = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
       expect(requirePresent(entries[0]).activeCount).toBe(1);
@@ -431,7 +439,7 @@ describe("PsProjectionService", () => {
       const paneId = `tmux-${n1}`;
       seedPendingQitem(paneId);
       const seatActivity = makeSeatActivityFor({ [paneId]: false });
-      const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
+      const psWithActivity = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
       expect(requirePresent(entries[0]).activeCount).toBe(0);
@@ -447,19 +455,19 @@ describe("PsProjectionService", () => {
 
       // Start: silent seat, no queued work. Both counts 0.
       const seatActivitySilent = makeSeatActivityFor({ [paneId]: false });
-      let entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
+      let entries = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
       expect(requirePresent(entries[0]).activeCount).toBe(0);
       expect(requirePresent(entries[0]).hasWorkCount).toBe(0);
 
       // Flip ONLY queue state (add pending qitem). activeCount must NOT move.
       seedPendingQitem(paneId);
-      entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
+      entries = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
       expect(requirePresent(entries[0]).activeCount).toBe(0); // unchanged — proves no queue→active inference
       expect(requirePresent(entries[0]).hasWorkCount).toBe(1);
 
       // Flip ONLY activity state (active observation), keep qitem. hasWorkCount must hold steady.
       const seatActivityActive = makeSeatActivityFor({ [paneId]: true });
-      entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivityActive }).getEntries();
+      entries = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivityActive }).getEntries();
       expect(requirePresent(entries[0]).activeCount).toBe(1);
       expect(requirePresent(entries[0]).hasWorkCount).toBe(1); // unchanged — proves no active→hasWork inference
     });
@@ -470,7 +478,7 @@ describe("PsProjectionService", () => {
       seedSession(n1, "running");
       // SeatActivity returns null for every paneId — no observations yet.
       const seatActivity = stubOf<PsSeatActivity>({ getSeatActivity: () => null });
-      const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
+      const psWithActivity = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
       expect(requirePresent(entries[0]).runningCount).toBe(1);
@@ -614,7 +622,7 @@ describe("PsProjectionService", () => {
       }));
 
       emit(new Date().toISOString()); // fresh
-      const withStore = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store });
+      const withStore = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store });
       expect(requirePresent(withStore.getEntries().find((e) => e.rigId === rigId)).attentionCount).toBe(1);
 
       emit(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()); // stale (latest row now old)
@@ -640,7 +648,7 @@ describe("PsProjectionService", () => {
             })
           : null,
       });
-      const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity }).getEntries();
+      const entries = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity }).getEntries();
       expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(1);
     });
 
@@ -671,7 +679,7 @@ describe("PsProjectionService", () => {
           lastSwap: null,
         }),
       });
-      const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
+      const entries = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
       expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(0);
     });
 
@@ -704,7 +712,7 @@ describe("PsProjectionService", () => {
           lastSwap: null,
         }),
       });
-      const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
+      const entries = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
       expect(requirePresent(entries.find((e) => e.rigId === rigId)).attentionCount).toBe(1);
     });
 
@@ -763,7 +771,7 @@ describe("Slice-05 item-5 (D5) — ps running honesty vs identity verdict", () =
         sessionName: "tmux-n-d5",
         observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
       });
-      const entry = requirePresent(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
+      const entry = requirePresent(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.lifecycleState).toBe("stopped");
       expect(entry.runningCount).toBe(0);
       expect(entry.activeCount).toBe(0);

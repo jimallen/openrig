@@ -123,7 +123,12 @@ describe("the connections projection reads the audit log in the domain's words",
     cfg: null, configPath: "/h/slack.yaml", configState: "missing", sourceState: "missing", fields: [], bot: null, app: null,
     secretsAvailable: false, text: (value: unknown) => (typeof value === "string" ? value : null),
   };
-  const project = (audit: ConnectionAuditLog) => connectionsProjection(audit, stubOf({}), stubOf({}), stubOf({}), {}, "/h", null, undefined, read);
+  const project = (audit: ConnectionAuditLog) => connectionsProjection(audit, stubOf({}), stubOf({}), stubOf({}), {}, "/h", null, undefined, read, { pid: 4321, observedAt: "2001-02-03T00:00:00.000Z" });
+  it("reports the supplied daemon identity and observation time", () => {
+    const projection = connectionsProjection({ open: () => null }, stubOf({}), stubOf({}), stubOf({}), {}, "/h", null, undefined, read, { pid: 4321, observedAt: "2001-02-03T00:00:00.000Z" });
+    expect(projection.pid).toBe(4321);
+    expect(projection.observedAt).toBe("2001-02-03T00:00:00.000Z");
+  });
   it("no audit log is unverified", () => {
     expect(project({ open: () => null }).verification).toEqual({ state: "unverified", at: null, actor: null });
   });

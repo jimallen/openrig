@@ -26,7 +26,7 @@ function fixture() {
 
 function start(adapter: object, session = "seat", resolve?: () => { lines: number; pollIntervalMs: number }) {
   const file = path.join(root, session);
-  startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, session, file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, resolve);
+  startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, session, file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, resolve, { pid: process.pid, now: Date.now });
   return file;
 }
 
@@ -145,9 +145,9 @@ describe("adaptive capture", () => {
       await new Promise((resolve) => setTimeout(resolve, ++calls === 5 ? 4200 : 10));
       return "unchanged\n";
     });
-    const store = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+    const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
     const file = store.getTranscriptPath("rig", "seat");
-    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, () => ({ lines: 1000, pollIntervalMs: 2000 }));
+    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: Date.now });
     await vi.advanceTimersByTimeAsync(8000);
     for (let n = 0; n < 300; n++) {
       await vi.advanceTimersByTimeAsync(100);

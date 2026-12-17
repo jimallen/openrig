@@ -206,6 +206,7 @@ describe("StartupOrchestrator", () => {
       readFile: normalized.readFile,
       personaLaunchWriter: normalized.personaLaunchWriter,
       personaDeliveryEvidence: normalized.personaDeliveryEvidence,
+      readinessWarning: (message) => { process.stderr.write(message); },
       readinessSettings: normalized.readinessSettings ?? stubOf<Pick<SettingsStore, "resolveOne">>({
         resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 30, source: "default", defaultValue: 30 }),
       }),

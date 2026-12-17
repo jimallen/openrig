@@ -150,7 +150,7 @@ export function composeQueueRepositoryFromPorts(
   opts?: QueueRepositoryOptions,
 ): ComposedQueueRepository {
   assertSqliteQueuePortsShare(db, queuePorts);
-  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, opts);
+  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, { ...opts, now: opts?.now ?? Date.now });
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
   const baseAttachReplacementReturns = repo.attachReplacementReturns.bind(repo);

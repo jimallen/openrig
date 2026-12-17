@@ -67,7 +67,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
     host: deps.host,
     startupLaunch: { start: async (input) => {
       const startup = composeStartupOrchestrator(deps.composedRigRepo, { launchObservations: deps.launchObservations, seatInventoryFacts: deps.seatInventoryFacts,
-        seatWriter: deps.seatWriter, guardedRead: guardedReadOpsFrom(nodeFs), readinessSettings: deps.settings, db,
+        seatWriter: deps.seatWriter, guardedRead: guardedReadOpsFrom(nodeFs), readinessSettings: deps.settings, readinessWarning: (message) => { process.stderr.write(message); }, db,
         nativePermissions: deps.nativePermissions, sessionRecords: deps.sessionRecords, eventBus: deps.eventBus,
         tmuxAdapter: deps.tmuxAdapter, host: deps.host, launchLines: deps.launchLines,
         personaLaunchWriter: deps.personaLaunchWriter, personaDeliveryEvidence: deps.personaDeliveryEvidence,

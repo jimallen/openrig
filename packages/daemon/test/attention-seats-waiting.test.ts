@@ -327,7 +327,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     hook(c, "idle", "Stop");
     const feed = seatItems(await app()()).length;
     // No arbitrated state is set in this row, so the rig count reads the same hook store the Feed does.
-    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
+    const ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(feed).toBe(2);
     expect(must(ps.find((e) => e.name === "acme-team")).attentionCount).toBe(feed);
   });
@@ -382,7 +382,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const held = seat("acme-team", "lab.research", "exited");
     hold(held, "waiting for operator");
     const feed = seatItems(await app()()).length;
-    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
+    const ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(feed).toBe(1);
     expect(must(ps.find((e) => e.name === "acme-team")).attentionCount).toBe(feed);
   });
@@ -390,7 +390,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   // workspaces-yt0e: the rig attention count is the Feed's own predicate (seat-status.ts seatAttentionKind), so the census classes where the count's
   // old boolean said yes and the Feed (and the table) said no now agree. One row per class; each would read [0, 1] at the base.
   const countAndFeed = async (): Promise<[number, number]> => [seatItems(await app()()).length,
-    must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")).attentionCount];
+    must(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")).attentionCount];
   const failLaunch = (s: { rigId: string; nodeId: string }): void => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(s.rigId, s.nodeId, JSON.stringify({ type: "node.startup_failed", error: "spawn failed" }));
   };
@@ -444,7 +444,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(must(items[0]).summary).toContain('last "terminated"');
     expect(seatsSourceAvailable(read)).toBe(true);
     // same count/Feed agreement held closed, now for model-error
-    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
+    const ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(must(ps.find((e) => e.name === "acme-team")).attentionCount).toBe(items.length);
   });
 

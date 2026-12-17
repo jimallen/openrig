@@ -16,7 +16,7 @@ const sources: ContextUsageSources = {
   readCodexThread: () => ({ rolloutPath: "fixture:transcript" }),
   readLatestCodexTokenCount: () => ({ timestamp: timeTextOf("1970-01-02T00:00:00.000Z"), payload: { type: "token_count", info: { last_token_usage: { total_tokens: 50 }, model_context_window: 100 } } }),
 };
-const opts = { host: { homeDir: () => "fixture-home" }, stateDir: "fixture-state" };
+const opts = { host: { homeDir: () => "fixture-home" }, stateDir: "fixture-state", now: Date.now };
 
 describe("context usage through in-memory ports", () => {
   it("returns the source's sidecar path for the requested seat", () => {

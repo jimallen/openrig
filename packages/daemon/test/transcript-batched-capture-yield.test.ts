@@ -53,7 +53,7 @@ it("writes one batched transcript per event-loop turn", async () => {
       n,
       path.join(root, n),
       { lines: 20, pollIntervalMs: 60_000 },
-      nodeLoopYield,
+      nodeLoopYield, undefined, { pid: process.pid, now: Date.now },
     );
   }
   const written = () => names.filter((n) => fs.existsSync(path.join(root, n))).length;
@@ -98,7 +98,7 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
       Promise.resolve(new Map(targets.map((n) => [n, { text: `${n} text\n`, capturedAt: new Date("2026-01-01T00:00:00.000Z") }]))),
   });
 
-  const store = new TranscriptStore({ files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
+  const store = new TranscriptStore({ processId: process.pid, now: Date.now, files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
   // Start all seats synchronously in the same microtask turn so captureSoon coalesces them into one batch.
   await Promise.all(names.map((n) => startTmuxTranscriptCapture(host, store, "rig", n)));
 

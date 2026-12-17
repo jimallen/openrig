@@ -52,7 +52,7 @@ export function gatewayRoutes(opts: {
     let status: Record<string, unknown> | null = null;
     try { const raw = subsystem?.status(); status = raw ? { ...raw } : null; } catch { /* unavailable is preserved */ }
     return c.json(connectionsProjection(audit, humans, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, opts.home ?? OPENRIG_HOME, status,
-      c.get("settingsStore")));
+      c.get("settingsStore"), undefined, { pid: process.pid, observedAt: new Date().toISOString() }));
   });
 
   // OPR.0.6.0.5 — read-only: the same manifest `rig slack manifest` prints. No config, no secrets.

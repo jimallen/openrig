@@ -271,7 +271,8 @@ export function startTranscriptRotation(
   outputPath: string,
   opts: TranscriptRotationOptions,
   loopYield: LoopYield,
-  resolveOptions?: () => TranscriptRotationOptions,
+  resolveOptions: (() => TranscriptRotationOptions) | undefined,
+  identity: { pid: number; now: () => number },
 ): void {
   requireTranscriptFiles(files, "startTranscriptRotation");
   requireLoopYield(loopYield, "startTranscriptRotation");
@@ -297,7 +298,7 @@ export function startTranscriptRotation(
 
   const tick = async (): Promise<void> => {
     if (!isCurrent() || capturingSessions.has(sessionName)) return;
-    const tickStartedAt = Date.now();
+    const tickStartedAt = identity.now();
     capturingSessions.add(sessionName);
     let captureStartedAt: number | undefined;
     let captureStillRunning = false;
@@ -340,7 +341,7 @@ export function startTranscriptRotation(
         nextCaptureAt = Math.min(nextCaptureAt, lastCaptureStartedAt + opts.pollIntervalMs);
       }
       // Due at the nearest shared tick: a session started between ticks keeps its cadence instead of slipping a step.
-      if (Date.now() + timerStepMs / 2 < nextCaptureAt) return;
+      if (identity.now() + timerStepMs / 2 < nextCaptureAt) return;
       // Schedule from this tick, not its eventual completion: work inside a
       // fixed-step timer must not shift an active capture past the next tick.
       lastCaptureStartedAt = tickStartedAt;
@@ -409,25 +410,25 @@ export function startTranscriptRotation(
       if (prevContent !== null && prevContent === payload) {
         // The file already holds exactly these bytes (persisted + current), so
         // this IS a completed healthy tick — record liveness, skip the rewrite.
-        lastCaptureAtBySession.set(sessionName, Date.now());
+        lastCaptureAtBySession.set(sessionName, identity.now());
         stats.idle = hint !== undefined && !activityChanged;
         idleIntervalMs = stats.idle ? Math.min(idleCeiling(), idleIntervalMs * 2) : opts.pollIntervalMs;
         // Idle work starts after the last healthy completion; the derived
         // ceiling reserves enough time for the following bounded capture.
-        nextCaptureAt = (stats.idle ? Date.now() : tickStartedAt) + idleIntervalMs;
+        nextCaptureAt = (stats.idle ? identity.now() : tickStartedAt) + idleIntervalMs;
         return;
       }
 
       // A transcript is the seat's conversation: private to its owner whatever the umask (workspaces-o9o.36).
       files.makeFolder(path.dirname(outputPath), 0o700);
-      const tmpPath = `${outputPath}.tmp.${String(process.pid)}`;
+      const tmpPath = `${outputPath}.tmp.${String(identity.pid)}`;
       files.write(tmpPath, payload, 0o600);
       files.rename(tmpPath, outputPath);
       // Persistence succeeded — only NOW is the tick healthy, so record liveness.
       // A throw above jumps to the catch and never reaches here, so a failed
       // required write leaves liveness un-advanced and getIngestHealth reads the
       // (correctly stale) file mtime.
-      lastCaptureAtBySession.set(sessionName, Date.now());
+      lastCaptureAtBySession.set(sessionName, identity.now());
       stats.idle = false;
       idleIntervalMs = opts.pollIntervalMs;
       nextCaptureAt = tickStartedAt + idleIntervalMs;

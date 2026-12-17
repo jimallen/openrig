@@ -40,7 +40,7 @@ function setup(): TestEnv {
   mkdirSync(claudeCacheDir, { recursive: true });
   mkdirSync(codexCacheDir, { recursive: true });
   mkdirSync(specLibraryDir, { recursive: true });
-  const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+  const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir,
     claudeCacheDir,
     codexCacheDir,
@@ -372,7 +372,7 @@ describe("plugins HTTP routes", () => {
     it("includes shipped built-in agents even when the user library is empty", async () => {
       writeClaudePluginManifest(join(env.openrigPluginsDir, "openrig-core"), { name: "openrig-core", version: "0.1.0" });
       const builtinSpecs = fileURLToPath(new URL("../specs", import.meta.url));
-      const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: env.openrigPluginsDir, claudeCacheDir: env.claudeCacheDir,
         codexCacheDir: env.codexCacheDir, specLibraryDir: env.specLibraryDir,
         additionalSpecLibraryDirs: [builtinSpecs, builtinSpecs],

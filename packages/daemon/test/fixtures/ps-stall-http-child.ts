@@ -35,7 +35,7 @@ export function buildStallApp(db: Database.Database): Hono<{ Variables: Record<s
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const agentActivity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const inventory = inventoryOver(db);
-  const psService = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
+  const psService = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
   const { rigEdges } = createTestApp(db);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();

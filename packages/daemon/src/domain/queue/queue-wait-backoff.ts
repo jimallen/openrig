@@ -102,7 +102,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
 
 /** Event-first schedule update; also run once on startup to bridge an interrupted
  * event delivery. Replays compare durable transition identity and write nothing. */
-export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDisposition">, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false, proofFs?: ProofReadFs): void {
+export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDisposition">, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem: string | undefined, proofChanged: boolean, proofFs: ProofReadFs | undefined, now: () => number): void {
   // ponytail: one scan of active watchdogs per queue event; index this metadata
   // if measured job volume makes the scan material. No second scheduler/store.
   for (const job of jobs.listActive()) {
@@ -119,7 +119,7 @@ export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDispositi
     const current = blockerTransition(transitions, state.blocker);
     // File reads ride proof events and the authored timer's existing due point,
     // never an unconditional per-second filesystem scan.
-    const due = !job.lastEvaluationAt || Date.now() - Date.parse(job.lastEvaluationAt) >= job.intervalSeconds * 1000;
+    const due = !job.lastEvaluationAt || now() - Date.parse(job.lastEvaluationAt) >= job.intervalSeconds * 1000;
     const revision = proofChanged || due ? attentionRevision(state.evidence, proofFs) : state.attentionRevision;
     if (current === state.blockerTransition && revision === state.attentionRevision) continue;
     state.blockerTransition = current;
@@ -134,22 +134,22 @@ export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDispositi
 
 /** Called after the existing watchdog delivers. Event wakes restart the initial
  * interval; unchanged timer wakes double it. The queue packet never changes. */
-export function backOffQueueWait(jobs: WatchdogJobsRepository, jobId: string, deliveryStatus?: string): boolean {
+export function backOffQueueWait(jobs: WatchdogJobsRepository, jobId: string, deliveryStatus: string | undefined, now: () => number): boolean {
   const job = jobs.getById(jobId);
   const spec = job ? readWait(job) : null;
   if (!job || !spec || job.numericUnavailable || job.intervalSeconds === null) return false;
   const state = spec.context.queue_wait;
   const delay = state.eventPending ? state.initialSeconds : Math.min(job.intervalSeconds * 2, state.maxSeconds);
-  if (deliveryStatus !== undefined) state.notice = { transition: state.blockerTransition, attentionRevision: state.attentionRevision, at: new Date().toISOString(), deliveryStatus };
+  if (deliveryStatus !== undefined) state.notice = { transition: state.blockerTransition, attentionRevision: state.attentionRevision, at: new Date(now()).toISOString(), deliveryStatus };
   state.eventPending = false;
-  jobs.updateSchedule(jobId, JSON.stringify(spec), delay, instantOf(new Date()));
+  jobs.updateSchedule(jobId, JSON.stringify(spec), delay, instantOf(new Date(now())));
   return true;
 }
 
 /** One presentation per actual blocker transition. The existing stuck sweep owns
  * an unconsumed/failed notice after the pickup grace; the timer keeps reconciling
  * without replaying it or resetting that deadline. No receipt is task progress. */
-export function evaluateQueueWait(jobs: WatchdogJobsRepository, jobId: string, view: WaitingView | null): PolicyEvaluation | null {
+export function evaluateQueueWait(jobs: WatchdogJobsRepository, jobId: string, view: WaitingView | null, now: () => number): PolicyEvaluation | null {
   const job = jobs.getById(jobId);
   const spec = job ? readWait(job) : null;
   if (!job || !spec) return null;
@@ -157,11 +157,11 @@ export function evaluateQueueWait(jobs: WatchdogJobsRepository, jobId: string, v
   const state = spec.context.queue_wait;
   if (view?.state !== "blocked" || (view.blocker?.ref ?? null) !== state.blocker) return { action: "terminal", reason: "park_wait_ended" };
   if (state.notice?.transition === state.blockerTransition && state.notice.attentionRevision === state.attentionRevision) {
-    backOffQueueWait(jobs, jobId);
+    backOffQueueWait(jobs, jobId, undefined, now);
     return { action: "skip", reason: "queue_wait_already_presented" };
   }
   if (!state.eventPending && view.liveness.activity === "working" && view.liveness.needsInput.count === 0) {
-    backOffQueueWait(jobs, jobId);
+    backOffQueueWait(jobs, jobId, undefined, now);
     return { action: "skip", reason: "queue_wait_owner_working" };
   }
   const reason = state.eventPending ? "Waiting source changed" : "Waiting backstop";

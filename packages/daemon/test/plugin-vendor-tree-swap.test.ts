@@ -76,7 +76,7 @@ function world() {
   put(installed, ".claude-plugin/plugin.json", JSON.stringify({ name: "openrig-core", version: "0.1.0" }));
   for (const f of ["hooks/a.cjs", "hooks/b.cjs", "skills/x/SKILL.md", "skills/y/SKILL.md", "hooks/dropped.cjs"]) put(installed, f, `old ${f}\n`);
   const errors: string[] = [];
-  const service = new PluginVendorService({ vendoredAssetsDir: assets, userPluginsDir: plugins, fs: nodePluginVendorFs(),
+  const service = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now }, vendoredAssetsDir: assets, userPluginsDir: plugins, fs: nodePluginVendorFs(),
     httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => { return; }, errorLogger: (...args) => errors.push(args.join(" ")) });
   return { plugins, source, installed, service, errors };
 }
@@ -134,7 +134,7 @@ describe("o9o.55: a staged copy is swapped in only when it is right, and a faile
   function worldWith(wrap: (base: ReturnType<typeof nodePluginVendorFs>) => ReturnType<typeof nodePluginVendorFs>) {
     const w = world();
     const errors: string[] = [];
-    const service = new PluginVendorService({ vendoredAssetsDir: nodePath.dirname(w.source), userPluginsDir: w.plugins, fs: wrap(nodePluginVendorFs()),
+    const service = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now }, vendoredAssetsDir: nodePath.dirname(w.source), userPluginsDir: w.plugins, fs: wrap(nodePluginVendorFs()),
       httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => { return; }, errorLogger: (...args) => errors.push(args.join(" ")) });
     return { ...w, service, errors };
   }

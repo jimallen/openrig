@@ -8,6 +8,8 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js"
 import type { SessionName } from "./session-name.js";
 
 export interface TranscriptStoreOpts {
+  now: () => number;
+  processId: number;
   /** The file effects (workspaces-o9o.69): src/adapters/node-transcript-files.ts in the daemon. */
   files: TranscriptFiles;
   /** The folder the transcripts live in. Required: the domain has no default (the composition root names it; workspaces-egy6.1.1 slice 2c). */
@@ -214,6 +216,7 @@ export class TranscriptStore {
   private readonly root: string;
   private readonly _enabled: boolean;
   private readonly staleAfterMs: number;
+  readonly rotationIdentity: { pid: number; now: () => number };
   /** The port this store reads and writes through; transcript rotation writes through the same one. */
   readonly files: TranscriptFiles;
   readonly settings: SettingsReader;
@@ -228,6 +231,7 @@ export class TranscriptStore {
     this.root = opts.transcriptsRoot;
     this._enabled = opts.enabled ?? true;
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_TRANSCRIPT_STALE_AFTER_MS;
+    this.rotationIdentity = { pid: opts.processId, now: opts.now };
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
   }
 
@@ -275,7 +279,7 @@ export class TranscriptStore {
       if (stat.size === 0) {
         return { state: "degraded", reason: "capture_empty", lastCapturedAt };
       }
-      if (Date.now() - lastCaptureMs > this.staleAfterMs) {
+      if (this.rotationIdentity.now() - lastCaptureMs > this.staleAfterMs) {
         return { state: "degraded", reason: "capture_stale", lastCapturedAt };
       }
       return { state: "live", reason: "capture_fresh", lastCapturedAt };

@@ -40,7 +40,7 @@ function setup(): TestEnv {
   mkdirSync(claudeCacheDir, { recursive: true });
   mkdirSync(codexCacheDir, { recursive: true });
   mkdirSync(specLibraryDir, { recursive: true });
-  const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+  const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir,
     claudeCacheDir,
     codexCacheDir,

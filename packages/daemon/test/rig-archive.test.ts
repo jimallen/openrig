@@ -190,7 +190,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
       const active = rigRepo.createRig("active").id;
       const archived = rigRepo.createRig("archived").id;
       rigRepo.archiveRig(archived);
-      const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
+      const ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
 
       expect(ps.getEntries().map((e) => e.rigId)).toEqual([active]);
       expect(ps.getEntries({ includeArchived: true }).map((e) => e.rigId).sort()).toEqual([active, archived].sort());
@@ -232,8 +232,8 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
         expect(repoB.getRigSummaries({ archivedOnly: true })).toEqual([]);
 
         // Same guarantee at the ps-projection seam (the CLI/UI default read).
-        const psA = new PsProjectionService({ facts: new SqlitePsProjectionFacts(dbHostA), inventory: inventoryOver(dbHostA) });
-        const psB = new PsProjectionService({ facts: new SqlitePsProjectionFacts(dbHostB), inventory: inventoryOver(dbHostB) });
+        const psA = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(dbHostA), inventory: inventoryOver(dbHostA) });
+        const psB = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(dbHostB), inventory: inventoryOver(dbHostB) });
         expect(psA.getEntries().some((e) => e.rigId === a1)).toBe(false);
         expect(psA.getEntries({ archivedOnly: true }).map((e) => e.rigId)).toEqual([a1]);
         expect(psB.getEntries({ archivedOnly: true })).toEqual([]);

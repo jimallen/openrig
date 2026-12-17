@@ -700,6 +700,7 @@ function destinationValidationError(
 }
 
 export interface QueueRepositoryOptions {
+  now?: () => number;
   validateRig?: (sessionRef: string) => boolean;
   destinationAdvisory?: ((sessionRef: string) => UnmatchedDestinationSeat | null) | undefined;
   /**
@@ -790,6 +791,7 @@ export class QueueRepository {
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
+  private readonly now: () => number;
   private readonly wakeSuspendOverride: string | undefined;
   readonly waitingRecoveryOwner: QueuePorts["recoveryOwner"];
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
@@ -802,9 +804,10 @@ export class QueueRepository {
     events: QueueEventJournal,
     /** The Queue aggregate's persistence and unit-of-work ports (pocg.9.10 Q1 / U11 Slice 2). */
     queuePorts: QueuePorts,
-    opts?: QueueRepositoryOptions,
+    opts: QueueRepositoryOptions & { now: () => number },
   ) {
     this.queuePorts = queuePorts;
+    this.now = opts.now;
     this.events = events;
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.waitingRecoveryOwner = queuePorts.recoveryOwner;
@@ -819,15 +822,15 @@ export class QueueRepository {
     this.itemWrites = queuePorts.items;
     this.seats = queuePorts.seats;
     this.sessionNames = queuePorts.sessionNames;
-    this.validateRig = opts?.validateRig ?? (() => true);
-    this.sourceWorkspaces = opts?.sourceWorkspaces;
-    this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
-    this.transport = opts?.transport;
-    this.workflowFrontierPredicate = opts?.workflowFrontierPredicate;
-    this.resolveOccupantGeneration = opts?.resolveOccupantGeneration;
-    this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? noHumanRegistry;
-    this.settings = opts?.settings ?? DEFAULT_SETTINGS;
-    this.wakeSuspendOverride = opts?.wakeSuspendOverride;
+    this.validateRig = opts.validateRig ?? (() => true);
+    this.sourceWorkspaces = opts.sourceWorkspaces;
+    this.destinationAdvisory = opts.destinationAdvisory ?? (() => null);
+    this.transport = opts.transport;
+    this.workflowFrontierPredicate = opts.workflowFrontierPredicate;
+    this.resolveOccupantGeneration = opts.resolveOccupantGeneration;
+    this.loadHumanRegistryFn = opts.loadHumanRegistry ?? noHumanRegistry;
+    this.settings = opts.settings ?? DEFAULT_SETTINGS;
+    this.wakeSuspendOverride = opts.wakeSuspendOverride;
   }
 
   private transaction<T>(fn: () => T): () => T {
@@ -847,7 +850,7 @@ export class QueueRepository {
   /** Startup wires this after queue/watchdog composition. Tests may also call
    * it after reconstruction; it only reconciles queue-owned repeating timers. */
   reconcileWaitReminders(changedQitem?: string, proofChanged = false): void {
-    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged, this.proofFs);
+    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged, this.proofFs, this.now);
   }
 
   startWaitReminders(): () => void {
@@ -3570,7 +3573,7 @@ export class QueueRepository {
       if (deliveryStatus === "retained") return firedEvents;
       if (usageLimitBlockers.length === 0) {
         const jobsRepo = this.requireWatchdogJobs();
-        if (parkGeneratedTimer && !backOffQueueWait(jobsRepo, jobId, deliveryStatus)) {
+        if (parkGeneratedTimer && !backOffQueueWait(jobsRepo, jobId, deliveryStatus, this.now)) {
           jobsRepo.markTerminal(
             jobId,
             "park_timer_fired_once",
@@ -4063,7 +4066,7 @@ export class QueueRepository {
     const startedAt = episode?.startedAt ?? item.tsCreated;
     const gatewayRouted = episode !== null || item.lastNudgeResult?.startsWith("gateway-owned") === true;
     if (gatewayRouted) {
-      const ageMs = Date.now() - new Date(startedAt.includes("T") ? startedAt : startedAt + "Z").getTime();
+      const ageMs = this.now() - new Date(startedAt.includes("T") ? startedAt : startedAt + "Z").getTime();
       if (ageMs > QueueRepository.NEVER_POSTED_WINDOW_MS) {
         const key = episode ? ` for notification_key=${episode.notificationKey}` : "";
         return { outcome: "never-posted", detail: `gateway-routed row with no delivery receipt${key} past the post window`, episode };
@@ -4079,7 +4082,7 @@ export class QueueRepository {
   /** Records a wake's result. A recorded failure (`failed:`) stores its class with it, decided here once from the writer's typed
    *  evidence (nudge-failure-class.ts); a writer with none (an exception, a restarted core) stores `unknown` (workspaces-tb12y). */
   recordNudgeAttempt(qitemId: QitemId, result: string, failure?: NudgeFailureEvidence): void {
-    this.items.recordNudgeAttempt(qitemId, instantOf(new Date()), result, storedClassForNudgeResult(result, failure));
+    this.items.recordNudgeAttempt(qitemId, instantOf(new Date(this.now())), result, storedClassForNudgeResult(result, failure));
   }
 
   /**
@@ -4245,7 +4248,7 @@ export class QueueRepository {
   evaluateWaitReminder(input: { jobId: string }): PolicyEvaluation | null {
     const binding = this.wakeRepo.findCurrentQitemsByGeneratedTimer(input.jobId)[0];
     if (!binding && this.wakeRepo.findLiveQitemsByAttachedWatchdog(input.jobId).length > 0) return null;
-    const result = evaluateQueueWait(this.requireWatchdogJobs(), input.jobId, binding ? this.waitingView(binding.qitemId) : null);
+    const result = evaluateQueueWait(this.requireWatchdogJobs(), input.jobId, binding ? this.waitingView(binding.qitemId) : null, this.now);
     // Only an already-admitted send reads prose: healthy silence, receipts and
     // failed-delivery retries remain owned by the existing wait evaluator.
     if (result?.action === "send" && binding && this.workflowGuidance) {

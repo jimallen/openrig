@@ -467,7 +467,7 @@ export function createTestApp(
   const queueRepo = composeQueueRepository(db, eventBus, { sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo) });
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
-  const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), loopYield: nodeLoopYield, transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
+  const transcriptStore = new TranscriptStore({ processId: process.pid, now: Date.now, files: nodeTranscriptFiles(), loopYield: nodeLoopYield, transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
   const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), db });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
@@ -640,7 +640,7 @@ export function createTestApp(
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
     simulatorLifecycle: opts?.simulatorLifecycle,
-    psProjectionService: new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }),
+    psProjectionService: new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ platform: process.platform, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator,
@@ -699,7 +699,7 @@ export function createTestApp(
     seatInventory,
     attentionBoard: testAppDeps.attentionBoard,
     seatWriter: testAppDeps.seatWriter,
-    psProjectionService: new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory }),
+    psProjectionService: new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory }),
     upRouter,
     teardownOrchestrator: new RigTeardownOrchestrator({ platform: process.platform, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux, bundleIo,

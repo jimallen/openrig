@@ -744,6 +744,7 @@ describe("SuccessorSessionLauncher", () => {
         runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: timeoutMs ?? (readinessSettings ? undefined : 30_000),
         readinessSettings,
+        readinessWarning: (message) => { process.stderr.write(message); },
         seatCwdFault: () => null,
         sleep: (ms) => { vi.setSystemTime(Date.now() + ms);  return Promise.resolve(); },
       });

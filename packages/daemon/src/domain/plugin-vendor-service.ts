@@ -72,6 +72,7 @@ export interface HttpClientResponse {
 export type HttpClient = (url: string, opts?: { timeoutMs?: number }) => Promise<HttpClientResponse>;
 
 export interface PluginVendorServiceDeps {
+  processIdentity: { pid: number; now: () => number };
   vendoredAssetsDir: string;
   userPluginsDir: string;
   fs: PluginVendorFs;
@@ -106,8 +107,10 @@ export class PluginVendorService {
   private httpClient: HttpClient | null;
   private logger: (...args: unknown[]) => void;
   private errorLogger: (...args: unknown[]) => void;
+  private readonly processIdentity: PluginVendorServiceDeps["processIdentity"];
 
   constructor(deps: PluginVendorServiceDeps) {
+    this.processIdentity = deps.processIdentity;
     this.vendoredAssetsDir = deps.vendoredAssetsDir;
     this.userPluginsDir = deps.userPluginsDir;
     this.fs = deps.fs;
@@ -215,7 +218,7 @@ export class PluginVendorService {
       this.mirror(sourceDir, targetDir, new Set(), anchor);
       return;
     }
-    const suffix = `${String(process.pid)}-${Date.now().toString(36)}-${(swapCounter++).toString(36)}`;
+    const suffix = `${String(this.processIdentity.pid)}-${this.processIdentity.now().toString(36)}-${(swapCounter++).toString(36)}`;
     const staged = nodePath.join(this.userPluginsDir, `.${pluginName}.openrig-staging-${suffix}`);
     const old = nodePath.join(this.userPluginsDir, `.${pluginName}.openrig-old-${suffix}`);
     this.fs.makeDir(staged);

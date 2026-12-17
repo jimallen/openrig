@@ -21,7 +21,7 @@ import { must } from "./helpers/must.js";
 let home: string, store: SettingsStore;
 const credential = "fixture-private-bot-value";
 let external: ReturnType<typeof vi.fn>;
-const read = () => settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home, readNodeSettingsSourceFile);
+const read = () => settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home, readNodeSettingsSourceFile, { pid: 1, observedAt: "2001-02-03T00:00:00.000Z" });
 const entry = (key: string) => must(read().entries.find((e) => e.key === key));
 function snapshot(dir: string): Record<string, string> {
   return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((d): [string, string][] => {
@@ -189,9 +189,9 @@ describe("passive CONFIG read view", () => {
   it("separates configured enablement from matching/changed and missing running observations", () => {
     const cfg = { ...DEFAULT_CONFIG, enabled: false };
     saveConfig(cfg, home);
-    const matching = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: channelStateDigest(cfg) } }, home, readNodeSettingsSourceFile);
+    const matching = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: channelStateDigest(cfg) } }, home, readNodeSettingsSourceFile, { pid: 1, observedAt: "2001-02-03T00:00:00.000Z" });
     expect(matching.sources.find((s) => s.id === "slack")?.detail).toContain("Disabled; applied matching");
-    const changed = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: "old" } }, home, readNodeSettingsSourceFile);
+    const changed = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: "old" } }, home, readNodeSettingsSourceFile, { pid: 1, observedAt: "2001-02-03T00:00:00.000Z" });
     expect(changed.sources.find((s) => s.id === "slack")?.detail).toContain("applied changed");
     expect(read().sources.find((s) => s.id === "slack")?.detail).toContain("applied unverified");
   });

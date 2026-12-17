@@ -15,7 +15,7 @@ import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { ensureCodexSeatHome, formatCodexUntrustedHooksRefusal, type CodexSeatHomeFs } from "./provider/ports.js";
 import type { CodexConfigWritePolicy } from "./provider/ports.js";
-import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
+import { resolveReadinessTimeoutMs, type ReadinessWarningSink } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { terminatePaneInPlace, type FreshSeatTerminalDefaults, type PaneTerminationResult } from "./terminal/ports.js";
@@ -127,6 +127,7 @@ export class SuccessorSessionLauncher {
   private runtimeAdapters: Record<string, RuntimeAdapter>;
   private readinessTimeoutMs: number | undefined;
   private readinessSettings: SettingsReader;
+  private readinessWarning: ReadinessWarningSink | undefined;
   private sleep: (ms: number) => Promise<void>;
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
@@ -153,6 +154,7 @@ export class SuccessorSessionLauncher {
       /** Explicit readiness timeout in ms; otherwise use the runtime setting. */
       readinessTimeoutMs?: number | undefined;
       readinessSettings?: SettingsReader | undefined;
+      readinessWarning?: ReadinessWarningSink | undefined;
       /** Injectable sleep (tests). */
       sleep?: ((ms: number) => Promise<void>) | undefined;
       /**
@@ -188,6 +190,7 @@ export class SuccessorSessionLauncher {
     this.runtimeAdapters = opts.runtimeAdapters ?? {};
     this.readinessTimeoutMs = opts.readinessTimeoutMs;
     this.readinessSettings = opts.readinessSettings ?? DEFAULT_SETTINGS;
+    this.readinessWarning = opts.readinessWarning;
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.codexConfigWritePolicy = opts.codexConfigWritePolicy ?? null;
     this.credentialFiles = opts.credentialFiles;
@@ -622,7 +625,7 @@ export class SuccessorSessionLauncher {
    * configured timeout (30s by default) — mirrors StartupOrchestrator.waitForReady.
    */
   private async waitForReady(adapter: RuntimeAdapter, binding: NodeBinding): Promise<ReadinessResult> {
-    const timeoutMs = resolveReadinessTimeoutMs(this.readinessTimeoutMs, this.readinessSettings);
+    const timeoutMs = resolveReadinessTimeoutMs(this.readinessTimeoutMs, this.readinessSettings, this.readinessWarning);
     const startTime = Date.now();
     let delay = 1000;
     const maxDelay = 16_000;

@@ -122,6 +122,7 @@ export function settingsBrowser(
   gateway: Record<string, unknown> | null,
   home: string,
   sourceFile: SettingsSourceFileReader,
+  identity: { pid: number; observedAt: string },
 ): SettingsBrowserView {
   const read = readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const redact = read.text;
@@ -167,7 +168,7 @@ export function settingsBrowser(
     }
   }
 
-  const c = connectionsProjection(audit, humans, credentialFiles, slackFiles, env, home, gateway, store, read);
+  const c = connectionsProjection(audit, humans, credentialFiles, slackFiles, env, home, gateway, store, read, identity);
   sources.push({ id: "slack", state: read.sourceState, path: safePath(read.configPath),
     detail: c.configuration ? (c.configuration.enabled ? "Enabled" : "Disabled") + "; applied " + c.running.applied + "; external reach unverified."
       : "Configuration unavailable; no disabled/default success inferred." });

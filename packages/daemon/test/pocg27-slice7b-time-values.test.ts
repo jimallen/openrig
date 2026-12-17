@@ -158,7 +158,7 @@ describe("workspaces-pocg.27 Slice 7b: PiUsage Ledger & ContextUsageSources", ()
     const db = createDb();
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const store = new ContextUsageStore(new SqliteContextUsageRecords(db), { host: fixedHostEnvironment(), stateDir: root, codexHome: codex }, sources);
+    const store = new ContextUsageStore(new SqliteContextUsageRecords(db), { host: fixedHostEnvironment(), stateDir: root, codexHome: codex, now: Date.now }, sources);
 
     const seat = mintSessionName("worker@rig");
     const sidecarPath = sources.getSidecarPath(seat);

@@ -79,7 +79,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     opened.push(db);
 
     const facts = new SqlitePsProjectionFacts(db);
-    const ps = new PsProjectionService({ facts, inventory: inventoryOver(db) });
+    const ps = new PsProjectionService({ now: Date.now, facts, inventory: inventoryOver(db) });
 
     // Rig 1: SQLite UTC datetime strings (normal column format)
     db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES (?, ?, ?)").run("rig-utc", "rig-utc", "2026-10-14 04:20:00");

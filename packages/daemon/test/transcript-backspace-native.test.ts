@@ -19,7 +19,7 @@ it.each([
 ])("normalizes consecutive and Unicode backspaces from owned transcript bytes", (raw, expected) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "transcript-backspace-"));
   roots.push(root);
-  const store = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+  const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
   expect(store.ensureTranscriptDir("owned-rig")).toBe(true);
   fs.writeFileSync(store.getTranscriptPath("owned-rig", "owned-seat"), raw);
   expect(store.readTail("owned-rig", "owned-seat", 10)).toBe(expected);

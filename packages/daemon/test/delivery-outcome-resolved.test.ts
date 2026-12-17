@@ -75,6 +75,19 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     expect(repo.deliveryOutcomeFor(mintQitemId(id))?.outcome).toBe("never-posted");
   });
 
+  it("reports a missing gateway receipt only after the supplied clock crosses the window", async () => {
+    const id = await askHuman();
+    db.prepare("UPDATE queue_transitions SET ts = ?").run("2001-02-03T00:00:00.000Z");
+    let now = Date.parse("2001-02-03T00:02:00.000Z");
+    const fixed = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      now: () => now,
+      loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }),
+    });
+    expect(fixed.deliveryOutcomeFor(id)).toBeNull();
+    now += 1;
+    expect(fixed.deliveryOutcomeFor(id)?.outcome).toBe("never-posted");
+  });
+
   it("unchanged while the row is active: a resolved notice on an active row is its own episode (posted when delivered)", async () => {
     const id = await askHuman();
     posted(id, latestKey(id));

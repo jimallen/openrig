@@ -236,6 +236,7 @@ export function seatHandoverService(c: { get(key: keyof import("hono").ContextVa
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
+    readinessWarning: (message) => { process.stderr.write(message); },
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     codexSeatHomeFs: nodeCodexSeatHomeFs,
     seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),

@@ -100,7 +100,7 @@ function driftedHost() {
 
 /** What a daemon start does with openrig-core (startup.ts: ensureLatest, then the global seeds). */
 async function daemonStart(host: ReturnType<typeof driftedHost>, logs: string[] = [], errors: string[] = [], vendorFs = startupVendorFs()) {
-  const vendor = new PluginVendorService({
+  const vendor = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
     vendoredAssetsDir: host.assetsDir,
     userPluginsDir: nodePath.join(host.openrigHome, "plugins"),
     fs: vendorFs,
@@ -243,7 +243,7 @@ describe("o9o.17: the refresh never writes or removes outside the managed copy",
     const host = driftedHost();
     const escapee = nodePath.join(host.openrigHome, "plugins", "escaped.txt");
     const base = nodePluginVendorFs();
-    const vendor = new PluginVendorService({
+    const vendor = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
       vendoredAssetsDir: host.assetsDir,
       userPluginsDir: nodePath.join(host.openrigHome, "plugins"),
       // A listing that names a path outside the plugin folder, as a corrupt or hostile source tree could.
@@ -262,7 +262,7 @@ describe("o9o.17: the refresh never writes or removes outside the managed copy",
     fs.writeFileSync(neighbour, "a neighbour's file\n");
     const base = nodePluginVendorFs();
     const copy = nodePath.join(host.openrigHome, "plugins", PLUGIN);
-    const vendor = new PluginVendorService({
+    const vendor = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
       vendoredAssetsDir: host.assetsDir,
       userPluginsDir: nodePath.join(host.openrigHome, "plugins"),
       // A target listing that names a file outside the copy, as a corrupt listing could.
@@ -307,7 +307,7 @@ describe("o9o.17: global skill targets OpenRig did not write are left alone", ()
     writeTree(nodePath.join(markedRoot, "openrig-skills"), { "SKILL.md": skill("openrig-skills", "stale text"), "dropped.md": "old\n", ".openrig-vendor-version": "0.2.0\n" });
 
     await daemonStart(host);
-    const vendor = new PluginVendorService({ vendoredAssetsDir: host.assetsDir, userPluginsDir: nodePath.join(host.openrigHome, "plugins"), fs: nodePluginVendorFs(), httpClient: () => Promise.resolve({ ok: false, status: 404 }) });
+    const vendor = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now }, vendoredAssetsDir: host.assetsDir, userPluginsDir: nodePath.join(host.openrigHome, "plugins"), fs: nodePluginVendorFs(), httpClient: () => Promise.resolve({ ok: false, status: 404 }) });
     vendor.ensureSkillGlobally(PLUGIN, "openrig-skills", [claudeRoot, agentsRoot, markedRoot]);
 
     expect(read(nodePath.join(claudeRoot, "openrig-skills", "SKILL.md"))).toBe(skill("openrig-skills", "stale text"));

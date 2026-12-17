@@ -168,6 +168,7 @@ export interface PluginDiscoveryFiles {
 }
 
 export interface PluginDiscoveryServiceOpts {
+  processIdentity: { pid: number; now: () => number };
   /** Root directory for vendored OpenRig plugins (typically ~/.openrig/plugins). */
   openrigPluginsDir: string;
   /** Root directory for Claude Code plugin cache (typically ~/.claude/plugins/cache). */
@@ -497,11 +498,11 @@ export class PluginDiscoveryService {
         // Never write through a symlink (workspaces-o9o.44, verify-qa review; the o9o.17 rule): a linked plugin folder,
         // hooks file or ancestor would carry the write outside OPENRIG_HOME.
         refuseSymlinkOnPath(this.opts.files, dirname(this.opts.openrigPluginsDir), hooksPath);
-        writeJsonAtomically(this.opts.files, hooksPath, registry);
+        writeJsonAtomically(this.opts.files, hooksPath, registry, this.opts.processIdentity);
         if (!hasHookRegistrations(registry)) {
           delete manifest.raw["hooks"];
           refuseSymlinkOnPath(this.opts.files, dirname(this.opts.openrigPluginsDir), manifestPath);
-          writeJsonAtomically(this.opts.files, manifestPath, manifest.raw);
+          writeJsonAtomically(this.opts.files, manifestPath, manifest.raw, this.opts.processIdentity);
         }
       } catch (err) {
         this.warn(`[openrig] could not retire the obsolete refocus hooks in ${pluginPath}: ${(err as Error).message}`);
@@ -795,8 +796,8 @@ function refuseSymlinkOnPath(files: PluginDiscoveryFiles, anchor: string, target
   }
 }
 
-function writeJsonAtomically(files: PluginDiscoveryFiles, path: string, value: Record<string, unknown>): void {
-  const tempPath = `${path}.openrig-migration-${String(process.pid)}-${String(Date.now())}.tmp`;
+function writeJsonAtomically(files: PluginDiscoveryFiles, path: string, value: Record<string, unknown>, identity: PluginDiscoveryServiceOpts["processIdentity"]): void {
+  const tempPath = `${path}.openrig-migration-${String(identity.pid)}-${String(identity.now())}.tmp`;
   const mode = files.stat(path).mode & 0o777;
   files.writeExclusive(tempPath, `${JSON.stringify(value, null, 2)}\n`, mode);
   files.rename(tempPath, path);

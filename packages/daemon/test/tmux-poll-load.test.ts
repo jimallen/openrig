@@ -292,7 +292,7 @@ describe("transcript rotation's activity hint (review F2)", () => {
         if (argv[1] === "capture-pane") return Promise.resolve("a@r text\n");
         return Promise.reject(new Error(`unexpected tmux ${argv[1] ?? "undefined"}`));
       });
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield);
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, undefined, { pid: process.pid, now: Date.now });
       for (let i = 0; i < 60 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null).toBe("a@r text\n");
     } finally {

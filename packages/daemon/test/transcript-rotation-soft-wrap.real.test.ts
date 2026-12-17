@@ -73,7 +73,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
 
   const rotateAndRead = async (host: TranscriptHost, sessions: string[]): Promise<string[]> => {
     const files = sessions.map((s) => join(must(base), `${s}.log`));
-    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield); });
+    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield, undefined, { pid: process.pid, now: Date.now }); });
     for (let i = 0; i < 100 && !files.every((f) => existsSync(f)); i++) await new Promise((r) => setTimeout(r, 50));
     return files.map((f) => readFileSync(f, "utf8"));
   };

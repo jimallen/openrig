@@ -157,6 +157,7 @@ interface SeatHandoverServiceDeps {
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
+  readinessWarning?: import("./readiness-timeout.js").ReadinessWarningSink | undefined;
   persistence: ReturnType<SeatHandoverPersistenceFactory>;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
@@ -341,6 +342,7 @@ export class SeatHandoverService {
       runtimeAdapters: deps.runtimeAdapters,
       readinessTimeoutMs: deps.readinessTimeoutMs,
       readinessSettings: deps.settings,
+      readinessWarning: deps.readinessWarning,
       sleep: deps.sleep,
       tmuxOptionDefaults: deps.tmuxOptionDefaults,
       ...(deps.codexConfigWritePolicy ? { codexConfigWritePolicy: deps.codexConfigWritePolicy } : {}),

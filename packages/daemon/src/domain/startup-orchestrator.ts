@@ -35,7 +35,7 @@ import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { inspectStartupStagedText, type SendOpts, type SessionTransport } from "./session-transport.js";
 import { startupOwnCollapsedPaste, startupSubmissionEvidence, type StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
-import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
+import { resolveReadinessTimeoutMs, type ReadinessWarningSink } from "./readiness-timeout.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { shellQuote } from "./shell-quote.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
@@ -251,6 +251,7 @@ interface StartupOrchestratorDeps {
   /** Sleep between paste and submit for tmux-driven TUIs. */
   sleep?: ((ms: number) => Promise<void>) | undefined;
   readinessSettings?: SettingsReader | undefined;
+  readinessWarning?: ReadinessWarningSink | undefined;
   /** Process observation for a Claude resume launch's own record of its process (#1077). */
   listProcesses?: NativeProcessLister | undefined;
   /** Wall clock for the guarded-send memo (R5); tests inject it. */
@@ -300,6 +301,7 @@ export class StartupOrchestrator {
   private guardAttention: Map<string, string> = new Map();
   private sessionTransport: SessionTransport;
   private readinessSettings: SettingsReader;
+  private readinessWarning: ReadinessWarningSink | undefined;
   private listProcesses: NativeProcessLister | undefined;
   private now: () => number;
   private readonly launchLines: LaunchLineObservation | undefined;
@@ -321,6 +323,7 @@ export class StartupOrchestrator {
     this.guardedRead = deps.guardedRead;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.readinessSettings = deps.readinessSettings ?? DEFAULT_SETTINGS;
+    this.readinessWarning = deps.readinessWarning;
     this.listProcesses = deps.listProcesses;
     this.now = deps.now ?? Date.now;
     this.launchLines = deps.launchLines;
@@ -549,7 +552,7 @@ export class StartupOrchestrator {
           const launchResult = await input.adapter.launchHarness(applyCodeModeToLaunch(input.binding, codeMode), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
             resumeToken: launchResumeToken,
-            ...(launchResumeToken && input.adapter.runtime === "claude-code" ? { readinessTimeoutMs: resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings) } : {}),
+            ...(launchResumeToken && input.adapter.runtime === "claude-code" ? { readinessTimeoutMs: resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings, this.readinessWarning) } : {}),
             ...(input.forkSource && !launchResumeToken ? { forkSource: input.forkSource } : {}),
           });
           if (launchResult.ok) {
@@ -651,7 +654,7 @@ export class StartupOrchestrator {
 
     // 6. Wait for harness readiness within the configured launch window.
     try {
-      const readinessTimeoutMs = resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings);
+      const readinessTimeoutMs = resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings, this.readinessWarning);
       const readiness = await this.waitForReady(input.adapter, input.binding, readinessTimeoutMs);
       if (!readiness.ready) {
         if (isAttentionRequiredReadinessCode(readiness.code)) {

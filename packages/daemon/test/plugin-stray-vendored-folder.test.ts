@@ -68,7 +68,7 @@ function treeDigest(dir: string): string[] {
 
 function discovery(pluginsDir: string, warnings: string[]): PluginDiscoveryService {
   const root = nodePath.dirname(pluginsDir);
-  return new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+  return new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir: pluginsDir,
     claudeCacheDir: nodePath.join(root, "claude-cache"),
     codexCacheDir: nodePath.join(root, "codex-cache"),

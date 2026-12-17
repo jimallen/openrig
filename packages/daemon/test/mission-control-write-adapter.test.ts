@@ -43,7 +43,7 @@ class StagingSpyQueue extends QueueRepository {
   private readonly backingDb: Database.Database;
   readonly staged: Parameters<QueueRepository["stageWakeIntent"]>[] = [];
   constructor(backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
-    super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), opts);
+    super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), { ...opts, now: opts?.now ?? Date.now });
     this.backingDb = backingDb;
   }
   sharesConnectionWith(handle: unknown): boolean {
