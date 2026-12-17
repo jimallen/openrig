@@ -61,4 +61,17 @@ describe("PreviewRateLimiter (PL-018)", () => {
     expect(r.get("a")).toBeNull();
     expect(r.get("b")?.payload).toBe("beta");
   });
+
+  it("R99 N1: get() and set() never expose the private monotonic timestamp", () => {
+    let now = 1000;
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(500, { nowMs: () => now });
+    const stored = r.set("k", "first");
+    expect(Object.keys(stored)).toEqual(["payload"]);
+    expect("capturedAt" in stored).toBe(false);
+    now = 1100;
+    const hit = r.get("k");
+    expect(hit).toEqual({ payload: "first" });
+    expect(hit ? Object.keys(hit) : []).toEqual(["payload"]);
+    expect(hit ? "capturedAt" in hit : true).toBe(false);
+  });
 });
