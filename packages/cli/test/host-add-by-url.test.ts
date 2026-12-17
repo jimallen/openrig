@@ -93,7 +93,7 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
 
   it.each(["--bearer-env", "--bearer-file"])("add no longer accepts %s: commander refuses it and nothing is written", async (flag) => {
     const res = await capture(() => run(["add", "--id", "vps-a", "--transport", "http", "--url", "http://vps-a:7433", flag, "X"]));
-    expect(String((res.thrown as Error | undefined)?.message ?? "")).toContain(`unknown option '${flag}'`);
+    expect(((res.thrown as Error | undefined)?.message ?? "")).toContain(`unknown option '${flag}'`);
     expect(fs.existsSync(registry())).toBe(false);
   });
 

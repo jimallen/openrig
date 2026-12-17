@@ -253,7 +253,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     expect(after.version).toBe(before.version + 1);
     expect(after.hopCount).toBe(before.hopCount);
     // chainOfRecord threads the lineage
-    expect(String(newPacket?.["chain_of_record"] ?? "")).toContain(entryPacket);
+    expect((newPacket?.["chain_of_record"] ?? "")).toContain(entryPacket);
   });
 
   it("(6) routing_table_changed emits with the ADDITIVE re-route detail", async () => {
@@ -397,9 +397,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     // CARRIES to the routed successor — the live frontier item stays
     // queryable, and the occurrence stays the ORIGINAL gate packet id
     // (route changes the owner, never the episode).
-    const successorTags = String(
-      (db.prepare(`SELECT tags FROM queue_items WHERE qitem_id = ?`).get(routed.newPacketId) as { tags: string }).tags,
-    );
+    const successorTags = (db.prepare(`SELECT tags FROM queue_items WHERE qitem_id = ?`).get(routed.newPacketId) as { tags: string }).tags;
     expect(successorTags).toContain("workflow-exception");
     expect(successorTags).toContain("exception:human_gate_trip");
     expect(successorTags).toContain("step:produce");

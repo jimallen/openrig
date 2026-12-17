@@ -281,7 +281,7 @@ describe("output.whoami_peers: registered like output.compact", () => {
 
   it("an invalid OPENRIG_OUTPUT_WHOAMI_PEERS is rejected with the store's warning and falls back", () => {
     const stderr: string[] = [];
-    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(String(s)); return true; }) as typeof process.stderr.write);
+    vi.spyOn(process.stderr, "write").mockImplementation(((s: string) => { stderr.push(s); return true; }) as typeof process.stderr.write);
     vi.stubEnv("OPENRIG_OUTPUT_WHOAMI_PEERS", "0");
     expect(new ConfigStore(path.join(home, "config.json")).get("output.whoami_peers")).toBe(8);
     expect(stderr.join("")).toContain("output.whoami_peers");

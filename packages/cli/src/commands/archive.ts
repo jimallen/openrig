@@ -13,7 +13,7 @@ interface ArchiveResult {
 }
 
 interface ThreePartErrorBody {
-  error:
+  error?:
     | { fact: string; consequence: string; action: string }
     | string;
 }

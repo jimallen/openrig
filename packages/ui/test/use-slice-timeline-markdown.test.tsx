@@ -111,7 +111,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
 
     // Assert the actual /api/files/read call shape — root + relPath
     // are properly URL-encoded; the path is RELATIVE not absolute.
-    const readCall = fetchSpy.mock.calls.find((c) => String(c[0]).startsWith("/api/files/read"));
+    const readCall = fetchSpy.mock.calls.find((c) => c[0].startsWith("/api/files/read"));
     expect(readCall).toBeDefined();
     if (!readCall) throw new Error("expected /api/files/read call");
     const readUrl = new URL(`http://localhost${readCall[0]}`);
@@ -142,7 +142,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
     expect(result.current.resolved).toBeNull();
     // /api/files/read was NOT called — no relative path could be
     // computed, so the hook short-circuits before issuing the read.
-    const readCall = fetchSpy.mock.calls.find((c) => String(c[0]).startsWith("/api/files/read"));
+    const readCall = fetchSpy.mock.calls.find((c) => c[0].startsWith("/api/files/read"));
     expect(readCall).toBeUndefined();
   });
 

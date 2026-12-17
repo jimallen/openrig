@@ -208,7 +208,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
           const runtimesStr = e.runtimes.join(",");
           // Real fields only: id, version, runtimes, sourceLabel, path
           console.log(
-            `${e.id.padEnd(28)} v${String(e.version).padEnd(8)} ` +
+            `${e.id.padEnd(28)} v${e.version.padEnd(8)} ` +
             `[${runtimesStr.padEnd(13)}] ${e.sourceLabel.padEnd(36)} ` +
             e.path
           );

@@ -199,12 +199,10 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.error(`Host ${opts.host}: ${notAPlanMessage(opts.host)}`);
           process.exitCode = 1;
         }
-        const singleNodePlanModeMismatch = Boolean(
-          isSingleNodePlan &&
+        const singleNodePlanModeMismatch = (isSingleNodePlan &&
           result.ok &&
           isPlanAnswer(result.data) &&
-          (result.data as { nonTargetEffects?: { mode?: string } }).nonTargetEffects?.mode !== "unchanged"
-        );
+          (result.data as { nonTargetEffects?: { mode?: string } }).nonTargetEffects?.mode !== "unchanged");
         if (singleNodePlanModeMismatch) {
           console.error(`Host ${opts.host}: ${SINGLE_SEAT_PLAN_MODE_ERROR}`);
           process.exitCode = 1;

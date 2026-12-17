@@ -101,7 +101,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     expect(result.ok).toBe(true);
   };
   const boundaryWrites = () => tmux.sendText.mock.calls
-    .map((call) => String(call[1]))
+    .map((call) => call[1])
     .filter((text) => text.includes("OpenRig post-compaction turn boundary."));
 
   beforeEach(() => {
@@ -194,7 +194,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     ["a null percentage", "null", 30_000],
   ])("with %s and the pre-compact idle hook, sends nothing while the pane is compacting, then drains once it is idle", async (_name, kind, hookAgeMs) => {
     await compact();
-    hook("Stop", Number(hookAgeMs));
+    hook("Stop", hookAgeMs);
     if (kind === "missing") rmSync(sidecar(), { force: true });
     else if (kind === "parse") writeFileSync(sidecar(), "{");
     else usage(null);

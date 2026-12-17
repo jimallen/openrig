@@ -1731,7 +1731,7 @@ Examples:
       if (opts.source) params.set("sourceSession", opts.source);
       if (opts.state) params.set("state", opts.state);
       if (opts.targetRepo) params.set("targetRepo", opts.targetRepo);
-      if (opts.limit) params.set("limit", String(opts.limit));
+      if (opts.limit) params.set("limit", opts.limit);
       await withClient(deps, async (client) => {
         const res = await client.get(`/api/queue/list?${params.toString()}`);
         const useJson = opts.json || opts.o === "json";

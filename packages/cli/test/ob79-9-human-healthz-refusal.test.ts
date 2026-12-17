@@ -42,7 +42,7 @@ const HUMAN_1B_ROWS: readonly HumanHealthzRow[] = [
     env: (daemonUrl, ctx) => ({
       OPENRIG_HOME: ctx.instanceHome,
       OPENRIG_TEST_LISTENER: "loopback",
-      OPENRIG_PORT: String(new URL(daemonUrl).port),
+      OPENRIG_PORT: new URL(daemonUrl).port,
     }),
     forbiddenStdout: ["All checks passed"],
   },

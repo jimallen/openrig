@@ -92,7 +92,7 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
     expect(r.current.state).toBe("unresolved");
     expect(r.current.unavailable).toBe(true);
     // no containing root ⇒ the read never fires
-    expect(fetchSpy.mock.calls.filter(([u]) => String(u).startsWith("/api/files/read"))).toEqual([]);
+    expect(fetchSpy.mock.calls.filter(([u]) => u.startsWith("/api/files/read"))).toEqual([]);
   });
 
   it("roots [] → state 'unresolved'", async () => {
@@ -120,7 +120,7 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
     expect(r.current.state).toBe("idle");
     expect(r.current.unavailable).toBe(true);
     expect(r.current.resolved).toBeNull();
-    expect(fetchSpy.mock.calls.filter(([u]) => String(u).startsWith("/api/files/"))).toEqual([]);
+    expect(fetchSpy.mock.calls.filter(([u]) => u.startsWith("/api/files/"))).toEqual([]);
   });
 
   it("read 200 + content → state 'content', unavailable=false", async () => {

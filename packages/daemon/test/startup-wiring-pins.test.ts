@@ -120,8 +120,8 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
     "classifierLeaseManager", "classificationAttemptLedger", "viewProjector", "tmuxOptionDefaults",
   ];
   for (const member of MEMBERS) {
-    it(`deps.${String(member)} is constructed by production startup`, () => {
-      expect(deps[member], `AppDeps.${String(member)} must be composed by createDaemon`).toBeDefined();
+    it(`deps.${member} is constructed by production startup`, () => {
+      expect(deps[member], `AppDeps.${member} must be composed by createDaemon`).toBeDefined();
     });
   }
 });

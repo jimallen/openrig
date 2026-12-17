@@ -3974,7 +3974,7 @@ test("oi4t.23.97+: no-unnecessary-type-conversion is enabled at error on cohort 
   const ruleName = "@typescript-eslint/no-unnecessary-type-conversion";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.length >= 30);
+  assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.length >= 60);
   const slice_workspaces_oi4t_23_97_files = [
     "packages/daemon/test/genz-activity-read-purity.test.ts",
     "packages/ui/test/mh2-host-level.test.tsx",
@@ -4009,6 +4009,41 @@ test("oi4t.23.97+: no-unnecessary-type-conversion is enabled at error on cohort 
   ];
   for (const relPath of slice_workspaces_oi4t_23_97_files) {
     assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.97 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_228_files = [
+    "packages/daemon/src/domain/gateway/slack/slack-api.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-delivery.ts",
+    "packages/daemon/src/domain/view-projector.ts",
+    "packages/daemon/test/bundle-carried-vendor-guard.test.ts",
+    "packages/daemon/test/compaction-drain-readiness.test.ts",
+    "packages/daemon/test/queue-transition-archive-write-port.test.ts",
+    "packages/daemon/test/runtime-probe-bound.test.ts",
+    "packages/daemon/test/seat-apply-spec.test.ts",
+    "packages/daemon/test/session-records-bindings.test.ts",
+    "packages/daemon/test/slack-echo-registration.test.ts",
+    "packages/daemon/test/startup-wiring-pins.test.ts",
+    "packages/daemon/test/workflow-route.test.ts",
+    "packages/ui/test/use-scope-markdown-state.test.tsx",
+    "packages/ui/test/use-scope-markdown.test.tsx",
+    "packages/ui/test/use-slice-timeline-markdown.test.tsx",
+    "packages/cli/src/commands/agent-image.ts",
+    "packages/cli/src/commands/archive.ts",
+    "packages/cli/src/commands/context.ts",
+    "packages/cli/src/commands/launch.ts",
+    "packages/cli/src/commands/plugin.ts",
+    "packages/cli/src/commands/provider.ts",
+    "packages/cli/src/commands/queue.ts",
+    "packages/cli/src/shared-tui.ts",
+    "packages/cli/src/worktree-sweep.ts",
+    "packages/cli/test/archive.test.ts",
+    "packages/cli/test/host-add-by-url.test.ts",
+    "packages/cli/test/ob79-9-human-healthz-refusal.test.ts",
+    "packages/cli/test/specs.test.ts",
+    "packages/cli/test/whoami-bounded-peers.test.ts",
+    "packages/daemon/src/adapters/hc-core-watch.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_228_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.228 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_TYPE_CONVERSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
