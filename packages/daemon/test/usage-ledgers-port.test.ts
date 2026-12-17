@@ -18,7 +18,7 @@ const piEntry = (id: number, seat: string, session: string, minutes: number, ext
 });
 /** The Pi seat of a cost view, as the typed view the route serves; anything else is a failure of the row, not a cast. */
 function piSeat(seat: SeatCost | undefined): PiSeatCost & { providerCharge: PiProviderChargeView } {
-  if (!seat || seat.runtime !== "pi" || seat.status === "unknown" || !seat.providerCharge) throw new Error(`expected a Pi seat with a provider charge view, got ${JSON.stringify(seat)}`);
+  if (seat?.runtime !== "pi" || seat.status === "unknown" || !seat.providerCharge) throw new Error(`expected a Pi seat with a provider charge view, got ${JSON.stringify(seat)}`);
   return { ...seat, providerCharge: seat.providerCharge };
 }
 const request = (extra: Partial<PiOpenRouterRequest>): PiOpenRouterRequest => ({

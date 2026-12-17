@@ -232,7 +232,7 @@ export class FileWalkModel {
   private isExported(fn: FunctionNode): boolean {
     const fnParent = parentOf(fn);
     const stmt = api.isFunctionDeclaration(fn) ? fn : fnParent && api.isVariableDeclaration(fnParent) ? parentOf(parentOf(fnParent)) : undefined;
-    return stmt !== undefined && stmt.parent === this.sf && api.canHaveModifiers(stmt) && (api.getModifiers(stmt) ?? []).some((m) => m.kind === api.SyntaxKind.ExportKeyword);
+    return stmt?.parent === this.sf && api.canHaveModifiers(stmt) && (api.getModifiers(stmt) ?? []).some((m) => m.kind === api.SyntaxKind.ExportKeyword);
   }
 
   /** A `src` path appears in `node`: a literal naming one, or a reference to a tainted declaration. */

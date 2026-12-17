@@ -64,7 +64,7 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
   } finally {
     ownership.release();
     const child = spawned?.child;
-    if (child && child.exitCode === null && child.signalCode === null) {
+    if (child?.exitCode === null && child.signalCode === null) {
       const exited = once(child, "exit");
       child.kill("SIGKILL");
       await exited;

@@ -4384,7 +4384,7 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   const ruleName = "@typescript-eslint/prefer-optional-chain";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 150);
+  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 180);
   const slice_workspaces_oi4t_23_101_files = [
     "packages/daemon/src/domain/session-transport.ts",
     "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
@@ -4559,6 +4559,41 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   ];
   for (const relPath of slice_workspaces_oi4t_23_239_files) {
     assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.239 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_240_files = [
+    "packages/daemon/test/hc-version-swap.real.test.ts",
+    "packages/daemon/test/helpers/catalog-git-port-census.ts",
+    "packages/daemon/test/helpers/census-program-cache.ts",
+    "packages/daemon/test/helpers/eval-ref-resolution.ts",
+    "packages/daemon/test/helpers/source-walk-detector.ts",
+    "packages/daemon/test/j4ax-startup-owner-phase.real.test.ts",
+    "packages/daemon/test/pocg27-slice4b-time-values.test.ts",
+    "packages/daemon/test/process-table-wiring.test.ts",
+    "packages/daemon/test/queue-nudge-failure-class-migration.test.ts",
+    "packages/daemon/test/queue-outbox-u11-contract-census.test.ts",
+    "packages/daemon/test/reread-skill-reconcile.test.ts",
+    "packages/daemon/test/restore-orchestrator.test.ts",
+    "packages/daemon/test/rigspec-instantiator.test.ts",
+    "packages/daemon/test/seat-fresh-reread.test.ts",
+    "packages/daemon/test/seat-spec-guarded-read.test.ts",
+    "packages/daemon/test/stream-store-ports.test.ts",
+    "packages/daemon/test/stub-clock-announcement.test.ts",
+    "packages/daemon/test/stub-launch-failure.test.ts",
+    "packages/daemon/test/stub-preseed.test.ts",
+    "packages/daemon/test/stub-runner-activity-e2e.test.ts",
+    "packages/daemon/test/stub-runner-compaction-e2e.test.ts",
+    "packages/daemon/test/stub-runner-liveness.test.ts",
+    "packages/daemon/test/stub-runner-mid-turn-death-e2e.test.ts",
+    "packages/daemon/test/stub-runner-restore-e2e.test.ts",
+    "packages/daemon/test/stub-runner-slow-output-e2e.test.ts",
+    "packages/daemon/test/usage-ledgers-port.test.ts",
+    "packages/daemon/test/worktree-sweep-wiring.test.ts",
+    "packages/daemon/test/xow7-private-daemon.test.ts",
+    "packages/tui/src/attention/attention-model.ts",
+    "packages/tui/src/daemon-client.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_240_files) {
+    assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.240 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
   }
   for (const rel of PREFER_OPTIONAL_CHAIN_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

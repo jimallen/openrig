@@ -33,7 +33,7 @@ function snapshotOf(srcDir: string = SRC): ProcessTableSnapshot {
   const absFiles = walkTsFiles(srcDir);
   const fingerprint = fingerprintFiles(absFiles);
   const cached = snapshotCache.get(srcDir);
-  if (cached && cached.fingerprint === fingerprint) return cached;
+  if (cached?.fingerprint === fingerprint) return cached;
 
   const parsedFiles: ParsedSource[] = absFiles.map((abs) => ({
     rel: nodePath.relative(srcDir, abs).split("\\").join("/"),

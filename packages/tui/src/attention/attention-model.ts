@@ -58,7 +58,7 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
   if (state.attentionOpen) {
     const d = read.detail;
     lines.push(listItem("Back", { type: "back" }));
-    if (!d || d.item.id !== state.attentionOpen) lines.push({ text: read.detailError ?? "Selected source unavailable." });
+    if (d?.item.id !== state.attentionOpen) lines.push({ text: read.detailError ?? "Selected source unavailable." });
     else {
       const title = read.items.some(i => i.id === d.item.id) ? d.item.kind === "action" ? "Human requests" : "Update" : "Source record";
       lines.push({ text: `${title} · ${urgencyWord(d.item.urgency)}` }, { text: d.item.summary });

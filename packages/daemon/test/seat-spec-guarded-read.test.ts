@@ -42,7 +42,7 @@ describe("workspaces-ah4: readTrustedSeatSpec reads the recorded spec through th
   let writer: ChildProcess | null;
   beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ah4-seat-"))); writer = null; });
   afterEach(() => {
-    if (writer && writer.exitCode === null && writer.signalCode === null) writer.kill("SIGKILL");
+    if (writer?.exitCode === null && writer.signalCode === null) writer.kill("SIGKILL");
     fs.rmSync(root, { recursive: true, force: true });
   });
 

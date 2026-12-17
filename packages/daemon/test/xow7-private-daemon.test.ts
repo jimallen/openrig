@@ -22,7 +22,7 @@ it("the real ownership adapter accepts a private daemon's loopback connection", 
     expect(ownership).toHaveReturnedWith(true);
   } finally {
     ownership.mockRestore();
-    if (daemon && daemon.child.exitCode === null && daemon.child.signalCode === null) {
+    if (daemon?.child.exitCode === null && daemon.child.signalCode === null) {
       const exited = once(daemon.child, "exit");
       killIfRunning(daemon.child);
       await exited;

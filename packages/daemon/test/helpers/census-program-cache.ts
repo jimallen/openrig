@@ -155,7 +155,7 @@ export function loadCachedTsProgram(
   const optionsRecord = Buffer.from(JSON.stringify(parsed.options), "utf8");
   const fingerprint = fingerprintFiles([...configChain, ...parsed.fileNames, ...extraWatchedFiles], [optionsRecord]);
   const cached = programCache.get(configPath);
-  if (cached && cached.fingerprint === fingerprint) {
+  if (cached?.fingerprint === fingerprint) {
     return cached;
   }
   const program = ts.createProgram(parsed.fileNames, parsed.options);

@@ -87,8 +87,7 @@ function scanBannedDomainSymbols(filePath: string, text: string): string[] {
       ts.isParameter(node) &&
       ts.isIdentifier(node.name) &&
       node.name.text === "db" &&
-      node.type &&
-      node.type.kind === ts.SyntaxKind.ObjectKeyword
+      node.type?.kind === ts.SyntaxKind.ObjectKeyword
     ) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
       hits.push(`${filePath}:${String(line + 1)} parameter db: object`);

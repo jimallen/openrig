@@ -59,7 +59,7 @@ class MemoryStreamItems implements StreamItems {
   }
   archive(id: string): boolean {
     const row = this.getById(id);
-    if (!row || row.archivedAt !== null) return false;
+    if (row?.archivedAt !== null) return false;
     row.archivedAt = storedTimeOf("2026-01-02 00:00:00");
     return true;
   }

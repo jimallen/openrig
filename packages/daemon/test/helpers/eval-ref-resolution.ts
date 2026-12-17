@@ -41,8 +41,8 @@ export function resolveCaseRefs(cases: EvalCase[], productionPackageDir: string)
     const patterns = [...c.expectedPatterns];
     if (c.order?.getPattern) patterns.push(c.order.getPattern);
     const ref = patterns.map(extractRef).find((r) => r !== null) ?? null;
-    const canonical = ref !== null && ref.startsWith("skills/");
-    const resolved = canonical && existsSync(join(productionPackageDir, ref, "manifest.yaml"));
+    const canonical = ref?.startsWith("skills/") ?? false;
+    const resolved = ref !== null && canonical && existsSync(join(productionPackageDir, ref, "manifest.yaml"));
     return { caseId: c.id, category: c.category, requiresRef, ref, canonical, resolved };
   });
 }

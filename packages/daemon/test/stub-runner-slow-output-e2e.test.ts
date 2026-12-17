@@ -32,7 +32,7 @@ describe("stub-runner slow_output (real-spawn observable)", () => {
   let child: ChildProcess | undefined;
   let dir: string | undefined;
   afterEach(() => {
-    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;
