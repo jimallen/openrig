@@ -292,7 +292,6 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       }
     };
     const includeFootprints = c.req.header("X-Include-Footprints") === "1" || c.req.query("footprints") === "1";
-    const maybe = <T>(value: T): T | undefined => value;
     const result = await rigPreflight({
       host: c.get("hostEnvironment"),
       rigSpecYaml: body,
@@ -304,7 +303,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       hostSelector: typeof podInstantiator.resolveSpecHostSelector === "function" ? podInstantiator.resolveSpecHostSelector() : {},
       probeExec: nodeRuntimeProbeExec(exec),
       ...(includeFootprints ? { includeFootprints: true } : {}),
-      probeSeatRuntime: maybe(podInstantiator["deps"])?.probeSeatRuntime,
+      probeSeatRuntime: typeof podInstantiator.runtimePorts === "function" ? podInstantiator.runtimePorts().probeSeatRuntime : undefined,
     });
     return c.json(result);
   }

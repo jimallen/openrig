@@ -259,7 +259,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
       expect(stalled.healthzHits).toBe(2);
       for (const headers of stalled.healthzHeaders) {
         expect(headers["x-openrig-seat-credential"]).toBeUndefined();
-        expect(headers["authorization"]).toBeUndefined();
+        expect(headers.authorization).toBeUndefined();
       }
 
       // 2. Negative control: uid-mismatch against the SAME stalled daemon must stay PeerUidUnverifiedError with 0 /healthz probes.
@@ -358,7 +358,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
       expect(stalled.healthzHits).toBe(1);
       expect(stalled.sendHits).toBe(0);
       expect(stalled.healthzHeaders[0]?.["x-openrig-seat-credential"]).toBeUndefined();
-      expect(stalled.healthzHeaders[0]?.["authorization"]).toBeUndefined();
+      expect(stalled.healthzHeaders[0]?.authorization).toBeUndefined();
     } finally {
       await stalled.close();
     }

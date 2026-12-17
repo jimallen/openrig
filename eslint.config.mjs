@@ -4697,6 +4697,10 @@ export const DOT_NOTATION_FILES = [
   "packages/daemon/src/routes/seat.ts",
   "packages/tui/src/execution/execution-model.ts",
   "packages/ui/src/hooks/useActivityFeed.ts",
+  // workspaces-oi4t.23.221
+  "packages/cli/src/commands/shrink.ts",
+  "packages/daemon/src/routes/rigspec.ts",
+  "packages/tui/src/cost/cost-model.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/dot-notation on test files (private/protected allowed, Jim 2026-12-17; workspaces-oi4t.23.92+). */
@@ -4727,6 +4731,23 @@ export const DOT_NOTATION_TEST_FILES = [
   "packages/daemon/test/workflow-route.test.ts",
   "packages/daemon/test/workflow-wait-representation.test.ts",
   "packages/tui/test/execution-view.test.ts",
+  // workspaces-oi4t.23.221
+  "packages/cli/test/fixtures/refusal-hint-reference.ts",
+  "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+  "packages/daemon/test/agent-starter-instantiator.test.ts",
+  "packages/daemon/test/claude-native-wiring.test.ts",
+  "packages/daemon/test/of117-workflow-readers.test.ts",
+  "packages/daemon/test/of190-wake-group-order.test.ts",
+  "packages/daemon/test/project-boundary-profile.test.ts",
+  "packages/daemon/test/queue-delivered-update-port.test.ts",
+  "packages/daemon/test/review-settled-queue-port.test.ts",
+  "packages/daemon/test/slack-structured-questions.test.ts",
+  "packages/daemon/test/startup.test.ts",
+  "packages/daemon/test/wake-native-throw-sides.test.ts",
+  "packages/daemon/test/workflow-reconciliation.test.ts",
+  "packages/daemon/test/z4-damaged-rows-4.test.ts",
+  "packages/daemon/test/zylv-committed-wake-node.test.ts",
+  "packages/daemon/test/zylv-native-committed-wake.test.ts",
 ];
 export default defineConfig(
   {

@@ -2054,8 +2054,8 @@ test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected i
   const ruleName = "@typescript-eslint/dot-notation";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(DOT_NOTATION_FILES.length >= 5);
-  assert.ok(DOT_NOTATION_TEST_FILES.length >= 25);
+  assert.ok(DOT_NOTATION_FILES.length >= 8);
+  assert.ok(DOT_NOTATION_TEST_FILES.length >= 41);
   const slice_workspaces_oi4t_23_92_src = [
     "packages/daemon/src/domain/bootstrap-orchestrator.ts",
     "packages/daemon/src/domain/seat-startup-source.ts",
@@ -2095,6 +2095,35 @@ test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected i
   }
   for (const relPath of slice_workspaces_oi4t_23_92_test) {
     assert.ok(DOT_NOTATION_TEST_FILES.includes(relPath), `workspaces-oi4t.23.92 test file missing from DOT_NOTATION_TEST_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_221_src = [
+    "packages/cli/src/commands/shrink.ts",
+    "packages/daemon/src/routes/rigspec.ts",
+    "packages/tui/src/cost/cost-model.ts",
+  ];
+  const slice_workspaces_oi4t_23_221_test = [
+    "packages/cli/test/fixtures/refusal-hint-reference.ts",
+    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+    "packages/daemon/test/agent-starter-instantiator.test.ts",
+    "packages/daemon/test/claude-native-wiring.test.ts",
+    "packages/daemon/test/of117-workflow-readers.test.ts",
+    "packages/daemon/test/of190-wake-group-order.test.ts",
+    "packages/daemon/test/project-boundary-profile.test.ts",
+    "packages/daemon/test/queue-delivered-update-port.test.ts",
+    "packages/daemon/test/review-settled-queue-port.test.ts",
+    "packages/daemon/test/slack-structured-questions.test.ts",
+    "packages/daemon/test/startup.test.ts",
+    "packages/daemon/test/wake-native-throw-sides.test.ts",
+    "packages/daemon/test/workflow-reconciliation.test.ts",
+    "packages/daemon/test/z4-damaged-rows-4.test.ts",
+    "packages/daemon/test/zylv-committed-wake-node.test.ts",
+    "packages/daemon/test/zylv-native-committed-wake.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_221_src) {
+    assert.ok(DOT_NOTATION_FILES.includes(relPath), `workspaces-oi4t.23.221 src file missing from DOT_NOTATION_FILES: ${relPath}`);
+  }
+  for (const relPath of slice_workspaces_oi4t_23_221_test) {
+    assert.ok(DOT_NOTATION_TEST_FILES.includes(relPath), `workspaces-oi4t.23.221 test file missing from DOT_NOTATION_TEST_FILES: ${relPath}`);
   }
   const srcSet = new Set(DOT_NOTATION_FILES);
   for (const rel of DOT_NOTATION_FILES) {
