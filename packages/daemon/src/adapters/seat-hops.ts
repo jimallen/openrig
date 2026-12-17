@@ -715,7 +715,9 @@ export class CodexSeatHop implements LastHop {
     const decisions = recorded.map(({ key, onFile }) => decideCodexSocketAttempt({ conversation: found.conversation, marker: key,
       inRollout: onFile, urgency: message.urgency ?? "routine", steerPending: holds?.get(key)?.kind === "enqueue_written",
       enqueuePending: holds?.get(key)?.kind === "enqueue_unknown" }));
-    if (decisions.every((d) => d.kind === "already_there")) return { kind: "sent" };
+    if (decisions.every((d) => d.kind === "already_there")) {
+      return decisions.some((d) => d.queuedBehindTurn === true) ? { kind: "paused", reason: "native_queued" } : { kind: "sent" };
+    }
     if (decisions.some((d) => d.kind === "already_there")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "wait")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "fallback")) return { kind: "fallback", reason: "rollout_unavailable" };
@@ -746,7 +748,12 @@ export class CodexSeatHop implements LastHop {
       for (const { key } of markers) held.set(key, { kind: writeKind === "steer" ? "steer" : written === "written" ? "enqueue_written" : "enqueue_unknown", identity: current });
       this.pendingSocket.set(message.seat, held);
     }
-    return written === "written" ? { kind: "sent", delivery: { path: "native" } } : written === "outcome_unknown" ? { kind: "paused", reason: "busy", writeUncertain: true } : { kind: "fallback", reason: "socket_wrote_nothing" };
+    if (written === "written") {
+      return step.kind === "enqueue" && found.conversation.runningTurn !== null
+        ? { kind: "sent", delivery: { path: "native" }, pauseReason: "native_queued" }
+        : { kind: "sent", delivery: { path: "native" } };
+    }
+    return written === "outcome_unknown" ? { kind: "paused", reason: "busy", writeUncertain: true } : { kind: "fallback", reason: "socket_wrote_nothing" };
   }
 
   // `forget` can refer to an older head while an urgent steer remains in flight, so it must not clear steer holds.

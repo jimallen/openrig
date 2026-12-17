@@ -220,7 +220,7 @@ export interface SeatMessages {
   recordUnknown(id: MessageId, deadlineMs: number): void;
   /** At the deadline, retain an unconfirmed outcome without retrying it. */
   expireUnknown(id: MessageId, nowMs: number, detail: string): boolean;
-  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }, firstClaim?: boolean): void;
+  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }, firstClaim?: boolean, pauseReason?: HopPause | null): void;
   markPathUncertain(id: MessageId): void;
   /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
   recordReceived(record: GateRecord, gateVersion: number): boolean;

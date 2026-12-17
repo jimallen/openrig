@@ -554,13 +554,41 @@ function promptClearedBy(prompt: OrderingActivity, candidate: OrderingActivity, 
  *  (step-2 review F1), and, against a prompt that waits on a person, only when promptClearedBy allows it (workspaces-o9o.4 F3). Async
  *  rows are taken oldest first, so one that clears a prompt is then compared with the async rows after it. With no synchronous row in
  *  the window, the async row with the newest eventAt is the latest. */
+/** workspaces-e3915: a SessionStart fired during an already-open turn of the same occupant generation (for example Codex or Claude
+ *  auto-compaction) does not end or clobber that turn's running state. An explicit /clear resets the session, and a SessionStart from
+ *  a different occupant generation belongs to the new occupant and never inherits a prior occupant's open turn. */
+function isMidTurnSessionStart(
+  newestFirst: readonly ({ activity?: OrderingActivity } | null)[],
+  index: number,
+): boolean {
+  const row = newestFirst[index]?.activity;
+  if (!row || row.rawEvent !== "SessionStart") return false;
+  if (row.rawSubtype === "clear") return false;
+  const gen = row.generation ?? null;
+  for (let i = index + 1; i < newestFirst.length; i += 1) {
+    const prev = newestFirst[i]?.activity;
+    if (!prev) continue;
+    if ((prev.generation ?? null) !== gen) return false;
+    if (prev.rawEvent === "SessionStart") {
+      if (prev.rawSubtype === "clear") return false;
+      continue;
+    }
+    return prev.rawEvent === "UserPromptSubmit"
+      || prev.rawEvent === "PreToolUse"
+      || prev.rawEvent === "PostToolUse"
+      || prev.rawEvent === "PostToolUseFailure"
+      || prev.rawEvent === "active";
+  }
+  return false;
+}
+
 export function pickLatestByOrdering<T extends { activity?: OrderingActivity } | null>(
   newestFirst: T[],
   questions: QuestionCalls = questionCallsIn(newestFirst),
 ): T | null {
   const time = (p: T) => (p?.activity?.eventAt ? Date.parse(p.activity.eventAt) : NaN);
   const isAsync = (p: T) => ASYNC_RELAYED_EVENTS.has(p?.activity?.rawEvent ?? "");
-  const baseIndex = newestFirst.findIndex((p) => p?.activity && !isAsync(p));
+  const baseIndex = newestFirst.findIndex((p, idx) => p?.activity && !isAsync(p) && !isMidTurnSessionStart(newestFirst, idx));
   const asyncCandidates = (baseIndex === -1 ? newestFirst : newestFirst.slice(0, baseIndex))
     .filter((p) => p?.activity && isAsync(p) && Number.isFinite(time(p)))
     .reverse() // oldest arrival first: a stable sort below keeps arrival order among equal times
@@ -674,9 +702,13 @@ function turnCalls<A extends OrderingActivity>(newestFirst: ({ activity?: A } | 
   const generation = first.generation ?? null;
   const turn: A[] = [];
   let boundaryMs = Number.NEGATIVE_INFINITY;
-  for (const a of rows) {
+  const wrapped = rows.map((activity) => ({ activity }));
+  for (const [i, a] of rows.entries()) {
     if ((a.generation ?? null) !== generation) break;
-    if (isTurnBoundary(a)) { boundaryMs = a.eventAt ? Date.parse(a.eventAt) : boundaryMs; break; }
+    if (isTurnBoundary(a) && !(a.rawEvent === "SessionStart" && isMidTurnSessionStart(wrapped, i))) {
+      boundaryMs = a.eventAt ? Date.parse(a.eventAt) : boundaryMs;
+      break;
+    }
     turn.push(a);
   }
   const ended = new Set(turn.flatMap((a) => (a.rawEvent === "PostToolUse" || a.rawEvent === "PostToolUseFailure") && a.toolCallId ? [a.toolCallId] : []));

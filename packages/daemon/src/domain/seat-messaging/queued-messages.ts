@@ -61,6 +61,8 @@ export interface QueuedMessage extends Omit<QueuedRow, "body" | "recordedAt" | "
   endpointLost: boolean;
   /** workspaces-tvpn: domain value naming why this open row is waiting (direct pause or behind head). */
   waitReason?: MessageWaitReason;
+  /** workspaces-e3915: milliseconds since `recordedAt` when the listing was read; omitted when `recordedAt` is unparseable. */
+  ageMs?: number;
 }
 
 export interface QueuedListing {
@@ -78,7 +80,7 @@ export function previewOf(body: string): string {
 }
 
 /** The use case: list what waits for `seat`. */
-export function listQueued(reader: QueuedMessageReader, seat: string, limit: number): QueuedListing {
+export function listQueued(reader: QueuedMessageReader, seat: string, limit: number, nowMs: number = Date.now()): QueuedListing {
   const { rows, total } = reader.openRowsFor(seat, limit);
   const headRow = rows[0];
   const head = headRow
@@ -94,6 +96,8 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
         pauseReason: parseMessagePauseReason(row.pauseReason),
         head,
       });
+      const recordedMs = row.recordedAt.at !== null ? Date.parse(row.recordedAt.at) : NaN;
+      const ageMs = Number.isFinite(recordedMs) ? Math.max(0, nowMs - recordedMs) : undefined;
       return {
         ...row,
         recordedAt: row.recordedAt.text,
@@ -102,6 +106,7 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
         bodyBytes: Buffer.byteLength(body, "utf8"),
         endpointLost: endpointLost(row.lastRefusal),
         ...(waitReason !== null ? { waitReason } : {}),
+        ...(ageMs !== undefined ? { ageMs } : {}),
       };
     }),
   };

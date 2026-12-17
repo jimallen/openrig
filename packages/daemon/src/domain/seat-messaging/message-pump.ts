@@ -610,16 +610,16 @@ export class MessagePump {
       const { id } = row;
       if (result.kind === "sent") {
         if (result.carried && !result.carried.includes(id)) this.deps.store.releaseClaim(id);
-        else this.deps.store.recordSent(id, result.delivery, row.state === "accepted" && row.attempts === 0 && row.pauseReason === null && row.partsDone === 0);
+        else this.deps.store.recordSent(id, result.delivery, row.state === "accepted" && row.attempts === 0 && row.pauseReason === null && row.partsDone === 0, result.pauseReason);
       } else if (result.kind === "refused") {
         if (result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) this.deps.store.recordUnknown(id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
         else this.deps.store.recordRefusal(id, result.reason);
       }
-      // What only a person on the far host can change is asked again at the cap, not every recheck.
+      // What only a person on the far host can change — or a message already held in a seat's native queue — is asked again at the cap, not every recheck.
       else {
         if (result.writeUncertain) this.deps.store.markPathUncertain(id);
         let delayMs = this.timing.pauseRecheckMs;
-        if (result.reason === "far_not_gated") {
+        if (result.reason === "far_not_gated" || result.reason === "native_queued") {
           const cap = this.timing.backoffMs.at(-1);
           if (cap === undefined) throw new Error("timing.backoffMs must not be empty");
           delayMs = cap;

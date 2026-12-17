@@ -196,7 +196,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const res = await f.get("/api/seat/queued/worker%40test");
     const c1 = must(objectsOf(res.body["items"], "items").find((i) => i["id"] === "c1"));
     expect([c1["recordedAt"], c1["nextAttemptAt"]]).toEqual(["2026-05-04 01:00:00", "2026-05-04 01:05:00"]);
-    expect(Object.keys(c1)).toEqual(["id", "sender", "recordedAt", "state", "attempts", "lane", "pauseReason", "lastRefusal", "nextAttemptAt", "previousOccupant", "redeliveryOf", "preview", "bodyBytes", "endpointLost", "waitReason"]);
+    expect(Object.keys(c1)).toEqual(["id", "sender", "recordedAt", "state", "attempts", "lane", "pauseReason", "lastRefusal", "nextAttemptAt", "previousOccupant", "redeliveryOf", "preview", "bodyBytes", "endpointLost", "waitReason", "ageMs"]);
     expect(c1["waitReason"]).toEqual({ kind: "behind_head", headId: "s1", headPauseReason: null });
     f.db.close();
   });

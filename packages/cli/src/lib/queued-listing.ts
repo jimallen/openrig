@@ -22,6 +22,7 @@ export interface QueuedItemView {
   redeliveryOf?: string | null;
   preview: string;
   bodyBytes?: number;
+  ageMs?: number;
 }
 
 export interface QueuedListingView {
@@ -32,10 +33,27 @@ export interface QueuedListingView {
   items: QueuedItemView[];
 }
 
-function why(item: QueuedItemView): string {
+function formatQueuedAge(item: QueuedItemView, nowMs: number): string | null {
+  const ageMs = item.ageMs !== undefined && Number.isFinite(item.ageMs)
+    ? Math.max(0, item.ageMs)
+    : (() => {
+        const ms = Date.parse(item.recordedAt);
+        return Number.isFinite(ms) ? Math.max(0, nowMs - ms) : null;
+      })();
+  if (ageMs === null) return null;
+  const minutes = Math.floor(ageMs / 60_000);
+  if (minutes < 1) return "<1m";
+  return minutes < 120 ? `${String(minutes)}m` : `${String(Math.floor(minutes / 60))}h${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function why(item: QueuedItemView, nowMs: number): string {
   const binding = item.farBindingMode === "far_unbound" ? ", far_unbound (remote node not verified)" : "";
   // workspaces-7w59: a long message with no socket also says why the socket would not take it.
   if (item.pauseReason === "long_no_socket" && item.lastRefusal) return `${binding}, paused: ${item.pauseReason} (socket: ${item.lastRefusal})${item.endpointLost ? ", endpoint lost" : ""}`;
+  if (item.pauseReason === "native_queued") {
+    const age = formatQueuedAge(item, nowMs);
+    return `${binding}, paused: native_queued (held in seat's native queue${age ? `, ${age}` : ""})`;
+  }
   if (item.pauseReason) return `${binding}, paused: ${item.pauseReason}`;
   if (item.waitReason?.kind === "behind_head") {
     const headWhy = item.waitReason.headPauseReason ? ` (${item.waitReason.headPauseReason})` : "";
@@ -51,7 +69,7 @@ function label(item: QueuedItemView): string {
   return "";
 }
 
-export function formatQueuedListing(view: QueuedListingView): string[] {
+export function formatQueuedListing(view: QueuedListingView, nowMs: number = Date.now()): string[] {
   const items = Array.isArray(view.items) ? view.items : [];
   // An empty list from a name this host does not know is not "nothing queued": the name may be wrong, so it says so.
   const unknown = view.knownSeat === false ? " (seat unknown on this host)" : "";
@@ -62,7 +80,7 @@ export function formatQueuedListing(view: QueuedListingView): string[] {
   }
   const lines = [`${view.seat}${unknown}: ${String(view.total)} queued, in delivery order (the first goes next)`];
   for (const item of items) {
-    lines.push(`  ${item.id}  from ${item.sender}  ${item.recordedAt}  ${item.state}, ${String(item.attempts)} attempt(s)${why(item)}${label(item)}`);
+    lines.push(`  ${item.id}  from ${item.sender}  ${item.recordedAt}  ${item.state}, ${String(item.attempts)} attempt(s)${why(item, nowMs)}${label(item)}`);
     lines.push(`    ${item.preview}`);
   }
   if (view.total > items.length) lines.push(`Showing ${String(items.length)} of ${String(view.total)}; pass --limit to see more.`);

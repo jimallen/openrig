@@ -260,7 +260,7 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
   });
 
   it("pure domain value helpers preserve all 17 existing pause reasons, reject unknown strings, and format wait reasons", () => {
-    expect(MESSAGE_PAUSE_REASONS).toHaveLength(17);
+    expect(MESSAGE_PAUSE_REASONS).toHaveLength(18);
     for (const reason of MESSAGE_PAUSE_REASONS) {
       expect(parseMessagePauseReason(reason)).toBe(reason);
     }

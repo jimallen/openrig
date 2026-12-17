@@ -432,6 +432,7 @@ function parseQueuedListingView(raw: unknown): QueuedListingView | null {
     if (entry["previousOccupant"] === null || typeof entry["previousOccupant"] === "string") item.previousOccupant = entry["previousOccupant"];
     if (entry["redeliveryOf"] === null || typeof entry["redeliveryOf"] === "string") item.redeliveryOf = entry["redeliveryOf"];
     if (typeof entry["bodyBytes"] === "number") item.bodyBytes = entry["bodyBytes"];
+    if (typeof entry["ageMs"] === "number") item.ageMs = entry["ageMs"];
     items.push(item);
   }
   return {
