@@ -19,10 +19,15 @@ export type EffortResolution =
   | { choice: null; authored: string; effective: string; source: "authored" }
   | { choice: null; authored: null; effective: null; source: "runtime_default" };
 
+function nonEmptyTrimmed(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : null;
+}
+
 /** The one resolver every managed continuation (fresh, successor, in-place restart) reads. */
 export function resolveSeatEffort(node: { effort?: string | null; effortChoice?: string | null }): EffortResolution {
-  const choice = node.effortChoice?.trim() || null;
-  const authored = node.effort?.trim() || null;
+  const choice = nonEmptyTrimmed(node.effortChoice);
+  const authored = nonEmptyTrimmed(node.effort);
   if (choice) return { choice, authored, effective: choice, source: "seat_choice" };
   if (authored) return { choice: null, authored, effective: authored, source: "authored" };
   return { choice: null, authored: null, effective: null, source: "runtime_default" };
@@ -51,7 +56,7 @@ export const UNDECIDED_EFFORT_PRECEDENCE: EffortPrecedenceRule = {
   decided: false,
   detail: "Precedence between a seat's saved effort and an older snapshot or a spec refresh is the founder's open decision; until then each keeps its earlier behaviour and nothing deletes the saved choice.",
   restoreLaunchEffort({ snapshot, live }) {
-    const effort = snapshot.effort?.trim() || null;
+    const effort = nonEmptyTrimmed(snapshot.effort);
     if (!live?.choice || live.choice === effort) return { effort };
     return {
       effort,
@@ -79,8 +84,8 @@ export const LATEST_WINS_EFFORT_PRECEDENCE: EffortPrecedenceRule = {
   decided: true,
   detail: "A seat's latest explicit effort choice sticks until cleared, through reboots, team restarts, restores and spec refreshes; clearing returns to the spec's authored effort or the runtime default. No restore option picks older settings, so every restore keeps the choice.",
   restoreLaunchEffort({ snapshot, live }) {
-    const snapshotChoice = snapshot.effortChoice?.trim() || null;
-    const snapshotEffort = snapshot.effort?.trim() || null;
+    const snapshotChoice = nonEmptyTrimmed(snapshot.effortChoice);
+    const snapshotEffort = nonEmptyTrimmed(snapshot.effort);
     if (!live) return { effort: snapshotChoice ?? snapshotEffort };
     if (!live.choice) return { effort: snapshotEffort };
     const held = snapshotChoice ?? snapshotEffort;

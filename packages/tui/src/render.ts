@@ -175,9 +175,13 @@ function runtimeShort(runtime: string): string {
   return runtime.slice(0, 2) || "—";
 }
 
+function nonEmpty(value: string | null | undefined): string | undefined {
+  return value !== null && value !== undefined && value.length > 0 ? value : undefined;
+}
+
 /** Tables optimize for glance width; details retain the canonical model id. */
 function tableModel(model: string | null | undefined): string {
-  return model?.replace(/^claude-/i, "") || "—";
+  return nonEmpty(model?.replace(/^claude-/i, "")) ?? "—";
 }
 
 function contextCompact(value: number | null, narrow: boolean): string {
@@ -272,7 +276,7 @@ function queueFacts(snap: FleetSnapshot, session: string | null | undefined): { 
   const work = damaged && !slice ? "unknown" : slice?.match(/^OPR(?:\.\d+){3}\.(\d+)$/)?.[1]
     ? `S${slice.slice(slice.lastIndexOf(".") + 1)}`
     : slice ?? "—";
-  const summary = primary.row.summary?.trim() || primary.row.body.split("\n").find((line) => line.trim())?.trim() || primary.row.qitemId;
+  const summary = nonEmpty(primary.row.summary?.trim()) ?? primary.row.body.split("\n").find((line) => line.trim())?.trim() ?? primary.row.qitemId;
   const now = `${damaged ? `${damaged} · ` : ""}${primary.role === "working" ? summary : `${primary.role} · ${summary}`}`;
   return { count: rows.length, work, now };
 }
@@ -333,7 +337,7 @@ function rowsForAgent(session: string, sources: FleetSnapshot["attention"][]): F
 function workRows(rows: FleetSnapshot["attention"], width: number, incomplete = false): ContentLine[] {
   if (rows.length === 0) return [fieldLine({ label: "rows", value: incomplete ? "not in sample; work unknown" : "none in the served bounded lists" })];
   return rows.flatMap((row) => {
-    const summary = row.summary?.trim() || row.body.split("\n").find((line) => line.trim())?.trim() || "no summary served";
+    const summary = nonEmpty(row.summary?.trim()) ?? row.body.split("\n").find((line) => line.trim())?.trim() ?? "no summary served";
     const damaged = damagedPhrase(row);
     return [
       ...wrapDetailValue("qitem", `${row.qitemId} · ${row.state}`, width),
@@ -482,7 +486,7 @@ function agentDetailLines(
       },
       { title: `UP NEXT · ${String(pending)}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
       // workspaces-0xml (verify-screen3): the count follows the rows: a hold is one thing to answer, as a blocked launch is
-      { title: `NEEDS YOU · ${String(needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? agent.activity?.needsInput?.count || 1 : 0))}`, lines: needsRows },
+      { title: `NEEDS YOU · ${String(needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? ((agent.activity?.needsInput?.count ?? 0) > 0 ? agent.activity?.needsInput?.count ?? 1 : 1) : 0))}`, lines: needsRows },
       ...(recentRows.length ? [{ title: "RECENTLY FINISHED · bounded window", lines: workRows(recentRows, contentWidth) }] : []),
       {
         title: "SEAT",
@@ -546,10 +550,10 @@ function queueRows(snap: FleetSnapshot): FleetSnapshot["attention"] {
 
 function recentWorkText(snap: FleetSnapshot, row: RecentTransitionSnap): string {
   const qitem = queueRows(snap).find((candidate) => candidate.qitemId === row.qitemId);
-  const work = qitem?.summary?.trim() || qitem?.body.split("\n").find((line) => line.trim())?.trim();
+  const work = nonEmpty(qitem?.summary?.trim()) ?? qitem?.body.split("\n").find((line) => line.trim())?.trim();
   // The recent row carries its own marker (the item may be older than any queue lane the snapshot holds), so either one marks it.
   const damaged = damagedPhrase(qitem) || damagedPhrase(row);
-  return `${damaged ? `${damaged} · ` : ""}${row.summary?.trim() || work || "no work served"}`;
+  return `${damaged ? `${damaged} · ` : ""}${nonEmpty(row.summary?.trim()) ?? nonEmpty(work) ?? "no work served"}`;
 }
 
 function agentDrillForSession(snap: FleetSnapshot, session: string): Action | undefined {
@@ -1380,8 +1384,8 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     const spec = selected?.type === "drill" && selected.resource === "spec" ? findSpec(snap, selected.name, selected.specKind) : null;
     if (spec) {
       lines.push({ text: `${spec.name} · ${spec.kind} · ${sourceProvenance(spec)}` });
-      lines.push({ text: "" }, { text: spec.description?.trim() || "Purpose not declared in the available source." });
-      if (spec.kind === "rig") lines.push(fieldLine({ label: "contents", value: `${count(spec.pods?.length ?? 0, "pod")} · ${count(spec.pods?.reduce((n, p) => n + p.members.length, 0) ?? spec.legacyNodes?.length ?? 0, "member")} · ${spec.agentRefs?.join(", ") || "no member references served"}` }));
+      lines.push({ text: "" }, { text: nonEmpty(spec.description?.trim()) ?? "Purpose not declared in the available source." });
+      if (spec.kind === "rig") lines.push(fieldLine({ label: "contents", value: `${count(spec.pods?.length ?? 0, "pod")} · ${count(spec.pods?.reduce((n, p) => n + p.members.length, 0) ?? spec.legacyNodes?.length ?? 0, "member")} · ${nonEmpty(spec.agentRefs?.join(", ")) ?? "no member references served"}` }));
       else if (spec.kind === "agent") lines.push(fieldLine({ label: "contents", value: `${spec.runtime ?? "runtime not declared"} · ${count((spec.skills ?? []).length, "skill")} · ${count((spec.startupFiles ?? []).length, "startup file")}` }));
       else lines.push(fieldLine({ label: "contents", value: `${spec.rolesCount == null ? "unknown roles" : count(spec.rolesCount, "role")} · ${spec.stepsCount == null ? "unknown steps" : count(spec.stepsCount, "step")}` }));
       lines.push({ text: "" }, listItem("Read details · Enter", { type: "drill", resource: "spec", name: spec.name, specKind: spec.kind }), ...specSourceLines(spec, snap));

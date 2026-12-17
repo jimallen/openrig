@@ -481,7 +481,8 @@ export class SeatHandoverService {
       }
     }
 
-    const operator = input.operator?.trim() || null;
+    const trimmedOperator = input.operator?.trim();
+    const operator = trimmedOperator !== undefined && trimmedOperator.length > 0 ? trimmedOperator : null;
 
     // Already-created successor: route straight through the discovered->commit
     // path with nothing to unwind (byte-identical to the shipped behavior).
@@ -761,8 +762,10 @@ export class SeatHandoverService {
         let sourceOutcome: SeatHandoverMutationResult["sourceOutcome"];
         // A fork's own id is never its parent's (the fork source) or the retiring occupant's; either answer
         // from the launch-time capture is treated as not captured.
-        const launchedId = launch.resumeToken?.trim() || null;
-        const retireeId = this.sessionRecords.resumeTokenOf(latestSession.id)?.trim() || null;
+        const trimmedLaunch = launch.resumeToken?.trim();
+        const launchedId = trimmedLaunch !== undefined && trimmedLaunch.length > 0 ? trimmedLaunch : null;
+        const trimmedRetiree = this.sessionRecords.resumeTokenOf(latestSession.id)?.trim();
+        const retireeId = trimmedRetiree !== undefined && trimmedRetiree.length > 0 ? trimmedRetiree : null;
         const forkOwnId = forkSource && launchedId && launchedId !== forkSource.value && launchedId !== retireeId ? launchedId : null;
         const launchToken = forkSource
           ? (forkOwnId ? { token: forkOwnId, resumeType: launch.resumeType } : null)

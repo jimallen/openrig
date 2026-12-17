@@ -42,11 +42,13 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
     });
   }
 
+  const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+
   app.get("/usage/series", (c) => {
-    const seat = c.req.query("seat") || undefined;
+    const seat = nonEmpty(c.req.query("seat"));
     const lane = c.req.query("lane");
-    const rawSince = c.req.query("since") || undefined;
-    const rawUntil = c.req.query("until") || undefined;
+    const rawSince = nonEmpty(c.req.query("since"));
+    const rawUntil = nonEmpty(c.req.query("until"));
     const sinceIso = rawSince ? timeTextOf(rawSince) : undefined;
     const untilIso = rawUntil ? timeTextOf(rawUntil) : undefined;
     const limitRaw = c.req.query("limit");
@@ -76,7 +78,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
 
   // OPR.0.7.0.2: what each seat's harness reports about cost, labelled; absent and stale stay visible.
   app.get("/usage/cost", (c) => {
-    const seat = c.req.query("seat") || undefined;
+    const seat = nonEmpty(c.req.query("seat"));
     try {
       return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), { nowIso: now(), seatSession: seat }));
     } catch {

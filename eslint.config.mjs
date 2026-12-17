@@ -5138,6 +5138,40 @@ export const DOT_NOTATION_TEST_FILES = [
   "packages/daemon/test/zylv-committed-wake-node.test.ts",
   "packages/daemon/test/zylv-native-committed-wake.test.ts",
 ];
+/** Monotone positive scope for @typescript-eslint/prefer-nullish-coalescing (workspaces-oi4t.23.99+). */
+export const PREFER_NULLISH_COALESCING_FILES = [
+  // workspaces-oi4t.23.99
+  "packages/cli/src/commands/daemon.ts",
+  "packages/cli/src/commands/ps.ts",
+  "packages/cli/src/commands/queue.ts",
+  "packages/cli/src/commands/send.ts",
+  "packages/cli/src/commands/up.ts",
+  "packages/cli/src/config-store.ts",
+  "packages/cli/src/daemon-lifecycle.ts",
+  "packages/daemon/src/adapters/codex-runtime-adapter.ts",
+  "packages/daemon/src/adapters/hc-client.ts",
+  "packages/daemon/src/adapters/hc-identity.ts",
+  "packages/daemon/src/adapters/runner-pane-io.ts",
+  "packages/daemon/src/adapters/sqlite-mission-control-audit-search.ts",
+  "packages/daemon/src/adapters/sqlite-session-records.ts",
+  "packages/daemon/src/adapters/stub-runner.ts",
+  "packages/daemon/src/domain/gateway/slack/message.ts",
+  "packages/daemon/src/domain/network/bind-plan.ts",
+  "packages/daemon/src/domain/seat-effort.ts",
+  "packages/daemon/src/domain/seat-handover-service.ts",
+  "packages/daemon/src/domain/steering/steering-composer.ts",
+  "packages/daemon/src/routes/attention.ts",
+  "packages/daemon/src/routes/bundles.ts",
+  "packages/daemon/src/routes/mission-control.ts",
+  "packages/daemon/src/routes/projects.ts",
+  "packages/daemon/src/routes/queue.ts",
+  "packages/daemon/src/routes/stream.ts",
+  "packages/daemon/src/routes/telemetry.ts",
+  "packages/daemon/src/startup.ts",
+  "packages/daemon/test/private-instance-account-core.test.ts",
+  "packages/daemon/test/refocus-context-ref.test.ts",
+  "packages/tui/src/render.ts",
+];
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -5309,6 +5343,13 @@ export default defineConfig(
         allowPrivateClassPropertyAccess: true,
         allowProtectedClassPropertyAccess: true,
       }],
+    },
+  },
+  {
+    name: "openrig/prefer-nullish-coalescing",
+    files: PREFER_NULLISH_COALESCING_FILES,
+    rules: {
+      "@typescript-eslint/prefer-nullish-coalescing": "error",
     },
   },
 );

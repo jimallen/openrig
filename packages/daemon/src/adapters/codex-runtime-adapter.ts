@@ -764,7 +764,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       kernelAuthority: binding.kernelAuthority,
       teamPermissionDefault: binding.teamPermissionDefault,
       nonInterruptive: binding.nonInterruptive,
-      codexProfile: profile || null,
+      codexProfile: profile !== undefined && profile.length > 0 ? profile : null,
     });
     const teamWorkspaceRoots = permissionPosture.codexWorkspaceRootsGrant
       ? codexTeamWorkspaceRoots(this.prepareTeamWorkspace, name)
@@ -838,7 +838,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     if (!codexSocketPathFits(sock, process.platform)) return paste("socket_path_too_long");
     if (!socket.files.secureSeatHome(home)) return paste("seat_home_unsafe");
     if (!socket.files.prepareRunFolder(home)) return paste("run_folder_unsafe");
-    const decision = codexPostureDecision(prepared.profile || null, process.env, binding.launchPosture);
+    const decision = codexPostureDecision(prepared.profile !== undefined && prepared.profile.length > 0 ? prepared.profile : null, process.env, binding.launchPosture);
     const profile = codexSeatProfile({
       decision, namedProfileText: decision.profile ? socket.files.readNamedProfile(home, decision.profile) : null,
       writableRoots: [...writableRoots], networkAccess: prepared.networkArg !== "",
@@ -1877,7 +1877,8 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
   };
-  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (process.env["CODEX_HOME"] || "~/.codex"));
+  const envCodexHome = process.env["CODEX_HOME"];
+  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (envCodexHome !== undefined && envCodexHome.length > 0 ? envCodexHome : "~/.codex"));
 }
 
 // Exported for unit test (B12-T): the REAL async sampling path — the anti-vacuity test drives

@@ -459,7 +459,7 @@ function parsePsControls(opts: PsCliOptions): ParsedPsControls | { error: string
     // looked like it worked — fail loudly and state the node-only scope. Remote
     // paths (--host/--all-hosts/--hosts) FORWARD --active to the remote, which
     // applies (and re-validates) it there, so they are exempt from the local gate.
-    const isRemote = !!(opts.host || opts.allHosts || opts.hosts);
+    const isRemote = Boolean(opts.host) || Boolean(opts.allHosts) || Boolean(opts.hosts);
     if (!opts.nodes && !isRemote) {
       return {
         error:
@@ -583,7 +583,7 @@ function fanOutNodesError(): string {
  * Returns the teaching error text, or null when the invocation is valid.
  */
 export function validatePsLadder(opts: PsCliOptions, callerRig: string | undefined): string | null {
-  const isFanOut = !!(opts.allHosts || opts.hosts);
+  const isFanOut = Boolean(opts.allHosts) || Boolean(opts.hosts);
 
   // SWEEP-b (shape f2576102) — `--session` is a --nodes filter; on the rig tier it was
   // accepted-and-dropped (silent all-rigs listing). Reject with the valid form taught.
@@ -1015,7 +1015,7 @@ Exit codes:
       if (!opts.allHosts && !opts.hosts) opts.host = resolveEffectiveHost(opts.host);
       if (opts.verbose) opts.full = true;
       if (opts.running) opts.active = true;
-      const isRemote = !!(opts.host || opts.allHosts || opts.hosts);
+      const isRemote = Boolean(opts.host) || Boolean(opts.allHosts) || Boolean(opts.hosts);
       // OPR.0.4.4.21 FR-1: the rig tier is consolidated ALL-ACTIVE-RIGS by
       // default (the current-rig-only default is RETIRED — it hid running
       // rigs from the operator's field of view). The session-rig default

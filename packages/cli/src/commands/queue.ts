@@ -1708,7 +1708,7 @@ Examples:
         process.exitCode = 1;
         return;
       }
-      const hasExplicitScope = !!(opts.destination || opts.source || opts.owned);
+      const hasExplicitScope = Boolean(opts.destination) || Boolean(opts.source) || Boolean(opts.owned);
 
       if (opts.owned && sessionName) {
         params.set("destinationSession", sessionName);
@@ -1734,12 +1734,12 @@ Examples:
       if (opts.limit) params.set("limit", String(opts.limit));
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/list?${params.toString()}`);
-        const useJson = opts.json || opts.o === "json";
+        const useJson = Boolean(opts.json) || opts.o === "json";
         printListResult(useJson, res.data, res.status, "queue item");
         if (!useJson && isDaemonResponseOk(res)) {
           for (const line of formatPriorSeatListLabels(res.data)) console.log(line);
         }
-      }, { json: opts.json || opts.o === "json" });
+      }, { json: Boolean(opts.json) || opts.o === "json" });
     });
 
   cmd

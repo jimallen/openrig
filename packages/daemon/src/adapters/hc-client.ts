@@ -60,14 +60,18 @@ export function resolveHcSocket(env: NodeJS.ProcessEnv = process.env, home?: str
  * link's parent is. A guard asks osResolvedPath about this spelling, never about the joined one. resolveHcSocket is this, normalized
  * (HC_SOCKET is returned as given by both).
  */
+function nonEmpty(value: string | undefined): string | undefined {
+  return value !== undefined && value.length > 0 ? value : undefined;
+}
+
 export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: string): string {
   if (env["HC_SOCKET"]) return env["HC_SOCKET"];
-  const session = env["HC_SESSION"] || "default";
+  const session = nonEmpty(env["HC_SESSION"]) ?? "default";
   if (env["XDG_RUNTIME_DIR"]) return `${env["XDG_RUNTIME_DIR"]}/herdr-core/${hcSocketFileName(session)}`;
   // The env names the location or there is none (OF-199): os.homedir() reads the passwd entry when HOME is unset, which is the
   // account's real home, so a daemon started without a HOME joined the account's real core. An empty value is no value.
-  const homeDir = home || env["HOME"];
-  const base = env["XDG_STATE_HOME"] || (homeDir ? `${homeDir}/.local/state` : "");
+  const homeDir = nonEmpty(home) ?? nonEmpty(env["HOME"]);
+  const base = nonEmpty(env["XDG_STATE_HOME"]) ?? (homeDir ? `${homeDir}/.local/state` : "");
   if (!base) throw new HcUnavailableError("refusing to resolve an hc socket: none of HC_SOCKET, XDG_RUNTIME_DIR, XDG_STATE_HOME or HOME is set, so there is no named location (the account's home is not assumed)");
   return `${base}/herdr-core/${session}/${hcSocketFileName(session)}`;
 }
@@ -77,10 +81,10 @@ export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: st
  *  with hc 0.1.18: the file holds `{ id, name, machine_id }`, its `id` is the one `hello` answers with, it stays the same across
  *  restarts of that state dir's core, and a core started with another state dir has another, even at the same socket. */
 export function hcCoreIdentityFile(env: NodeJS.ProcessEnv = process.env, home?: string): string | null {
-  const homeDir = home || env["HOME"];
-  const base = env["XDG_STATE_HOME"] || (homeDir ? join(homeDir, ".local", "state") : "");
+  const homeDir = nonEmpty(home) ?? nonEmpty(env["HOME"]);
+  const base = nonEmpty(env["XDG_STATE_HOME"]) ?? (homeDir ? join(homeDir, ".local", "state") : "");
   if (!base) return null;
-  const session = env["HC_SESSION"] || "default";
+  const session = nonEmpty(env["HC_SESSION"]) ?? "default";
   return join(base, "herdr-core", session, "core.json");
 }
 
@@ -233,7 +237,7 @@ function hostRuntimeWithOtherState(env: NodeJS.ProcessEnv, platform: NodeJS.Plat
   }
   if (!inHost) return null;
   const accountState = resolve(account.home, ".local", "state");
-  const state = resolve(env["XDG_STATE_HOME"] || join(env["HOME"] || account.home, ".local", "state"));
+  const state = resolve(nonEmpty(env["XDG_STATE_HOME"]) ?? join(nonEmpty(env["HOME"]) ?? account.home, ".local", "state"));
   if (state === accountState) return null;
   return `refusing to start an hc core: it names the host's runtime dir (${hostRuntime}) but its state dir is ${state}, not the account's (${accountState}). `
     + "A core with another state dir in the host's runtime dir adopts the host's holders and ends the programs its own registry does not know. "

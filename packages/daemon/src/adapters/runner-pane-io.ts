@@ -259,16 +259,20 @@ export function createRunnerInput(
 /** Where a runner posts activity: OPENRIG_URL (or OPENRIG_HOST/OPENRIG_PORT), falling back to `<OPENRIG_HOME>/activity-endpoint.json`.
  *  Null when there is none. No token (workspaces-06u5 D3): the daemon trusts a report by the address it came from. */
 export function resolveActivityEndpoint(env: NodeJS.ProcessEnv): { baseUrl: string } | null {
-  let baseUrl = env["OPENRIG_URL"]?.trim() || null;
+  const nonEmptyTrimmed = (v: string | undefined): string | undefined => {
+    const trimmed = v?.trim();
+    return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+  };
+  let baseUrl = nonEmptyTrimmed(env["OPENRIG_URL"]) ?? null;
   if (!baseUrl && env["OPENRIG_PORT"]) {
     // workspaces-06u5: with no OPENRIG_HOST, the daemon on this host listens on its tailnet address (none yet: no URL).
-    const rawHost = env["OPENRIG_HOST"]?.trim() || tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
+    const rawHost = nonEmptyTrimmed(env["OPENRIG_HOST"]) ?? tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
     if (rawHost) baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env["OPENRIG_PORT"].trim()}`;
   }
   if (!baseUrl) {
     // workspaces-o9o.151: the file is read under the credential rule; absent, malformed or refused gives nothing, and activity
     // POSTs no-op (the sidecar + mirror still work).
-    const home = env["OPENRIG_HOME"]?.trim() || nodePath.join(process.env["HOME"] ?? "", ".openrig");
+    const home = nonEmptyTrimmed(env["OPENRIG_HOME"]) ?? nodePath.join(process.env["HOME"] ?? "", ".openrig");
     const fallback = readActivityEndpointFallback(home);
     if (!baseUrl && fallback.baseUrl !== undefined) baseUrl = fallback.baseUrl;
   }

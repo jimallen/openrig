@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
+import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -2621,6 +2621,62 @@ test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected i
     { filePath: testProbeFile },
   );
   assert.ok(!testPrivateRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must allow private bracket access in test`);
+});
+test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 30);
+  const slice_workspaces_oi4t_23_99_files = [
+    "packages/cli/src/commands/daemon.ts",
+    "packages/cli/src/commands/ps.ts",
+    "packages/cli/src/commands/queue.ts",
+    "packages/cli/src/commands/send.ts",
+    "packages/cli/src/commands/up.ts",
+    "packages/cli/src/config-store.ts",
+    "packages/cli/src/daemon-lifecycle.ts",
+    "packages/daemon/src/adapters/codex-runtime-adapter.ts",
+    "packages/daemon/src/adapters/hc-client.ts",
+    "packages/daemon/src/adapters/hc-identity.ts",
+    "packages/daemon/src/adapters/runner-pane-io.ts",
+    "packages/daemon/src/adapters/sqlite-mission-control-audit-search.ts",
+    "packages/daemon/src/adapters/sqlite-session-records.ts",
+    "packages/daemon/src/adapters/stub-runner.ts",
+    "packages/daemon/src/domain/gateway/slack/message.ts",
+    "packages/daemon/src/domain/network/bind-plan.ts",
+    "packages/daemon/src/domain/seat-effort.ts",
+    "packages/daemon/src/domain/seat-handover-service.ts",
+    "packages/daemon/src/domain/steering/steering-composer.ts",
+    "packages/daemon/src/routes/attention.ts",
+    "packages/daemon/src/routes/bundles.ts",
+    "packages/daemon/src/routes/mission-control.ts",
+    "packages/daemon/src/routes/projects.ts",
+    "packages/daemon/src/routes/queue.ts",
+    "packages/daemon/src/routes/stream.ts",
+    "packages/daemon/src/routes/telemetry.ts",
+    "packages/daemon/src/startup.ts",
+    "packages/daemon/test/private-instance-account-core.test.ts",
+    "packages/daemon/test/refocus-context-ref.test.ts",
+    "packages/tui/src/render.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_99_files) {
+    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.99 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
+  }
+  for (const rel of PREFER_NULLISH_COALESCING_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, PREFER_NULLISH_COALESCING_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tPncProbe(x: { a: number } | undefined, y: { a: number }): { a: number } { return x || y; }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on logical-or fallback for nullable object`,
+  );
 });
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";

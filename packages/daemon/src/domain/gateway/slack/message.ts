@@ -351,7 +351,8 @@ export function buildGateContextLine(tags: readonly string[], instanceOnly = fal
 /** Pure, deterministic rendering. Queue metadata stays in the durable request;
  * the human sees one subject, complete body and one sender attribution. */
 export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): SlackMessagePayload {
-  const summary = inert(String(q.summary || "(no summary)"));
+  const nonEmpty = (v: string | null | undefined): string | undefined => (v !== null && v !== undefined && v.length > 0 ? v : undefined);
+  const summary = inert(String(nonEmpty(q.summary) ?? "(no summary)"));
   // #1013 — a gate parked on a human renders from the structured fields: the headline IS
   // the ask (gate.summary) and the evidenceRef rides the evidence link/media path. When
   // that path won't carry it (a local path, not an https ref), the body falls to a single
@@ -374,10 +375,10 @@ export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): S
     ? (!gateEvidence || gateEvidenceCarried
       ? ""
       : bounded(`Evidence: ${inert(gateEvidence)}`, SLACK_SECTION_CAP, "body"))
-    : bounded(inert(String(q.body || "")), SLACK_SECTION_CAP, "body");
+    : bounded(inert(String(q.body ?? "")), SLACK_SECTION_CAP, "body");
   const mention = opts.mentionUserId ? `<@${opts.mentionUserId}> :rotating_light: ` : "";
   const headline = bounded(`${mention}*${summary}*`, SLACK_SECTION_CAP, "subject");
-  const attr = bounded(`from ${inert(opts.attribution?.session || opts.sourceLabel)}`, 2000, "sender");
+  const attr = bounded(`from ${inert(nonEmpty(opts.attribution?.session) ?? opts.sourceLabel)}`, 2000, "sender");
   const imageBlocks = buildImageBlocks(opts.mediaRefs);
   const attachmentText = imageBlocks.map((b) => `Image: ${(b as { alt_text: string }).alt_text}`).join("\n");
   const evidence = buildEvidenceLink(opts.evidenceLink);
