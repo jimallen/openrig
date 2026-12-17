@@ -4071,6 +4071,11 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/test/claude-rig-body-guard-launch.test.ts",
   "packages/daemon/test/hc-core-pin-calls.test.ts",
   "packages/daemon/test/pi-runtime-adapter.test.ts",
+  // daemon_test cohort 2/5 slice 2/2 (workspaces-oi4t.23.186)
+  "packages/daemon/test/worktree-sweep-weaq.test.ts",
+  "packages/daemon/test/claude-resume-rotation-restore.test.ts",
+  "packages/daemon/test/codex-daemon-optout.test.ts",
+  "packages/daemon/test/hc-connect-core.real.test.ts",
 ];
 
 export default defineConfig(
