@@ -30,7 +30,7 @@ try {
     outlive_parent: true,
   });
   process.stdout.write(`${JSON.stringify({ type: "ready", helper, pid: process.pid })}\n`);
-  setInterval(() => {}, 60_000);
+  setInterval(() => { return; }, 60_000);
 } catch (error) {
   process.stdout.write(`${JSON.stringify({ type: "error", helper, pid: process.pid, error: String(error) })}\n`);
   process.exitCode = 1;

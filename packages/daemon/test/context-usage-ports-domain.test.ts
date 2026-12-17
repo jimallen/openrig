@@ -12,7 +12,7 @@ const sample = { context_window: { used_percentage: 67, remaining_percentage: 33
 const sources: ContextUsageSources = {
   getSidecarPath: (session) => `fixture:${session}`,
   readSidecar: () => ({ ok: true, data: sample }),
-  invalidateOccupantSidecar: () => {},
+  invalidateOccupantSidecar: () => { return; },
   readCodexThread: () => ({ rolloutPath: "fixture:transcript" }),
   readLatestCodexTokenCount: () => ({ timestamp: timeTextOf("1970-01-02T00:00:00.000Z"), payload: { type: "token_count", info: { last_token_usage: { total_tokens: 50 }, model_context_window: 100 } } }),
 };

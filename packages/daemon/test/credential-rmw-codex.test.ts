@@ -35,7 +35,7 @@ beforeEach(() => {
   relay = path.join(tmp, "build", "activity-relay.cjs");
   fs.mkdirSync(path.dirname(relay), { recursive: true });
   fs.writeFileSync(relay, "// relay");
-  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
 });
 afterEach(() => { warn.mockRestore(); fs.rmSync(tmp, { recursive: true, force: true }); });
 

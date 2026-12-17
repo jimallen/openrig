@@ -373,7 +373,7 @@ it('registered cwd: manual route selects a self-ignoring map inside the launch w
 it('registered cwd: automatic monitor forwards the launch workspace and isolates sibling maps',async()=>{
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
  const usage={availability:'known' as const,fresh:true,usedPercentage:90};
- const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{}});
+ const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{ return; }});
  const candidate: EligibleSession={nodeId:mintNodeId('node-one'),rigId:mintRigId('rig-one'),logicalId:mintLogicalId('seat-one'),sessionId:'session-one',sessionName:mintSessionName(seat),runtime:'claude-code',resumeToken:null,cwd,startupStatus:'ready',status:'running',startupCompletedAt:null,bindingId:null,bindingAttachmentType:'tmux',bindingSession:null,bindingPane:null,bindingWindow:null,bindingUpdatedAt:null,generationUuid:null,startupEventSeq:null};
  const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, new InMemorySeats(), new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();

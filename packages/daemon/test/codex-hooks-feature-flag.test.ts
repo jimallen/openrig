@@ -34,7 +34,7 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,

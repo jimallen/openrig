@@ -34,7 +34,7 @@ function shelfHolding(memberText: string, manifestText: string = MANIFEST): Cont
       return memberText;
     },
     factsOf: () => ({ sizeBytes: memberText.length, modifiedMs: 5_000 }),
-    removePack: () => {},
+    removePack: () => { return; },
     sourceExists: () => false,
     entryAt: (path) => (path === ROOT || path === PACK_DIR ? "directory" : path === `${PACK_DIR}/a.md` ? "present" : "absent"),
     readSource: () => ({ kind: "failed", message: "missing" }),

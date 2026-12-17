@@ -98,7 +98,7 @@ describe("EventBus", () => {
 
   it("subscriber error does not break emitter or other subscribers", () => {
     const received: PersistedEvent[] = [];
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => { return; });
 
     bus.subscribe(() => {
       throw new Error("subscriber boom");

@@ -199,7 +199,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
         ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows);
     };
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: registry.sessionRecords, eventBus,
-      tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+      tmuxAdapter: tmux, listProcesses, sleep: async () => { await Promise.resolve(); } });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
     let wakeClassified: string | null = null;
     if (consumer === "send") await transport.send(name, "isolated rotation message");

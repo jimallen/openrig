@@ -22,4 +22,4 @@ if (hasProcFs()) {
   carrier = child.pid ?? 0;
 }
 process.stdout.write(`READY ${scaffold.root} ${String(server)} ${String(carrier)}\n`);
-setInterval(() => {}, 1000);
+setInterval(() => { return; }, 1000);

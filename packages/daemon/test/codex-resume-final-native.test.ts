@@ -58,7 +58,7 @@ async function finalObservation(output: string) {
       launchPath: `${bin}:/usr/bin:/bin`, codexHome: path.join(home, "private-codex"),
       // Preserve the default observation count; this tests classification at
       // the final read, not the wall-clock duration of the production timeout.
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const result = await resume.resume(mintSessionName("fixture"), "codex_id", "fixture-id", home);
     // A resume the poll accepts takes one more read after the settle window (OF-167). An attention outcome takes one more

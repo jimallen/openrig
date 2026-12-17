@@ -159,7 +159,7 @@ describe("writeGuardedClaudeState", () => {
 
   it("fails closed (writes nothing) when the file system cannot check for or write without following a link — a non-fatal reason, not a detected refusal", () => {
     const sp = path.join(dir(), ".claude.json");
-    const bare: GuardedStateFs = { mkdirp: () => {} };     // no lstat or guarded rewrite
+    const bare: GuardedStateFs = { mkdirp: () => { return; } };     // no lstat or guarded rewrite
     expect(writeGuardedClaudeState(bare, sp, { subject: "s", mutate: setTrue("x") }))
       .toEqual({ ok: false, refused: false, message: `${sp} was not written: this file system cannot check paths and perform a guarded atomic rewrite` });
     expect(fs.existsSync(sp)).toBe(false);

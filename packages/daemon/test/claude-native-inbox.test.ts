@@ -80,7 +80,7 @@ describe("native endpoint storage boundary", () => {
     const endpoints = new FakeNativeEndpoints();
     endpoints.put({ ...sampleEndpoint(), probeResult: "fail:exec_path_unresolved" });
     vi.spyOn(endpoints, "repairProbe").mockImplementation(() => { throw new Error("repair failed"); });
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       const f = make({ endpoints, enabled: () => true });
       expect(await f.inbox.eligibility(SEAT)).toMatchObject({ ok: false, reason: "probe_fail:exec_path_unresolved" });

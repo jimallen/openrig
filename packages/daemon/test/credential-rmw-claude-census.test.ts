@@ -31,7 +31,7 @@ beforeEach(() => {
   settings = path.join(cwd, ".claude", "settings.local.json");
   victim = path.join(tmp, "victim.json");
   fs.writeFileSync(victim, '{"keep":"me"}\n', { mode: 0o600 });
-  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
 });
 afterEach(() => { errors.mockRestore(); fs.rmSync(tmp, { recursive: true, force: true }); });
 

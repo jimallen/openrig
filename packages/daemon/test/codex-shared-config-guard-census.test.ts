@@ -175,7 +175,7 @@ beforeEach(() => {
   fs.writeFileSync(relay, "// relay");
   fragment = path.join(tmp, "fragment.toml");
   fs.writeFileSync(fragment, '[mcp_servers.exa]\nurl = "https://mcp.exa.ai/mcp"\n');
-  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
 });
 afterEach(() => { warn.mockRestore(); fs.rmSync(tmp, { recursive: true, force: true }); });
 

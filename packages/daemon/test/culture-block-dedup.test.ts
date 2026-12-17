@@ -96,7 +96,7 @@ function memoryFs(initial: Record<string, string> = {}): ManagedBlockMergeFsOps 
       throw new Error(`ENOENT: ${p}`);
     },
     writeFile: (p, c) => { store[p] = c; },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 

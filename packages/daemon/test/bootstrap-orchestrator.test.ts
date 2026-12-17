@@ -617,7 +617,7 @@ describe("BootstrapOrchestrator", () => {
             packageRefMap: {},
             manifest: stubOf<Awaited<ReturnType<NonNullable<BootstrapDeps["bundleSourceResolver"]>["resolve"]>>["manifest"]>({}),
           })),
-          cleanup: () => {},
+          cleanup: () => { return; },
         })
         : undefined;
       const orch = buildOrchestrator({ instantiator, bundleSourceResolver });

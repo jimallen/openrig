@@ -60,7 +60,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     const app = new Hono();
     app.use("/api/*", browserBoundary({
       webUiEnabled: true, hostName: () => "box-1.local",
-      discoverSelfNames: () => Promise.resolve([SELF]), warn: () => {},
+      discoverSelfNames: () => Promise.resolve([SELF]), warn: () => { return; },
       onDecision: (d) => decisions.push(d.code ?? d.outcome),
     }));
     app.get("/api/ping", (c) => { handled++; return c.json({ ok: true }); });

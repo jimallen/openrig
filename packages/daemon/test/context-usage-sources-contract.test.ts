@@ -13,7 +13,7 @@ const seat = sessionName("owner@rig");
 interface Fixture { source: ContextUsageSources; putCanonical(text: string): void; putLegacy(text: string): void; blockCanonical(): void; putCodex(lines: string): void; corruptCodex(): void; close(): void }
 const cases: [string, () => Fixture][] = [
   ["memory", () => { const source = new FakeContextUsageSources(); return { source, putCanonical: (text) => { source.putCanonical(seat, text); },
-    putLegacy: (text) => { source.putLegacy(seat, text); }, blockCanonical: () => { source.blockCanonical(seat); }, putCodex: (lines) => { source.putCodex("thread", lines); }, corruptCodex: () => { source.corruptCodex(); }, close: () => {} }; }],
+    putLegacy: (text) => { source.putLegacy(seat, text); }, blockCanonical: () => { source.blockCanonical(seat); }, putCodex: (lines) => { source.putCodex("thread", lines); }, corruptCodex: () => { source.corruptCodex(); }, close: () => { return; } }; }],
   ["node", () => {
     const root = mkdtempSync(join(tmpdir(), "context-source-contract-")); const codex = join(root, "codex");
     mkdirSync(join(root, "state", "context-usage"), { recursive: true }); mkdirSync(join(root, "context"), { recursive: true }); mkdirSync(codex, { recursive: true });

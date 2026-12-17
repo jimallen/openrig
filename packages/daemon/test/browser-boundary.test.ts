@@ -117,7 +117,7 @@ describe("discovery controls", () => {
   it("a timed-out lookup is bounded and never delays loopback/IP requests", async () => {
     vi.useFakeTimers();
     try {
-      const discoverSelfNames = vi.fn(() => new Promise<string[]>(() => {}));
+      const discoverSelfNames = vi.fn(() => new Promise<string[]>(() => { return; }));
       const g = guarded({ discoverSelfNames, discoveryTimeoutMs: 50 });
       const statuses: number[] = [];
       const local = Promise.all(["localhost:7433", "127.0.0.1:7433", "[::1]:7433", "192.168.1.5:7433"].map(async (host) => {

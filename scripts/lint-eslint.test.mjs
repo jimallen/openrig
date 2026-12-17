@@ -1200,7 +1200,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 546);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 576);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1861,6 +1861,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_191_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.191 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_192_files = [
+    "packages/daemon/test/bootstrap-orchestrator.test.ts",
+    "packages/daemon/test/browser-boundary-listener.test.ts",
+    "packages/daemon/test/browser-boundary.test.ts",
+    "packages/daemon/test/bundle-create-culture-guard.test.ts",
+    "packages/daemon/test/claude-conversation-rotation.test.ts",
+    "packages/daemon/test/claude-native-inbox.test.ts",
+    "packages/daemon/test/claude-resume-rotation-process-binding.test.ts",
+    "packages/daemon/test/claude-state-write.test.ts",
+    "packages/daemon/test/codex-config-credential.test.ts",
+    "packages/daemon/test/codex-hook-trust.test.ts",
+    "packages/daemon/test/codex-hooks-feature-flag.test.ts",
+    "packages/daemon/test/codex-profile-preflight.test.ts",
+    "packages/daemon/test/codex-resume-final-native.test.ts",
+    "packages/daemon/test/codex-shared-config-guard-census.test.ts",
+    "packages/daemon/test/compaction-preparation.test.ts",
+    "packages/daemon/test/context-pack-routes-shelf.test.ts",
+    "packages/daemon/test/context-usage-ports-domain.test.ts",
+    "packages/daemon/test/context-usage-sources-contract.test.ts",
+    "packages/daemon/test/create-app-transport-outbox-connection.test.ts",
+    "packages/daemon/test/credential-rmw-claude-census.test.ts",
+    "packages/daemon/test/credential-rmw-codex.test.ts",
+    "packages/daemon/test/culture-block-dedup.test.ts",
+    "packages/daemon/test/daemon-entrypoint-hermetic-env.test.ts",
+    "packages/daemon/test/eval-claude-home.test.ts",
+    "packages/daemon/test/eval-rig-runner.test.ts",
+    "packages/daemon/test/event-bus.test.ts",
+    "packages/daemon/test/f286-git-hook-override-launch-census.test.ts",
+    "packages/daemon/test/fixtures/fixture-dir-guard-kill-worker.mts",
+    "packages/daemon/test/fixtures/hermetic-scaffold-orphan-child.ts",
+    "packages/daemon/test/fixtures/private-core-owner-kill-worker.mts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_192_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.192 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
