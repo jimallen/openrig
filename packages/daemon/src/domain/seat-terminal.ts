@@ -16,6 +16,7 @@ import type { ShellExecOptions } from "./shell-exec.js";
 import type { SessionName } from "./session-name.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
+import type { Clock } from "./time-values.js";
 import type { RigId } from "./rig-id.js";
 
 /**
@@ -162,7 +163,7 @@ export interface PaneObservation {
   listPanes(target: string): Promise<TerminalPane[]>;
   listWindows(sessionName: SessionName): Promise<TerminalWindow[]>;
   /** Many panes in one read; null when the terminal server could not be read. */
-  capturePanesContent(targets: string[], lines?: number, now?: () => Date, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
+  capturePanesContent(targets: string[], lines: number, clock: Clock, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
   /** Whether `capturePanesContent` reads this target as part of its batch; a target it does not is read on its own. */
   readsInCaptureBatch(target: string): boolean;
   /** Epoch seconds of a pane's last output; null when unknown. */

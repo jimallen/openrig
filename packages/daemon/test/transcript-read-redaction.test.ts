@@ -1,3 +1,4 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { searchPortFromExec, type SearchExec } from "../src/adapters/node-history-query-search.js";
 import { SqliteTranscriptSessions } from "../src/adapters/sqlite-transcript-sessions.js";
 // workspaces-o9o.47: every route that returns transcript text redacts it by default, with the shared transcript policy
@@ -60,7 +61,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: join(root, "transcripts"), enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: join(root, "transcripts"), enabled: true });
     store.ensureTranscriptDir("my-rig");
     writeFileSync(store.getTranscriptPath("my-rig", "dev-impl@my-rig"), `starting deploy\n${LINE}\ndeploy finished\n`);
     app = new Hono();
@@ -114,7 +115,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
 
   describe("GET /grep on a transcript whose last line has no newline (the store's final-chunk path)", () => {
     beforeEach(() => {
-      const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: join(root, "transcripts"), enabled: true });
+      const store = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: join(root, "transcripts"), enabled: true });
       writeFileSync(store.getTranscriptPath("my-rig", "dev-impl@my-rig"), `starting deploy\n${LINE}`);
     });
 

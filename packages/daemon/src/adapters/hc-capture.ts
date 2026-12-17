@@ -4,6 +4,7 @@ import { HcClient, HcError, HcUnavailableError } from "./hc-client.js";
 import { hcTerminalRef, isAbsentFailure, isHcFailure } from "./hc-identity.js";
 import { ModeTracker, fullScreenHistoryReadIsUnsafe, type TerminalModes } from "./hc-modes.js";
 import type { PaneCapture } from "./tmux.js";
+import type { Clock } from "../domain/time-values.js";
 
 export type { PaneCapture };
 
@@ -215,7 +216,6 @@ export const DEFAULT_MODE_TTL: ModeTtl = { safeMs: 5_000, unsafeMs: 60_000, unkn
  */
 export class HcCapture {
   private readonly client: HcClient;
-  private readonly now: () => Date;
   private readonly modes: ModeSource;
   private readonly styledPaint: ObserverStyledPaint;
   private readonly ttl: ModeTtl;
@@ -225,10 +225,9 @@ export class HcCapture {
 
   constructor(
     client: HcClient = new HcClient(),
-    options: { now?: () => Date; modes?: ModeSource; ttl?: ModeTtl; tick?: () => number; paintOpener?: HcAttachOpener; paintTiming?: PaintTiming } = {},
+    options: { modes?: ModeSource; ttl?: ModeTtl; tick?: () => number; paintOpener?: HcAttachOpener; paintTiming?: PaintTiming } = {},
   ) {
     this.client = client;
-    this.now = options.now ?? (() => new Date());
     this.modes = options.modes ?? new ObserverModeProbe(new HcAttach(client.socketPath));
     this.styledPaint = new ObserverStyledPaint(options.paintOpener ?? new HcAttach(client.socketPath, 1_500), options.paintTiming);
     this.ttl = options.ttl ?? DEFAULT_MODE_TTL;
@@ -328,8 +327,8 @@ export class HcCapture {
    * adapter's `joinWrappedLines` option is accepted, so the two take the same arguments, and has nothing to do: an hc read is
    * joined already (above).
    */
-  capturePanesContent(targets: string[], lines?: number, now?: () => Date, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
-  async capturePanesContent(targets: string[], lines: number = 20, now: () => Date = this.now): Promise<Map<string, PaneCapture> | null> {
+  capturePanesContent(targets: string[], lines: number, clock: Clock, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
+  async capturePanesContent(targets: string[], lines: number, clock: Clock): Promise<Map<string, PaneCapture> | null> {
     const out: Map<string, PaneCapture> = new Map();
     let unreachable = false;
     const unique = [...new Set(targets)];
@@ -343,7 +342,7 @@ export class HcCapture {
           return { target, failure: err } as const;
         }
       }));
-      const capturedAt = now();  // when THIS chunk's terminals were read, not when the sweep ends
+      const capturedAt = new Date(clock.now());  // when THIS chunk's terminals were read, not when the sweep ends
       for (const entry of results) {
         if ("failure" in entry) {
           if (entry.failure instanceof HcUnavailableError) unreachable = true;

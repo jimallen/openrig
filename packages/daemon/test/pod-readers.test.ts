@@ -1,3 +1,4 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 // workspaces-4p5j: the domain's pod readers (SnapshotCapture, WhoamiService) read pods through the PodRepository port, and a Pod's
 // createdAt is the stored text, minted as TimeText by the adapter. A snapshot keeps the pods in the order the store recorded them
 // (SQLite rowid), which is the order the domain's own SQL read them in before this unit; it is neither createdAt order nor id order.
@@ -140,7 +141,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
     const podRepo = portOf(db, { getPod: (podId) => { asked.push(podId); return answers[podId] ?? null; } });
     const svc = new WhoamiService({
       sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), rigRepo, sessionRegistry,
-      transcriptStore: new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
+      transcriptStore: new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
       seatReader: new SqliteSeatReader(db), podRepo,
     });
     const result = svc.resolve({ nodeId: me.id });

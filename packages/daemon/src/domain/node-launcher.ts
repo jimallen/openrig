@@ -437,6 +437,7 @@ export class NodeLauncher {
             transcriptPath,
             getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
             transcriptStore.loopYield,
+            transcriptStore.clock,
             () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
             transcriptStore.rotationIdentity,
           );

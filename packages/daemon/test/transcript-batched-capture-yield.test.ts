@@ -1,3 +1,4 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { requirePresent } from "./helpers/require-present.js";
 // #161: a batch's sessions write their transcripts in separate event-loop turns, so one chunk's 24 read, compare,
 // write and rename steps never run back to back in one task. Real timers: the yield is to the real loop.
@@ -53,7 +54,7 @@ it("writes one batched transcript per event-loop turn", async () => {
       n,
       path.join(root, n),
       { lines: 20, pollIntervalMs: 60_000 },
-      nodeLoopYield, undefined, { pid: process.pid, now: () => Date.now() },
+      nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
     );
   }
   const written = () => names.filter((n) => fs.existsSync(path.join(root, n))).length;
@@ -94,11 +95,13 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
   const host = stubOf<PaneObservation>({
     readsInCaptureBatch: () => true,
     capturePaneContent: () => Promise.reject(new Error("single-pane path unused")),
-    capturePanesContent: (targets: string[]) =>
-      Promise.resolve(new Map(targets.map((n) => [n, { text: `${n} text\n`, capturedAt: new Date("2026-01-01T00:00:00.000Z") }]))),
+    capturePanesContent: (targets: string[], _lines, clock) => {
+      expect(clock).toBe(transcriptTestClock);
+      return Promise.resolve(new Map(targets.map((n) => [n, { text: `${n} text\n`, capturedAt: new Date("2026-01-01T00:00:00.000Z") }])));
+    },
   });
 
-  const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
+  const store = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
   // Start all seats synchronously in the same microtask turn so captureSoon coalesces them into one batch.
   await Promise.all(names.map((n) => startTmuxTranscriptCapture(host, store, "rig", n)));
 

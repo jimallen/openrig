@@ -1,3 +1,5 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 // #161, real timers: the batch yields to the real event loop between transcript writes, so fake timers would skew
 // these. A fake tmux with a fixed latency per exec sits behind the real TmuxAdapter.
 import { afterEach, expect, it } from "vitest";
@@ -56,7 +58,7 @@ function start(t: ReturnType<typeof fakeTmux>, names: string[]) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-steady-"));
   roots.push(root);
   const live = { lines: 1000, pollIntervalMs: 2000 };
-  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, () => live, { pid: process.pid, now: () => Date.now() });
+  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() });
   return (n: string) => fs.readFileSync(path.join(root, n), "utf8");
 }
 
@@ -86,7 +88,7 @@ it("an unrecognised chain error is not halved: one chain, one listing, and the c
   const names = Array.from({ length: 24 }, (_, i) => `mismatch-${String(i)}@rig`);
   for (const n of names) t.sessions.set(n, `${n} text\n`);
   t.state.chainError = t.state.captureError = "protocol version mismatch (client 8, server 7)";
-  const got = await t.adapter.capturePanesContent(names, 20);
+  const got = await t.adapter.capturePanesContent(names, 20, c1CaptureClock);
   expect(t.calls).toEqual(["list-sessions", "display-message"]);
   for (const n of names) expect(must(got).has(n), n).toBe(false);
 }, 30_000);
@@ -149,7 +151,7 @@ it.each([
   for (const n of names) t.sessions.set(n, `${n} text\n`);
   t.state.chainError = chainError;
   t.state.listError = chainError;
-  const got = await t.adapter.capturePanesContent(names, 20);
+  const got = await t.adapter.capturePanesContent(names, 20, c1CaptureClock);
   expect(got).toBeNull();
   expect(t.calls).toEqual(["list-sessions", "display-message"]);
 }, 30_000);

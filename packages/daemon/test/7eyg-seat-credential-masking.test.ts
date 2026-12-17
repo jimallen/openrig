@@ -1,3 +1,4 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 // workspaces-7eyg: seat-credential masking across Boundaries (1)-(5a).
 // Fake marker values only (assembled by concatenation); never a real credential.
 import * as fs from "node:fs";
@@ -246,7 +247,7 @@ describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes 
       "verify-ops@eztrack",
       outputPath,
       { lines: 100, pollIntervalMs: 60_000 },
-      nodeLoopYield, undefined, { pid: process.pid, now: () => Date.now() },
+      nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
     );
     await new Promise((r) => setImmediate(r));
     stopTranscriptRotation("verify-ops@eztrack");

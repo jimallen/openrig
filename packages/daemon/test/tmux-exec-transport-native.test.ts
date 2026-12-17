@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,7 +39,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       single = await adapter.capturePaneContent("seat a", 50);
     }
-    const batch = await adapter.capturePanesContent(["seat a", "missing"], 50);
+    const batch = await adapter.capturePanesContent(["seat a", "missing"], 50, c1CaptureClock);
     const activity = await adapter.readAllSessionWindowActivity();
     result = {
       created,

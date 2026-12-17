@@ -1,4 +1,3 @@
-import { systemClock } from "./adapters/system-clock.js";
 import { collectAllowlistedProviderAuthEnv } from "./domain/provider/provider-credential-forwarding.js";
 import { installedProcessStartClock } from "./domain/process-start-clock.js";
 import { systemClock } from "./adapters/system-clock.js";
@@ -913,6 +912,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
     loopYield: nodeLoopYield,
+    clock: systemClock,
     enabled: transcriptsEnabled,
     transcriptsRoot,
   });

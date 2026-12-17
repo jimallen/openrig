@@ -6,6 +6,7 @@ import { StringDecoder } from "node:string_decoder";
 import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { SessionName } from "./session-name.js";
+import type { Clock } from "./time-values.js";
 
 export interface TranscriptStoreOpts {
   now: () => number;
@@ -20,6 +21,8 @@ export interface TranscriptStoreOpts {
   settings?: SettingsReader;
   /** Outbound event-loop yield port for batched transcript rotation (workspaces-4irw9). */
   loopYield: LoopYield;
+  /** Shared wall clock for pane capture timestamps. */
+  clock: Clock;
 }
 
 export type TranscriptIngestState = "live" | "degraded" | "unavailable";
@@ -222,12 +225,14 @@ export class TranscriptStore {
   readonly settings: SettingsReader;
   /** Required event-loop yield port forwarded to batched transcript rotation. */
   readonly loopYield: LoopYield;
+  readonly clock: Clock;
 
   constructor(opts: TranscriptStoreOpts) {
     const optionalOpts = <T>(value: T): T | undefined => value;
     const rawOpts = optionalOpts(opts);
     this.files = requireTranscriptFiles(rawOpts?.files, "TranscriptStore");
     this.loopYield = requireLoopYield(rawOpts?.loopYield, "TranscriptStore");
+    this.clock = opts.clock;
     this.root = opts.transcriptsRoot;
     this._enabled = opts.enabled ?? true;
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_TRANSCRIPT_STALE_AFTER_MS;

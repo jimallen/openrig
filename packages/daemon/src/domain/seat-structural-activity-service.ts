@@ -225,7 +225,7 @@ export class SeatStructuralActivityService {
       // second later than the pane read, and output in between would then be skipped for good (OF-176 review F1).
       const issuedAt = new Date(this.clock.now());
       const prefetched = this.tmuxAdapter.capturePanesContent && due.length > 0
-        ? await this.tmuxAdapter.capturePanesContent(due.map((r) => r.sessionName), this.captureLines, () => new Date(this.clock.now())).catch(() => null)
+        ? await this.tmuxAdapter.capturePanesContent(due.map((r) => r.sessionName), this.captureLines, this.clock).catch(() => null)
         : null;
       await Promise.all(due.map(async (r) => {
         try {

@@ -1,4 +1,5 @@
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
+import type { Clock } from "../domain/time-values.js";
 import { access as fsAccess, writeFile as fsWriteFile, unlink as fsUnlink } from "node:fs/promises";
 import type { RespawnCredentialIssuer } from "../domain/seat-identity/respawn-credential-issuer.js";
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
@@ -1650,7 +1651,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
    * fails too leaves the chunk to per-target reads. Each entry carries the time its own chunk was read (`capturedAt`), so a slow later
    * chunk can't make an earlier capture look fresh.
    */
-  async capturePanesContent(targets: string[], lines: number = 20, now: () => Date = () => new Date(), opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null> {
+  async capturePanesContent(targets: string[], lines: number, clock: Clock, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null> {
     // As capturePaneContent's option: `-J` joins soft-wrapped rows (workspaces-o9o.28 review), so a token wider than the
     // pane comes back whole.
     const joined = opts?.joinWrappedLines === true;
@@ -1678,7 +1679,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       let capturedAt: Date;
       try {
         output = await this.run(argv, legacy);
-        capturedAt = now(); // when THIS chunk's panes were read, not when the sweep ends
+        capturedAt = new Date(clock.now()); // when THIS chunk's panes were read, not when the sweep ends
       } catch (err) {
         const live = await listing;
         if (!live) {
@@ -1688,7 +1689,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           return;
         }
         // The listing answered, so the server was up: the targets it lacks are dropped first.
-        const listedAt = now();
+        const listedAt = new Date(clock.now());
         const present: string[] = [];
         for (const t of chunk) {
           if (live.has(t)) present.push(t);

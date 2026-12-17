@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it } from "vitest";
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient } from "../src/adapters/hc-client.js";
 import { HcCapture, type ModeSource } from "../src/adapters/hc-capture.js";
@@ -5,6 +6,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { FakeHc, notFound } from "./helpers/hc-fake-client.js";
 import { captureLaunchOutput } from "../src/domain/terminal/launch-output.js";
 import { must } from "./helpers/must.js";
+import { instantOf, type Clock } from "../src/domain/time-values.js";
 
 const reading = (text: string, extra: { complete?: boolean; how?: string } = {}) => ({ text, complete: true, how: "history", ...extra });
 const answering = (read: (params: Record<string, unknown>) => unknown) => new FakeHc({ "terminal.read": read });
@@ -12,7 +14,7 @@ const answering = (read: (params: Record<string, unknown>) => unknown) => new Fa
 const BATCH = 24;
 /** A plain terminal: history is safe to read. The tests of the mode check itself are in hc-capture-modes.test.ts. */
 const SAFE: ModeSource = { modesOf: () => Promise.resolve({ altScreen: false, mouse: false }) };
-const capturing = (hc: HcClient, options: { now?: () => Date } = {}) => new HcCapture(hc, { ...options, modes: SAFE });
+const capturing = (hc: HcClient) => new HcCapture(hc, { modes: SAFE });
 const down = () => { throw new HcUnavailableError("down"); };
 
 it("keeps current launch output visible when mouse mode clamps hc history to the screen", async () => {
@@ -116,41 +118,47 @@ describe("HcCapture.capturePanesContent", () => {
   });
   const at = new Date("2026-03-04T05:06:07.000Z");
 
+  it("takes a shared clock to stamp a captured pane", async () => {
+    const clock: Clock = { now: () => instantOf(at) };
+    const out = await capturing(byTarget({ "a@r": "A" })).capturePanesContent(["a@r"], 20, clock);
+    expect(out?.get("a@r")?.capturedAt).toEqual(at);
+  });
+
   it("maps each target as given to its text, newline-terminated", async () => {
-    const out = await capturing(byTarget({ "a@r": "A1\nA2", "b@r": "B1" })).capturePanesContent(["a@r", "b@r"], 20, () => at);
+    const out = await capturing(byTarget({ "a@r": "A1\nA2", "b@r": "B1" })).capturePanesContent(["a@r", "b@r"], 20, { now: () => instantOf(at) });
     expect([...must(out)]).toEqual([["a@r", { text: "A1\nA2\n", capturedAt: at }], ["b@r", { text: "B1\n", capturedAt: at }]]);
   });
   it("asks each terminal once for the lines given, even when a target is repeated", async () => {
     const hc = byTarget({ "a@r": "A" });
-    await capturing(hc).capturePanesContent(["a@r", "a@r", "a@r"], 55);
+    await capturing(hc).capturePanesContent(["a@r", "a@r", "a@r"], 55, c1CaptureClock);
     expect(hc.calls).toEqual([{ method: "terminal.read", params: { terminal: hcTerminalName("a@r"), lines: 55 } }]);
   });
   it("marks a terminal hc says is not there as missing, with no text", async () => {
-    const out = await capturing(byTarget({ "a@r": "A" })).capturePanesContent(["a@r", "gone@r"], 20, () => at);
+    const out = await capturing(byTarget({ "a@r": "A" })).capturePanesContent(["a@r", "gone@r"], 20, { now: () => instantOf(at) });
     expect(out?.get("gone@r")).toEqual({ text: null, capturedAt: at, missing: true });
     expect(out?.get("a@r")).not.toHaveProperty("missing");
   });
   it("reads an empty capture as null text that is not missing", async () => {
-    const out = await capturing(byTarget({ "a@r": "" })).capturePanesContent(["a@r"], 20, () => at);
+    const out = await capturing(byTarget({ "a@r": "" })).capturePanesContent(["a@r"], 20, { now: () => instantOf(at) });
     expect(out?.get("a@r")).toEqual({ text: null, capturedAt: at });
   });
   it("leaves out a target whose read failed for another reason, for the caller to read alone", async () => {
     const out = await capturing(byTarget({
       "a@r": "A", "slow@r": new HcOutcomeUnknownError("lost", "terminal.read"), "bad@r": new HcError("no", "invalid_params", -32602),
-    })).capturePanesContent(["a@r", "slow@r", "bad@r"]);
+    })).capturePanesContent(["a@r", "slow@r", "bad@r"], 20, c1CaptureClock);
     expect([...must(out).keys()]).toEqual(["a@r"]);
   });
   it("answers null when the core cannot be reached and nothing was read", async () => {
-    await expect(capturing(answering(down)).capturePanesContent(["a@r", "b@r"])).resolves.toBeNull();
+    await expect(capturing(answering(down)).capturePanesContent(["a@r", "b@r"], 20, c1CaptureClock)).resolves.toBeNull();
   });
   it("reads no targets as an empty map, not as an unreachable core", async () => {
-    await expect(capturing(answering(down)).capturePanesContent([])).resolves.toEqual(new Map());
+    await expect(capturing(answering(down)).capturePanesContent([], 20, c1CaptureClock)).resolves.toEqual(new Map());
   });
   it("keeps what it read, and reads no further chunk, once the core goes away", async () => {
     const targets = Array.from({ length: BATCH * 2 + 1 }, (_, i) => `s${String(i)}@r`);
     let reads = 0;
     const hc = answering(() => { reads += 1; if (reads > BATCH) throw new HcUnavailableError("down"); return reading("ok"); });
-    const out = await capturing(hc).capturePanesContent(targets);
+    const out = await capturing(hc).capturePanesContent(targets, 20, c1CaptureClock);
     expect(out?.size).toBe(BATCH);
     expect(reads).toBe(BATCH * 2);
   });
@@ -163,7 +171,7 @@ describe("HcCapture.capturePanesContent", () => {
       inFlight -= 1;
       return reading("x");
     });
-    const out = await capturing(hc).capturePanesContent(targets);
+    const out = await capturing(hc).capturePanesContent(targets, 20, c1CaptureClock);
     expect(out?.size).toBe(targets.length);
     expect(peak).toBe(BATCH);
   });
@@ -171,13 +179,13 @@ describe("HcCapture.capturePanesContent", () => {
     const targets = Array.from({ length: BATCH + 1 }, (_, i) => `s${String(i)}@r`);
     const times = [new Date("2026-03-04T05:00:00Z"), new Date("2026-03-04T05:00:09Z")];
     let call = 0;
-    const out = await capturing(answering(() => reading("x"))).capturePanesContent(targets, 20, () => must(times[call++]));
+    const out = await capturing(answering(() => reading("x"))).capturePanesContent(targets, 20, { now: () => instantOf(must(times[call++])) });
     expect(out?.get(must(targets[0]))?.capturedAt).toEqual(times[0]);
     expect(out?.get(must(targets[BATCH]))?.capturedAt).toEqual(times[1]);
   });
   it("marks a tmux pane id as missing without asking the core", async () => {
     const hc = byTarget({});
-    const out = await capturing(hc).capturePanesContent(["%4"], 20, () => at);
+    const out = await capturing(hc).capturePanesContent(["%4"], 20, { now: () => instantOf(at) });
     expect(out?.get("%4")).toEqual({ text: null, capturedAt: at, missing: true });
     expect(hc.calls).toEqual([]);
   });

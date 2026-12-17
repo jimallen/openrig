@@ -1,3 +1,4 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
@@ -134,12 +135,12 @@ describe("the shared window snapshot (TmuxAdapter)", () => {
   it("a batched capture keeps a fresh snapshot as its listing (no list-sessions), and without one lists on its own", async () => {
     const t = fakeTmux([{ session: "a@r", active: true, stamp: "100" }, { session: "b@r", active: true, stamp: "100" }]);
     await t.adapter.readSessionWindowSnapshot(0);
-    const got = await t.adapter.capturePanesContent(["a@r", "gone@r", "b@r"], 20);
+    const got = await t.adapter.capturePanesContent(["a@r", "gone@r", "b@r"], 20, c1SystemClock);
     expect(t.count("list-sessions"), "the shared snapshot was the listing").toBe(0);
     expect(must(got).get("gone@r")).toMatchObject({ text: null, missing: true });
     expect(must(got).get("a@r")?.text).toBe("a@r text\n");
     const cold = fakeTmux([{ session: "a@r", active: true, stamp: "100" }]);
-    await cold.adapter.capturePanesContent(["a@r"], 20);
+    await cold.adapter.capturePanesContent(["a@r"], 20, c1SystemClock);
     expect(cold.count("list-sessions"), "no snapshot: its own listing, as before").toBe(1);
   });
 });
@@ -294,7 +295,7 @@ describe("transcript rotation's activity hint (review F2)", () => {
         if (argv[1] === "capture-pane") return Promise.resolve("a@r text\n");
         return Promise.reject(new Error(`unexpected tmux ${argv[1] ?? "undefined"}`));
       });
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, undefined, { pid: process.pid, now: () => Date.now() });
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
       for (let i = 0; i < 60 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null).toBe("a@r text\n");
     } finally {

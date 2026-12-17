@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -78,7 +79,7 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
   });
 
   it("batches seats and marks one hc does not have as missing", async () => {
-    const out = await capture.capturePanesContent(["n300@rig", "wrap@rig", "nobody@rig"], 5);
+    const out = await capture.capturePanesContent(["n300@rig", "wrap@rig", "nobody@rig"], 5, c1CaptureClock);
     expect(out?.get("n300@rig")?.text).toContain("L0300\n");
     expect(out?.get("wrap@rig")?.text).toContain("TAIL\n");
     expect(out?.get("nobody@rig")).toMatchObject({ text: null, missing: true });
@@ -123,7 +124,7 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
         expect(await capture.capturePaneContent(seat, 1000)).toContain("ROW");
         expect(await capture.capturePaneHistory(seat)).toBeNull();
       }
-      const batch = await capture.capturePanesContent(both, 80);
+      const batch = await capture.capturePanesContent(both, 80, c1CaptureClock);
       expect(batch?.get("mouse@rig")?.text).toContain("ROW1");
       await new Promise((r) => setTimeout(r, 400));
     }
@@ -146,6 +147,6 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
   it("reads null where the core is not running", async () => {
     const gone = new HcCapture(new HcClient(`${core.root}/no-such.sock`));
     await expect(gone.capturePaneContent("n300@rig")).resolves.toBeNull();
-    await expect(gone.capturePanesContent(["n300@rig"])).resolves.toBeNull();
+    await expect(gone.capturePanesContent(["n300@rig"], 20, c1CaptureClock)).resolves.toBeNull();
   });
 });

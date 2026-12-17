@@ -1,3 +1,4 @@
+import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 // The transcript rotation reads `lines` (1,000) of every seat every 2 to 6 s. On hc, a read with history above the screen scrolls an idle
 // full-screen app that reports the mouse (w14: 13 wheel events per read). This drives the real rotation over a real HcCapture, as HcAdapter
 // is wired (HcAdapter.capturePaneContent and capturePanesContent delegate to it), and counts what reaches the core.
@@ -53,7 +54,7 @@ function seatHost(seats: Record<string, TerminalModes>) {
 const live = { lines: 1000, pollIntervalMs: POLL };
 const file = (seat: string) => path.join(root, `${seat}.log`);
 const startAll = async (host: TranscriptHost, seats: string[]) => {
-  for (const seat of seats) startTranscriptRotation(nodeTranscriptFiles(), host, seat, file(seat), { ...live }, nodeLoopYield, () => live, { pid: process.pid, now: () => Date.now() });
+  for (const seat of seats) startTranscriptRotation(nodeTranscriptFiles(), host, seat, file(seat), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() });
   await advance(0);
 };
 

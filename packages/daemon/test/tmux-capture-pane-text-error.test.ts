@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 // A batched capture reads many seats, and what a seat's screen SAYS is controlled by an agent. The capture classifies a seat as
 // missing only on what the host reported (hc: the terminal is not there), so a screen showing "no server running" or "can't
 // find session" can neither hide a dead seat's chunk-mates nor turn a live seat into a missing one. (On tmux this was about the
@@ -51,7 +52,7 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
     const names = await seats(adapter, text, 1);
     try {
       expect((await adapter.probeSession(must(names[1]))).state).toBe("absent");
-      const got = await adapter.capturePanesContent(names, 20);
+      const got = await adapter.capturePanesContent(names, 20, c1CaptureClock);
       expect(must(got).get(must(names[1]))).toMatchObject({ text: null, missing: true });
       expect(must(got).get(must(names[0]))?.text).toContain(text);
       expect(must(got).get(must(names[0]))?.missing).toBeUndefined();
@@ -69,7 +70,7 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
     try {
       await scratch.client().call("terminal.kill", { terminal: hcTerminalName(second) });
       await expect.poll(async () => (await adapter.probeSession(second)).state, { timeout: 10_000 }).toBe("absent");
-      const got = await adapter.capturePanesContent(names, 20);
+      const got = await adapter.capturePanesContent(names, 20, c1CaptureClock);
       expect(must(got).get(second)?.text).toContain(`${second} ok`);
       expect(must(got).get(second)?.missing).toBeUndefined();
       expect(must(got).get(first)?.text).toContain("no server running");
@@ -84,7 +85,7 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
     if (third === undefined) throw new Error("third capture seat missing");
     try {
       client.unreachableFor = hcTerminalName(third);
-      const got = await adapter.capturePanesContent(names, 20);
+      const got = await adapter.capturePanesContent(names, 20, c1CaptureClock);
       expect(must(got).has(third)).toBe(false);
       for (const n of names.filter((x) => x !== third)) expect(must(got).get(n)?.text, n).toBeTruthy();
       client.unreachableFor = null;

@@ -18,6 +18,7 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js"
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
+import type { Clock } from "./time-values.js";
 
 /**
  * What a rotation needs of a seat host: tmux's adapter, or HcAdapter. Captures are requests, not promises. On hc a terminal that is
@@ -153,19 +154,16 @@ export function getTranscriptCaptureStats(): TranscriptCaptureStats {
 // transcript file as two fragments, each too short for the redaction policy, and both survive every read that redacts.
 // On hc a read is joined already (hc-capture.ts); this is tmux's `-J`.
 const JOINED = { joinWrappedLines: true } as const;
-
 // Sessions on one timer step tick together, so the captures due in a tick can share one batched call (#161).
 const tickers: Map<number, { timer: NodeJS.Timeout; ticks: Map<string, () => void> }> = new Map();
 const activeSteps: Map<string, number> = new Map();
-
 interface CaptureRequest { sessionName: string; isCurrent: () => boolean; loopYield: LoopYield; resolve: (content: string | null) => void }
 
 // Sessions a batch's listing lacked: a seat that exited on its own keeps rotating until teardown. They read per target,
 // one fork that fails alone, instead of failing their chunk's chain every round. One that captures again rejoins.
 // (OF-176: a session the activity hint's listing lacks no longer reaches a capture at all; see the tick.)
 let unlistedSessions: Set<string> = new Set();
-let pendingCaptures: Map<TranscriptHost, Map<number, CaptureRequest[]>> = new Map();
-
+let pendingCaptures: Map<TranscriptHost, Map<Clock, Map<number, CaptureRequest[]>>> = new Map();
 /** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
  *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
 function captureSoon(
@@ -174,6 +172,7 @@ function captureSoon(
   lines: number,
   isCurrent: () => boolean,
   loopYield: LoopYield,
+  clock: Clock,
 ): Promise<string | null> {
   // A target the host's batch does not read is read per target.
   if (adapter.capturePanesContent === undefined || !adapter.readsInCaptureBatch(sessionName)) {
@@ -187,37 +186,37 @@ function captureSoon(
   }
   return new Promise((resolve) => {
     if (pendingCaptures.size === 0) queueMicrotask(flushCaptures);
-    let byLines = pendingCaptures.get(adapter);
-    if (!byLines) {
-      byLines = new Map<number, CaptureRequest[]>();
-      pendingCaptures.set(adapter, byLines);
-    }
+    let byClock = pendingCaptures.get(adapter);
+    if (!byClock) pendingCaptures.set(adapter, byClock = new Map<Clock, Map<number, CaptureRequest[]>>());
+    let byLines = byClock.get(clock);
+    if (!byLines) byClock.set(clock, byLines = new Map<number, CaptureRequest[]>());
     let requests = byLines.get(lines);
     if (!requests) byLines.set(lines, requests = []);
     requests.push({ sessionName, isCurrent, loopYield, resolve });
   });
 }
-
 function flushCaptures(): void {
   const batches = pendingCaptures;
   pendingCaptures = new Map();
-  for (const [adapter, byLines] of batches) {
-    for (const [lines, requests] of byLines) {
-      // One batch per chunk, so a stalled chain holds only its own sessions.
-      for (let i = 0; i < requests.length; i += CAPTURE_BATCH) void captureBatch(adapter, lines, requests.slice(i, i + CAPTURE_BATCH));
+  for (const [adapter, byClock] of batches) {
+    for (const [clock, byLines] of byClock) {
+      for (const [lines, requests] of byLines) {
+        // One batch per chunk, so a stalled chain holds only its own sessions.
+        for (let i = 0; i < requests.length; i += CAPTURE_BATCH) void captureBatch(adapter, lines, clock, requests.slice(i, i + CAPTURE_BATCH));
+      }
     }
   }
 }
 
 /** One chained call, with a listing beside it. A session the batch left out reads per target. */
-async function captureBatch(adapter: TranscriptHost, lines: number, requests: CaptureRequest[]): Promise<void> {
+async function captureBatch(adapter: TranscriptHost, lines: number, clock: Clock, requests: CaptureRequest[]): Promise<void> {
   const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines, JOINED)).then(r.resolve, () => { r.resolve(null); });
   if (requests.length === 1) {
     const only = requests[0];
     if (only) void perTarget(only);
     return;
   }
-  const panes = await Promise.resolve().then(() => adapter.capturePanesContent?.(requests.map((r) => r.sessionName), lines, undefined, JOINED) ?? null).catch(() => null);
+  const panes = await Promise.resolve().then(() => adapter.capturePanesContent?.(requests.map((r) => r.sessionName), lines, clock, JOINED) ?? null).catch(() => null);
   for (const r of requests) {
     const pane = panes?.get(r.sessionName);
     if (pane) {
@@ -271,6 +270,7 @@ export function startTranscriptRotation(
   outputPath: string,
   opts: TranscriptRotationOptions,
   loopYield: LoopYield,
+  clock: Clock,
   resolveOptions: (() => TranscriptRotationOptions) | undefined,
   identity: { pid: number; now: () => number },
 ): void {
@@ -348,7 +348,7 @@ export function startTranscriptRotation(
       captureStartedAt = performance.now();
       stats.captures += 1;
       captureStillRunning = true;
-      const request = captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent, loopYield)
+      const request = captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent, loopYield, clock)
         .finally(() => {
           captureStillRunning = false;
           // A result deadline never releases ownership of an unfinished child.

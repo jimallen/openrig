@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it } from "vitest";
 import type { HcAttachHandlers, HcAttachOpener, HcAttachParams, HcAttachment } from "../src/adapters/hc-attach.js";
 import { HcError, HcUnavailableError } from "../src/adapters/hc-client.js";
@@ -43,7 +44,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
       const capture = new HcCapture(hc, { modes: modes(unsafe).source });
       for (let poll = 0; poll < 10; poll++) {
         await capture.capturePaneContent("qa@rig", 1000);
-        await capture.capturePanesContent(["qa@rig", "dev@rig"], 80);
+        await capture.capturePanesContent(["qa@rig", "dev@rig"], 80, c1CaptureClock);
         await capture.capturePaneHistory("qa@rig");
       }
       expect(reads(hc).length).toBeGreaterThan(0);
@@ -54,7 +55,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
     const hc = hcReading();
     const capture = new HcCapture(hc, { modes: modes(PLAIN).source });
     await capture.capturePaneContent("qa@rig", 1000);
-    await capture.capturePanesContent(["dev@rig"], 80);
+    await capture.capturePanesContent(["dev@rig"], 80, c1CaptureClock);
     expect(reads(hc)).toEqual([1000, 80]);
   });
 
@@ -74,7 +75,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
   it("decides per terminal in a batch: a plain seat keeps its history, a full-screen one does not", async () => {
     const hc = hcReading();
     const answers = { [hcTerminalName("plain@rig")]: PLAIN, [hcTerminalName("tui@rig")]: MOUSE };
-    await new HcCapture(hc, { modes: modes(answers).source }).capturePanesContent(["plain@rig", "tui@rig"], 1000);
+    await new HcCapture(hc, { modes: modes(answers).source }).capturePanesContent(["plain@rig", "tui@rig"], 1000, c1CaptureClock);
     const lines = Object.fromEntries(hc.calls.map((c) => [c.params["terminal"], c.params["lines"]])) as Record<string, unknown>;
     expect(lines).toEqual({ [hcTerminalName("plain@rig")]: 1000, [hcTerminalName("tui@rig")]: 0 });
   });

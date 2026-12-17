@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeAll, afterAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
@@ -52,7 +53,7 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
   it("batched capture preserves leading and trailing spaces", async () => {
     const seats = [" agent ", "agent", "agent|notes"];
     await withSeats(seats, async () => {
-      const batch = await adapter.capturePanesContent([...seats, "missing"]);
+      const batch = await adapter.capturePanesContent([...seats, "missing"], 20, c1CaptureClock);
       expect(batch).not.toBeNull();
       for (const name of seats) {
         const single = await adapter.capturePaneContent(name);
@@ -66,7 +67,7 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
   it("ordinary session discovery and capture remain unchanged", async () => {
     await withSeats(["plain"], async () => {
       expect(await adapter.listSessions()).toEqual([expect.objectContaining({ name: "plain", windows: 1, attached: false })]);
-      const batch = await adapter.capturePanesContent(["plain"]);
+      const batch = await adapter.capturePanesContent(["plain"], 20, c1CaptureClock);
       expect(must(batch).get("plain")?.text).toBe(await adapter.capturePaneContent("plain"));
     });
   });

@@ -1,3 +1,4 @@
+import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -147,9 +148,9 @@ async function driveEveryMethod(): Promise<RunCall[]> {
   await a.hasSessionEnv(SESSION, "OPENRIG_NODE_ID");
   await a.startPipePane(mintSessionName(SESSION), "/tmp/out dir/it's.log");
   await a.stopPipePane(mintSessionName(SESSION));
-  await a.capturePanesContent([SESSION, "alpha", "missing"], 50);
+  await a.capturePanesContent([SESSION, "alpha", "missing"], 50, c1CaptureClock);
   // workspaces-o9o.28: transcript rotation's joined capture (`-J`), batched and per target.
-  await a.capturePanesContent([SESSION, "alpha"], 50, undefined, { joinWrappedLines: true });
+  await a.capturePanesContent([SESSION, "alpha"], 50, c1CaptureClock, { joinWrappedLines: true });
   await a.capturePaneContent(SESSION, 30, { joinWrappedLines: true });
   await a.capturePaneContent(SESSION, 30);
   await a.capturePaneContent(SESSION, 30, { escapeSequences: true });

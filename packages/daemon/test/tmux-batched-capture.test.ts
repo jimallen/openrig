@@ -1,4 +1,4 @@
-import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { instantOf as c1InstantOf, type Clock } from "../src/domain/time-values.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // #308: the structural activity sweep captures every seat's pane with a few tmux calls instead of a fork per seat.
 // TmuxAdapter.capturePanesContent runs against a fake tmux with the real chain semantics (exact `=<name>:` targets, a
@@ -72,7 +72,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
 
     it(`${mode}: one listing + one chained call; text as capture-pane prints it; a missing seat is null, no fork`, async () => {
       const { a, calls } = adapter({ "a@r": pane("a"), "b.x@r": pane("b.x"), "o'q@r": pane("o'q") });
-      const got = await a.capturePanesContent(["a@r", "gone@r", "b.x@r", "o'q@r"], 20);
+      const got = await a.capturePanesContent(["a@r", "gone@r", "b.x@r", "o'q@r"], 20, c1SystemClock);
       // The missing seat fails the first chain; the listing beside it drops the seat for the one retry.
       expect(calls.map((c) => c[1])).toEqual(["list-sessions", "display-message", "display-message"]);
       expect(Object.fromEntries([...must(got)].map(([k, v]) => [k, v.text]))).toEqual({ "gone@r": null, "a@r": pane("a"), "b.x@r": pane("b.x"), "o'q@r": pane("o'q") });
@@ -81,7 +81,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     it(`${mode}: 50 distinct live sessions = 1 listing + 3 chained calls of at most 24`, async () => {
       const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       const { a, calls } = adapter(panes);
-      const got = await a.capturePanesContent(Object.keys(panes), 20);
+      const got = await a.capturePanesContent(Object.keys(panes), 20, c1SystemClock);
       expect(calls).toHaveLength(1 + 3);
       for (const c of calls.slice(1)) expect(c.filter((x) => x === "capture-pane").length).toBeLessThanOrEqual(24);
       for (let i = 0; i < 50; i++) expect(must(got).get(`s${String(i)}@r`)?.text).toBe(pane(`s${String(i)}`));
@@ -90,7 +90,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     it(`${mode}: a session that vanished after the listing is isolated by halving; only it is left out`, async () => {
       const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       const { a, calls } = adapter(panes, { vanished: new Set(["s30@r"]) });
-      const got = await a.capturePanesContent(Object.keys(panes), 20);
+      const got = await a.capturePanesContent(Object.keys(panes), 20, c1SystemClock);
       for (let i = 0; i < 50; i++) expect(must(got).has(`s${String(i)}@r`), `s${String(i)}`).toBe(i !== 30);
       expect(calls.length).toBeLessThan(1 + 3 + 24);
     });
@@ -98,7 +98,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     it(`${mode}: each pane keeps the time its own chunk was read; a slow later chunk doesn't renew earlier ones (#309 review)`, async () => {
       const panes = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       let clock = 1_000_000;
-      const now = () => new Date(clock);
+      const captureClock = { now: () => c1InstantOf(new Date(clock)) };
       const { a } = adapter(panes);
       const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);
       Reflect.set(a, "run", async (argv: string[], legacy?: string) => {
@@ -106,7 +106,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         if (argv.includes("capture-pane")) clock += argv.includes("=s24@r:") ? 6_000 : 100; // the second chunk is slow
         return out;
       });
-      const got = await a.capturePanesContent(Object.keys(panes), 20, now);
+      const got = await a.capturePanesContent(Object.keys(panes), 20, captureClock);
       expect(must(must(got).get("s0@r")).capturedAt.getTime()).toBe(1_000_100);
       expect(must(must(got).get("s23@r")).capturedAt.getTime()).toBe(1_000_100);
       expect(must(must(got).get("s24@r")).capturedAt.getTime()).toBe(1_006_100);
@@ -115,7 +115,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     it(`${mode}: a chunk whose output overflows the exec buffer is split until it fits`, async () => {
       const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`w${String(i)}@r`, `w${String(i)}:` + "x".repeat(40_000) + "\n"]));
       const { a, calls } = adapter(panes, { maxBuffer: 300_000 });
-      const got = await a.capturePanesContent(Object.keys(panes), 20);
+      const got = await a.capturePanesContent(Object.keys(panes), 20, c1SystemClock);
       for (const n of Object.keys(panes)) expect(must(got).get(n)?.text).toBe(panes[n]);
       expect(calls).toHaveLength(1 + 1 + 2 + 4);
     });
@@ -129,7 +129,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         await new Promise((r) => setTimeout(r, 5));
         try { return await run(argv, legacy); } finally { inFlight--; }
       });
-      const got = await a.capturePanesContent(["a@r", "b@r"], 20);
+      const got = await a.capturePanesContent(["a@r", "b@r"], 20, c1SystemClock);
       expect(peak).toBe(2);
       expect(calls.map((c) => c[1])).toEqual(["list-sessions", "display-message"]);
       expect(must(got).get("b@r")?.text).toBe(pane("b"));
@@ -146,7 +146,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         if (listed) throw new Error("no server running on /tmp/tmux-501/default");
         return run(argv, legacy);
       });
-      const got = await a.capturePanesContent(Object.keys(panes), 20);
+      const got = await a.capturePanesContent(Object.keys(panes), 20, c1SystemClock);
       expect(calls.map((c) => c[1])).toEqual(["list-sessions"]);
       for (const n of Object.keys(panes)) expect(must(got).get(n)?.text).toBeNull();
     });
@@ -161,15 +161,15 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         await new Promise((r) => setTimeout(r, 5));
         try { return await run(argv, legacy); } finally { inFlight--; }
       });
-      const got = await a.capturePanesContent(Object.keys(panes), 20);
+      const got = await a.capturePanesContent(Object.keys(panes), 20, c1SystemClock);
       for (const n of Object.keys(panes)) expect(must(got).has(n), n).toBe(n !== "s3@r");
       expect(peak).toBeGreaterThanOrEqual(2);
     });
 
     it(`${mode}: no listing -> null; a pane printing another call's marker text can't split the output`, async () => {
-      expect(await adapter({ "a@r": pane("a") }, { noServer: true }).a.capturePanesContent(["a@r"], 20)).toBeNull();
+      expect(await adapter({ "a@r": pane("a") }, { noServer: true }).a.capturePanesContent(["a@r"], 20, c1SystemClock)).toBeNull();
       const spoof = "__openrig_capture_00000000000000000000000000000000_1__\n";
-      const got = await adapter({ "a@r": `x\n${spoof}y\n`, "b@r": pane("b") }).a.capturePanesContent(["a@r", "b@r"], 20);
+      const got = await adapter({ "a@r": `x\n${spoof}y\n`, "b@r": pane("b") }).a.capturePanesContent(["a@r", "b@r"], 20, c1SystemClock);
       expect(must(got).get("a@r")?.text).toBe(`x\n${spoof}y\n`);
       expect(must(got).get("b@r")?.text).toBe(pane("b"));
     });
@@ -215,14 +215,16 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     const db = dbWithRunningSeats(["a", "b"]);
     let clock = Date.parse("2026-10-01T12:00:00.000Z");
     const capturedEarly = new Date(clock);
+    const serviceClock: Clock = { now: () => c1InstantOf(new Date(clock)) };
     const tmux = stubOf<TmuxAdapter>({
-      capturePanesContent: () => {
+      capturePanesContent: (_targets, _lines, captureClock) => {
+        expect(captureClock).toBe(serviceClock);
         clock += 5_200; // a later chunk held the sweep for 5.2 s
         return Promise.resolve(new Map([["a@r", { text: "⠋ Working… (esc to interrupt)", capturedAt: capturedEarly }], ["b@r", { text: "out\n❯ ", capturedAt: new Date(clock) }]]));
       },
       capturePaneContent: () => Promise.resolve("❯ "),
     });
-    const svc = new SeatStructuralActivityService(tmux, { now: () => c1InstantOf((() => new Date(clock))()) });
+    const svc = new SeatStructuralActivityService(tmux, serviceClock);
     await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     // a's text is 5.2 s old: past the 5 s freshness window, so it is not served as current
     expect(svc.getStructuralActivity(mintSessionName("a@r"))).toBeNull();
