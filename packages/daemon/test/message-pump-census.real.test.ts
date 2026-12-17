@@ -126,6 +126,7 @@ let serial = 0;
 describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
   const core = new PrivateCore("cn");
   let children: ChildProcess[] = [];
+  let fixtureDbs: ReturnType<typeof createDb>[] = [];
   const HOME = join(core.root, "h", "openrig");
 
   beforeAll(() => {
@@ -134,7 +135,12 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     expect(Object.keys(core.env).filter((k) => k.startsWith("HC_") && k !== "HC_SESSION")).toEqual([]);
     core.start();
   });
-  afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
+  afterEach(() => {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    children = [];
+    for (const db of fixtureDbs) db.close();
+    fixtureDbs = [];
+  });
   afterAll(() => { core.stop(); });
 
   interface Seat { dir: string; db: string; name: string; nodeId: string; acceptBody(id: string, body: string): void; seen: string; read(id: string): Record<string, unknown>; tryRead(id: string): Record<string, unknown> | undefined; log(): string[]; hop(): string[]; accept(id: string): void; flag(name: string): void; launch(): Promise<void> }
@@ -157,7 +163,11 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name });
-    handle.close();
+    // workspaces-qxov9 (matching workspaces-gukv1 consumer-pump-crash.real.test.ts and workspaces-94097
+    // delivery-review-harness.ts): keep one WAL connection per fixture with a generous busy_timeout instead
+    // of reopening createDb (and re-running chmodSync + PRAGMA journal_mode = WAL) on every poll and launch.
+    handle.pragma("busy_timeout = 30000");
+    fixtureDbs.push(handle);
     const gateDir = join(seatGateRoot(HOME), seatGateFolder(name));
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 2 }));
@@ -165,17 +175,17 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const address = hcTerminalName(name);
     const launch = async () => {
       const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/sh", join(dir, "openrig-tmux-send-stub"), dir, seen], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
-      { const c = createDb(db); try { seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(c)), node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }); } finally { c.close(); } }
+      seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address });
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("Ask Codex"), "the seat's first paint");
     };
     await launch();
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     return {
       dir, db, name, nodeId: node.id, seen, launch,
-      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => { writeFileSync(join(dir, f), ""); },
-      read: (key) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>; } finally { h.close(); } },
-      tryRead: (key: string) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown> | undefined; } finally { h.close(); } },
-      accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } },
+      acceptBody: (key, body) => { new MessageStore(handle).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(handle).seatDirectory, name)); }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => { writeFileSync(join(dir, f), ""); },
+      read: (key) => handle.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>,
+      tryRead: (key: string) => handle.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown> | undefined,
+      accept: (key) => { new MessageStore(handle).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(handle).seatDirectory, name)); },
     };
   }
 
