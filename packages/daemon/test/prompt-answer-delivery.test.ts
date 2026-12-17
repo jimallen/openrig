@@ -5,7 +5,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { sendCommand, type SendDeps } from "../../cli/src/commands/send.js";
-import type { DaemonClient } from "../../cli/src/client.js";
+import { DaemonClient } from "../../cli/src/client.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -183,23 +183,29 @@ describe("explicit prompt answer delivery", () => {
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
-    const client = { baseUrl: "http://127.0.0.1:1", post: async <T = unknown>(path: string, body: unknown): Promise<{ status: number; data: T }> => {
-      const rec = (body ?? {}) as Record<string, unknown>;
-      calls.push({ path, body: rec });
-      if (path.endsWith("/capture")) return { status: 200, data: { content: await f.tmux.capturePaneContent(f.name) } as T };
-      if (path.endsWith("/broadcast")) {
-        const data = await f.transport.broadcast({ sessions: [f.name] }, String(rec["text"]), rec);
-        if (omitDisposition) for (const result of data.results) delete result.promptInteraction;
-        return { status: 200, data: data as T };
-      }
-      if (path.endsWith("/send")) {
-        const data = await f.transport.send(f.name, typeof rec["text"] === "string" ? rec["text"] : "", rec);
-        if (omitDisposition) delete data.promptInteraction;
-        return { status: data.ok ? 200 : 409, data: data as T };
-      }
-      throw new Error(`Unexpected request ${path}`);
-    } };
-    const deps = stubOf<SendDeps>({ clientFactory: () => stubOf<DaemonClient>(client), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
+    const client = new DaemonClient("http://127.0.0.1:1", {
+      fetchImpl: async (input, init) => {
+        const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+        const path = reqUrl.pathname;
+        const rec = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        calls.push({ path, body: rec });
+        if (path.endsWith("/capture")) {
+          return new Response(JSON.stringify({ content: await f.tmux.capturePaneContent(f.name) }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (path.endsWith("/broadcast")) {
+          const data = await f.transport.broadcast({ sessions: [f.name] }, String(rec["text"]), rec);
+          if (omitDisposition) for (const result of data.results) delete result.promptInteraction;
+          return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (path.endsWith("/send")) {
+          const data = await f.transport.send(f.name, typeof rec["text"] === "string" ? rec["text"] : "", rec);
+          if (omitDisposition) delete data.promptInteraction;
+          return new Response(JSON.stringify(data), { status: data.ok ? 200 : 409, headers: { "Content-Type": "application/json" } });
+        }
+        throw new Error(`Unexpected request ${path}`);
+      },
+    });
+    const deps = stubOf<SendDeps>({ clientFactory: () => client, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
       lifecycleDeps: stubOf<NonNullable<SendDeps["lifecycleDeps"]>>({ fetch: () => Promise.resolve(stubOf<Response>({ ok: true, json: () => Promise.resolve({ selfHostId: "test-host" }) })),
         readFile: () => null, exists: () => false, isProcessAlive: () => false,
         spawn: () => { throw new Error("No lifecycle allowed"); }, kill: () => { throw new Error("No lifecycle allowed"); } }),

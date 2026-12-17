@@ -32,7 +32,7 @@ export function printFreshSeatNotes(outcome: FreshSeatOutcome, indent: string): 
 }
 
 export async function launchAcceptedFreshSeats(
-  client: { post<T = unknown>(path: string, body?: unknown, options?: { timeoutMs?: number }): Promise<{ status: number; data: T }> },
+  client: { post(path: string, body?: unknown, options?: { timeoutMs?: number }): Promise<{ status: number; data: unknown }> },
   logicalIds: string[],
   rigName: string,
   reason: string,
@@ -43,13 +43,13 @@ export async function launchAcceptedFreshSeats(
   const outcomes: FreshSeatOutcome[] = [];
   for (const logicalId of logicalIds) {
     try {
-      const res = await client.post<Record<string, unknown> | null | undefined>(
+      const res = await client.post(
         `/api/seat/launch/${encodeURIComponent(`${logicalId}@${rigName}`)}`,
         { fresh: true, reason, ...(startupFrom ? { startupFrom } : {}) },
         { timeoutMs },
       );
-      const data = res.data ?? {};
-      const guided = refusalHintLine(data) !== null;
+      const data: Record<string, unknown> = typeof res.data === "object" && res.data !== null ? (res.data as Record<string, unknown>) : {};
+      const guided = refusalHintLine(res.data) !== null;
       const ok = !guided && res.status >= 200 && res.status < 300 && data["ok"] !== false;
       const code = typeof data["code"] === "string" ? `${data["code"]}: ` : "";
       const text = typeof data["message"] === "string" ? data["message"] : typeof data["error"] === "string" ? data["error"] : "fresh launch refused";

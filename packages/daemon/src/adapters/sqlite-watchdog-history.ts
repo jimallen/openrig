@@ -93,7 +93,7 @@ export class SqliteWatchdogHistory implements WatchdogHistory {
 
 function rowToEntry(row: HistoryRow, damage: "refuse" | "mark"): WatchdogHistoryEntry {
   const columns = new RowColumnReader("watchdog_history", row.history_id);
-  const evaluationNotes = columns.json<Record<string, unknown>>("evaluation_notes", row.evaluation_notes);
+  const evaluationNotes = columns.object("evaluation_notes", row.evaluation_notes);
   if (damage === "refuse") columns.refuseIfDamaged();
   return {
     historyId: row.history_id,

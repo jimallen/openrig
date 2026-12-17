@@ -156,10 +156,11 @@ export class OperatingPostureService {
       const workflow = workflows[0];
       if (workflow) {
         const bindingColumns = new RowColumnReader("workflow_instances", workflow.instance_id);
-        const binding = bindingColumns.json<{ identity?: { project?: string; mission?: string } }>("lifecycle_binding_json", workflow.lifecycle_binding_json);
+        const binding = bindingColumns.object("lifecycle_binding_json", workflow.lifecycle_binding_json);
         bindingColumns.refuseIfDamaged();
-        merge("projectId", binding?.identity?.project, "workflow:" + workflow.instance_id);
-        merge("missionId", binding?.identity?.mission, "workflow:" + workflow.instance_id);
+        const identity = asRecord(binding?.["identity"]);
+        merge("projectId", identity?.["project"], "workflow:" + workflow.instance_id);
+        merge("missionId", identity?.["mission"], "workflow:" + workflow.instance_id);
         merge("rigId", workflow.bound_rig, "workflow:" + workflow.instance_id);
         ctx.phase = { value: workflow.step_id, source: "workflow:" + workflow.instance_id + "/frontier/" + ctx.qitemId };
       }

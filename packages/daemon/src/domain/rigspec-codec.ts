@@ -52,9 +52,9 @@ const SERVICES_FIELD_EMITTERS: {
   checkpoints: (v) => ["checkpoints", v.map(serializeCheckpointHook)],
 };
 
-function emitServiceField<K extends keyof RigServicesSpec>(
+function emitServiceField(
   services: RigServicesSpec,
-  key: K,
+  key: keyof RigServicesSpec,
 ): [string, unknown] | null {
   switch (key) {
     case "kind": return SERVICES_FIELD_EMITTERS.kind(services.kind);

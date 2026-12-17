@@ -72,12 +72,12 @@ interface ControlPlaneGeneratorModule {
 
 describe("control-plane JSON generator", () => {
   it("exposes the daemon-workspace generation command without a root YAML dependency", () => {
-    const daemonPackage = readJson<PackageJson>(
+    const daemonPackage = readJson(
       join(REPO_ROOT, "packages/daemon/package.json"),
-    );
-    const rootPackage = readJson<PackageJson>(
+    ) as PackageJson;
+    const rootPackage = readJson(
       join(REPO_ROOT, "package.json"),
-    );
+    ) as PackageJson;
 
     expect(daemonPackage.scripts?.["gen:control-plane-json"]).toBe(
       "node scripts/gen-control-plane-json.mjs",
@@ -260,7 +260,7 @@ describe("control-plane JSON generator", () => {
     const root = tempRoot();
     const input = seedGeneratorInput(root);
     seedEdges(root);
-    const original = readJson<InternalTokensJson>(input.denylistPath);
+    const original = readJson(input.denylistPath) as InternalTokensJson;
     for (const value of [null, "text", [42], [""], ["two\nlines"], ["two\rlines"]]) {
       write(input.denylistPath, JSON.stringify({ ...original, allowed_context_lines: value }));
       await expect(generator.generateControlPlaneJson(input)).rejects.toThrow(/allowed_context_lines/);
@@ -383,22 +383,22 @@ function edgeConfig(): Record<string, unknown> {
 
 function readGenerated(output: string): GeneratedControlPlane {
   return {
-    membership: readJson<ProductPublicSkillsJson>(join(output, "product-public-skills.generated.json")),
-    denylist: readJson<InternalTokensJson>(join(output, "internal-tokens.generated.json")),
-    layout: readJson<SkillEdgeLayoutResult>(join(output, "skill-edge-layout.generated.json")),
-    digests: readJson<SkillEdgeDigestsJson>(join(output, "skill-edge-digests.generated.json")),
+    membership: readJson(join(output, "product-public-skills.generated.json")) as ProductPublicSkillsJson,
+    denylist: readJson(join(output, "internal-tokens.generated.json")) as InternalTokensJson,
+    layout: readJson(join(output, "skill-edge-layout.generated.json")) as SkillEdgeLayoutResult,
+    digests: readJson(join(output, "skill-edge-digests.generated.json")) as SkillEdgeDigestsJson,
   };
 }
 
 it("the committed internal-token mirror covers the whole substrate shared-docs class", () => {
-  const generated = readJson<InternalTokensJson>(join(REPO_ROOT, "scripts/internal-tokens.generated.json"));
+  const generated = readJson(join(REPO_ROOT, "scripts/internal-tokens.generated.json")) as InternalTokensJson;
   const legacyPrefix = ["code", "substrate", "shared-docs", ""].join("/");
   expect(generated.path_prefixes).toContain("substrate/shared-docs/");
   expect(generated.path_prefixes).not.toContain(legacyPrefix);
 });
 
-function readJson<T>(path: string): T {
-  return JSON.parse(readFileSync(path, "utf8")) as T;
+function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(path, "utf8"));
 }
 
 function write(path: string, content: string): void {

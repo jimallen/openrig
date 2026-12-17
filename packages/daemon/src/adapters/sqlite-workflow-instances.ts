@@ -582,12 +582,12 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
   // A frontier is a list of ids. Unparseable text is damage that refuses (columns.json). Text that parses but is not a list of strings
   // (including "") reads as an empty list, as base's parseJsonStringList did, and is MARKED unreadable without refusing, so the view still
   // returns the row (verify-screen U9c-1 F1) while the keepalive skips it with workflow_frontier_unreadable (N2).
-  const frontierParsed = row.current_frontier_json === "" ? null : columns.json<unknown>("current_frontier_json", row.current_frontier_json);
+  const frontierParsed = row.current_frontier_json === "" ? null : columns.json("current_frontier_json", row.current_frontier_json);
   const frontierIsList = Array.isArray(frontierParsed) && frontierParsed.every((item) => typeof item === "string");
   const frontierWrongShape = row.current_frontier_json === "" || (frontierParsed !== null && !frontierIsList);
   const currentFrontier = frontierIsList ? frontierParsed.map((id) => qitemId(id)) : null;
-  const lastContinuationDecision = columns.json<Record<string, unknown>>("last_continuation_decision_json", row.last_continuation_decision_json);
-  const lifecycleBinding = columns.json<Record<string, unknown>>("lifecycle_binding_json", row.lifecycle_binding_json);
+  const lastContinuationDecision = columns.object("last_continuation_decision_json", row.last_continuation_decision_json);
+  const lifecycleBinding = columns.object("lifecycle_binding_json", row.lifecycle_binding_json);
   const createdByProvenance = columns.oneOf("created_by_provenance", IDENTITY_PROVENANCES, row.created_by_provenance);
   if (damage === "refuse") columns.refuseIfDamaged();
   return {

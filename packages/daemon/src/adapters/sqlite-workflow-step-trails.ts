@@ -120,7 +120,7 @@ function rowToEntry(row: TrailRow): StoredStepTrail {
   // never reads as "no evidence" and never a bare SyntaxError.
   const rawTrailId: unknown = row.trail_id;
   const columns = new RowColumnReader("workflow_step_trails", String(rawTrailId));
-  const closureEvidence = columns.json<Record<string, unknown>>("closure_evidence_json", row.closure_evidence_json);
+  const closureEvidence = columns.object("closure_evidence_json", row.closure_evidence_json);
   const identityProvenance = columns.oneOf("identity_provenance", IDENTITY_PROVENANCES, row.identity_provenance);
   columns.refuseIfDamaged();
   return {

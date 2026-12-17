@@ -227,7 +227,7 @@ seatRoutes.get("/status/:seatRef", (c) => {
 });
 
 /** One handover composition for the public route and the internal deferred executor. */
-export function seatHandoverService(c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown }): SeatHandoverService {
+export function seatHandoverService(c: { get(key: keyof import("hono").ContextVariableMap): unknown }): SeatHandoverService {
   const handoverTmux = c.get("tmuxAdapter") as TmuxAdapter;
   const startupReadPorts = c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts | undefined;
   const podInstantiator = (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? undefined;
@@ -449,7 +449,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
 // S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model / stop / clean.
 // One service, one resolution path, one status mapping shared by all three verbs.
 export function seatLifecycleService(
-  c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown },
+  c: { get(key: keyof import("hono").ContextVariableMap): unknown },
   specHostSelectorOverride?: SpecHostSelectorResolver,
 ): SeatLifecycleService {
   const seatLeases = c.get("seatLeases") as SeatLeaseStore | undefined;

@@ -297,6 +297,12 @@ export function validateRecord(raw: unknown): ValidationResult {
   };
 }
 
+/** Decode a stored `record_json` value through `validateRecord`; returns `null` on any shape or enum mismatch. */
+export function decodeRecord(raw: unknown): OperatorContextModeRecord | null {
+  const result = validateRecord(raw);
+  return result.ok ? result.record : null;
+}
+
 /**
  * Validate an operator-supplied mode name. Mode lives outside the
  * 10-field record (Component 2 vocabulary, not Component 3 settings).

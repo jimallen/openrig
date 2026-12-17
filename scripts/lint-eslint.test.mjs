@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES, UNIFIED_SIGNATURES_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -2817,6 +2817,89 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
     `${ruleName} control must fire on logical-or fallback for nullable object`,
   );
 });
+test("oi4t.23.98+: no-unnecessary-type-parameters is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-unnecessary-type-parameters";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.length >= 40);
+  const slice_workspaces_oi4t_23_98_files = [
+    "packages/cli/test/slack-cutover-cli.test.ts",
+    "packages/cli/test/queue.test.ts",
+    "packages/daemon/test/openrig-upgrade-skill.test.ts",
+    "packages/cli/src/commands/ps.ts",
+    "packages/cli/test/ob79-4-guided-2xx-refusal.test.ts",
+    "packages/daemon/src/domain/unreadable-row.ts",
+    "packages/daemon/src/routes/seat.ts",
+    "packages/daemon/test/codex-limit-banner.test.ts",
+    "packages/daemon/test/eval-paired-live-arm.test.ts",
+    "packages/daemon/test/helpers/sender-alias.ts",
+    "packages/daemon/test/walk-consumption-primitives.test.ts",
+    "packages/cli/src/commands/launch.ts",
+    "packages/cli/src/fresh-seat-accept.ts",
+    "packages/cli/src/shared-tui.ts",
+    "packages/cli/test/affected-skills-corpus.test.ts",
+    "packages/cli/test/affected-skills.test.ts",
+    "packages/cli/test/rig-advice-handle.test.ts",
+    "packages/cli/test/scope-approve-workspace.test.ts",
+    "packages/cli/test/shared-tui.test.ts",
+    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+    "packages/cli/test/yrq3-shared-tui-refusal.test.ts",
+    "packages/daemon/src/domain/restore/restore-check-context.ts",
+    "packages/daemon/src/domain/rigspec-codec.ts",
+    "packages/daemon/test/codex-network-default-reader.test.ts",
+    "packages/daemon/test/codex-process-home-readers-wiring.test.ts",
+    "packages/daemon/test/codex-record-identity-wiring.test.ts",
+    "packages/daemon/test/context-pack-default-work-context-parity.test.ts",
+    "packages/daemon/test/control-plane-json-generator.test.ts",
+    "packages/daemon/test/edg-phase3-artery-scenarios.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_98_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.includes(relPath), `workspaces-oi4t.23.98 file missing from NO_UNNECESSARY_TYPE_PARAMETERS_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_231_files = [
+    "packages/daemon/test/packages-routes.test.ts",
+    "packages/daemon/test/precompact-hook.test.ts",
+    "packages/daemon/test/prompt-answer-delivery.test.ts",
+    "packages/daemon/test/seat-handover-pump.real.test.ts",
+    "packages/daemon/test/seat-message-supersede.test.ts",
+    "packages/daemon/test/session-records-register.test.ts",
+    "packages/daemon/test/slack-long-human-ask.test.ts",
+    "packages/daemon/test/startup-pump.real.test.ts",
+    "packages/daemon/test/startup-wiring-pins.test.ts",
+    "packages/tui/src/observe/view-digest.ts",
+    "packages/tui/test/helpers/served-seat-status.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_231_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.includes(relPath), `workspaces-oi4t.23.231 file missing from NO_UNNECESSARY_TYPE_PARAMETERS_FILES: ${relPath}`);
+  }
+  const sample = NO_UNNECESSARY_TYPE_PARAMETERS_FILES[0];
+  const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
+  assert.equal(severity(cfgForSample.rules[ruleName]), 2);
+  const [res] = await eslint.lintText("export function _probeTypeParam<T>(x: T): void { void x; }", { filePath: join(ROOT, sample) });
+  assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
+});
+
+
+test("oi4t.23.103: unified-signatures is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/unified-signatures";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(UNIFIED_SIGNATURES_FILES.length >= 1);
+  const slice_workspaces_oi4t_23_103_files = [
+    "packages/daemon/src/adapters/node-websocket.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_103_files) {
+    assert.ok(UNIFIED_SIGNATURES_FILES.includes(relPath), `workspaces-oi4t.23.103 file missing from UNIFIED_SIGNATURES_FILES: ${relPath}`);
+  }
+  const sample = UNIFIED_SIGNATURES_FILES[0];
+  const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
+  assert.equal(severity(cfgForSample.rules[ruleName]), 2);
+  const [res] = await eslint.lintText("function _probeUnified(a: string): void; function _probeUnified(a: number): void; function _probeUnified(_a: string | number): void {}", { filePath: join(ROOT, sample) });
+  assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
+});
+
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
   assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 2234, "cohort positive scope must list at least the 2234 enrolled files");
