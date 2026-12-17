@@ -42,7 +42,7 @@ class FakeLeases implements ClassifierLeases {
   expire(id: string, events: RigEvent[]): PersistedEvent[] { this.setState(id, "expired"); return events.map((e) => this.log(e)); }
   reclaim(id: string, by: string, reason: string, event: RigEvent): PersistedEvent {
     const cur = this.rows.get(id);
-    if (cur && cur.state === "active") this.rows.set(id, { ...cur, state: "reclaimed", reclaimedBySession: by, reclaimReason: reason });
+    if (cur?.state === "active") this.rows.set(id, { ...cur, state: "reclaimed", reclaimedBySession: by, reclaimReason: reason });
     return this.log(event);
   }
   extend(id: string, lastHeartbeat: Instant, expiresAt: Instant): void {
@@ -51,7 +51,7 @@ class FakeLeases implements ClassifierLeases {
   }
   private setState(id: string, state: ClassifierLease["state"]): void {
     const cur = this.rows.get(id);
-    if (cur && cur.state === "active") this.rows.set(id, { ...cur, state });
+    if (cur?.state === "active") this.rows.set(id, { ...cur, state });
   }
 }
 

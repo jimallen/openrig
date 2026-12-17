@@ -249,8 +249,7 @@ export class ProjectClassifier {
       });
     }
     if (
-      !attempt ||
-      attempt.status !== "in_flight" ||
+      attempt?.status !== "in_flight" ||
       attempt.leaseId !== input.leaseId ||
       attempt.streamItemId !== input.streamItemId ||
       attempt.classifierVersion !== input.classifierVersion ||

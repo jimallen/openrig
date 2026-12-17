@@ -1188,7 +1188,7 @@ export class RestoreOrchestrator {
     let node = entry.node;
     const liveNode = this.rigRepo.getRig(rigId)?.nodes.find(current => current.logicalId === node.logicalId);
     // A persisted runtime can outlive its adapter. Refuse before any seat state is changed.
-    if (liveNode && liveNode.runtime !== null && isRetiredRuntime(liveNode.runtime)) {
+    if (liveNode?.runtime != null && isRetiredRuntime(liveNode.runtime)) {
       return { nodeId: liveNode.id, logicalId: node.logicalId, status: "attention_required", error: `Unsupported runtime '${liveNode.runtime}' for ${node.logicalId}.` };
     }
     // OF-40: the gates before the seat's startup files (removed seat, ambiguous occupant, runtime mismatch, earlier
@@ -2467,7 +2467,7 @@ export class RestoreOrchestrator {
     }
 
     const sessRow = this.sessionRecords.latestRestoreSession(nodeId);
-    if (!sessRow || sessRow.sessionName !== sessionName) {
+    if (sessRow?.sessionName !== sessionName) {
       return { ok: false, code: "binding_mismatch", detail: `Canonical binding ${sessionName} does not match the latest session row.` };
     }
     const expectedResumeToken = sessRow.resumeToken;

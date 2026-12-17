@@ -43,7 +43,7 @@ export const KERNEL_TAB = "human";
 const CONTROL = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\u007f]`);
 
 function checkName(kind: string, value: string, extra?: RegExp): void {
-  if (!value || value.trim() !== value) throw new Error(`${kind} must be non-empty, without surrounding space`);
+  if (value.length === 0 || value.trim() !== value) throw new Error(`${kind} must be non-empty, without surrounding space`);
   if (CONTROL.test(value)) throw new Error(`${kind} holds a control character`);
   if (extra?.test(value)) throw new Error(`${kind} ${JSON.stringify(value)} may not hold ${extra.source}`);
 }

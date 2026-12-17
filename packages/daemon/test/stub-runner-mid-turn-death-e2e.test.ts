@@ -26,7 +26,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
   let dir: string | undefined;
   let server: Server | undefined;
   afterEach(async () => {
-    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
     if (server) await new Promise<void>((r) => must(server).close(() => { r(); }));
     server = undefined;

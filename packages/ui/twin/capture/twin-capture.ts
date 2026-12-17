@@ -43,7 +43,7 @@ function parseArgs(argv: string[]): Args {
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === undefined || !a.startsWith("--")) continue;
+    if (!a?.startsWith("--")) continue;
     const key = a.slice(2);
     const next = argv[i + 1];
     if (next !== undefined && !next.startsWith("--")) {

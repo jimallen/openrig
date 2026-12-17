@@ -78,7 +78,7 @@ const enabledAt = (content: string, key: string) => /^enabled = (true|false)$/m.
 
 /** The record as a TOML parser (and so Codex) sees it, whatever the text around it looks like. */
 const parsedRecord = (content: string, key: string) =>
-  ((parseToml(content) as { hooks?: { state?: Record<string, { trusted_hash?: string; enabled?: boolean }> } }).hooks?.state ?? {})[key];
+  (parseToml(content) as { hooks?: { state?: Record<string, { trusted_hash?: string; enabled?: boolean }> } }).hooks?.state?.[key];
 
 // The acceptance rule of a mirror write, on parsed candidates (a correct scanner and the create guard mask it at launch level).
 describe("OF-42 mirrorWriteIsAccepted (the parsed post-write check of the mirror)", () => {

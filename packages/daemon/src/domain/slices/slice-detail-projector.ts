@@ -666,7 +666,7 @@ export class SliceDetailProjector {
           if (item.done) continue;
           const k = textKey(item.text);
           const at = promisedByKey.get(k);
-          if (!at || at.length !== 1) continue;
+          if (at?.length !== 1) continue;
           if (rowsByKey.get(k)?.length !== 1) continue;
           const promisedIndex = at[0];
           const deliveredItem = promisedIndex !== undefined ? delivered.items[promisedIndex] : undefined;

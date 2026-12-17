@@ -44,6 +44,6 @@ export function describeListening(bind: DaemonBindHealth): string {
 
 /** The warning `rig host list` prints for this host, or null when there is nothing to warn about. */
 export function loopbackOnlyWarning(bind: DaemonBindHealth | null): string | null {
-  if (!bind || bind.mode !== "default" || bind.tailnet !== "waiting") return null;
+  if (bind?.mode !== "default" || bind.tailnet !== "waiting") return null;
   return "! This host's daemon has no listener yet (no tailnet address): nothing can reach it, and messages to it fail. It opens the tailnet listener when the address appears.";
 }

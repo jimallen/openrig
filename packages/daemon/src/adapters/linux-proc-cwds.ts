@@ -84,7 +84,7 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
           try {
             const [rawStat, uid] = await Promise.all([io.statOf(String(cur)), io.ownerUid(String(cur))]);
             const parsed = parseLinuxProcStat(rawStat);
-            node = parsed && parsed.pid === cur ? { pid: parsed.pid, ppid: parsed.ppid, uid, command: parsed.comm } : null;
+            node = parsed?.pid === cur ? { pid: parsed.pid, ppid: parsed.ppid, uid, command: parsed.comm } : null;
           } catch {
             node = null;
           }

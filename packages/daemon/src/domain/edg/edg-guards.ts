@@ -130,7 +130,7 @@ export function evaluateGuard(guard: EdgGuard, view: GuardView): boolean {
       const qitemId = resolveQueueItemTarget(guard.qitem, (step) => view.receiptOf(step));
       if (qitemId === undefined || !view.queueReceiptOf) return false;
       const qr = view.queueReceiptOf(qitemId);
-      return qr !== undefined && qr.state === guard.state;
+      return qr?.state === guard.state;
     }
     case "acceptance_verdict_in": {
       const qitemId = resolveQueueItemTarget(guard.qitem, (step) => view.receiptOf(step));

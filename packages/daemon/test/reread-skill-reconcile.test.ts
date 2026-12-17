@@ -246,7 +246,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     .sort();
   const manifest = () => {
     const last = reconciler.mock.results.at(-1);
-    if (!last || last.type !== "return") throw new Error("reconciler did not return");
+    if (last?.type !== "return") throw new Error("reconciler did not return");
     const value = last.value as { manifestPath: string };
     return JSON.parse(fs.readFileSync(value.manifestPath, "utf-8")) as {
       topologySelections: Record<string, string[]>; projectSelection: string[]; skills: { id: string }[];

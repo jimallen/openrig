@@ -21,7 +21,7 @@ describe("stub-runner liveness (F1 keep-alive pin)", () => {
   let child: ChildProcess | undefined;
   let dir: string | undefined;
   afterEach(() => {
-    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;

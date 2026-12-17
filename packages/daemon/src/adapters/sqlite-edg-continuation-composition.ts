@@ -355,7 +355,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
 
     const aborted = this.db.transaction((): boolean => {
       const graph = this.edgGraphStore.getGraph(graphId);
-      if (!graph || graph.status.kind !== "active") return false;
+      if (graph?.status.kind !== "active") return false;
       const nowText = timeTextOf(this.now());
       const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, detail), nowText);
       if (!fb.committed) return false;
@@ -479,13 +479,13 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
 
     const outcome = this.db.transaction((): EvaluateAndClaimOutcome => {
       const graph = this.edgGraphStore.getGraph(graphId);
-      if (!graph || graph.status.kind !== "active") return { kind: "noop" };
+      if (graph?.status.kind !== "active") return { kind: "noop" };
       const executions = this.edgGraphStore.listExecutions(graphId);
       const now = this.now();
       const nowText = timeTextOf(now);
 
       const receiptOf = (qid: string): QueueReceiptObservation | undefined => {
-        if (remoteContext && qid === remoteContext.qitemId) {
+        if (qid === remoteContext?.qitemId) {
           return remoteContext.observation;
         }
         const item = this.queueRepo.getById(qid as QitemId);
@@ -574,7 +574,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       if (mode === "sync_queue_handoff" && action.verb === "queue.handoff") {
         const localSource = this.queueRepo.getById(action.qitemId as QitemId);
         const source: ContinuationQueueItemSnapshot | null =
-          localSource ?? (remoteContext && action.qitemId === remoteContext.qitemId ? remoteContext.snapshot : null);
+          localSource ?? (action.qitemId === remoteContext?.qitemId ? remoteContext.snapshot : null);
         if (!source) {
           return commitSyncFailure(`watched qitem ${action.qitemId} not found`);
         }
@@ -663,7 +663,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
 
     const recovered = this.db.transaction((): boolean => {
       const graph = this.edgGraphStore.getGraph(graphId);
-      if (!graph || graph.status.kind !== "active") return false;
+      if (graph?.status.kind !== "active") return false;
       const executions = this.edgGraphStore.listExecutions(graphId);
       const nowText = timeTextOf(this.now());
       const plan = planRecovery(graph, executions, nowText);
@@ -741,7 +741,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       }
       const localSource = this.queueRepo.getById(action.qitemId as QitemId);
       const source: ContinuationQueueItemSnapshot | null =
-        localSource ?? (claim.remoteSnapshot && claim.remoteSnapshot.qitemId === action.qitemId ? claim.remoteSnapshot : null);
+        localSource ?? (claim.remoteSnapshot?.qitemId === action.qitemId ? claim.remoteSnapshot : null);
       if (!source) {
         return { ok: false, detail: `source qitem ${action.qitemId} not found for cross-host queue.handoff` };
       }
@@ -758,7 +758,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         answer.payload && typeof answer.payload === "object" && !Array.isArray(answer.payload)
           ? (answer.payload as Record<string, unknown>)
           : null;
-      if (!createdRec || createdRec["qitemId"] !== plan.successorId) {
+      if (createdRec?.["qitemId"] !== plan.successorId) {
         return {
           ok: false,
           detail: `remote create-far-queue-item on ${action.host} returned mismatched qitemId (expected ${plan.successorId}, got ${String(createdRec?.["qitemId"])})`,

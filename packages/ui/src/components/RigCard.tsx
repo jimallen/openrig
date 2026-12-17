@@ -78,7 +78,7 @@ export function RigCard({ rig, psEntry, onSelect, onSnapshot, onExport, onDown }
             <span>SNAPSHOT</span>
             <span data-testid={`snapshot-age-${rig.id}`}>{formatAge(rig.latestSnapshotAt)}</span>
           </div>
-          {psEntry && psEntry.uptime != null && (
+          {psEntry?.uptime != null && (
             <div className="flex justify-between font-mono text-[9px] text-secondary">
               <span>UPTIME</span>
               <span>{psEntry.uptime}</span>

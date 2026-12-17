@@ -514,7 +514,7 @@ export class SeatAttentionReconciler {
         if (sendResult.ok && sendResult.outcome === "rendered-unconfirmed" && this.deps.capture) {
           try {
             const captureResult = await this.deps.capture(sessionName, { lines: 50 });
-            if (captureResult.ok && captureResult.content && captureResult.content.includes(probeText)) {
+            if (captureResult.ok && captureResult.content?.includes(probeText)) {
               const evidence = { kind: "send_verify_capture_confirmed", state: "rendered-unconfirmed" };
               return this.performEvidenceClear(
                 session,

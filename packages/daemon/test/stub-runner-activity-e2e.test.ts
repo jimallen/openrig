@@ -38,7 +38,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
   let dir: string | undefined;
   let server: Server | undefined;
   afterEach(async () => {
-    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
     if (server) await new Promise<void>((r) => must(server).close(() => { r(); }));
     server = undefined;

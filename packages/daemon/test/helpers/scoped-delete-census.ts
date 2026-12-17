@@ -631,7 +631,7 @@ function mockOverrides(factory: ts.Expression | undefined, spec: string, fb: Fil
   /** A const in the factory holding the original module, used only by member reads and calls, as a spread, or as `x.default`. */
   const originalHolder = (id: ts.Identifier): boolean => {
     const decl = findConst(f, id.text);
-    if (!decl || !decl.initializer || !isOriginalCall(decl.initializer)) return false;
+    if (!decl?.initializer || !isOriginalCall(decl.initializer)) return false;
     let ok = true;
     const look = (c: ts.Node): void => {
       if (!ok) return;
@@ -665,7 +665,7 @@ function mockOverrides(factory: ts.Expression | undefined, spec: string, fb: Fil
     return true;
   };
   const returns = returnsOf(f);
-  return returns && returns.every((r) => read(r, false)) ? names : "*";
+  return returns?.every((r) => read(r, false)) ? names : "*";
 }
 
 /** The `const name = ...` declared in `fn` itself (nested functions aside), or null. */
@@ -1193,7 +1193,7 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     if (ts.isIdentifier(x)) {
       const scope = declaringScope(x, x.text);
       const values = scope ? valuesOf(scope, x.text) : null;
-      const first = values && values.length === 1 ? must(values[0]) : undefined;
+      const first = values?.length === 1 ? must(values[0]) : undefined;
       const only = first && "expr" in first ? bare(first.expr) : undefined;
       if (only && (ts.isStringLiteral(only) || ts.isNoSubstitutionTemplateLiteral(only))) return only.text;
     }

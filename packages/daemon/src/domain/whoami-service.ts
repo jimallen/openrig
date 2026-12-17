@@ -474,7 +474,7 @@ export class WhoamiService {
     // any handover). A stale verdict fails open: it never hides a relaunched peer.
     if (verdict !== null && verdict.sessionName === sessionName) {
       const current = this.records.getCurrentOccupantContext(nodeId);
-      if (current && current.sessionName !== null
+      if (current?.sessionName != null
         && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, { ...current, sessionName: current.sessionName }))) return false;
     }
     const status = this.records.getLatestSessionStatus(nodeId, sessionName);

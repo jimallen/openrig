@@ -28,9 +28,9 @@ export interface AgyConversationSources extends ConversationSessionLookup {
 
 export function selectCodexConversation(name: string, node: string, sources: CodexConversationSources): string | null {
   const current = sources.latest(name);
-  if (!current || current.nodeId !== node) return null;
+  if (current?.nodeId !== node) return null;
   const session = sources.latestSession(current.nodeId);
-  if (!session || session.id !== current.id || session.origin !== "launched") return null;
+  if (session?.id !== current.id || session.origin !== "launched") return null;
   const token = sources.resumeToken(current.id);
   return token ? sources.transcriptPath(token, name) : null;
 }
@@ -46,7 +46,7 @@ export function currentCodexConversation(name: string, sources: CodexConversatio
 
 export function selectClaudeConversation(name: string, node: string, sources: ClaudeConversationSources): string | null {
   const current = sources.latest(name);
-  if (!current || current.nodeId !== node) return null;
+  if (current?.nodeId !== node) return null;
   const endpoint = sources.endpoint(current.nodeId);
   const generation = sources.generation(current.nodeId);
   return generation && endpoint?.generation === generation && endpoint.sessionName === name ? endpoint.transcriptPath : null;
@@ -54,16 +54,16 @@ export function selectClaudeConversation(name: string, node: string, sources: Cl
 
 export function selectPiConversation(name: string, node: string, sources: PiConversationSources): string | null {
   const current = sources.latest(name);
-  if (!current || current.nodeId !== node) return null;
+  if (current?.nodeId !== node) return null;
   const result = sources.sessionFile(name);
   const evidence = sources.resumeEvidence(name);
   // Adoption copies the same name-keyed sidecar, so the sidecar alone is not proof.
-  if (!evidence || evidence.sessionId !== current.id || !["scrape", "hook", "operator"].includes(evidence.currentProvenance ?? "")) return null;
+  if (evidence?.sessionId !== current.id || !["scrape", "hook", "operator"].includes(evidence.currentProvenance ?? "")) return null;
   return result.ok && sources.resumeToken(current.id) === result.sessionFile ? result.sessionFile : null;
 }
 
 export function selectAgyConversation(name: string, node: string, sources: AgyConversationSources): string | null {
   const current = sources.latest(name);
-  if (!current || current.nodeId !== node) return null;
+  if (current?.nodeId !== node) return null;
   return sources.transcriptPath(name);
 }

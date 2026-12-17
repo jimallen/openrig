@@ -345,7 +345,7 @@ export class DaemonClient {
       : res.status === 404 ? "CONFIG browser endpoint was not found; version compatibility is unverified."
       : "CONFIG could not be read; the cause was not identified."}`);
     // Older daemons ignore the view query and return raw settings; never render that response.
-    if (!data || data.readOnly !== true || !Array.isArray(data.entries) || !Array.isArray(data.sources) || !Array.isArray(data.exclusions)) {
+    if (data?.readOnly !== true || !Array.isArray(data.entries) || !Array.isArray(data.sources) || !Array.isArray(data.exclusions)) {
       throw new Error("Response did not contain the CONFIG browser contract; compatibility is unverified.");
     }
     return data;

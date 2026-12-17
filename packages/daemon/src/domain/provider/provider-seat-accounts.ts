@@ -50,7 +50,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
     for (const s of input.claudeSamples) {
       const prev = claudeSampled.get(s.seatSession);
       if (prev === undefined) claudeSampled.set(s.seatSession, s.sampledAt.at ? s.sampledAt : null);
-      else if (s.sampledAt.at && (!prev || !prev.at || s.sampledAt.at > prev.at)) claudeSampled.set(s.seatSession, s.sampledAt);
+      else if (s.sampledAt.at && (!prev?.at || s.sampledAt.at > prev.at)) claudeSampled.set(s.seatSession, s.sampledAt);
     }
   }
   const claudeDiffers = currentDisagreements(input.usage);

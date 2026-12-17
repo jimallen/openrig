@@ -555,7 +555,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       if (id !== "local") {
         const registryPath = defaultHostRegistryPath();
         const loaded = existsSync(registryPath) ? loadHostRegistry(registryPath) : null;
-        if (!loaded || !loaded.ok) {
+        if (!loaded?.ok) {
           console.error(
             loaded
               ? loaded.error

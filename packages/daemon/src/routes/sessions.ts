@@ -263,7 +263,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
   if (body.retryStartupFrom !== undefined) {
     const rawRetry = body.retryStartupFrom;
     const retry = typeof rawRetry === "object" && rawRetry !== null && !Array.isArray(rawRetry) ? (rawRetry as { member?: unknown; rigRoot?: unknown }) : null;
-    if (body.snapshotId || !retry || !retry.member || typeof retry.member !== "object" || Array.isArray(retry.member) || typeof retry.rigRoot !== "string") {
+    if (body.snapshotId || !retry?.member || typeof retry.member !== "object" || Array.isArray(retry.member) || typeof retry.rigRoot !== "string") {
       return c.json({ ok: false, code: "invalid_retry", message: "Supply retryStartupFrom.member and an absolute rigRoot, without snapshotId." }, 400);
     }
     const instantiator = maybeDep(c.get("podInstantiator"));

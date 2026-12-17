@@ -177,7 +177,7 @@ describe("resolveCodexGitAddDirs (issue #121)", () => {
     try {
       // stat of <cwd>/.git fails with EACCES when the parent is not searchable (non-root users).
       const result = await resolveCodexGitAddDirs(cwd);
-      if (process.getuid && process.getuid() === 0) expect(Array.isArray(result)).toBe(true);
+      if (process.getuid?.() === 0) expect(Array.isArray(result)).toBe(true);
       else expect(result).toEqual([]);
     } finally {
       fs.chmodSync(parent, 0o755);

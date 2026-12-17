@@ -26,7 +26,7 @@ const temp = () => { const d = mkdtempSync(join(tmpdir(), "o9o136-")); dirs.push
 
 describe("the stub runner reports whether the daemon's preseed reached its HOME", () => {
   let child: ChildProcess | undefined;
-  afterEach(() => { if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); child = undefined; });
+  afterEach(() => { if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); child = undefined; });
 
   async function runnerOutput(home: string, launchId: string): Promise<string> {
     const cwd = temp();

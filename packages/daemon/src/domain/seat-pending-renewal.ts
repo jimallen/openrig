@@ -153,7 +153,7 @@ interface HistoryBoundaryRow {
 function historyBoundary(newestFirst: readonly (AgentActivity | null | undefined)[]): HistoryBoundary {
   const rows: HistoryBoundaryRow[] = [];
   for (const activity of newestFirst) {
-    if (!activity || activity.evidenceSource !== "runtime_hook") continue;
+    if (activity?.evidenceSource !== "runtime_hook") continue;
     const at = Date.parse(activity.eventAt ?? activity.sampledAt);
     if (!Number.isFinite(at)) continue;
     if (activity.state === "unknown") continue;
@@ -276,7 +276,7 @@ export class PendingRenewalSweep {
               const inside = await this.ports.observe(row);
               const insideEval = evaluateRenewalObservation(inside);
               const insideNoIdleSpell = inside === null || !insideEval.hasIdleSpell;
-              if (insideEval.waitReason !== null || inside === null || inside.backgroundEvidence !== first.backgroundEvidence || (insideNoIdleSpell && !noIdleSpell)) {
+              if (insideEval.waitReason !== null || inside?.backgroundEvidence !== first.backgroundEvidence || (insideNoIdleSpell && !noIdleSpell)) {
                 this.consecutiveIdle.delete(row.id);
                 const finalReason = insideEval.waitReason
                   ?? (inside === null ? "the seat was not found running"

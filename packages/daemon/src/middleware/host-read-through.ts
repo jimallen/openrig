@@ -36,7 +36,7 @@ export function hostReadThrough(credentialFiles: CredentialFileReader, remoteDae
       : planned.detail, planned.reason);
     if (!reg.ok) return fail(reg.error, "registry");
     const host = reg.registry.hosts.find((entry) => entry.id === planned.plan.hostId);
-    if (!host || host.transport !== "http") return fail(`host '${decision.hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)`, "unsupported-transport");
+    if (host?.transport !== "http") return fail(`host '${decision.hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)`, "unsupported-transport");
     // The plan holds only a host id, path and stripped query. HTTP and raw response bytes stay at this edge.
     const forwardPath = `${planned.plan.path}${planned.plan.query ? `?${planned.plan.query}` : ""}`;
     const result = await remoteDaemonsFor(c).requestRaw(host, forwardPath, { timeoutMs: READ_THROUGH_TIMEOUT_MS });

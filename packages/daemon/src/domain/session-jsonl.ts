@@ -50,7 +50,7 @@ function toExchange(obj: unknown): JsonlExchange | null {
   }
   // codex rollout: {payload:{type:"message", role, content}}
   const payload = o["payload"] as { type?: unknown; role?: unknown; content?: unknown } | undefined;
-  if (payload && payload.type === "message" && typeof payload.role === "string") {
+  if (payload?.type === "message" && typeof payload.role === "string") {
     const content = extractText(payload.content, true);
     return content.length > 0 ? { role: payload.role, content } : null;
   }

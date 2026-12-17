@@ -193,7 +193,7 @@ export class HcIdentity {
 
   async listWindows(sessionName: SessionName): Promise<TmuxWindow[]> {
     const terminal = await this.find(sessionName);
-    if (!terminal || terminal.state !== "live") return [];
+    if (terminal?.state !== "live") return [];
     return [{ index: 0, name: terminal.labels[SEAT_LABEL] ?? terminal.name ?? terminal.address, panes: 1, active: true }];
   }
 
@@ -202,7 +202,7 @@ export class HcIdentity {
    *  it is never bound, signalled or observed as one. A target given as an address only needs the terminal to be some seat's. */
   async listPanes(target: string): Promise<TmuxPane[]> {
     const terminal = await this.find(target);
-    if (!terminal || terminal.state !== "live" || !isSeatTerminal(terminal)) return [];
+    if (terminal?.state !== "live" || !isSeatTerminal(terminal)) return [];
     const seat = hcSeatName(target);
     if (seat !== null && terminal.labels[SEAT_LABEL] !== seat) return [];
     return [{ id: terminal.address, index: 0, cwd: terminal.foreground?.cwd ?? terminal.cwd, width: terminal.cols, height: terminal.rows, active: true }];
@@ -225,7 +225,7 @@ export class HcIdentity {
   async readPanePid(paneId: string): Promise<PanePidRead> {
     try {
       const terminal = await this.find(paneId);
-      if (!terminal || terminal.state !== "live") return { state: "gone" };
+      if (terminal?.state !== "live") return { state: "gone" };
       return terminal.pid != null && terminal.pid > 0 ? { state: "pid", pid: terminal.pid } : { state: "unknown" };
     } catch (err) {
       if (isHcFailure(err)) return { state: "unknown" };
@@ -236,7 +236,7 @@ export class HcIdentity {
   async getPanePid(paneId: string): Promise<number | null> {
     try {
       const terminal = await this.find(paneId);
-      return terminal && terminal.state === "live" && terminal.pid != null && terminal.pid > 0 ? terminal.pid : null;
+      return terminal?.state === "live" && terminal.pid != null && terminal.pid > 0 ? terminal.pid : null;
     } catch (err) {
       if (isHcFailure(err)) return null;
       throw err;
@@ -247,7 +247,7 @@ export class HcIdentity {
   async getPaneCommand(paneId: string): Promise<string | null> {
     try {
       const terminal = await this.find(paneId);
-      const trimmedName = terminal && terminal.state === "live" ? terminal.foreground?.name.trim() : undefined;
+      const trimmedName = terminal?.state === "live" ? terminal.foreground?.name.trim() : undefined;
       return trimmedName !== undefined && trimmedName.length > 0 ? trimmedName : null;
     } catch (err) {
       if (isHcFailure(err)) return null;
@@ -308,7 +308,7 @@ export class HcIdentity {
   async readPaneLastActivity(paneId: string): Promise<number | null> {
     try {
       const terminal = await this.find(paneId);
-      return terminal && terminal.state === "live" ? this.stamp(terminal) : null;
+      return terminal?.state === "live" ? this.stamp(terminal) : null;
     } catch (err) {
       if (isHcFailure(err)) return null;
       throw err;

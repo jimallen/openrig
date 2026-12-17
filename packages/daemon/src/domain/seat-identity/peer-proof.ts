@@ -165,7 +165,7 @@ export function answerPeerProof(
 export function keyNamedAmong(digests: readonly string[], name: string): PeerProofKey | null {
   for (const digest of digests) {
     const key = PeerProofKey.fromStoredDigest(digest);
-    if (key && key.name() === name) return key;
+    if (key?.name() === name) return key;
   }
   return null;
 }

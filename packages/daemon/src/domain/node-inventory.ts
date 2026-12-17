@@ -1102,7 +1102,7 @@ function piSelfReportActivity(
   if (hookActivity && hookActivity.reason !== "stale_runtime_hook") return null;
   if (typeof seatActivity?.getSeatStateBySession !== "function") return null;
   const arb = seatActivity.getSeatStateBySession(entry.canonicalSessionName);
-  if (!arb || arb.decidedBy !== "self-report" || arb.needsInput.count > 0) return null;
+  if (arb?.decidedBy !== "self-report" || arb.needsInput.count > 0) return null;
   if (arb.activity !== "idle-at-prompt" && arb.activity !== "working") return null;
   const selfRung = arb.rungs.find((r) => r.rung === "self-report");
   const sampledAt = activityTimeOf(selfRung?.lastEvidenceAt ?? arb.changedAt);

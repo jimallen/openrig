@@ -795,7 +795,7 @@ const sameEntry = (a: EntryIdentity, b: EntryIdentity): boolean => a.dev === b.d
 /** The folder at `path` must still be the one OpenRig made (CoS ruling (a)): a folder, never a link, with the identity it had when made. */
 function expectMadeDirectory(ops: ProjectionFileOps, path: string, made: EntryIdentity): void {
   const now = ops.entryAt(path);
-  if (now === null || now.kind !== "directory" || !sameEntry(now, made)) {
+  if (now?.kind !== "directory" || !sameEntry(now, made)) {
     throw new Error(`refusing to stage into ${path}: it is no longer the folder OpenRig made for staging (replaced, or a link)`);
   }
 }
@@ -806,7 +806,7 @@ function makeStagedDirectory(ops: ProjectionFileOps, parent: string, parentMade:
   const path = nodePath.join(parent, name);
   ops.makeDirectory(path, mode);
   const made = ops.entryAt(path);
-  if (made === null || made.kind !== "directory") throw new Error(`refusing to stage into ${path}: what was made there is not a folder`);
+  if (made?.kind !== "directory") throw new Error(`refusing to stage into ${path}: what was made there is not a folder`);
   return { path, made };
 }
 
@@ -1046,7 +1046,7 @@ function classifySkillProjectionTarget(
         ? { status: "current", detail: "owned target matches selected source bytes" }
         : { status: "shadowed", detail: "equal unowned target already supplies these bytes" };
     }
-    if (prior && actual.digest === prior.digest) {
+    if (actual.digest === prior?.digest) {
       return { status: "stale", detail: "owned target still matches the prior projection and can be refreshed safely" };
     }
     return {
@@ -1405,7 +1405,7 @@ export function reconcileSkillLoadout(input: {
     // OpenRig inside it, and a parent that is no longer the folder made (replaced, or a link) is refused before anything is written into it.
     const rootEntry = ops.entryAt(stagingRoot);
     const myUid = ops.currentUid();
-    if (rootEntry === null || rootEntry.kind !== "directory" || rootEntry.uid !== myUid || (rootEntry.mode & 0o077) !== 0) {
+    if (rootEntry?.kind !== "directory" || rootEntry.uid !== myUid || (rootEntry.mode & 0o077) !== 0) {
       throw new Error(`refusing to stage in ${stagingRoot}: it is not a private folder of this user's`);
     }
     const staged = makeStagedDirectory(ops, stagingRoot, rootEntry, "new", 0o700);

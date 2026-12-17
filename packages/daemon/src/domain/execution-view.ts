@@ -270,7 +270,7 @@ function resolveDep(
   if (cache.has(depId)) return cache.get(depId) ?? null;
   let found: SliceFacts | null = null;
   const m = /^OPR\.(\d+\.\d+\.\d+)\.\d+$/.exec(depId);
-  if (m && m[1] !== undefined && missionsRoot) {
+  if (m?.[1] !== undefined && missionsRoot) {
     const releaseDir = `release-${m[1]}`;
     for (const s of readMissionSlices(missionsRoot, releaseDir, files)) {
       if (s.id === depId) {

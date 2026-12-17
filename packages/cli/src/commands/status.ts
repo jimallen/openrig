@@ -107,7 +107,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
 
     console.log(status.port !== undefined ? `Daemon running on port ${String(status.port)}` : "Daemon running");
     // workspaces-annq: where the daemon listens; a loopback-only default bind means other hosts cannot reach it.
-    const bind = healthRes && healthRes.status === 200 ? bindHealthOf(healthRes.data) : null;
+    const bind = healthRes?.status === 200 ? bindHealthOf(healthRes.data) : null;
     if (bind) console.log(describeListening(bind));
 
     // OPR.0.3.3.04.2 (AC-2): kernel readiness is a DISTINCT signal from daemon
@@ -115,18 +115,18 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     // while the kernel is not yet ready (or a kernel agent is unhealthy). Surface
     // it as "here's what's currently true," never as a guarantee that downstream
     // agents are healthy.
-    if (kernelRes && kernelRes.status === 200 && kernelRes.data?.kernel_state) {
+    if (kernelRes?.status === 200 && kernelRes.data?.kernel_state) {
       console.log(`Kernel: ${kernelRes.data.kernel_state} (boots on daemon-start; distinct from daemon health)`);
       // #1042: a boot failure every kernel seat has since recovered from is history, shown apart from the state.
       const failure = kernelRes.data.last_boot_failure;
       if (failure) {
         console.log(`  Recovered from an earlier boot failure (${failure.state}${failure.at ? ` at ${failure.at}` : ""}): ${failure.detail ?? "no detail recorded"}`);
       }
-    } else if (kernelRes && kernelRes.status === 503) {
+    } else if (kernelRes?.status === 503) {
       console.log("Kernel: not tracked (no kernel-boot tracker wired)");
     } else {
       console.log("Kernel: unknown (status unavailable)");
-      if (kernelRes && kernelRes.status === 403) printRefusalHint(kernelRes.data);
+      if (kernelRes?.status === 403) printRefusalHint(kernelRes.data);
     }
 
     // OPR.0.3.3.04.2 (AC-2 / gap #7): surface WHICH workspace root is effective

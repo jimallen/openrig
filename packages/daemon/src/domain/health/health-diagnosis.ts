@@ -97,7 +97,7 @@ export class HealthDiagnosisService {
     try { rawPacket = JSON.parse(row.body); } catch { throw invalid(); }
     const obj = typeof rawPacket === "object" && rawPacket !== null ? (rawPacket as Record<string, unknown>) : null;
     const rawFinding = obj && typeof obj["finding"] === "object" && obj["finding"] !== null ? (obj["finding"] as Record<string, unknown>) : null;
-    if (!obj || obj["schema"] !== "openrig.health-diagnosis/v0alpha1" || !rawFinding || rawFinding["schema"] !== HEALTH_RECORD_SCHEMA
+    if (obj?.["schema"] !== "openrig.health-diagnosis/v0alpha1" || rawFinding?.["schema"] !== HEALTH_RECORD_SCHEMA
       || typeof rawFinding["id"] !== "string" || qitemId !== this.id(rawFinding["id"])
       || typeof obj["policyVersion"] !== "string" || !obj["policyVersion"] || !Array.isArray(obj["authority"])
       || typeof obj["instructions"] !== "string" || !obj["instructions"]
@@ -229,7 +229,7 @@ export class HealthDiagnosisService {
     const correction = d["correction"] as HealthDisposition["correction"] | undefined;
     const ceremony = diagnosis.finding.ceremony;
     if (progress && !ceremony) throw new Error("health_progress_basis_changed_or_unavailable");
-    const episodeCleared = progress && progress.missingFacts.length === 0 && (progress.conclusion === "false-positive" || (progress.conclusion === "established"
+    const episodeCleared = progress?.missingFacts.length === 0 && (progress.conclusion === "false-positive" || (progress.conclusion === "established"
       && (progress.boundedAuthority === true || (ceremony !== undefined && ceremony.transitionIds.length / Math.max(progress.outcomes.length, 1) < this.deps.policy.read().policy.thresholds.ceremonyRatio))));
     if (progress?.conclusion === "established" && !episodeCleared && ["false positive", "insufficient evidence", "resolved"].includes(verdict)) throw new Error("health_progress_contradicts_disposition");
     const disposition: HealthDisposition = {

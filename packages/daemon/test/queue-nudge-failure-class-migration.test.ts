@@ -17,7 +17,7 @@ const BEFORE_155 = ALL_MIGRATIONS.filter((m) => m !== queueNudgeFailureClassSche
 
 /** The label the old classifier (queue-repository classifyNudgeFailure, removed here) gave a row: null unless `failed:`. */
 function oldLabel(result: string | null): string | null {
-  return result !== null && result.startsWith("failed:") ? legacyNudgeFailureClassOfText(result) : null;
+  return result?.startsWith("failed:") ? legacyNudgeFailureClassOfText(result) : null;
 }
 
 /** A database as a long-lived install has it before this change: every earlier migration, with rows in queue_items. */

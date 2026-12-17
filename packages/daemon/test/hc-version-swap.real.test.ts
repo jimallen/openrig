@@ -57,7 +57,7 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
   const connected = (): HcNotice[] => notices.filter((n) => n.kind === "connected");
   const lastVersion = (): string | undefined => {
     const last = connected().at(-1);
-    return last && last.kind === "connected" ? last.version : undefined;
+    return last?.kind === "connected" ? last.version : undefined;
   };
 
   const begin = async (version: string) => {

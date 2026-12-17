@@ -535,7 +535,7 @@ function evaluateTelemetryFinding(
   observation: Extract<HealthDetectorObservation, { kind: "telemetry-finding" }>,
 ): HealthRecord[] {
   const span = observation.source.evidence.find((item): item is Extract<HealthEvidenceReference, { type: "telemetry-span" }> => item.type === "telemetry-span");
-  if (!span || span.fingerprint !== observation.fingerprint || span.detectorId !== observation.detectorId) {
+  if (span?.fingerprint !== observation.fingerprint || span.detectorId !== observation.detectorId) {
     throw new Error(`telemetry finding ${observation.detectorId} lacks matching telemetry-span evidence`);
   }
   return [record(observation, {

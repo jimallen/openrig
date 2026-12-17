@@ -41,7 +41,7 @@ export class InMemoryLaunchLedger implements LaunchLedger {
 
   hold(seat: NodeId, generation: string, identity: HookResumeIdentity): boolean {
     const launch = this.launches.get(seat);
-    if (!launch || launch.generation !== generation) return false;
+    if (launch?.generation !== generation) return false;
     launch.held = identity;
     return true;
   }
@@ -52,7 +52,7 @@ export class InMemoryLaunchLedger implements LaunchLedger {
 
   consume(seat: NodeId, generation: string | null): LaunchConsumed | null {
     const launch = generation ? this.launches.get(seat) : undefined;
-    if (!launch || launch.generation !== generation) return null;
+    if (launch?.generation !== generation) return null;
     this.launches.delete(seat);
     return { held: launch.held };
   }

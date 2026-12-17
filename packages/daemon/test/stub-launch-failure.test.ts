@@ -162,7 +162,7 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
   let child: ChildProcess | undefined;
   let dir: string | undefined;
   afterEach(() => {
-    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;

@@ -1575,7 +1575,7 @@ function formatHasWork(has: boolean | undefined, count: number | undefined): str
 // 4-char width keeps the table compact without truncating two-digit
 // percentages (e.g., "98%*" or "5%").
 function formatContextUsage(ctx: NodeEntry["contextUsage"]): string {
-  if (!ctx || ctx.availability !== "known" || typeof ctx.usedPercentage !== "number") {
+  if (ctx?.availability !== "known" || typeof ctx.usedPercentage !== "number") {
     return "??";
   }
   const stale = !ctx.fresh ? "*" : "";

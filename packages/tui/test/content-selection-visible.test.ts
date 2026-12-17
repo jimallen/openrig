@@ -42,7 +42,7 @@ function synced(store: ViewStateStore, snap: FleetSnapshot): Screen {
 function resolve(store: ViewStateStore, snap: FleetSnapshot, bytes: string): Action | null {
   const screen = synced(store, snap);
   const event = decodeInput(bytes)[0];
-  if (!event || event.type !== "key") throw new Error("expected a key event");
+  if (event?.type !== "key") throw new Error("expected a key event");
   return resolveKeyAction(event, store.get(), screen, computeExplorerRows(store.get(), snap).length);
 }
 

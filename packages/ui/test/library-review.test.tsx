@@ -352,7 +352,7 @@ describe("LibraryReview", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = toUrl(input);
 
-      if (url === "/api/specs/library/active-lens" && (!init || !init.method || init.method === "GET")) {
+      if (url === "/api/specs/library/active-lens" && (!init?.method || init.method === "GET")) {
         return Promise.resolve(new Response(JSON.stringify({ activeLens: null }), { status: 200 }));
       }
       if (url === "/api/specs/library/active-lens" && init?.method === "POST") {

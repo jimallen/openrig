@@ -234,7 +234,7 @@ async function run(): Promise<void> {
   const runCrashCartVerb = (): Promise<string> =>
     new Promise((resolve, reject) => {
       execFile(cliExecutable, cliArgs(["crash-cart", "--json"]), { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-        if (stdout && stdout.trim()) resolve(stdout);
+        if (stdout.trim()) resolve(stdout);
         else {
           const trimmedStderr = stderr.trim();
           reject(new Error(publicDaemonError((trimmedStderr.length > 0 ? trimmedStderr : undefined) ?? err ?? "crash-cart: no output")));
@@ -648,7 +648,7 @@ async function run(): Promise<void> {
           const rows = filterPalette(pal.query, COMMAND_REGISTRY, commandContext());
           const row = rows[Math.min(pal.selection, Math.max(0, rows.length - 1))];
           view.dispatch({ type: "palette-close" });
-          if (row && row.available) {
+          if (row?.available) {
             const exec = paletteExecuteLine(row.entry);
             if (exec.mode === "execute") perform(parseCommand(exec.line, view.get().sections));
             else inputLine = exec.line;

@@ -119,7 +119,7 @@ snapshotsRoutes.get("/:id", (c) => {
     throw err;
   }
   const rigId = requireRigId(c);
-  if (!snapshot || snapshot.rigId !== rigId) {
+  if (snapshot?.rigId !== rigId) {
     return c.json({ error: "Snapshot not found" }, 404);
   }
 
@@ -150,7 +150,7 @@ restoreRoutes.post("/:snapshotId", async (c) => {
     throw err;
   }
   const rigId = requireRigId(c);
-  if (!snapshot || snapshot.rigId !== rigId) {
+  if (snapshot?.rigId !== rigId) {
     return c.json({ error: "Snapshot not found" }, 404);
   }
 

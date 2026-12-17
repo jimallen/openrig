@@ -136,7 +136,7 @@ function AgentSpecSection({ data }: { data: NodeDetailData }) {
         <div data-testid="agent-spec-ambiguous" className="p-4 font-mono text-[10px] text-amber-600">
           Agent spec ambiguous ({matches.length} matches for &quot;{agentName}&quot;)
         </div>
-      ) : !review || review.kind !== "agent" ? (
+      ) : review?.kind !== "agent" ? (
         <div data-testid="agent-spec-unavailable" className="p-4 font-mono text-[10px] text-on-surface-variant">No agent spec available</div>
       ) : (
         <>

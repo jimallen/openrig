@@ -225,7 +225,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   });
 
   afterEach(() => {
-    if (fifoWriter && fifoWriter.exitCode === null && fifoWriter.signalCode === null) fifoWriter.kill("SIGKILL");
+    if (fifoWriter?.exitCode === null && fifoWriter.signalCode === null) fifoWriter.kill("SIGKILL");
     db.close();
     fs.rmSync(root, { recursive: true, force: true });
   });

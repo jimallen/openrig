@@ -155,8 +155,8 @@ export function evaluateQueueWait(jobs: WatchdogJobsRepository, jobId: string, v
   if (!job || !spec) return null;
   if (job.numericUnavailable || job.intervalSeconds === null) return { action: "skip", reason: "stored_numeric_unavailable" };
   const state = spec.context.queue_wait;
-  if (!view || view.state !== "blocked" || (view.blocker?.ref ?? null) !== state.blocker) return { action: "terminal", reason: "park_wait_ended" };
-  if (state.notice && state.notice.transition === state.blockerTransition && state.notice.attentionRevision === state.attentionRevision) {
+  if (view?.state !== "blocked" || (view.blocker?.ref ?? null) !== state.blocker) return { action: "terminal", reason: "park_wait_ended" };
+  if (state.notice?.transition === state.blockerTransition && state.notice.attentionRevision === state.attentionRevision) {
     backOffQueueWait(jobs, jobId);
     return { action: "skip", reason: "queue_wait_already_presented" };
   }

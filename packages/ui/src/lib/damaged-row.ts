@@ -55,5 +55,5 @@ async function readBody(res: Response): Promise<RefusalBody | null> {
 export async function throwIfSavedRowUnreadable(res: Response): Promise<void> {
   if (res.status !== 422) return;
   const body = await readBody(res);
-  if (body && body.code === "saved_row_unreadable") throw new SavedRowUnreadableError(body);
+  if (body?.code === "saved_row_unreadable") throw new SavedRowUnreadableError(body);
 }

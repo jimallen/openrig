@@ -88,7 +88,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       expect(result.warnings?.join("\n")).not.toContain("fixture-not-a-secret");
       expect(child.exitCode).toBeNull();
     } finally {
-      if (child && child.exitCode === null) {
+      if (child?.exitCode === null) {
         child.kill("SIGTERM");
         await new Promise<void>((resolve) => must(child).once("exit", () => { resolve(); }));
       }

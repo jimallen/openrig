@@ -1578,8 +1578,7 @@ export class SeatLifecycleService {
     const node = this.rigRepo.getRig(seat.rigId)?.nodes.find((n) => n.id === seat.nodeId);
     const session = this.latestSession(seat.nodeId);
     const binding = this.sessionRecords.bindingOf(seat.nodeId);
-    if (!node || !session || !binding?.tmuxSession || !this.startupOrchestrator
-      || !this.startupOrchestrator.canContinueFresh(node.id, session.id)) {
+    if (!node || !session || !binding?.tmuxSession || !this.startupOrchestrator?.canContinueFresh(node.id, session.id)) {
       return { ok: false as const, code: "continuation_unavailable", message: "No verified pending fresh-context delivery exists for this occupant. Refresh to inspect its actual state." };
     }
     const pane = await observeSolePane(this.tmuxAdapter, binding.tmuxSession);
@@ -2414,7 +2413,7 @@ export class SeatLifecycleService {
   /** workspaces-o9o.8: tells the fresh occupant, and only it (its generation), where its predecessor's handover is. */
   private sendHandoverPointer(seat: string, path: string, generation: string): { path: string; sent: boolean; detail?: string } {
     const handOff = this.tmuxAdapter.messageHandOff;
-    if (!handOff || !handOff.takes(seat)) {
+    if (!handOff?.takes(seat)) {
       return { path, sent: false, detail: "the message pump does not serve this seat; the path is in this result" };
     }
     const accepted = handOff.accept({

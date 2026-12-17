@@ -239,7 +239,7 @@ export class MessagePump {
    *  when due (invariant 5). A head that changed during a visit ends the pass; the next pass starts from the new head. */
   private urgentPast(stopped: StoredMessage, includeUncertain = false): StoredMessage | null {
     const head = this.deps.store.headOf(stopped.seat);
-    if (!head || head.id !== stopped.id) return null;
+    if (head?.id !== stopped.id) return null;
     if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null) return null;
     // The oldest open urgent row, attempted or not: one already attempted (typed or refused) may have its text on the screen, so it is not
     // passed again, and it holds every later urgent row, so urgent rows keep their order (verify-sec F1).

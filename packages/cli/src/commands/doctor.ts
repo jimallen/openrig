@@ -71,7 +71,7 @@ export function codexAuthAttentionCheck(nodes: readonly CodexStartupNode[] | nul
   const name = "codex_startup_auth_refusal";
   if (nodes === null) return { name, status: "skipped", message: "Live seat startup results could not be read; Codex refresh refusals were not checked." };
   const affected = nodes.filter((n) => n.runtime === "codex" && n.startupStatus === "attention_required"
-    && n.latestError !== null && n.latestError.includes("Codex could not refresh the stored access token"));
+    && n.latestError?.includes("Codex could not refresh the stored access token"));
   if (affected.length === 0) return { name, status: "pass", message: `No recorded Codex refresh refusal among ${String(nodes.length)} local seats.` };
   return {
     name, status: "fail",

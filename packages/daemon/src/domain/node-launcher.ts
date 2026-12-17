@@ -275,10 +275,10 @@ export class NodeLauncher {
 
     // SEAT-INV-1: check the Seat aggregate's binding AND live occupant(s), not bare node.binding alone.
     const seat = this.storage.readLaunchOccupancy(seatId(rigId, node.logicalId));
-    if ((seat !== null && seat.bound) || (seat === null && node.binding !== null)) {
+    if ((seat?.bound) || (seat === null && node.binding !== null)) {
       return { ok: false, code: "already_bound", message: `Node ${logicalId} is already bound` };
     }
-    if (seat !== null && seat.hasLiveSession) {
+    if (seat?.hasLiveSession) {
       return { ok: false, code: "already_bound", message: `Node ${logicalId} already has a live session` };
     }
 

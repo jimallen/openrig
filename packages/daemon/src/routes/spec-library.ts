@@ -144,7 +144,7 @@ export function specLibraryRoutes(): Hono {
 
       // Enrich service-backed rigs with composePreview (best-effort)
       const services = review["services"] as Record<string, unknown> | undefined;
-      if (services && services["composeFile"]) {
+      if (services?.["composeFile"]) {
         try {
           const composeFilePath = join(dirname(result.entry.sourcePath), services["composeFile"] as string);
           const composeYaml = readFileSync(composeFilePath, "utf-8");

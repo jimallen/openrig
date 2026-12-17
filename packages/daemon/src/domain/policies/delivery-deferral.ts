@@ -113,7 +113,7 @@ function parseContext(specYaml: string): DeferralContext | null {
  *  leaves the ACTIVE job to redrive after reconstruction. */
 export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput): Promise<{ fired: boolean; terminalReason?: string }> {
   const job = input.jobsRepo.getById(input.jobId);
-  if (!job || job.state !== "active") return { fired: false };
+  if (job?.state !== "active") return { fired: false };
   const ctx = parseContext(job.specYaml);
   if (!ctx) {
     const terminalReason = "delivery-deferral spec unparseable (fail closed, loudly terminal)";

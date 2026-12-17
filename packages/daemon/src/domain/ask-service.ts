@@ -257,7 +257,7 @@ export class AskService {
 
     if (this.looksLikePeerQuestion(normalized)) {
       const identity = this.resolveIdentity(context);
-      if (identity && identity.identity.rigId === rigId) {
+      if (identity?.identity.rigId === rigId) {
         return {
           excerpts: identity.peers.map((peer) => this.formatPeerLine(peer.logicalId, peer.sessionName, peer.runtime, peer.podNamespace, peer.reachable)),
           insufficient: false,

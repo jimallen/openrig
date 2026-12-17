@@ -139,7 +139,7 @@ export class WatchdogAutoRegistration {
       null,
       this.canonicalAliases(nodeId, topology, sessionName),
     );
-    if (!job || job.targetSession !== sessionName) {
+    if (job?.targetSession !== sessionName) {
       // B6 — no job on a seat that is not opted in is the RULED default, not a
       // coverage failure; only an opted-in seat (or a stale-targeted job) pages.
       if (!job && !this.autoRegisterAllowed(sessionName)) return null;

@@ -187,7 +187,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
 
   /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
   preflightFreshLaunch(): FreshLaunchPreflightResult {
-    if (this.runnerEntryPath && (!this.fsOps || !this.fsOps.exists(this.runnerEntryPath))) {
+    if (this.runnerEntryPath && (!this.fsOps?.exists(this.runnerEntryPath))) {
       return { ok: false, error: `stub-runner entry not found at ${this.runnerEntryPath} — the daemon package is incomplete` };
     }
     return { ok: true };
@@ -216,7 +216,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       // PRODUCTION path: spawn the real pane-hosted runner.
       // MANDATORY runner-existence fail-fast (A5 HIGH-6): a missing packaged runner
       // is a hard, immediate failure, never a silent hang.
-      if (!this.fsOps || !this.fsOps.exists(this.runnerEntryPath)) {
+      if (!this.fsOps?.exists(this.runnerEntryPath)) {
         return { ok: false, error: `stub-runner entry not found at ${this.runnerEntryPath} — the daemon package is incomplete` };
       }
       const posture: ResolvedLaunchPosture = yoloEnabled(process.env, binding.launchPosture) ? "full_bypass" : "floor";
@@ -317,7 +317,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       // Launch-attempt scoping (Pi precedent): only THIS attempt's sidecar counts,
       // so a durable artifact from a prior runner instance cannot false-green or
       // false-fail this launch.
-      if (state && state.launchId === launchId) {
+      if (state?.launchId === launchId) {
         if (state.exited) {
           // Durable errors contain no pane text; only a fixed diagnosis code/guidance and bounded exit status enter.
           const sessionName = binding.tmuxSession;

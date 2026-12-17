@@ -113,7 +113,7 @@ export class SeatDeliveryGuard {
     let target: GuardTarget | null;
     try { target = this.resolveNode(id); }
     catch { throw new DeliveryGuardError("guard_target_unknown", `Cannot read managed input node ${id}; no input written.`); }
-    if (!target || target.nodeId !== id) throw new DeliveryGuardError("guard_target_unknown", `Cannot establish managed input node ${id}; no input written.`);
+    if (target?.nodeId !== id) throw new DeliveryGuardError("guard_target_unknown", `Cannot establish managed input node ${id}; no input written.`);
     return target;
   }
 
@@ -260,7 +260,7 @@ export class SeatDeliveryGuard {
    *  Inside the seat's own lease, `fn` runs as it is: the caller is the operation. An unresolvable seat cannot be leased. */
   async outsideLifecycle<T>(name: string, fn: (clear: () => boolean) => Promise<T>, held: () => Promise<T>, expectedNodeId?: NodeId): Promise<T> {
     const target = expectedNodeId === undefined ? this.maybeTarget(name) : this.targetOfNode(expectedNodeId);
-    if (!target || target.session !== name) return expectedNodeId === undefined ? fn(() => true) : held();
+    if (target?.session !== name) return expectedNodeId === undefined ? fn(() => true) : held();
     const nodeId = target.nodeId;
     const inherited = this.leaseScope.current(nodeId);
     if (inherited?.active) {

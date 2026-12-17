@@ -1365,7 +1365,7 @@ export class QueueRepository {
     const isPumped = (id: string) => notPumped !== "" && outbox.isCarriedByPump(id);
     const group = this.transaction(() => {
       const candidate = outbox.getById(outboxId);
-      if (!candidate || candidate.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return null;
+      if (candidate?.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return null;
       const first = candidate;
       const intents = [first];
       const correlation = first.tags?.find(tag => tag.startsWith("queue:return:"));
@@ -2946,7 +2946,7 @@ export class QueueRepository {
     if (input.wakeMaxSeconds != null && (input.wakeAfterSeconds == null || !Number.isInteger(input.wakeMaxSeconds) || input.wakeMaxSeconds < input.wakeAfterSeconds)) {
       throw new QueueRepositoryError("wake_max_invalid", "wakeMaxSeconds requires an initial delay and must be an integer at least as large");
     }
-    if (input.wakeMessage != null && input.wakeMessage.trim().length === 0) {
+    if (input.wakeMessage?.trim().length === 0) {
       throw new QueueRepositoryError(
         "wake_message_invalid",
         "wakeMessage must be non-empty when supplied",
@@ -3136,7 +3136,7 @@ export class QueueRepository {
     const jobsRepo = this.requireWatchdogJobs();
     if (input.wakeWatchdogId != null) {
       const job = jobsRepo.getById(input.wakeWatchdogId);
-      if (!job || job.state !== "active") {
+      if (job?.state !== "active") {
         throw new QueueRepositoryError(
           "wake_watchdog_not_live",
           `watchdog ${input.wakeWatchdogId} is not an active job; attach a live watchdog or arm an atomic timer`,
@@ -3847,7 +3847,7 @@ export class QueueRepository {
   recordClosureOverdue(qitemId: QitemId, opts?: { now?: string }): PersistedEvent | null {
     const qitem = this.getById(qitemId);
     const closureRequiredAt = qitem?.closureRequiredAt ?? null;
-    if (!qitem || qitem.state !== "in-progress" || closureRequiredAt === null) return null;
+    if (qitem?.state !== "in-progress" || closureRequiredAt === null) return null;
     // workspaces-8vpk S2: the deadline decision reads the stored time's Instant (an unreadable deadline is never judged overdue).
     if (overdueDeadlineMs(closureRequiredAt, Date.parse(opts?.now ?? new Date().toISOString())) === null) return null;
     const claimSince = qitem.claimedAt ?? qitem.tsCreated;
@@ -4028,7 +4028,7 @@ export class QueueRepository {
     // that moment. A park notice (its recipient is not retained), a resolution notice, or a later destination change
     // (routeToFallback opens no new episode) cannot establish that the current destination received this ask.
     const owner = this.transitionLog.latestOwnerNotificationForQitem(qitemId);
-    if (!owner || owner.state !== "pending") return false;
+    if (owner?.state !== "pending") return false;
     if (owner.ownerNotificationKind !== "human-required" && owner.ownerNotificationKind !== "human-update") return false;
     const rerouted = this.transitionLog.hasFallbackRoutedAfter(qitemId, owner.transitionId);
     if (rerouted) return false;

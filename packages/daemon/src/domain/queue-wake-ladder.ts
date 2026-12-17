@@ -1113,7 +1113,7 @@ async function advancePromptRefusals(
         continue;
       }
       const rows = episode.ids.map(id => readCandidate(mintQitemId(id), primary.destinationSession)).filter((row): row is QueueItem =>
-        Boolean(row && row.destinationSession === primary.destinationSession && ["pending", "in-progress", "blocked"].includes(row.state)));
+        Boolean(row?.destinationSession === primary.destinationSession && ["pending", "in-progress", "blocked"].includes(row.state)));
       if (!rows.length) continue;
       let group = groups.get(primary.destinationSession);
       if (!group) { group = { keys: [], rows: new Map(), refusedAt: episode.refusedAt }; groups.set(primary.destinationSession, group); }
@@ -1220,7 +1220,7 @@ async function advancePromptRefusals(
     if (promptState(dest) !== "blocked") continue;
     const freshMembers = members.map(m => readCandidate(m.row.qitemId, dest));
     if (unreadableDestinations.has(dest) || !freshMembers.some(fresh =>
-      fresh && fresh.destinationSession === dest && ["pending", "in-progress", "blocked"].includes(fresh.state))) continue;
+      fresh?.destinationSession === dest && ["pending", "in-progress", "blocked"].includes(fresh.state))) continue;
     if (!view.orchRung) {
       if (!toOperator) {
         const outcome = await attemptWake(row.qitemId, orch);

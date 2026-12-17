@@ -104,7 +104,7 @@ export function formatPsLstart(epochMs: number): string {
 /** Epoch ms of a `ps` lstart string (C locale, local time), or NaN. */
 export function parsePsLstartMs(lstart: string): number {
   const m = /^\w{3}\s+(\w{3})\s+(\d+)\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})$/.exec(lstart.trim());
-  if (!m || m[1] === undefined || m[2] === undefined || m[3] === undefined || m[4] === undefined) return Number.NaN;
+  if (m?.[1] === undefined || m[2] === undefined || m[3] === undefined || m[4] === undefined) return Number.NaN;
   return Date.parse(`${m[1]} ${m[2]}, ${m[4]} ${m[3]}`);
 }
 

@@ -27,7 +27,7 @@ function syncLayout(s: ViewStateStore, snap: FleetSnapshot, cols: number, rows: 
 
 function pressKey(s: ViewStateStore, snap: FleetSnapshot, bytes: string, screen: Screen): void {
   const ev = decodeInput(bytes)[0];
-  if (!ev || ev.type !== "key") throw new Error("expected a key event");
+  if (ev?.type !== "key") throw new Error("expected a key event");
   const action = resolveKeyAction(ev, s.get(), screen, computeExplorerRows(s.get(), snap).length);
   if (action) s.dispatch(action);
 }

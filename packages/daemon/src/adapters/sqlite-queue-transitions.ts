@@ -556,7 +556,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
       LAG(state) OVER (ORDER BY transition_id) AS previous_state FROM queue_transitions WHERE qitem_id = ?)
       WHERE state = 'pending' AND previous_state IS NOT 'pending' ORDER BY transition_id DESC LIMIT 1`)
       .get(qitemId) as { ts: string; previous_state: string | null } | undefined;
-    if (!row || row.previous_state === null) return null;
+    if (row?.previous_state == null) return null;
     return storedTimeOf(row.ts);
   }
 

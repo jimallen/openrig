@@ -105,7 +105,7 @@ export function addProgressRow(
   let sectionIdx = -1;
   for (let i = start; i < lines.length; i++) {
     const h = HEADING_RE.exec(lineAt(lines, i));
-    if (h && h[1] === "##") {
+    if (h?.[1] === "##") {
       const headingText = h[2];
       if (headingText === undefined) {
         throw new Error(`progress-edit invariant violated: heading match missing text at line ${String(i)}`);

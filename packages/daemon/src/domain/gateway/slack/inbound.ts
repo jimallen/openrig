@@ -119,7 +119,9 @@ export function ingestDecision(ev: SlackEvent): { ingest: true } | { ingest: fal
   if (ev.subtype && !(ev.subtype === "file_share" && hasFiles) && !isThreadBroadcast) return { ingest: false, reason: "subtype" };
   if (!ev.user) return { ingest: false, reason: "no-user" };
   // A pure file drop has no caption: empty text is admissible iff files ride along.
-  if ((!ev.text || !ev.text.trim()) && !hasFiles) return { ingest: false, reason: "empty-text" };
+  let hasText = false;
+  if (ev.text) hasText = ev.text.trim().length > 0;
+  if (!hasText && !hasFiles) return { ingest: false, reason: "empty-text" };
   return { ingest: true };
 }
 
@@ -408,7 +410,7 @@ export class InboundRouter {
       return { status: "ignored", reason: "unmapped-message" };
     }
     const recorded = this.deps.recordHumanAnswer?.({ qitemId, actorSession: who.source, ...picked });
-    if (!recorded || recorded.status !== "recorded") {
+    if (recorded?.status !== "recorded") {
       const reason = recorded?.reason ?? "answers-unavailable";
       // A closed decision holding this person's clicked answer: typically Slack's redelivery of the click that closed
       // it, after that click's own confirmation failed to post. It was recorded, so say that.

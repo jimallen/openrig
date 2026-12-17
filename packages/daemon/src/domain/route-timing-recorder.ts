@@ -37,7 +37,7 @@ export function expensiveRouteLabel(method: string, path: string): string | null
   // /api/rigs/:id/graph and /api/rigs/:id/nodes — a single dynamic segment
   // between /api/rigs/ and the trailing verb.
   const rigsMatch = /^\/api\/rigs\/[^/]+\/(graph|nodes)$/.exec(path);
-  if (rigsMatch && rigsMatch[1] !== undefined) return `GET /api/rigs/:id/${rigsMatch[1]}`;
+  if (rigsMatch?.[1] !== undefined) return `GET /api/rigs/:id/${rigsMatch[1]}`;
   return null;
 }
 

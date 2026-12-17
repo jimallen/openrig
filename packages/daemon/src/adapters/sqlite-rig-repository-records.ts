@@ -442,7 +442,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     if (!this.hasRigColumn("workspace_json")) return null;
     const row = this.db.prepare("SELECT workspace_json FROM rigs WHERE id = ?")
       .get(rigId) as { workspace_json: string | null } | undefined;
-    if (!row || !row.workspace_json) return null;
+    if (!row?.workspace_json) return null;
     try {
       return JSON.parse(row.workspace_json) as import("../domain/workspace/workspace-spec-types.js").WorkspaceSpec;
     } catch {
@@ -461,7 +461,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   getRigQuestionAutoAnswerMinutes(rigId: RigId): number | null {
     if (!this.hasRigColumn("question_auto_answer_minutes")) return null;
     const row = this.db.prepare("SELECT question_auto_answer_minutes AS m FROM rigs WHERE id = ?").get(rigId) as { m: unknown } | undefined;
-    if (!row || row.m === null || row.m === undefined) return null;
+    if (row?.m == null) return null;
     return safeSqliteInteger(row.m, "rigs.question_auto_answer_minutes");
   }
 
@@ -572,7 +572,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       rig_policy_declaring_dir: string | null;
       rig_policy_launch_posture: string | null;
     } | undefined;
-    if (!row || row.rig_policy_origin == null || row.rig_policy_launch_posture == null) return null;
+    if (row?.rig_policy_origin == null || row.rig_policy_launch_posture == null) return null;
     return {
       origin: row.rig_policy_origin as "builtin" | "custom" | "deliberate_none",
       resolvedTarget: row.rig_policy_resolved_target,
@@ -621,7 +621,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       policy_declaring_dir: string | null;
       policy_launch_posture: string | null;
     } | undefined;
-    if (!row || row.policy_origin == null || row.policy_launch_posture == null) return null;
+    if (row?.policy_origin == null || row.policy_launch_posture == null) return null;
     return {
       origin: row.policy_origin as "builtin" | "custom" | "deliberate_none",
       resolvedTarget: row.policy_resolved_target,

@@ -157,7 +157,7 @@ export function resolveAgyPreToolUseGuardForLaunch(opts: {
   if (opts.setting.kind === "invalid") {
     return { ok: false, error: `${label} misconfigured: ${opts.setting.error}` };
   }
-  if (!opts.bridgeScriptPath || !opts.bridgeScriptPath.startsWith("/")) {
+  if (!opts.bridgeScriptPath?.startsWith("/")) {
     return { ok: false, error: `${label} bridge script path is missing or not absolute` };
   }
   const bridgeCheck = opts.probe.checkReadableFile(opts.bridgeScriptPath);

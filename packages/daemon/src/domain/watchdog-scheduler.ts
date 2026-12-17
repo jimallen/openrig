@@ -140,7 +140,7 @@ export class WatchdogScheduler {
     for (const job of active) {
       if (this.isShuttingDown()) return;
       const current = this.jobsRepo.getById(job.jobId);
-      if (!current || current.state !== "active" || !isDue(current, nowMs)) continue;
+      if (current?.state !== "active" || !isDue(current, nowMs)) continue;
       try {
         await this.policyEngine.evaluate(current, passStartedAt.toISOString());
       } catch (err) {

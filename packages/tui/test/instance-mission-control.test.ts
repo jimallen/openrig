@@ -230,7 +230,7 @@ describe("S12 instance mission control", () => {
     for (const bytes of ["\x1b[C", "\x1b[B", "\r"]) {
       screen = renderScreen(byKeyboard.get(), snap, { cols: 120, rows: 34 });
       const event = decodeInput(bytes)[0];
-      if (!event || event.type !== "key") throw new Error("expected key event");
+      if (event?.type !== "key") throw new Error("expected key event");
       const action = resolveKeyAction(event, byKeyboard.get(), screen, computeExplorerRows(byKeyboard.get(), snap).length);
       if (action) byKeyboard.dispatch(action);
     }

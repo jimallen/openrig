@@ -134,7 +134,7 @@ export function openPrivateRoot(root: string, port: InstancePrivacyPort): Instan
   const result: InstancePrivacyResult = { status: "secured", tightened: 0, failures: [] };
   if (privateRootRefusal(root, port)) return { ...result, status: "refused" };
   const entry = port.entry(root);
-  if (!entry || entry.kind !== "directory") return { ...result, status: "missing" };
+  if (entry?.kind !== "directory") return { ...result, status: "missing" };
   setRootPrivate(root, entry.mode, port, result);
   return result;
 }
@@ -145,7 +145,7 @@ export function securePrivateRoot(root: string, port: InstancePrivacyPort): Inst
   const result: InstancePrivacyResult = { status: "secured", tightened: 0, failures: [] };
   if (privateRootRefusal(root, port)) return { ...result, status: "refused" };
   const rootEntry = port.entry(root);
-  if (!rootEntry || rootEntry.kind !== "directory") return { ...result, status: "missing" };
+  if (rootEntry?.kind !== "directory") return { ...result, status: "missing" };
   // workspaces-g0ec: the walk starts where the OS opens the root. A root spelled `link/..` is the folder above the link's target to
   // the OS, but join would collapse it onto the link's own folder, so the children would be read in one folder and changed in another.
   // The root itself is not a symlink (lstat said directory), so only a link earlier in the path is resolved, as the OS resolves it.
@@ -244,7 +244,7 @@ export function securePrivateDb(dbPath: string, port: InstancePrivacyPort): Priv
   const dir = located.path;
   // lstat on the spelling, as before: a db folder that is itself a symlink is not followed.
   const dirEntry = port.entry(spelledDir);
-  if (!dirEntry || dirEntry.kind !== "directory") return { ...result, status: "missing", folder: "missing", dir };
+  if (dirEntry?.kind !== "directory") return { ...result, status: "missing", folder: "missing", dir };
   result.dir = dir;
 
   const dbFiles = new Set([basename(dbPath), ...DB_SIDECARS.map((suffix) => `${basename(dbPath)}${suffix}`)]);

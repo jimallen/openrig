@@ -222,7 +222,7 @@ export class AgentActivityStore {
     const own: AgentActivity[] = [];
     for (const payload of payloads) {
       const activity = parseActivityPayload(payload)?.activity;
-      if (!activity || activity.generation !== live) continue;
+      if (activity?.generation !== live) continue;
       own.push(activity);
     }
     return own;
@@ -309,7 +309,7 @@ export class AgentActivityStore {
     const parsed = payloads.map(parseActivityPayload);
     const questions = questionCallsIn(parsed);
     const latest = pickLatestByOrdering(parsed, questions)?.activity ?? null;
-    if (!latest || latest.dialog !== "question" || latest.state !== "needs_input") return null;
+    if (latest?.dialog !== "question" || latest.state !== "needs_input") return null;
     // An end of the turn's questions has arrived for every question it asked (o9o.59's count): the question is answered, whatever order the
     // end's stamp gives it (an end stamped in the same millisecond as its dialog does not displace it).
     if (questions.ends >= questions.asks) return null;
@@ -562,7 +562,7 @@ function isMidTurnSessionStart(
   index: number,
 ): boolean {
   const row = newestFirst[index]?.activity;
-  if (!row || row.rawEvent !== "SessionStart") return false;
+  if (row?.rawEvent !== "SessionStart") return false;
   if (row.rawSubtype === "clear") return false;
   const gen = row.generation ?? null;
   for (let i = index + 1; i < newestFirst.length; i += 1) {

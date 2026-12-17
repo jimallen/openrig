@@ -674,7 +674,7 @@ export async function hydrateSnapshot(
       // rig-down leg (§4.A): summary lifecycleState verbatim, enriched by the
       // rig-status projection where it answers — composed BESIDE the items.
       const st = await safe<RigStatusRead>(`rig-status(${rig.name})`, () => client.rigStatus(rig.id));
-      const seatDetail = st && st.seatsTotal != null ? `${String(st.seatsRunning ?? 0)}/${String(st.seatsTotal)} seats running` : undefined;
+      const seatDetail = st?.seatsTotal != null ? `${String(st.seatsRunning ?? 0)}/${String(st.seatsTotal)} seats running` : undefined;
       rigsDown.push({
         hostId: `rig:${rig.name}`,
         status: st?.status ? `${rig.lifecycleState} (${st.status})` : rig.lifecycleState,

@@ -57,7 +57,7 @@ export function makeOwnedTemp(prefix: string): string {
   const dir = fs.mkdtempSync(prefix);
   const real = osRealPath(dir);
   const id = identity(real);
-  if (!id || !id.dir) throw new Error(`owned temp: ${dir} is not a directory right after mkdtemp`);
+  if (!id?.dir) throw new Error(`owned temp: ${dir} is not a directory right after mkdtemp`);
   made.set(real, { dev: id.dev, ino: id.ino });
   return dir;
 }

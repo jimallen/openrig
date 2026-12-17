@@ -524,7 +524,7 @@ function rewriteTarget(ops: GuardedFileOps, path: string, policy: CredentialFile
   if (!policy.followLinks) return path;
   let at: { mode: number; isSymbolicLink: boolean } | null;
   try { at = ops.lstatMode(path); } catch { return refusal(path, policy, "unreadable"); }
-  if (at === null || !at.isSymbolicLink) return path;
+  if (!at?.isSymbolicLink) return path;
   const real = ops.realpath(path);
   // A link that does not resolve (dangling, or unresolvable): OpenRig does not create a file at the far end of someone's link.
   return real.resolved ? real.path : refusal(path, policy, "missing");

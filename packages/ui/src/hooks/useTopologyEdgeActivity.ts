@@ -108,7 +108,7 @@ export function useTopologyEdgeActivity(): EdgeActivityLookup {
     const unsubscribe = subscribeTopologyEvents((parsed) => {
       if (cancelled) return;
       const normalized = normalizeEvent(parsed);
-      if (!normalized || !normalized.source || !normalized.dest) return;
+      if (!normalized?.source || !normalized.dest) return;
       const key = makeKey(normalized.source, normalized.dest);
       mapRef.current.set(key, {
         lastFiredAt: Date.now(),

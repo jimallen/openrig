@@ -393,7 +393,7 @@ export class HistoryQuery {
       const line = redactTranscriptContent(stripAnsi(raw).trim());
       if (line === "") continue;
       sawConversation = true;
-      if (pattern && pattern.test(line)) hits.push({ generation, text: line });
+      if (pattern?.test(line)) hits.push({ generation, text: line });
     }
     const generations = generation; // boundaries + 1
 

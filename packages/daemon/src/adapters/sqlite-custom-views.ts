@@ -26,7 +26,7 @@ function isQueryDefinition(definition: string): boolean {
   let offset = 0;
   while (offset < definition.length) {
     const character = definition[offset];
-    if (character !== undefined && character.trim() === "") { offset++; continue; }
+    if (character?.trim() === "") { offset++; continue; }
     if (definition.startsWith("--", offset)) {
       const end = definition.indexOf("\n", offset + 2);
       offset = end < 0 ? definition.length : end + 1;

@@ -402,7 +402,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
         () => readSelfSeatId(client, deps, json).then((data) => ({ status: data === null ? 1 : 0, data })),
         json,
       );
-      if (!seatId || seatId.data === null) return;
+      if (seatId?.data == null) return;
       scopeType = "seat";
       scopeId = seatId.data;
     }

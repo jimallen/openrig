@@ -156,7 +156,7 @@ export async function runWorkflowBootSweep(
       ? boundPackets.map((packet) => ({ owner: packet.destinationSession, packetId: packet.qitemId }))
       : [{ owner: packets[0]?.destinationSession ?? instance.createdBySession, packetId: undefined }];
     for (const target of keepaliveTargets) {
-      if (!target.owner || !target.owner.includes("@")) continue;
+      if (!target.owner?.includes("@")) continue;
       const armed = ensureWorkflowKeepaliveArmed(deps.watchdogJobsRepo, {
         instanceId: instance.instanceId,
         packetId: target.packetId,

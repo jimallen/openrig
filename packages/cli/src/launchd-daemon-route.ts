@@ -95,8 +95,7 @@ export async function waitForLaunchdDaemon(
   while (ports.now() < deadline) {
     const state = ports.readState();
     if (
-      state &&
-      state.port === job.options.port &&
+      state?.port === job.options.port &&
       path.resolve(state.db) === path.resolve(job.options.db) &&
       (!job.options.host || state.host === job.options.host) &&
       ports.isAlive(state.pid) &&

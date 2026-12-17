@@ -688,7 +688,7 @@ export function stripShadowingCwdAgentsManagedBlocks(
     warnings?: string[] | undefined;
   },
 ): AgyCwdAgentsCleanupResult {
-  if (!opts.cwd || !opts.cwd.trim()) {
+  if (!opts.cwd?.trim()) {
     return { cleaned: false, reason: "no_cwd" };
   }
   const cwdAgentsPath = nodePath.join(opts.cwd, "AGENTS.md");

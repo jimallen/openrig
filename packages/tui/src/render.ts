@@ -587,7 +587,7 @@ type RecentScope = { kind: "instance" } | { kind: "rig"; rig: string };
 function recentScopeMatches(snap: FleetSnapshot, scope: RecentScope): boolean {
   const served = snap.recentTransitionsScope
     ?? (snap.recentTransitionsRig ? { kind: "rig" as const, rig: snap.recentTransitionsRig } : null);
-  if (!served || served.kind !== scope.kind) return false;
+  if (served?.kind !== scope.kind) return false;
   return scope.kind === "instance" || (served.kind === "rig" && served.rig === scope.rig);
 }
 
@@ -1420,7 +1420,11 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     ], contentWidth);
     const project = state.project;
     const identity = project ? wrapDetailLines([{ text: `PROJECT ${project.id}` }, { text: project.root }], contentWidth) : [];
-    if (project && (!snap.projectRead || snap.projectRead.id !== project.id || snap.projectRead.root !== project.root)) return [...identity, { text: "Reading selected project…" }];
+    if (project) {
+      const read = snap.projectRead;
+      if (!read) return [...identity, { text: "Reading selected project…" }];
+      if (read.id !== project.id || read.root !== project.root) return [...identity, { text: "Reading selected project…" }];
+    }
     const entry = project ? catalog?.projects.find(p => p.id === project.id && p.root === project.root) : undefined;
     const errors = snap.readErrors.map(text => ({ text: `Unavailable: ${text}` }));
     const missionOverview = !!state.scopesMission && !state.scopesSelected && !state.executionOpen;
@@ -1789,7 +1793,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
       pushExplorerTargets(hitMap, row, explorerDisplay[explorerIndex] ?? row.label, y, explW);
       explorerRows.push({ ...row, y });
       const em = explorerMetas[explorerIndex];
-      if (em && em.length) explorerMeta[y] = em.map((run) => ({ start: 1 + run.start, segs: run.segs }));
+      if (em?.length) explorerMeta[y] = em.map((run) => ({ start: 1 + run.start, segs: run.segs }));
       if (row.key && liveFlashes.some((f) => f.key === row.key)) flashRows.push(y);
     }
     if (citem?.segs) segRows[y] = truncateSegs(citem.segs, contentWidth);
@@ -2186,7 +2190,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
       pushExplorerTargets(hitMap, row, explorerDisplay[explorerIndex] ?? row.label, y, explW);
       explorerRows.push({ ...row, y });
       const em = explorerMetas[explorerIndex];
-      if (em && em.length) explorerMeta[y] = em.map((run) => ({ start: 1 + run.start, segs: run.segs })); // +1 = marker slot
+      if (em?.length) explorerMeta[y] = em.map((run) => ({ start: 1 + run.start, segs: run.segs })); // +1 = marker slot
       if (row.key && liveFlashes.some((f) => f.key === row.key)) flashRows.push(y);
     }
     // zones first: hit lookup takes the first match, so a zone wins over the row-wide action

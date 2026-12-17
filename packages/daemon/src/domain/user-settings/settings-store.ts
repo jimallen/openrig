@@ -1501,7 +1501,7 @@ export interface NamedPair {
 }
 
 export function parseNamedPairs(raw: string): NamedPair[] {
-  if (!raw || !raw.trim()) return [];
+  if (!raw.trim()) return [];
   const out: Map<string, string> = new Map();
   for (const pair of raw.split(",")) {
     const trimmed = pair.trim();

@@ -79,7 +79,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   // /usage/hosts/refresh, whose legs call this route on each host.
   router.post("/usage/refresh", async (c) => {
     const svc = svcOf(c);
-    if (!svc || !svc.refreshUsage) return c.json({ error: "provider_service_unavailable" }, unavailable);
+    if (!svc?.refreshUsage) return c.json({ error: "provider_service_unavailable" }, unavailable);
     let raw: unknown;
     try {
       raw = await c.req.json();
@@ -148,7 +148,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   // plus the view's deadline: 50 s + 15 s.
   router.post("/usage/hosts/refresh", async (c) => {
     const svc = svcOf(c);
-    if (!svc || !svc.refreshUsage) return c.json({ error: "provider_service_unavailable" }, unavailable);
+    if (!svc?.refreshUsage) return c.json({ error: "provider_service_unavailable" }, unavailable);
     let raw: unknown;
     try {
       raw = await c.req.json();
@@ -242,7 +242,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     const seat = c.req.query("seat");
     const toAccount = c.req.query("toAccount");
     // Trim for VALIDATION only — the opaque refs are passed through unrewritten.
-    if (!seat || !seat.trim() || !toAccount || !toAccount.trim()) {
+    if (!seat?.trim() || !toAccount?.trim()) {
       return c.json({ error: "seat and toAccount are required" }, 400);
     }
     // An unsafe verdict is a valid 200 response, not an error.
