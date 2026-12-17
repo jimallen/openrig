@@ -404,7 +404,7 @@ interface PodInstantiatorDeps {
   /** The host, for the home a seat's authored `~` cwd means. */
   host: Pick<HostEnvironment, "homeDir" | "openrigHome" | "environment">;
   /** The environment the agent-starter registry root is read from; the composition root passes the process environment. */
-  env: NodeJS.ProcessEnv;
+  env: HostEnvVars;
   /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
    *  fresh-launch read. Required, never defaulted: build it with specSourceTrustOf(files, mcp, exactDepthRoot), where the
    *  third argument names the host's shared-docs rigs folder (HostEnvironment.sharedDocsRigsRoot). A caller with no spec roots passes `{ io }`: only a

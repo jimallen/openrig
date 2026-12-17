@@ -248,7 +248,7 @@ export function selectVariant(probe: RuntimeProbeResult): string {
 }
 
 /** The Codex home the readiness probe reads: CODEX_HOME when set, else `.codex` under the host's home. */
-export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: NodeJS.ProcessEnv): string {
+export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: HostEnvVars): string {
   return resolveSharedCodexHome(env["CODEX_HOME"], host.homeDir());
 }
 

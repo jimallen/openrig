@@ -12,6 +12,8 @@
 // config files — it only selects a launch flag. Opt-in via the OPENRIG_YOLO env setting. (The
 // zero-permission-config-write property concerns Claude/Codex permission policy; Pi is resource trust.)
 
+import type { HostEnvVars } from "./host-environment.js";
+
 /** OPR.0.4.8.3 Seam B: a seat's RESOLVED permission-policy posture. When present it is
  *  authoritative for that seat and overrides the OPENRIG_YOLO env read in BOTH directions
  *  (an attached builtin:locked keeps the floor even under global YOLO; an attached custom
@@ -20,7 +22,7 @@
 export type ResolvedLaunchPosture = "floor" | "full_bypass" | "auto";
 
 export function yoloEnabled(
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   resolvedPosture?: ResolvedLaunchPosture,
 ): boolean {
   if (resolvedPosture) return resolvedPosture === "full_bypass";
@@ -36,7 +38,7 @@ export function yoloEnabled(
 /** Claude launch posture flag: floor `--permission-mode acceptEdits`, or the full bypass
  *  (global YOLO, or a per-seat resolved full_bypass policy attachment). */
 export function claudePostureFlag(
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   resolvedPosture?: ResolvedLaunchPosture,
   permissionMode?: string,
 ): string {
@@ -60,7 +62,7 @@ export function claudePostureFlag(
  */
 export function codexPostureArg(
   profileArg: string,
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   resolvedPosture?: ResolvedLaunchPosture,
 ): string {
   const decision = codexPostureDecision(profileArg || null, env, resolvedPosture);
@@ -78,7 +80,7 @@ export interface CodexPostureDecision<P = string> {
 
 export function codexPostureDecision<P>(
   profile: P | null,
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   resolvedPosture?: ResolvedLaunchPosture,
 ): CodexPostureDecision<P> {
   if (resolvedPosture === "full_bypass") return { profile: null, sandbox: "danger-full-access", approval: "never" };
@@ -90,7 +92,7 @@ export function codexPostureDecision<P>(
  *  YOLO forces `approve`; otherwise the configured posture (default `no-approve`). */
 export function piTrust(
   configured: "approve" | "no-approve" | undefined,
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   resolvedPosture?: ResolvedLaunchPosture,
 ): "approve" | "no-approve" {
   // Pi wording discipline: this is RESOURCE TRUST, not a permission policy — a resolved
@@ -105,7 +107,7 @@ export type AgyPermissionPosture = "floor" | "accept_edits" | "auto" | "full_byp
  *  otherwise global YOLO selects `full_bypass`, and unset/team/kernel default to `accept_edits`
  *  (never silently widening to `full_bypass` or `auto`). */
 export function agyPosture(
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   resolvedPosture?: ResolvedLaunchPosture,
 ): AgyPermissionPosture {
   if (resolvedPosture) return resolvedPosture;
@@ -129,7 +131,7 @@ export function agyPosture(
  * Returns a command PREFIX ("VAR=1 ", trailing space) to prepend to the `claude`
  * launch command, or "" when disabled (then the command is byte-identical to pre-OPR.0.5.3.1).
  */
-export function claudeClassicRendererEnvPrefix(env: NodeJS.ProcessEnv): string {
+export function claudeClassicRendererEnvPrefix(env: HostEnvVars): string {
   const v = env["OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN"];
   return v === "0" || v === "false" ? "" : "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 ";
 }

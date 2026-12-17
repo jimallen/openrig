@@ -52,7 +52,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const stringOrNull = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 
 /** The `claude` executable on the reader's own PATH, as an absolute path, or null. */
-export function resolveClaudeExecutable(env: NodeJS.ProcessEnv, files: ClaudeExecutableFiles): string | null {
+export function resolveClaudeExecutable(env: HostEnvVars, files: ClaudeExecutableFiles): string | null {
   for (const dir of (env["PATH"] ?? "").split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, programOfNative("claude-code"));
@@ -62,8 +62,8 @@ export function resolveClaudeExecutable(env: NodeJS.ProcessEnv, files: ClaudeExe
 }
 
 /** The child environment: the seat's HOME/CLAUDE_CONFIG_DIR/PATH, never the terminal client's variables (the host names them) or seat variables. */
-export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: HostEnvVars, terminalClientVariables: readonly string[]): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
+export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: HostEnvVars, terminalClientVariables: readonly string[]): HostEnvVars {
+  const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(base)) {
     if (value === undefined) continue;
     if (terminalClientVariables.includes(key) || key === "CLAUDECODE") continue;

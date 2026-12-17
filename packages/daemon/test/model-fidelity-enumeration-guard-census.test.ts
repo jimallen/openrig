@@ -67,7 +67,7 @@ describe("0.5.2-07 A2-3 — model-fidelity enumeration guard", () => {
 
   it("shared buildCodexResumeCore accepts a model param and emits -m before the resume subcommand", () => {
     const src = read("domain/native-resume-probe.ts");
-    expect(src).toMatch(/model\?: string \| null,\n\s*\/\*\*[^]*?\*\/\n\s*precomputedPostureArg\?: string,\n(?:\s*\/\*\*[^]*?\*\/\n\s*daemonOptOut\?: boolean,\n)?(?:\s*\/\*\*[^]*?\*\/\n\s*effort\?: string \| null,\n)?(?:\s*\/\*\*[^]*?\*\/\n\s*env: NodeJS\.ProcessEnv = \{\},\n)?\): string/);
+    expect(src).toMatch(/model\?: string \| null,\n\s*\/\*\*[^]*?\*\/\n\s*precomputedPostureArg\?: string,\n(?:\s*\/\*\*[^]*?\*\/\n\s*daemonOptOut\?: boolean,\n)?(?:\s*\/\*\*[^]*?\*\/\n\s*effort\?: string \| null,\n)?(?:\s*\/\*\*[^]*?\*\/\n\s*env: HostEnvVars = \{\},\n)?\): string/);
     expect(src).toMatch(/const modelArg = model \? ` -m \$\{shellQuote\(model\)\}`/);
     expect(src).toContain("`codex${daemonArg}${profileOrPosture}${modelArg}${effortArg} resume ");
   });

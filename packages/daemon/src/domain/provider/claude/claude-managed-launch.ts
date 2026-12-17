@@ -1,4 +1,5 @@
 import type { CliProbe } from "../../cli-probe.js";
+import type { HostEnvVars } from "../../host-environment.js";
 import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/ports.js";
 import path from "node:path";
 import { publicSeatEnvironment, seatGitHookOverride } from "../../seat-launch-environment.js";
@@ -49,7 +50,7 @@ export class ClaudeManagedLaunch {
   private readonly store: ClaudeManagedLaunchStore;
   private readonly files: ClaudeManagedLaunchFiles;
   private readonly sessionEnv: Readonly<Record<string, string | undefined>>;
-  private readonly rendererEnv: Readonly<NodeJS.ProcessEnv>;
+  private readonly rendererEnv: HostEnvVars;
   /** The seat PATH head (SeatLaunchEnvironment.pathHead): prepended to the bound PATH, never searched for claude. */
   private readonly pathHead: () => readonly string[];
   /** `claude --help`, to learn which permission modes the pinned executable accepts. */
@@ -57,7 +58,7 @@ export class ClaudeManagedLaunch {
   constructor(store: ClaudeManagedLaunchStore,
     files: ClaudeManagedLaunchFiles,
     sessionEnv: Readonly<Record<string, string | undefined>>,
-    rendererEnv: Readonly<NodeJS.ProcessEnv>,
+    rendererEnv: HostEnvVars,
     pathHead: () => readonly string[],
     probe: CliProbe) {
     this.store = store;

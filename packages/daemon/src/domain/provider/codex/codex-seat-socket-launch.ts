@@ -8,6 +8,7 @@
 // - `codex app-server` refuses -p, so the server takes the same keys as -c.
 // - The thread is right on fresh and resume only when BOTH processes carry the posture.
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import type { HostPlatform } from "../../host-environment.js";
 import type { CodexPostureDecision } from "../../yolo-mode.js";
 
 /** The profile name both the seat profile file (`<seat CODEX_HOME>/openrig-seat.config.toml`) and the TUI's -p carry. */
@@ -171,7 +172,7 @@ function isTable(value: unknown): value is TomlTable {
 }
 
 /** sun_path holds 108 bytes on Linux and 104 on macOS, the terminating NUL included (design section 4; Linux measured, M0.e). */
-export function codexSocketPathFits(socketPath: string, platform: NodeJS.Platform): boolean {
+export function codexSocketPathFits(socketPath: string, platform: HostPlatform): boolean {
   return Buffer.byteLength(socketPath, "utf8") <= (platform === "darwin" ? 103 : 107);
 }
 

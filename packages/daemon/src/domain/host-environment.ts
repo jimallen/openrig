@@ -36,3 +36,9 @@ export interface HostEnvironment {
 
 /** Environment variables by name; an unset variable is absent or undefined. */
 export type HostEnvVars = Readonly<Record<string, string | undefined>>;
+
+/** Host OS platform identifier as the domain distinguishes it (`darwin`, `linux`, `win32`, or another OS name). */
+export type HostPlatform = "darwin" | "linux" | "win32" | (string & {});
+
+/** POSIX signal name reported when a child process terminates by signal (e.g. `"SIGTERM"`, `"SIGKILL"`). */
+export type ProcessSignal = `SIG${string}`;
