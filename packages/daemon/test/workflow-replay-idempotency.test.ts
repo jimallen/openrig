@@ -47,6 +47,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: fr5-replay
@@ -230,7 +231,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
       // Second trail row + updated stored decision.
       expect(runtime.trailLog.countForInstance(inst.instance.instanceId)).toBe(2);
       const updated = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
-      const decision = updated.lastContinuationDecision!;
+      const decision = must(updated.lastContinuationDecision);
       expect(decision["actorSession"]).toBe(changed.actorSession);
       expect(decision["resultNote"]).toBe(changed.resultNote);
       expect(decision["blockedOn"]).toBe(changed.blockedOn);

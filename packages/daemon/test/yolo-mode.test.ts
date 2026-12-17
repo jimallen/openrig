@@ -12,6 +12,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.8.2 seam 3 — OpenRig YOLO mode (opt-in, default OFF; launch-flag surface only, zero
 // config writes). RED-first: on f81018fb yoloEnabled/the bypass flags don't exist yet.
@@ -38,7 +39,7 @@ function mockFs(): ClaudeAdapterFsOps {
   const store: Record<string, string> = {};
   return {
     readFile: (p: string) => {
-      if (p in store) return store[p]!;
+      if (p in store) return must(store[p]);
       throw new Error(`Not found: ${p}`);
     },
     writeFile: (p: string, c: string) => {

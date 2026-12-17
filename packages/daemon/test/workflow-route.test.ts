@@ -36,6 +36,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 /**
  * OPR.0.4.6.WF3 FR-4 — `route` contract pins. THE ZOMBIE REVOCATION
@@ -496,7 +497,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
 
     // produce -> review (handler-gated: summary/evidence ride the review packet, dest handler@rig)
     await runtime.project({ instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
-    const reviewPacket = frontier()[0]!;
+    const reviewPacket = must(frontier()[0]);
     // review projected WAITING -> blocked on the NON-HUMAN "external-gate", metadata retained
     await runtime.project({ instanceId, currentPacketId: mintQitemId(reviewPacket), exit: "waiting", actorSession: "handler@rig" });
     const waited = queueRepo["getByIdOrThrow"](mintQitemId(reviewPacket));

@@ -12,6 +12,7 @@ import { createDaemon } from "../src/startup.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // Simulate a future change in the resolver's legacy-name derivation without changing stored seat identities.
 vi.mock("../src/domain/logical-id.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/domain/logical-id.js")>();
@@ -123,7 +124,7 @@ describe("workspaces-pmud: worktree owner inventory retains every plausible seat
   });
 
   it("reports a live owner using a future resolver-derived name as LIVE", async () => {
-    const report = await daemon.deps.worktreeSweep!.report({ rigId, rigName: "pmud-private", seatCwds: [repo] });
+    const report = await must(daemon.deps.worktreeSweep).report({ rigId, rigName: "pmud-private", seatCwds: [repo] });
     const row = report.repos.flatMap((entry) => entry.rows).find((entry) => entry.path === tree);
     expect(row?.cls).toBe("LIVE");
     expect(fs.existsSync(tree)).toBe(true);

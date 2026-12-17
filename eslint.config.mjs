@@ -3514,6 +3514,17 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/workflow-boot-sweep.test.ts",
   "packages/daemon/test/workflow-bound-rig.test.ts",
   "packages/daemon/test/workflow-continue-honesty.test.ts",
+  // workspaces-oi4t.23.138
+  "packages/daemon/test/workflow-deadline-read-surfaces.test.ts",
+  "packages/daemon/test/workflow-mission-boundary.test.ts",
+  "packages/daemon/test/workflow-replay-idempotency.test.ts",
+  "packages/daemon/test/workflow-route.test.ts",
+  "packages/daemon/test/workflow-runtime-boundary.test.ts",
+  "packages/daemon/test/workflow-validator.test.ts",
+  "packages/daemon/test/worktree-removal.test.ts",
+  "packages/daemon/test/worktree-seat-name-candidates.test.ts",
+  "packages/daemon/test/yet9-fallback-identity.test.ts",
+  "packages/daemon/test/yolo-mode.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23). */
