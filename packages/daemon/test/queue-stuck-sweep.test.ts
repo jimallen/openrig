@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { readFileSync } from "node:fs";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { createDb } from "../src/db/connection.js";
@@ -86,8 +87,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 
   async function runSweep(overrides: Record<string, unknown> = {}) {
     const mod = await sweepMod();
-    const status = mod.createStuckSweepStatus();
-    const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const status = mod.createStuckSweepStatus(queueClock(() => new Date()));
+    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -785,9 +786,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   it("FAILURE IS LOUD: a sweep that cannot run records a named error on the status surface, never a silent skip", async () => {
     const prepare = vi.spyOn(db, "prepare").mockImplementation(() => { throw new Error("sweep database unreadable"); });
     const mod = await sweepMod();
-    const status = mod.createStuckSweepStatus();
+    const status = mod.createStuckSweepStatus(queueClock(() => new Date()));
     const loud: string[] = [];
-    const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -1172,8 +1173,8 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   async function runSweep(overrides: Record<string, unknown> = {}) {
     const mod = await sweepMod();
-    const status = mod.createStuckSweepStatus();
-    const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const status = mod.createStuckSweepStatus(queueClock(() => new Date()));
+    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -1690,7 +1691,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   }
   async function sweep() {
     const mod = await sweepMod();
-    return mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: mod.createStuckSweepStatus(), resolveOrchestrator: () => null,
+    return mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: mod.createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60, log: () => { return; }, isRegisteredHost: () => false });
   }
   async function findingsFor(qitemId: string): Promise<QueueItem[]> {

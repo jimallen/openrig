@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.30: Mechanical AST census pinning that ZERO domain types, ports, or services
@@ -708,7 +709,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         "Queue recovery owner must share the wake ladder database connection",
       );
       const settleStubSpy = vi.fn();
-      const tickResult = await composeRunWakeLadderTick(stubOf<Parameters<typeof composeRunWakeLadderTick>[0]>({
+      const tickResult = await composeRunWakeLadderTick(stubOf<Parameters<typeof composeRunWakeLadderTick>[0]>({ clock: queueClock(() => new Date()),
         db,
         queueRepo: stubOf<Parameters<typeof composeRunWakeLadderTick>[0]["queueRepo"]>({
           itemReads: unknownItems,
@@ -730,7 +731,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       try {
         const splitQueueRepo = composeQueueRepository(splitWakeDb, new EventBus(new SqliteRigEventLog(splitWakeDb)));
         const splitSettleSpy = vi.spyOn(splitQueueRepo, "settlePumpedWakes");
-        const splitTickResult = await composeRunWakeLadderTick({
+        const splitTickResult = await composeRunWakeLadderTick({ clock: queueClock(() => new Date()),
           db,
           queueRepo: splitQueueRepo,
           log: () => undefined,

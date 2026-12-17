@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-ldf4.3: end-to-end S4 split-brain regression + planned-handover positive control +
 // maybeNudge expectedNodeId guard pin across all 5 consumers:
 //   1. rig ps currentInProgressForSessions (sqlite-queue-items + routes/rigs + routes/sessions)
@@ -263,7 +264,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     const ladder = await runWakeLadderTick({
       storage: createSqliteWakeLadderStorage(db),
       queueRepo,
-      now: new Date(Date.now() + 10 * 60_000),
+      clock: queueClock(new Date(Date.now() + 10 * 60_000)),
       retryIntervalSeconds: 60,
       retryCap: 3,
       resolveOrchestrator: () => ORCH_SEAT,
@@ -278,7 +279,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       queueRepo,
       credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/nonexistent/hosts.yaml",
-      now: new Date(Date.now() + 2 * 60 * 60_000),
+      clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000)),
       unclaimedAgeMinutes: 5,
       resolveOrchestrator: () => ORCH_SEAT,
     });
@@ -408,7 +409,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     const ladder = await runWakeLadderTick({
       storage: createSqliteWakeLadderStorage(db),
       queueRepo,
-      now: new Date(Date.now() + 10 * 60_000),
+      clock: queueClock(new Date(Date.now() + 10 * 60_000)),
       retryIntervalSeconds: 60,
       retryCap: 3,
       resolveOrchestrator: () => ORCH_SEAT,
@@ -514,7 +515,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       queueRepo,
       credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/nonexistent/hosts.yaml",
-      now: new Date(Date.now() + 2 * 60 * 60_000),
+      clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000)),
       unclaimedAgeMinutes: 5,
       resolveOrchestrator: () => null,
     });
@@ -543,7 +544,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       queueRepo,
       credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/nonexistent/hosts.yaml",
-      now: new Date(Date.now() + 2 * 60 * 60_000 + 10 * 60_000),
+      clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000 + 10 * 60_000)),
       unclaimedAgeMinutes: 5,
       resolveOrchestrator: () => null,
     });

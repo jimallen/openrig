@@ -1,4 +1,5 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
@@ -58,7 +59,7 @@ function fixture() {
     const q1 = mintQitemId("q1");
     const created = new Date().toISOString();
     const item = { qitemId: q1, sourceSession: "sender@fixture", destinationSession: session, state: "pending", blockedOn: null, closureRequiredAt: null, tsCreated: { at: null, text: created } };
-    return readWaitingView({
+    return readWaitingView({ clock: queueClock(() => new Date()),
       items: { waitingItemOf: (id) => id === q1 ? item : null },
       transitions: { lastMeaningfulOf: () => null, lastReturnToPendingOf: () => null },
       wakes: { armedWakeRefsOf: () => [] },

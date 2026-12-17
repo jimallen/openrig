@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -192,7 +193,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", transitionNote: "parked-owner wake delivery failed: owned-key; controlled failure" });
     db.prepare("UPDATE queue_items SET last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
       .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", row.qitemId);
-    const result = await runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled retry refusal"),
+    const result = await runWakeLadderTick({ clock: queueClock(() => new Date()),  db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled retry refusal"),
       resolveOrchestrator: () => "orch@rig", retryIntervalSeconds: 300, retryCap: 3, log: () => { return; } });
     expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@rig" });
     expect(repo.listTransitions(row.qitemId).at(-1)?.transitionNote).toMatch(/^wake-attempt:/);
@@ -250,7 +251,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
         .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", created.qitemId);
       return created;
     };
-    const tick = () => runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled transport refusal"),
+    const tick = () => runWakeLadderTick({ clock: queueClock(() => new Date()),  db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled transport refusal"),
       resolveOrchestrator: () => "orch@rig", retryCap: 0, log: () => { return; } });
     await baton();
     await tick();

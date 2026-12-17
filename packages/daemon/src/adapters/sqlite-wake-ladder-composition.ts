@@ -86,6 +86,7 @@ export function composeReadWakeLadderBackstop(
     return isPriorNodeDestination(classifyDestinationNodeViaDirectory(seatDirectory, dest, target));
   };
   return readWakeLadderBackstop(
+    new Date(),
     sqliteNodeHandoverAt(db),
     transitions,
     items,

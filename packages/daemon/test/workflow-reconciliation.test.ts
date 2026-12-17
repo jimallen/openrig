@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
@@ -155,7 +156,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.executableSteps.map(s => s.id)).toEqual(["plan", "build", "finish"]);
     expect(view.composition.explanation).toContain("not automatic nested children");
     expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles)).toBe(view);
-    const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" });
+    const execution = await buildExecutionView({ clock: queueClock(() => new Date()),  repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" });
     const lifecycleInstances = execution["lifecycle_instances"] as { reconciliation: unknown }[];
     expect(must(lifecycleInstances[0]).reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);

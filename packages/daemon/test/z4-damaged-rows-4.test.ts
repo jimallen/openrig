@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -439,7 +440,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
   }
   const tick = (promptState: "blocked" | "clear") => runWakeLadderTick({
     db, queueRepo: repo, resolveOrchestrator: () => null, readPromptState: () => promptState,
-    retryIntervalSeconds: 60, now: new Date(Date.now() + 120_000),
+    retryIntervalSeconds: 60, clock: queueClock(new Date(Date.now() + 120_000)),
     deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false }) },
     attemptWake: (qitemId, target) => { wakes.push(`${qitemId}->${target}`); return Promise.resolve("failed:fixture"); },
     log: (line: string) => lines.push(line),

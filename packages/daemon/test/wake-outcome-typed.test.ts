@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // 43k2.54 (F422): whether a wake "may have landed" is the transport's typed answer, never a word in its error text. A paste
 // that failed outright to a seat whose name holds "timeout" is a failed send, and the wake ladder must retry it; reading
 // the session name out of the error text recorded it as unconfirmed, so the wake was never sent again (a lost wake).
@@ -94,7 +95,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste" | "throw-before-pas
   vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
   vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
   // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).
-  const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => { return; } });
+  const tick = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(new Date(Date.now() + 6 * 3600_000)), log: () => { return; } });
   return { wakeRow, firstResult, ladderMode: classifyWakeResult(firstResult), pastesAfterWake, pastes: pastes.length, tick };
 }
 

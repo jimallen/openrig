@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -206,7 +207,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
       slicesRoot: () => null,
       rigsRoot: () => "/nonexistent",
-      now: () => new Date("2026-05-04T10:30:00.000Z"),
+      clock: queueClock(() => new Date("2026-05-04T10:30:00.000Z")),
     }, { mission: "m1" });
 
     expect(motionSpy).not.toHaveBeenCalled();
@@ -250,7 +251,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
 
   it("readWaitingView keeps lastMeaningfulChange.at byte-identical for canonical and damaged StoredTime", () => {
     const id = qitemId("qitem-wait-s2b");
-    const makeSources = (rawAt: string): WaitingSources => ({
+    const makeSources = (rawAt: string): WaitingSources => ({ clock: queueClock(() => new Date()),
       items: {
         waitingItemOf: () => ({
           qitemId: id, sourceSession: "lead@rig", destinationSession: "impl@rig",

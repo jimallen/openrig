@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
@@ -107,7 +108,7 @@ describe("original wake continuation after prompt clearing", () => {
     const tick = async (second: number) => {
       vi.setSystemTime(at(second));
       const result = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, resolveOrchestrator: () => null,
-        readPromptState: (_dest, refusedAt) => classifyPromptAfterRefusal(observed, refusedAt), now: at(second),
+        readPromptState: (_dest, refusedAt) => classifyPromptAfterRefusal(observed, refusedAt), clock: queueClock(at(second)),
         deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false }) },
         attemptWake: (qitemId, target) => {
           expect(target).toBe(seat);
@@ -182,7 +183,7 @@ describe("original wake continuation after prompt clearing", () => {
     overrideItemReads({ damagedTaggedItems: read });
     read.mockImplementation(() => { throw new Error("closed damaged lookup failed"); });
     const logs: string[] = [];
-    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(19), log: line => logs.push(line) });
+    const result = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(19)), log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
     expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("closed damaged lookup failed"))).toBe(true);
     read.mockImplementation(query => query.states ? [] : [{ qitemId: mintQitemId("injected-closed"), state: "done", tsCreated: { text: "bad", at: null } }]);
@@ -196,12 +197,12 @@ describe("original wake continuation after prompt clearing", () => {
     const read = vi.fn((query: { tags: readonly string[]; states?: readonly string[] }) => query.states ? [{ qitemId: mintQitemId("injected-open"), state: "pending", tsCreated: { text: "bad", at: null } }] : []);
     overrideItemReads({ damagedTaggedItems: read });
     const logs: string[] = [];
-    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(20), readPromptState: () => "unknown", log: line => logs.push(line) });
+    const result = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(20)), readPromptState: () => "unknown", log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
     expect(logs.some(line => line.includes("injected-open") && line.includes("tags")), logs.join("\n")).toBe(true);
     read.mockImplementation(query => { if (query.states) throw new Error("damaged lookup failed"); return []; });
     const errors: string[] = [];
-    const after = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => errors.push(line) });
+    const after = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(30)), log: line => errors.push(line) });
     expect(after.outcome).not.toBe("failed");
     expect(errors.some(line => line.includes("prompt refusal pass failed") && line.includes("damaged lookup failed"))).toBe(true);
   });
@@ -216,7 +217,7 @@ describe("original wake continuation after prompt clearing", () => {
     Reflect.set(repo, "itemWrites", { replaceWakeAggregateTags: write });
     const before = must(repo.getById(must(f.alert).qitemId)).tags;
     const logs: string[] = [];
-    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(20), readPromptState: () => "blocked", resolveOrchestrator: () => null, log: line => logs.push(line) });
+    const result = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(20)), readPromptState: () => "blocked", resolveOrchestrator: () => null, log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
     expect(repo.getById(must(f.alert).qitemId)?.tags).toEqual(before);
     expect(write).toHaveBeenCalled();
@@ -232,7 +233,7 @@ describe("original wake continuation after prompt clearing", () => {
     expect(read).toHaveBeenCalled();
     read.mockImplementation(() => { throw new Error("candidate read failed"); });
     const logs: string[] = [];
-    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => logs.push(line) });
+    const result = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(30)), log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
     expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("candidate read failed"))).toBe(true);
   });
@@ -246,7 +247,7 @@ describe("original wake continuation after prompt clearing", () => {
     expect(read).toHaveBeenCalled();
     read.mockImplementation(() => { throw new Error("closed episode read failed"); });
     const logs: string[] = [];
-    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => logs.push(line) });
+    const result = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(30)), log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
     expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("closed episode read failed"))).toBe(true);
   });
@@ -260,7 +261,7 @@ describe("original wake continuation after prompt clearing", () => {
     expect(read).toHaveBeenCalledWith("wake-prompt-refusal");
     read.mockImplementation(() => { throw new Error("prompt aggregate read failed"); });
     const logs: string[] = [];
-    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => logs.push(line) });
+    const result = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(at(30)), log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
     expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("prompt aggregate read failed"))).toBe(true);
   });
@@ -283,7 +284,7 @@ describe("original wake continuation after prompt clearing", () => {
       settings: openSettingsStore(),
       db,
       queueRepo: repo,
-      now: at(70),
+      clock: queueClock(at(70)),
       log: line => logs.push(line),
       attemptWake: (qitemId, target) => {
         retried.push(`${qitemId}->${target}`);
@@ -320,7 +321,7 @@ describe("original wake continuation after prompt clearing", () => {
     retired.mockImplementation(() => { throw new Error("retirement lookup failed"); });
     expect(() => queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toThrow("retirement lookup failed");
     expect(() => readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toThrow("retirement lookup failed");
-    const tickResult = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, now: at(60), log: () => { return; } });
+    const tickResult = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, clock: queueClock(at(60)), log: () => { return; } });
     expect(tickResult).toMatchObject({ outcome: "failed", error: "retirement lookup failed" });
     retired.mockReturnValue(true);
     f.observe("clear", 20); await f.tick(120);

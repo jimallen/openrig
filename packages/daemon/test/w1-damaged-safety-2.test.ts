@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
@@ -114,7 +115,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   };
   async function tick(extra: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) {
     return runWakeLadderTick({
-      db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r",
+      clock: queueClock(() => new Date()), db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r",
       retryIntervalSeconds: 300, retryCap: 3, unconfirmedWindowMinutes: 30, swapGraceSeconds: 180,
       log: (line: string) => lines.push(line), ...extra,
     });
@@ -224,7 +225,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
         return baton;
       };
       await limited("dev-a@r");
-      await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel: model(["dev-a@r"]) });
+      await tick({ clock: queueClock(now), usageLimitJitterSeconds: 0, getProviderReadModel: model(["dev-a@r"]) });
       const [blocker] = blockerRows();
       expect(blocker, "the first tick opened the shared blocker").toBeDefined();
       // For `tags` the damage keeps the quoted tag text, as a truncated write does: the blocker is still there.
@@ -232,7 +233,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       const late = await limited("dev-c@r");
       lines.length = 0;
 
-      const result = await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel: model(["dev-a@r", "dev-c@r"]) });
+      const result = await tick({ clock: queueClock(now), usageLimitJitterSeconds: 0, getProviderReadModel: model(["dev-a@r", "dev-c@r"]) });
 
       expect(result.outcome, lines.join("\n")).not.toBe("failed");
       expect(blockerRows().map((row) => row.qitem_id), "no second blocker beside the unreadable one").toEqual([must(blocker).qitem_id]);
@@ -259,7 +260,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
 
     it("a damaged prompt aggregate is named and left alone: the pass still escalates the other seat, and no second aggregate is opened for the damaged one", async () => {
       await refusedRow("seat-a@r");
-      await tick({ readPromptState: BLOCKED, now: FUTURE() });
+      await tick({ readPromptState: BLOCKED, clock: queueClock(FUTURE()) });
       const [aggregate] = promptAggregates("seat-a@r");
       expect(aggregate, "the first pass opened the prompt aggregate").toBeDefined();
       setColumn(must(aggregate).qitemId, "chain_of_record", NOT_JSON);
@@ -267,7 +268,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       calls.length = 0;
       lines.length = 0;
 
-      await tick({ readPromptState: BLOCKED, now: FUTURE() });
+      await tick({ readPromptState: BLOCKED, clock: queueClock(FUTURE()) });
 
       expect(passFailed(), lines.join("\n")).toEqual([]);
       expect(promptAggregates("seat-b@r"), "the seat beside the damaged aggregate is escalated").toHaveLength(1);
@@ -282,7 +283,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       await refusedRow("seat-d@r");
 
       // Control: the same recovery, readable, is owned elsewhere: the seat is not escalated either.
-      await tick({ readPromptState: BLOCKED, now: FUTURE() });
+      await tick({ readPromptState: BLOCKED, clock: queueClock(FUTURE()) });
       expect(promptAggregates("seat-c@r"), "control: readable recovery owned elsewhere").toEqual([]);
       expect(promptAggregates("seat-d@r")).toHaveLength(1);
 
@@ -294,7 +295,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       calls.length = 0;
       lines.length = 0;
 
-      await tick({ readPromptState: BLOCKED, now: FUTURE() });
+      await tick({ readPromptState: BLOCKED, clock: queueClock(FUTURE()) });
 
       expect(passFailed(), lines.join("\n")).toEqual([]);
       expect(promptAggregates("seat-e@r"), "an unreadable recovery is not read as no recovery").toEqual([]);

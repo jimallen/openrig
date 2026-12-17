@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { createDb } from "../src/db/connection.js";
 // Migration 099: the recovery and dedup lookups read idx_queue_items_recovery_tags instead of scanning
 // and parsing every queue row, and still choose exactly the row the unindexed queries chose.
@@ -67,7 +68,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'stuck'").run(new Date(Date.now() - 3 * 3_600_000).toISOString());
     const prepare = db.prepare.bind(db); const seen: string[] = [];
     vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("stuck-sweep:%")) seen.push(sql); return prepare(sql); });
-    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+    await runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; } });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);

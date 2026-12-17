@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,7 +49,7 @@ describe("watchdog job persistence port", () => {
       migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
       const jobs = new SqliteWatchdogJobs(db);
       const transitions = { lastMeaningfulOf: () => null };
-      const input = { qitemId: qitemId("qitem-20261126-aaaa"), blocker: null, initialSeconds: 60, maxSeconds: 600,
+      const input = { at: queueClock(() => new Date()).now(),  qitemId: qitemId("qitem-20261126-aaaa"), blocker: null, initialSeconds: 60, maxSeconds: 600,
         message: "resume", owner: "a@rig", actor: "ops@kernel" };
       const job = armQueueWait(transitions, jobs, input);
       db.prepare("UPDATE watchdog_jobs SET last_evaluation_at = ? WHERE job_id = ?").run(stored, job.jobId);

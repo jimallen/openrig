@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
@@ -705,7 +706,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
   it("records a nudge attempt at the injected time", () => {
     const rig = makeInMemoryQueueRig();
     const record = vi.spyOn(rig.ports.items, "recordNudgeAttempt");
-    const repo = new QueueRepository(rig.journal, rig.ports, { now: () => Date.parse("2001-02-03T00:00:00.000Z") });
+    const repo = new QueueRepository(rig.journal, rig.ports, { clock: queueClock(() => Date.parse("2001-02-03T00:00:00.000Z")) });
     repo.recordNudgeAttempt(mintQitemId("qitem-one"), "verified");
     expect(record.mock.calls[0]?.[1]).toBe("2001-02-03T00:00:00.000Z");
   });
@@ -715,7 +716,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     expect("isConnectionSharedBy" in QueueRepository.prototype).toBe(false);
 
     const rig = makeInMemoryQueueRig();
-    const repo = new QueueRepository(rig.journal, rig.ports, { validateRig: () => true, now: () => Date.now() });
+    const repo = new QueueRepository(rig.journal, rig.ports, { validateRig: () => true, clock: queueClock(() => Date.now()) });
     repo.attachOutbox(rig.throwingOutbox, rig.seatDirectory);
 
     // Best-effort stageWakeIntent failure rolls back only the savepoint; create() still succeeds.

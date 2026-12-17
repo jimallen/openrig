@@ -841,7 +841,7 @@ export class WorkflowProjector {
             seat: resolvedNextOwner,
           },
         };
-        const nextPacketId = newQitemId();
+        const nextPacketId = newQitemId(this.clock.now());
         projectedNext.qitemId = nextPacketId;
         const gateException =
           gateCompile
@@ -1243,7 +1243,7 @@ export class WorkflowProjector {
     const committed = this.projectionCommitter.commitDependencyGraphProjection((): DependencyGraphProjectionPlan => {
       const ownerPlans = nextSteps.map((step) => {
         if (step.executor === "guarded_exec") {
-          return { step, gate: null, owner: DAEMON_EDG_ACTOR, packetId: newQitemId() };
+          return { step, gate: null, owner: DAEMON_EDG_ACTOR, packetId: newQitemId(this.clock.now()) };
         }
         const gate = step.gate
           ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
@@ -1253,7 +1253,7 @@ export class WorkflowProjector {
           throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
         }
         refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
-        return { step, gate, owner, packetId: newQitemId() };
+        return { step, gate, owner, packetId: newQitemId(this.clock.now()) };
       });
       resolvedOwnerPlans = ownerPlans;
 

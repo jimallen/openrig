@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-ldf4.5 (Option 3b): explicit adoption guard (--adopt) on QueueRepository.claim
 // and QueueRepository.update (and POST /api/queue/:id/claim, /update) for prior-node qitems.
 //
@@ -457,8 +458,8 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     const newSession = sessions.registerSession(newNode.id, mintSessionName("build-impl@openrig"));
     forceSessionStatus(sessions, newSession.id, "running");
 
-    const status = createStuckSweepStatus();
-    const result = await runStuckSweep({
+    const status = createStuckSweepStatus(queueClock(() => new Date()));
+    const result = await runStuckSweep({ clock: queueClock(() => new Date()),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: queue,
@@ -536,7 +537,7 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     const newSession = sessions.registerSession(newNode.id, mintSessionName("build-impl@openrig"));
     forceSessionStatus(sessions, newSession.id, "running");
 
-    const tickResult = await composeRunWakeLadderTick({
+    const tickResult = await composeRunWakeLadderTick({ clock: queueClock(() => new Date()),
       db,
       queueRepo: queue,
       attemptWake: () => Promise.resolve("verified"),
@@ -593,8 +594,8 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
        BEGIN SELECT RAISE(ABORT, 'injected transition insert failure'); END;`,
     );
 
-    const status = createStuckSweepStatus();
-    const result = await runStuckSweep({
+    const status = createStuckSweepStatus(queueClock(() => new Date()));
+    const result = await runStuckSweep({ clock: queueClock(() => new Date()),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: queue,
@@ -677,7 +678,7 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
        BEGIN SELECT RAISE(ABORT, 'injected transition insert failure'); END;`,
     );
 
-    const tickResult = await composeRunWakeLadderTick({
+    const tickResult = await composeRunWakeLadderTick({ clock: queueClock(() => new Date()),
       db,
       queueRepo: queue,
       attemptWake: () => Promise.resolve("verified"),

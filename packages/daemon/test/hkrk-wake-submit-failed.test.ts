@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-hkrk: a queue wake whose Enter failed (`submit_failed`: the nudge text is already staged in the pane) must not
 // be pasted again by the wake ladder's retry. Real QueueRepository, SessionTransport, outbox and MessageLedger on a private
 // in-memory database, with a fake tmux. The control (the paste itself failed) shows a retry that is allowed to paste does so.
@@ -68,7 +69,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste") {
   vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
   vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
   // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).
-  const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => { return; } });
+  const tick = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(new Date(Date.now() + 6 * 3600_000)), log: () => { return; } });
   return { wakeRow, firstResult, ladderMode: classifyWakeResult(firstResult), pastesAfterWake, pastes: pastes.length, tick };
 }
 

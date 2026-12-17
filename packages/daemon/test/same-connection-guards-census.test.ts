@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
@@ -251,7 +252,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-workflow-exception-composition.ts", text: "Stuck exception: Queue items must share the exception database connection",
     act: (db, other) => composeEnsureStuckExceptionItem(partial<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Wake ladder: Queue items must share the ladder database connection",
-    act: async (db, other) => { const result = await composeRunWakeLadderTick({ db, queueRepo: on(other).queueRepo, log: () => { return; } }); if (result.outcome === "failed") throw new Error(result.error); } },
+    act: async (db, other) => { const result = await composeRunWakeLadderTick({ clock: queueClock(() => new Date()),  db, queueRepo: on(other).queueRepo, log: () => { return; } }); if (result.outcome === "failed") throw new Error(result.error); } },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
     act: (db, other) => composeQueueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",

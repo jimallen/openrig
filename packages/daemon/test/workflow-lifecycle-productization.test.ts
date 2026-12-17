@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
@@ -528,7 +529,7 @@ describe("S06 lifecycle productization", () => {
     });
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
-    const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
+    const execution = await buildExecutionView({ clock: queueClock(() => new Date()),  rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
       sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -550,7 +551,7 @@ describe("S06 lifecycle productization", () => {
       },
     });
     const next = await runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: accepted.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
-    const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
+    const execution = await buildExecutionView({ clock: queueClock(() => new Date()),  rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
       sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -635,7 +636,7 @@ describe("S06 lifecycle productization", () => {
       status: "unresolved",
       targetedAction: "none",
     }]);
-    const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
+    const execution = await buildExecutionView({ clock: queueClock(() => new Date()),  rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
       sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },

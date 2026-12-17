@@ -7,7 +7,7 @@ import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueTransitions } from "../queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import type { QueueItems } from "../queue-items.js";
-import type { Instant, StoredTime } from "../time-values.js";
+import type { Instant, StoredTime, Clock } from "../time-values.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 
@@ -72,6 +72,8 @@ export interface WaitingSources {
   jobs: { getById(jobId: string): WaitTimerJob | null };
   /** The orchestrator that recovers the destination's obligations; it may throw where the schema has no routing evidence. */
   recoveryOwner(destinationSession: string): string | null;
+  /** The wall clock a wake-now marker is due at (workspaces-43k2.76 C4). */
+  clock: Clock;
 }
 
 /** Grace starts when a row becomes actionable again, not at its birth before a long healthy park. Same-state notes and deliveries
@@ -175,7 +177,7 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
     const timerDue = timer ? nextDueAt(timer) : null;
     view.nextBackstop = timer ? {
       owner: row.destinationSession, mechanism: timer.numericUnavailable || timer.intervalSeconds === null ? `watchdog:${timer.jobId} stored_numeric_unavailable` : `watchdog:${timer.jobId}`, intervalSeconds: timer.intervalSeconds,
-      dueAt: timer.numericUnavailable || timer.intervalSeconds === null ? null : new Date(timerDue ?? Date.now()).toISOString(),
+      dueAt: timer.numericUnavailable || timer.intervalSeconds === null ? null : (timerDue === null ? sources.clock.now() : new Date(timerDue).toISOString()),
     } :{ owner: blocker?.destinationSession ?? row.destinationSession, mechanism: blocker ? "blocker-transition / queue-stuck-sweep" : "UNVERIFIED: no timed backstop", dueAt: null, intervalSeconds: blocker ? sweepInterval : null };
     if (timer) {
       let notice: { at: string; deliveryStatus: string } | undefined;

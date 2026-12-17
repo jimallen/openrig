@@ -1,3 +1,4 @@
+import { systemClock } from "./system-clock.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
@@ -150,7 +151,7 @@ export function composeQueueRepositoryFromPorts(
   opts?: QueueRepositoryOptions,
 ): ComposedQueueRepository {
   assertSqliteQueuePortsShare(db, queuePorts);
-  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, { ...opts, now: opts?.now ?? (() => Date.now()) });
+  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, { ...opts, clock: opts?.clock ?? systemClock });
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
   const baseAttachReplacementReturns = repo.attachReplacementReturns.bind(repo);

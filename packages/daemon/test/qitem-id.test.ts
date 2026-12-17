@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-pocg.7: the QitemId brand and where it is minted. The brand is born at newQitemId() (the one generator), at qitemId() (a
 // caller's, a deterministic constructor's or a stored row's id) and nowhere else; like MessageId it checks no shape, which is the
 // caller's rule (a Slack inbound id and a caller-supplied id are not newQitemId's shape).
@@ -7,9 +8,9 @@ import { newQitemId } from "../src/domain/queue-repository.js";
 
 describe("QitemId", () => {
   it("newQitemId mints the generator's shape, and two calls differ", () => {
-    const a = newQitemId();
+    const a = newQitemId(queueClock(() => new Date()).now());
     expect(a).toMatch(/^qitem-\d{14}-[0-9a-f]{8}$/);
-    expect(newQitemId()).not.toBe(a);
+    expect(newQitemId(queueClock(() => new Date()).now())).not.toBe(a);
   });
 
   it("qitemId keeps the text of the id it brands, whatever its shape", () => {

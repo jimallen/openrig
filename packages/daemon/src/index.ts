@@ -1,4 +1,5 @@
 // Must stay first: pins the daemon cwd before any module evaluates a path.
+import { systemClock } from "./adapters/system-clock.js";
 import "./daemon-cwd-anchor.js";
 import "./daemon-logging-bootstrap.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
@@ -185,12 +186,12 @@ export function startStuckSweepScheduler(deps: {
 }): ReturnType<typeof setInterval> | null {
   const queueRepo = deps.queueRepo;
   if (!queueRepo) return null;
-  const status = createStuckSweepStatus();
+  const status = createStuckSweepStatus(systemClock);
   deps.stuckSweepStatus = status; // healthz reads this snapshot
   const runOnce = (): void => {
     // runStuckSweep never throws (failure is recorded loudly on the status surface);
     // the catch is the never-crash-the-daemon belt for the promise chain itself.
-    void runStuckSweep({ queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
+    void runStuckSweep({ clock: systemClock, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
       console.error(`[stuck-sweep] scheduler error: ${err instanceof Error ? err.message : String(err)}`);
     });
   };
@@ -216,7 +217,7 @@ export function startWakeLadderScheduler(db: import("better-sqlite3").Database, 
 }): WakeLadderScheduler | null {
   const queueRepo = deps.queueRepo;
   if (!queueRepo) return null;
-  const status = createWakeLadderStatus();
+  const status = createWakeLadderStatus(systemClock);
   deps.wakeLadderStatus = status; // healthz reads this snapshot
   // OPR.0.5.6.1 (R2/R1 B-2): the PRODUCTION operator rung dispatches through the
   // engine — the port is built from the live gateway subsystem, which exists by
@@ -237,6 +238,7 @@ export function startWakeLadderScheduler(db: import("better-sqlite3").Database, 
     runTick: () => {
       const providerService = deps.providerService;
       return composeRunWakeLadderTick({
+        clock: systemClock,
         settings: openSettingsStore(),
         loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
         wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],

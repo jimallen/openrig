@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-m0u9: the waiting view is a domain read over the queue's own ports. No database is opened here: every fact the
 // view reads comes from an in-memory fake of a port (the queue item, its transition history, its armed wakes, the timer job,
 // the recovery owner), so the rules it applies are the domain's, not a query's.
@@ -32,6 +33,7 @@ interface Fakes {
 
 function sources(f: Fakes): WaitingSources {
   return {
+    clock: queueClock(() => new Date()),
     items: { waitingItemOf: (id) => f.items?.find((i) => i.qitemId === id) ?? null },
     transitions: {
       lastMeaningfulOf: (id: QitemId) => f.meaningful?.[id] ?? null,

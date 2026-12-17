@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { timeTextOf, storedTimeOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -746,6 +747,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     // attemptWake's maybeNudge path writes) — R2's overwrite, exercised live.
     const tick = () =>
       mod.composeRunWakeLadderTick(stubOf<Parameters<typeof mod.composeRunWakeLadderTick>[0]>({
+        clock: queueClock(() => new Date()),
         db,
         queueRepo: repo,
         attemptWake: (q: string) => {

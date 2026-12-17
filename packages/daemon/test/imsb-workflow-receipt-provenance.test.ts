@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-imsb: relayed POST /api/workflow/project stamps identity_provenance on the queue transition,
 // and lifecycleObligations / lastTransitionOf / buildExecutionView project optional identityProvenance onto
@@ -104,7 +105,7 @@ function setupLifecycleWorld() {
 
   const readExecution = () =>
     buildExecutionView(
-      {
+      { clock: queueClock(() => new Date()),
         repository: createNodeWorkspaceRepository(),
         files: nodeExecutionViewFiles,
         sessions: new SqliteExecutionViewSessions(db),

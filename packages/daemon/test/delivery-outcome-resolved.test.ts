@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // A row a human closed by a direct Slack reply read deliveryOutcome=never-posted although its
 // ALERT was posted. The close writes a human-decision-resolved owner notification; the Slack outbound lists ACTIVE rows
@@ -80,7 +81,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     db.prepare("UPDATE queue_transitions SET ts = ?").run("2001-02-03T00:00:00.000Z");
     let now = Date.parse("2001-02-03T00:02:00.000Z");
     const fixed = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
-      now: () => now,
+      clock: queueClock(() => now),
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }),
     });
     expect(fixed.deliveryOutcomeFor(id)).toBeNull();

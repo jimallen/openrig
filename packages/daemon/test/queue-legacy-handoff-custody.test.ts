@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -45,7 +46,7 @@ describe("recorded legacy cross-host custody", () => {
       await next();
     });
     app.route("/api/queue", queueRoutes());
-    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
+    const sweep = () => runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
       isRegisteredHost: () => true, unclaimedAgeMinutes: 60, log: () => { return; } });
     return { repo, app, sweep };
   }

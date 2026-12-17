@@ -155,13 +155,13 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     const mod = (await import("../src/domain/queue/queue-pickup.js")) as {
       derivePickup: (facts: {
         state: string; claimedAt: string | null; lastHeartbeat: string | null;
-        postClaimMotionCount: number; lastMeaningfulAt?: string;
+        postClaimMotionCount: number; lastMeaningfulAt?: string; now: Date;
       }) => PickupShape;
       stalledPickupFinding: (item: QueueItem) => { kind: string } | null;
     };
     const old = new Date(Date.now() - 60 * 60_000).toISOString();
     for (const state of ["done", "failed", "denied", "canceled", "handed-off"]) {
-      expect(mod.derivePickup({ state, claimedAt: old, lastHeartbeat: null, postClaimMotionCount: 0 }))
+      expect(mod.derivePickup({ state, claimedAt: old, lastHeartbeat: null, postClaimMotionCount: 0, now: new Date() }))
         .toEqual({ state: "terminal", evidence: `closed (${state})` });
     }
     // A terminal row never feeds the S02 sweep as a stalled-claim finding.

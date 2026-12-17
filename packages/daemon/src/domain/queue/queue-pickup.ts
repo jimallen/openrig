@@ -67,7 +67,7 @@ export interface PickupFacts {
   lastMeaningfulIsClaim?: boolean | undefined;
   activity?: string | undefined;
   needsInput?: number | undefined;
-  now?: Date;
+  now: Date;
   thresholdMinutes?: number;
 }
 
@@ -156,7 +156,7 @@ export function derivePickup(facts: PickupFacts, settings: SettingsReader = DEFA
     return { state: "terminal", evidence: `closed (${facts.state})` };
   }
   if (!facts.claimedAt) return { state: "unclaimed" };
-  const now = facts.now ?? new Date();
+  const now = facts.now;
   // workspaces-8vpk S5: every time here is a stored queue time, read through the one mint (storedTimeOf), never Date.parse of its text
   // (SQLite's UTC text parses as LOCAL time). A claim the mint cannot read cannot prove the row is working: it is stalled, naming the text.
   const window = resolvePickupWindow({

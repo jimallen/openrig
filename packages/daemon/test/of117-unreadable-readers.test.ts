@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -258,7 +259,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       db.prepare("UPDATE queue_items SET ts_created = '2000-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(badUnclaimed.qitemId);
       for (const row of [badOverdue, badUndelivered, badUnclaimed]) damage(row.qitemId, "tags", NOT_JSON);
       const lines: string[] = [];
-      const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: (line: string) => lines.push(line), now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null }));
+      const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: (line: string) => lines.push(line), clock: queueClock(new Date("2026-01-01T00:00:00.000Z")), resolveOrchestrator: () => null }));
       expect(lines.filter((l) => l.includes("SWEEP FAILED")), lines.join("\n")).toEqual([]);
       for (const row of [badOverdue, badUndelivered, badUnclaimed]) {
         expect(lines, row.qitemId).toContain(`[stuck-sweep] ${row.qitemId} skipped: its saved tags is not readable JSON (repair or remove the row)`);
@@ -271,7 +272,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     describe("the other by-id lookups name a damaged row and skip it; the good overdue row still gets its finding", () => {
       const sweep = async () => {
         const lines: string[] = [];
-        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: (line: string) => lines.push(line), now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null }));
+        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: (line: string) => lines.push(line), clock: queueClock(new Date("2026-01-01T00:00:00.000Z")), resolveOrchestrator: () => null }));
         return { lines, result };
       };
       const skipped = (id: string) => `[stuck-sweep] ${id} skipped: its saved tags is not readable JSON (repair or remove the row)`;
@@ -335,7 +336,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(`["recovery-for:${stuck.qitemId}", "x`, recovery.qitemId);
         const recorded: { outcome: string; findings?: number | undefined }[] = [];
         const status = { record: (outcome: "clean" | "findings" | "failed", detail?: { error?: string; findings?: number }) => { recorded.push({ outcome, findings: detail?.findings }); } };
-        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => { return; }, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
+        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => { return; }, clock: queueClock(new Date("2026-01-01T00:00:00.000Z")), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
         expect(result.findings.map((f) => f.action)).toEqual(["unreadable"]);
         expect(recorded).toEqual([{ outcome: "findings", findings: 0 }]);
       });

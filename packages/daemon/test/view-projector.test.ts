@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { composeViewProjector, SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
@@ -430,7 +431,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
       fakeItems,
       { persistViewChanged: () => { return; } }, { clock: systemClock },
     );
-    p.setExecutionDeps(stubOf<ExecutionViewDeps>({
+    p.setExecutionDeps(stubOf<ExecutionViewDeps>({ clock: queueClock(() => new Date()),
       seatActivity: {
         getSeatStateBySession: (session: string) => { seenSessions.push(session); return null; },
       },

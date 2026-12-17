@@ -44,7 +44,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
   return wrapPaneEnvelope(sender === undefined ? undefined : inertStartupText(sender), inertStartupText(recipient), body, meta);
 }
 
-import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
+import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant, type Clock } from "./time-values.js";
 import type { PolicyEvaluation } from "./policies/ports.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
@@ -475,8 +475,8 @@ export type PumpedWake =
   | { readonly kind: "received"; readonly nudgeResult: "verified" }
   | { readonly kind: "ended"; readonly nudgeResult: string; readonly failure: NudgeFailureEvidence };
 
-export function newQitemId(): QitemId {
-  const ts = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
+export function newQitemId(at: Instant): QitemId {
+  const ts = at.replace(/[-:T.Z]/g, "").slice(0, 14);
   const hex = Math.floor(Math.random() * 0xffffffff)
     .toString(16)
     .padStart(8, "0");
@@ -700,7 +700,7 @@ function destinationValidationError(
 }
 
 export interface QueueRepositoryOptions {
-  now?: () => number;
+  clock?: Clock;
   validateRig?: (sessionRef: string) => boolean;
   destinationAdvisory?: ((sessionRef: string) => UnmatchedDestinationSeat | null) | undefined;
   /**
@@ -741,7 +741,7 @@ export interface QueueRepositoryOptions {
 
 /** Domain construction requires a clock; composition may supply its real-clock default. */
 export interface QueueRepositoryDomainOptions extends QueueRepositoryOptions {
-  now: () => number;
+  clock: Clock;
   settings?: SettingsReader;
 }
 
@@ -797,7 +797,7 @@ export class QueueRepository {
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly wakeSuspendOverride: string | undefined;
   readonly waitingRecoveryOwner: QueuePorts["recoveryOwner"];
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
@@ -813,7 +813,7 @@ export class QueueRepository {
     opts: QueueRepositoryDomainOptions,
   ) {
     this.queuePorts = queuePorts;
-    this.now = opts.now;
+    this.clock = opts.clock;
     this.events = events;
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.waitingRecoveryOwner = queuePorts.recoveryOwner;
@@ -856,7 +856,7 @@ export class QueueRepository {
   /** Startup wires this after queue/watchdog composition. Tests may also call
    * it after reconstruction; it only reconciles queue-owned repeating timers. */
   reconcileWaitReminders(changedQitem?: string, proofChanged = false): void {
-    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged, this.proofFs, this.now);
+    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged, this.proofFs, this.clock);
   }
 
   startWaitReminders(): () => void {
@@ -1091,7 +1091,7 @@ export class QueueRepository {
     if (!this.outbox) return null;
     // MF4: freeze the emitting envelope at stage time. Delivery and crash
     // recovery replay these exact bytes without re-resolving the occupant.
-    const stampISO = new Date().toISOString();
+    const stampISO = this.clock.now();
     const genUuid = this.resolveOccupantGeneration?.(input.fromSession) ?? undefined;
     const frozenEnvelope = wrapNudgeEnvelope(
       input.fromSession,
@@ -1384,7 +1384,7 @@ export class QueueRepository {
         // not coalesced into this group (it is delivered on its own later). It is named, not silently left out of the grouping.
         nameRowsThrottled(`wake-peers:${correlation}`, skippedPeers, (due, total) => {
           console.error(`[queue] wake group ${JSON.stringify(correlation)}: ${namedRows(due, total)} not grouped with ${first.outboxId}: saved tags are not readable JSON (each is delivered on its own; repair or remove the row)`);
-        });
+        }, Date.parse(this.clock.now()));
         for (const peer of peers) {
           if (peer === outboxId) continue;
           const entry = outbox.getById(peer);
@@ -1704,7 +1704,7 @@ export class QueueRepository {
     if (destClass.class === "unroutable") {
       return { classified: "failed", nudgeResult: destClass.teaching, label: { path: "none", evidence: "unroutable" } };
     }
-    const stampISO = new Date().toISOString();
+    const stampISO = this.clock.now();
     let text: string;
     if (prebuiltText !== undefined) {
       // MF4: a durable wake intent carries its FROZEN envelope (generation resolved
@@ -1942,7 +1942,7 @@ export class QueueRepository {
   } {
     assertSteeredWake(input);
     const result = this.createInTransactionalContext({ ...input, nudge: false });
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
     this.items.recordClaim(result.qitemId, ts, null, () => null);
     this.transitions.append({
       qitemId: result.qitemId,
@@ -2043,8 +2043,8 @@ export class QueueRepository {
       if (!this.items.offers("questions")) throw new QueueRepositoryError("invalid_human_questions", "humanQuestions require the current queue schema; they were not saved.");
       humanQuestions = parsed.questions;
     }
-    const id = input.qitemId ?? newQitemId();
-    const ts = instantOf(new Date());
+    const id = input.qitemId ?? newQitemId(this.clock.now());
+    const ts = this.clock.now();
     const priority = input.priority ?? "routine";
     const tier = input.tier ?? null;
     const tags = input.tags ? JSON.stringify(input.tags) : null;
@@ -2158,8 +2158,8 @@ export class QueueRepository {
     // An explicit target_repo on a handoff is authored by the handing-off seat (an absent one inherits the source's).
     this.assertTargetRepoAdmitted(input.fromSession, input.targetRepo, null);
 
-    const newId = newQitemId();
-    const ts = instantOf(new Date());
+    const newId = newQitemId(this.clock.now());
+    const ts = this.clock.now();
     // The successor inherits by the one rule every handoff path shares (queue-handoff-successor.ts, workspaces-egy6.11).
     const successor = inheritHandoffSuccessor(source, input);
     const { body, priority, tier, targetRepo } = successor;
@@ -2446,7 +2446,7 @@ export class QueueRepository {
       );
     }
 
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
     const events: PersistedEvent[] = [];
 
     recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
@@ -2677,7 +2677,7 @@ export class QueueRepository {
       adopt: input.adopt,
     });
 
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
     const closureRequiredAt = computeClosureRequiredAt(ts, qitem.tier);
 
     // GHOST-STAGE (e/Class-B): stamp the CLAIMANT's occupant generation. THIS is the ghost
@@ -2735,7 +2735,7 @@ export class QueueRepository {
         `qitem ${qitemId} is in state ${qitem.state}; only in-progress can be unclaimed`
       );
     }
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
 
     const txn = this.transaction(() => {
       // (e/Class-B): returning to pending releases the claim, so clear the claimant-generation stamp
@@ -2895,7 +2895,7 @@ export class QueueRepository {
       }
 
       if (adoption.adopted) {
-        this.items.updateDestinationTarget(input.qitemId, adoption.adoptedTarget, instantOf(new Date()));
+        this.items.updateDestinationTarget(input.qitemId, adoption.adoptedTarget, this.clock.now());
       }
 
       this.transitions.append({
@@ -3166,6 +3166,7 @@ export class QueueRepository {
       }
       const oldWake = this.wakeRepo.getStatus(input.qitemId);
       const job = armQueueWait(this.transitionLog, jobsRepo, {
+        at: this.clock.now(),
         proofFs: this.proofFs,
         // Reusing a shared job would rewrite the attachment's schedule and packet.
         previousJobId: oldWake?.kind === "timer" && this.wakeRepo.findLiveQitemsByAttachedWatchdog(oldWake.ref).length === 0
@@ -3207,7 +3208,7 @@ export class QueueRepository {
       parkWake = { kind: "blocker", ref: effectiveBlockedOn };
     }
 
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
     const fromState = qitem.state;
 
     // 0.5.1-53 Atom 1b(i) — clear-on-exit. blocked_on is set EXPLICITLY, not COALESCE'd:
@@ -3579,7 +3580,7 @@ export class QueueRepository {
       if (deliveryStatus === "retained") return firedEvents;
       if (usageLimitBlockers.length === 0) {
         const jobsRepo = this.requireWatchdogJobs();
-        if (parkGeneratedTimer && !backOffQueueWait(jobsRepo, jobId, deliveryStatus, this.now)) {
+        if (parkGeneratedTimer && !backOffQueueWait(jobsRepo, jobId, deliveryStatus, this.clock)) {
           jobsRepo.markTerminal(
             jobId,
             "park_timer_fired_once",
@@ -3743,7 +3744,7 @@ export class QueueRepository {
       const tag = opts.tag;
       nameRowsThrottled(`queue-list:${tag}`, unreadable, (due, total) => {
         console.error(`[queue] list --tag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
-      });
+      }, Date.parse(this.clock.now()));
     }
     const rows = this.items.createdItems({
       states: opts?.state ? (Array.isArray(opts.state) ? opts.state : [opts.state]) : undefined,
@@ -3833,7 +3834,7 @@ export class QueueRepository {
   findOverdue(opts?: FindOverdueOptions & { compact?: false }): QueueItem[];
   findOverdue(opts?: FindOverdueOptions): (QueueItem | CompactQueueItem)[];
   findOverdue(opts?: FindOverdueOptions): (QueueItem | CompactQueueItem)[] {
-    const cutoffMs = Date.parse(opts?.now ?? new Date().toISOString());
+    const cutoffMs = Date.parse(opts?.now ?? this.clock.now());
     // workspaces-8vpk S1: the deadline decision reads the stored time's Instant in the domain, not SQL text (a SQLite-text deadline
     // sorts before every ISO time on its day). SQL selects by state only; the order and the limit apply after the decision.
     const rows = this.items.overdueCandidates(opts?.rig, opts?.compact ? "compact" : "full")
@@ -3858,7 +3859,7 @@ export class QueueRepository {
     const closureRequiredAt = qitem?.closureRequiredAt ?? null;
     if (qitem?.state !== "in-progress" || closureRequiredAt === null) return null;
     // workspaces-8vpk S2: the deadline decision reads the stored time's Instant (an unreadable deadline is never judged overdue).
-    if (overdueDeadlineMs(closureRequiredAt, Date.parse(opts?.now ?? new Date().toISOString())) === null) return null;
+    if (overdueDeadlineMs(closureRequiredAt, Date.parse(opts?.now ?? this.clock.now())) === null) return null;
     const claimSince = qitem.claimedAt ?? qitem.tsCreated;
     const hasTransitionHistory = this.transitionLog.offers("transition-history");
     if (hasTransitionHistory) {
@@ -4072,7 +4073,7 @@ export class QueueRepository {
     const startedAt = episode?.startedAt ?? item.tsCreated;
     const gatewayRouted = episode !== null || item.lastNudgeResult?.startsWith("gateway-owned") === true;
     if (gatewayRouted) {
-      const ageMs = this.now() - new Date(startedAt.includes("T") ? startedAt : startedAt + "Z").getTime();
+      const ageMs = Date.parse(this.clock.now()) - new Date(startedAt.includes("T") ? startedAt : startedAt + "Z").getTime();
       if (ageMs > QueueRepository.NEVER_POSTED_WINDOW_MS) {
         const key = episode ? ` for notification_key=${episode.notificationKey}` : "";
         return { outcome: "never-posted", detail: `gateway-routed row with no delivery receipt${key} past the post window`, episode };
@@ -4088,7 +4089,7 @@ export class QueueRepository {
   /** Records a wake's result. A recorded failure (`failed:`) stores its class with it, decided here once from the writer's typed
    *  evidence (nudge-failure-class.ts); a writer with none (an exception, a restarted core) stores `unknown` (workspaces-tb12y). */
   recordNudgeAttempt(qitemId: QitemId, result: string, failure?: NudgeFailureEvidence): void {
-    this.items.recordNudgeAttempt(qitemId, instantOf(new Date(this.now())), result, storedClassForNudgeResult(result, failure));
+    this.items.recordNudgeAttempt(qitemId, this.clock.now(), result, storedClassForNudgeResult(result, failure));
   }
 
   /**
@@ -4119,7 +4120,7 @@ export class QueueRepository {
     if (!humanRoute.ok) {
       throw new QueueRepositoryError(humanRoute.code, humanRoute.message, { missingFields: humanRoute.missingFields });
     }
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
     const originalDestination = qitem.destinationSession;
     const newChain = JSON.stringify([...(qitem.chainOfRecord ?? []), `fallback-from:${originalDestination}`]);
     const clearClaim = qitem.state === "in-progress";
@@ -4228,7 +4229,7 @@ export class QueueRepository {
     if (!retiringGeneration) return 0;
     const rows = this.items.claimsOfGeneration(retiringGeneration);
     if (rows.length === 0) return 0;
-    const ts = instantOf(new Date());
+    const ts = this.clock.now();
     const txn = this.transaction(() => {
       for (const qitem_id of rows) {
         this.items.releaseGenerationClaim(qitem_id, ts);
@@ -4254,7 +4255,7 @@ export class QueueRepository {
   evaluateWaitReminder(input: { jobId: string }): PolicyEvaluation | null {
     const binding = this.wakeRepo.findCurrentQitemsByGeneratedTimer(input.jobId)[0];
     if (!binding && this.wakeRepo.findLiveQitemsByAttachedWatchdog(input.jobId).length > 0) return null;
-    const result = evaluateQueueWait(this.requireWatchdogJobs(), input.jobId, binding ? this.waitingView(binding.qitemId) : null, this.now);
+    const result = evaluateQueueWait(this.requireWatchdogJobs(), input.jobId, binding ? this.waitingView(binding.qitemId) : null, this.clock);
     // Only an already-admitted send reads prose: healthy silence, receipts and
     // failed-delivery retries remain owned by the existing wait evaluator.
     if (result?.action === "send" && binding && this.workflowGuidance) {
@@ -4275,6 +4276,7 @@ export class QueueRepository {
       wakes: this.wakeRepo,
       jobs: this.requireWatchdogJobs(),
       recoveryOwner: (session) => this.waitingRecoveryOwner.resolve(session),
+      clock: this.clock,
     }, qitemId, this.activityReader, this.settings);
     if (view && ["pending", "in-progress"].includes(view.state)) {
       // #514 — the unclaimed sweep skips a pending ask already posted to its human in the current
@@ -4284,6 +4286,7 @@ export class QueueRepository {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
       const recovery = readWakeLadderBackstop(
+        new Date(this.clock.now()),
         (nodeId) => this.items.nodeHandoverAt(nodeId)?.text ?? null,
         this.transitionLog,
         this.itemReads,
@@ -4363,7 +4366,7 @@ export class QueueRepository {
       claimedAt: row.claimedAt?.text ?? null,
       lastHeartbeat: row.lastHeartbeat?.text ?? null,
       postClaimMotionCount: 0, // this reader supplies the current meaningful timestamp
-      ...(now ? { now } : {}),
+      now: now ?? new Date(this.clock.now()),
     }, this.settings);
     const handoffAdvisory = this.handoffAdvisory(row);
     return {

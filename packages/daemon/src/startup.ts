@@ -700,7 +700,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // pocg.9.10 Q1: the Queue aggregate's persistence ports, one pair over the daemon's connection.
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = composeQueueRepositoryFromPorts(db, eventBus, queuePorts, {
-    now: () => Date.now(),
+    clock: systemClock,
     settings: daemonSettings,
     loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
@@ -3050,6 +3050,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // resolved; the thunk re-reads nothing (path resolution stays startup's).
     viewProjectorInstance.setExecutionDeps({
       rigsRoot: () => hostEnvironment.sharedDocsRigsRoot(),
+      clock: systemClock,
       settings: daemonSettings,
       repository: workspaceRepository,
       sessions: new SqliteExecutionViewSessions(db),

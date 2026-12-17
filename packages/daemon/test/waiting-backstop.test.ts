@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -51,7 +52,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     return id;
   }
   const view = (id: string) => must(queue["getByIdOrThrow"](mintQitemId(id)).waiting);
-  const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => { return; } });
+  const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), clock: queueClock(new Date()), resolveOrchestrator: () => null, log: () => { return; } });
 
   it.each([
     ["missing at construction", "ownership"], ["missing at construction", "backstop"],

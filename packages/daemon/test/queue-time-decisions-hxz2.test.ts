@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -93,7 +94,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       return waiter.qitemId;
     }
     const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      queueRepo: queue, now: new Date(NOW), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
+      queueRepo: queue, clock: queueClock(new Date(NOW)), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
     const findings = (waiter: QitemId): number => queue.list({ tag: recoveryTag(waiter), limit: 100 }).length;
 
     it("sweep uses the guarded Queue wake read and reports a failed read", async () => {

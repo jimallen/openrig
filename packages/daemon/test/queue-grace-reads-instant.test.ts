@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { createDb } from "../src/db/connection.js";
 // workspaces-j4r2 (m0u9 F002 follow-up): the queue's grace decisions read the Instant of a stored time, not its text. A store may hold
 // a time as SQLite's own UTC datetime text ("2026-11-26 11:50:00"). Compared with an ISO cutoff as text, a space sorts before "T", so
@@ -57,7 +58,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
 
   async function unclaimedFindings(qitemId: string): Promise<QueueItem[]> {
     await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
-      status: createStuckSweepStatus(), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, now: NOW, log: () => { return; },
+      status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, clock: queueClock(NOW), log: () => { return; },
       isRegisteredHost: () => false });
     return repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
       && (i.tags ?? []).includes(`stuck-sweep:unclaimed-obligation:${qitemId}`));

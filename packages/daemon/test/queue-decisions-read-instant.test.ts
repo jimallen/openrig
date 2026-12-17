@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
 // workspaces-8vpk (j4r2 follow-up): every queue grace, deadline or due decision reads the Instant of a stored time (storedTimeOf), not its text.
@@ -203,7 +204,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     beforeEach(() => { calls = []; });
     const tick = () => runWakeLadderTick({
       db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r", retryIntervalSeconds: 300, retryCap: 3,
-      unconfirmedWindowMinutes: 30, swapGraceSeconds: 180, log: () => { return; }, now: new Date(NOW),
+      unconfirmedWindowMinutes: 30, swapGraceSeconds: 180, log: () => { return; }, clock: queueClock(new Date(NOW)),
     });
     /** A handed-off baton to `dest` whose every stored time is an hour before NOW, unless given. */
     async function baton(opts: { dest?: string; result?: string; attempt?: string; created?: string } = {}): Promise<string> {
@@ -409,7 +410,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
   describe("S13-S14 stuck sweep (queue-stuck-sweep runStuckSweep), now fixed at NOW", () => {
     const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
-      status: createStuckSweepStatus(), resolveOrchestrator: () => null, now: new Date(NOW), log: () => { return; }, isRegisteredHost: () => false });
+      status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null, clock: queueClock(new Date(NOW)), log: () => { return; }, isRegisteredHost: () => false });
     const findings = (kind: "undelivered-wake" | "dangling-closure", qitemId: string): number =>
       repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
         && (i.tags ?? []).includes(findingDedupTag(kind, toQitemId(qitemId)))).length;

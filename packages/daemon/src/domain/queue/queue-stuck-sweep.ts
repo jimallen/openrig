@@ -35,7 +35,7 @@ import { isUnreadableRowError } from "../unreadable-row.js";
 import { namedRows } from "../named-rows.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { SeatDirectory } from "../seat-messaging/pump-ports.js";
-import { storedInstantMs, storedTimeOf } from "../time-values.js";
+import { storedInstantMs, storedTimeOf, type Clock } from "../time-values.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
 export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
@@ -85,7 +85,7 @@ export interface StuckSweepStatus {
 
 /** The loop's observable heartbeat — surfaced on /healthz so a quiet sweep is cheap but
  *  never invisible, and a failing sweep is loud without needing a row. */
-export function createStuckSweepStatus(): StuckSweepStatus {
+export function createStuckSweepStatus(clock: Clock): StuckSweepStatus {
   const state: StuckSweepStatusSnapshot = {
     lastSweepAt: null,
     lastOutcome: null,
@@ -95,7 +95,7 @@ export function createStuckSweepStatus(): StuckSweepStatus {
   };
   return {
     record(outcome, detail) {
-      state.lastSweepAt = new Date().toISOString();
+      state.lastSweepAt = clock.now();
       state.lastOutcome = outcome;
       state.lastError = outcome === "failed" ? (detail?.error ?? "unknown error") : null;
       state.consecutiveFailures = outcome === "failed" ? state.consecutiveFailures + 1 : 0;
@@ -141,7 +141,7 @@ export interface StuckSweepDeps {
   /** The daemon's settings (the unclaimed age and the pickup threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   custodyWindowHours?: number;
-  now?: Date;
+  clock: Clock;
   log?: (line: string) => void;
   /** Is this host id (or observed self-id) present in the operator's hosts registry?
    *  One of TWO conjunct conditions for the proof-at-write disposition — the other is
@@ -356,7 +356,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
   const settings = deps.settings ?? DEFAULT_SETTINGS;
   try {
     const watchdogJobs = deps.queueRepo.requireWatchdogJobs();
-    const now = deps.now ?? new Date();
+    const now = new Date(deps.clock.now());
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
       deps.resolveOrchestrator ?? ((session: string) => deps.queueRepo.waitingRecoveryOwner.resolve(session));

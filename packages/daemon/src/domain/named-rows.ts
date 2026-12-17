@@ -22,7 +22,7 @@ export function resetNamedRowThrottle(): void {
  * A repeated lookup (a poller listing the same tag every few seconds) would name the same damaged row on every call. Each (scope, row)
  * is named at most once per 10 minutes; `emit` is called with the ids that are due (and their count), or not at all when none are.
  */
-export function nameRowsThrottled(scope: string, ids: readonly string[], emit: (due: string[], total: number) => void, now: number = Date.now()): void {
+export function nameRowsThrottled(scope: string, ids: readonly string[], emit: (due: string[], total: number) => void, now: number): void {
   for (const [key, at] of lastNamed) if (now - at >= THROTTLE_MS) lastNamed.delete(key);
   const due = ids.filter((id) => !lastNamed.has(`${scope}\u0000${id}`));
   if (due.length === 0) return;

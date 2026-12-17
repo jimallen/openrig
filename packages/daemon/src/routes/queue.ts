@@ -1,3 +1,4 @@
+import { systemClock } from "../adapters/system-clock.js";
 import { jsonBody } from "./json-body.js";
 import type { Hono, Context } from "hono";
 import { createRouteApp, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
@@ -714,7 +715,7 @@ export function queueRoutes(): Hono {
     // before the first forward (Q-a) so every retry carries the same id. No
     // local row is ever written on the cross-host path.
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
-      const mintedId = body.qitemId ?? newQitemId();
+      const mintedId = body.qitemId ?? newQitemId(systemClock.now());
       const rest: Record<string, unknown> = { ...body };
       delete rest["hostId"];
       const forwardBody: Record<string, unknown> = {

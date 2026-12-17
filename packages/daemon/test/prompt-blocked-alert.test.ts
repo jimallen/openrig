@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -140,7 +141,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("single seat: prompt refusal reaches the actual notification sink without retrying the seat", async () => {
     const row = await refusal(); const posts: unknown[] = []; const wakeTargets: string[] = [];
     const result = await runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null,
-      readPromptState: () => state, retryIntervalSeconds: 1, now: new Date(Date.now() + 60_000), deliveryEngine: engine(posts),
+      readPromptState: () => state, retryIntervalSeconds: 1, clock: queueClock(new Date(Date.now() + 60_000)), deliveryEngine: engine(posts),
       attemptWake: (_id, target) => { wakeTargets.push(target); return Promise.resolve("failed:fixture"); }, log: () => { return; },
     });
     expect(result.outcome).not.toBe("failed");
@@ -154,7 +155,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("HUMAN RUNG EXPLICIT-ONLY: a prompt-blocked seat still reaches a person, since only a person can clear it", async () => {
     await refusal(); const posts: unknown[] = [];
     await runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null,
-      readPromptState: () => state, retryIntervalSeconds: 1, now: new Date(Date.now() + 60_000), deliveryEngine: engine(posts),
+      readPromptState: () => state, retryIntervalSeconds: 1, clock: queueClock(new Date(Date.now() + 60_000)), deliveryEngine: engine(posts),
       humanRung: "explicit-only", loadHumanRegistry: () => ({ ok: true as const, entities: [] }),
       attemptWake: () => Promise.resolve("failed:fixture"), log: () => { return; },
     });
@@ -185,7 +186,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   function alerts() { return repo.list({ state: ["pending", "in-progress", "blocked"], limit: 1000 }).filter(r => r.tags?.includes("wake-prompt-refusal")); }
   function tick(port: ReturnType<typeof engine>, opts: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) {
     return runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null, readPromptState: () => state,
-      retryIntervalSeconds: 60, now: new Date(Date.now() + 120_000), deliveryEngine: port,
+      retryIntervalSeconds: 60, clock: queueClock(new Date(Date.now() + 120_000)), deliveryEngine: port,
       attemptWake: () => Promise.reject(new Error("unexpected seat input")), log: () => { return; }, ...opts });
   }
 
@@ -235,8 +236,8 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("orchestrator failure advances once after backoff, never wakes the blocked seat", async () => {
     await refusal(); const posts: unknown[] = []; const port = engine(posts); const wakes: string[] = [];
     const opts = { resolveOrchestrator: () => "lead@fixture", attemptWake: (_id: string, target: string) => { wakes.push(target); return Promise.resolve("failed:offline"); } };
-    await tick(port, { ...opts, now: new Date() });
-    await tick(port, { ...opts, now: new Date() });
+    await tick(port, { ...opts, clock: queueClock(new Date()) });
+    await tick(port, { ...opts, clock: queueClock(new Date()) });
     expect(posts).toEqual([]);
     await tick(port, opts);
     await vi.waitFor(() => { expect(posts).toHaveLength(1); });

@@ -176,7 +176,7 @@ export class SqliteStreamItems implements StreamItems {
       const tag = opts.hintTag;
       nameRowsThrottled(`stream-list:${tag}`, unreadable, (due, total) => {
         console.error(`[stream] list hintTag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved hint_tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
-      });
+      }, Date.now());
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";

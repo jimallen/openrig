@@ -1,3 +1,4 @@
+import { queueClock } from "./queue-clock.js";
 // A real daemon process for the wake ladder's S4d test: the real createDaemon on a database file and a private core, with a stub gate and a
 // stub hop injected as in message-pump-daemon.ts. WPD_HANDOFF makes one real queue hand-off after boot; WPD_LADDER runs the real ladder tick
 // on a short loop, its clock moved past the cap, as the scheduler in index.ts would. index.ts is not booted, so no route is exercised.
@@ -56,7 +57,7 @@ if (handoff) {
 if (ladder) {
   const pass = async () => {
     const result = await runWakeLadderTick({
-      db: daemon.db, queueRepo, now: new Date(Date.now() + 2 * 60 * 60_000), retryIntervalSeconds: 60, retryCap: 3, swapGraceSeconds: 0,
+      db: daemon.db, queueRepo, clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000)), retryIntervalSeconds: 60, retryCap: 3, swapGraceSeconds: 0,
       resolveOrchestrator: () => null, log: (line) => { note(`ladder ${line}`); },
     });
     note(`tick ${result.outcome} ${result.actions.map((a) => a.action).join(",")}`);

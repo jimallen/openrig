@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-ca02.2 (slice B of ca02, nzmp F003 / HEX-002): the four domain readers that hand proof judgments a file port
 // (execution-view, project-lifecycle-compiler, review/gather, slices/slice-detail-projector) used to turn node's ENOENT into
@@ -95,7 +96,7 @@ describe("workspaces-ca02.2: a proof file that is not there reads as absent thro
   it("execution-view: the mission and project readiness are the same", async () => {
     const view = async (files: typeof nodeExecutionViewFiles) => {
       const ports = sqliteQueuePorts(db);
-      const out = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files,
+      const out = await buildExecutionView({ clock: queueClock(() => new Date()),  rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files,
         watchdogJobs: ports.watchdogJobs, queueItems: ports.items, queueWakes: ports.wakes, queueTransitions: ports.transitions, workflowInstances: new SqliteWorkflowInstances(db),
         specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())), slicesRoot: () => join(root, "missions"),
         buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "m1" }) as { readiness: unknown; project_readiness: unknown };

@@ -897,7 +897,7 @@ export class WorkflowRuntime {
     // handler seat), so the owner is refused like any other (R1 F1: a handler role resolving to a human).
     refuseHumanStepOwner(entryOwner, { specPath: input.specPath, stepId: entryStep.id });
 
-    const preallocatedEntryQitemId = newQitemId();
+    const preallocatedEntryQitemId = newQitemId(this.clock.now());
     const preallocatedInstanceId = ulid();
     const lifecycleBinding = input.lifecycle
       ? { ...input.lifecycle.binding, entryQitemId: preallocatedEntryQitemId }
@@ -1366,7 +1366,7 @@ export class WorkflowRuntime {
       }
       refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
 
-      const redrivePacketId = newQitemId();
+      const redrivePacketId = newQitemId(this.clock.now());
       const nextResumeCount = instance.resumeCount + 1;
       const closeExceptionPackets = failedPacketId
         ? this.planFailureExceptionClosures(instance.instanceId, failedPacketId, step.id, input)
@@ -1547,7 +1547,7 @@ export class WorkflowRuntime {
       const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
       refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
-      const redrivePacketId = newQitemId();
+      const redrivePacketId = newQitemId(this.clock.now());
       const closeExceptionPackets = this.planFailureExceptionClosures(instance.instanceId, occurrence.failedPacketId, step.id, input);
       const nextFrontier = [...instance.currentFrontier, redrivePacketId];
       const nextResumeCount = instance.resumeCount + 1;
@@ -1761,7 +1761,7 @@ export class WorkflowRuntime {
         );
       }
 
-      const routedPacketId = newQitemId();
+      const routedPacketId = newQitemId(this.clock.now());
       const nextFrontier = instance.currentFrontier.map((packetId) => packetId === oldPacketId ? routedPacketId : packetId);
       routeState.instanceId = instance.instanceId;
       routeState.stepId = selectedStepId;

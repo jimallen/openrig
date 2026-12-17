@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -134,7 +135,7 @@ describe("a wake on a seat the pump serves", () => {
 
   const settle = async () => { await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); };
   const ladder = (extra: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) => runWakeLadderTick({
-    db, queueRepo: repo, now: new Date(nowMs), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined, ...extra,
+    db, queueRepo: repo, clock: queueClock(new Date(nowMs)), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined, ...extra,
   });
   /** A baton to `dest`, delivered as production delivers it: stage, commit, drain. */
   async function baton(dest = SEAT, tag?: string): Promise<{ qitemId: string; wakeId: string }> {
@@ -337,7 +338,7 @@ describe("a wake on a seat the pump serves", () => {
       expect(bare.pumpedWake(mintQitemId("qitem-none"))).toBeNull();
       expect(() => { bare.settlePumpedWakes(); }).not.toThrow();
       expect(() => bare.reconcileAbandonedWakeIntents()).not.toThrow();
-      const tick = await runWakeLadderTick({ db, queueRepo: bare, now: new Date(nowMs), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined });
+      const tick = await runWakeLadderTick({ db, queueRepo: bare, clock: queueClock(new Date(nowMs)), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined });
       expect(tick).toMatchObject({ outcome: "clean", actions: [] });
     });
 

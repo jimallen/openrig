@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -63,7 +64,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     const tick = async (second: number) => {
       vi.setSystemTime(at(second));
       const result = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, resolveOrchestrator: () => null,
-        readPromptState: (_dest, refusedAt) => { seen.push(refusedAt); return classifyPromptAfterRefusal(observed, refusedAt); }, now: at(second),
+        readPromptState: (_dest, refusedAt) => { seen.push(refusedAt); return classifyPromptAfterRefusal(observed, refusedAt); }, clock: queueClock(at(second)),
         deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false }) },
         attemptWake: (qitemId) => { repo.recordNudgeAttempt(qitemId, "failed:fixture"); return Promise.resolve("failed:fixture"); }, log: () => { return; },
       });

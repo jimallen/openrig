@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { backOffQueueWait, refreshQueueWaits } from "../src/domain/queue/queue-wait-backoff.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
@@ -12,7 +13,7 @@ describe("queue wait backoff clock", () => {
     const updateSchedule = vi.fn<WatchdogJobsRepository["updateSchedule"]>();
     const jobs = stubOf<WatchdogJobsRepository>({ getById: () => job, updateSchedule });
     const now = Date.parse("2001-02-03T00:00:00.000Z");
-    expect(backOffQueueWait(jobs, "job", "sent", () => now)).toBe(true);
+    expect(backOffQueueWait(jobs, "job", "sent", queueClock(() => now))).toBe(true);
     expect(updateSchedule).toHaveBeenCalledOnce();
     const call = updateSchedule.mock.calls[0];
     expect(call?.[3]).toBe("2001-02-03T00:00:00.000Z");
@@ -29,8 +30,8 @@ it("reads proof at the wait interval, not a millisecond before", () => {
   const proofFs = { ...UNAVAILABLE_PROOF_FS, exists };
   const wakes = { waitReminderDisposition: () => "waiting" as const };
   const transitions = { lastMeaningfulOf: () => null };
-  refreshQueueWaits(wakes, transitions, jobs, undefined, false, proofFs, () => start + 29_999);
+  refreshQueueWaits(wakes, transitions, jobs, undefined, false, proofFs, queueClock(() => start + 29_999));
   expect(exists).not.toHaveBeenCalled();
-  refreshQueueWaits(wakes, transitions, jobs, undefined, false, proofFs, () => start + 30_000);
+  refreshQueueWaits(wakes, transitions, jobs, undefined, false, proofFs, queueClock(() => start + 30_000));
   expect(exists).toHaveBeenCalled();
 });

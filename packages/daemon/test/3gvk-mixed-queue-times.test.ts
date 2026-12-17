@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -59,8 +60,8 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
     row("qitem-old", older, tags); row("qitem-new", newer, tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-new')").run();
-    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
-      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, now: new Date("2026-01-01T13:00:00.000Z") });
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, clock: queueClock(new Date("2026-01-01T13:00:00.000Z")) });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
   });
@@ -71,8 +72,8 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
     row("qitem-old", older, tags); row("qitem-damaged", "not a time", tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-damaged')").run();
-    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
-      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, now: new Date("2026-01-01T13:00:00.000Z") });
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, clock: queueClock(new Date("2026-01-01T13:00:00.000Z")) });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
   });

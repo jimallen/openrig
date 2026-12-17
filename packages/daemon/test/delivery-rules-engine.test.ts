@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -889,7 +890,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
   }
 
   async function tickWithEngine(engineOutcome: { decision: string; resolved: boolean }, calls: { qitemId: string }[]) {
-    return runWakeLadderTick({
+    return runWakeLadderTick({ clock: queueClock(() => new Date()),
       db,
       queueRepo: repo,
       attemptWake: () => Promise.resolve("failed:tmux session not found"),
@@ -1078,7 +1079,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = ? WHERE qitem_id = ?")
       .run(new Date(Date.now() - 10 * 60_000).toISOString(), "failed:tmux session not found", created.qitemId);
     const KEY = `${created.qitemId}:episode-7`;
-    const tickDeps = {
+    const tickDeps = { clock: queueClock(() => new Date()),
       db, queueRepo: repo,
       attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null,
@@ -1114,7 +1115,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = ? WHERE qitem_id = ?")
       .run(new Date(Date.now() - 10 * 60_000).toISOString(), "failed:tmux session not found", created.qitemId);
     const KEY = `${created.qitemId}:new-episode`;
-    const tickDeps = {
+    const tickDeps = { clock: queueClock(() => new Date()),
       db, queueRepo: repo,
       attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null,
@@ -1161,7 +1162,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = ? WHERE qitem_id = ?")
         .run(new Date(Date.now() - 10 * 60_000).toISOString(), "failed:tmux session not found", created.qitemId);
 
-      const tickDeps = {
+      const tickDeps = { clock: queueClock(() => new Date()),
         db, queueRepo: repo,
         attemptWake: () => Promise.resolve("failed:tmux session not found"),
         resolveOrchestrator: () => null,

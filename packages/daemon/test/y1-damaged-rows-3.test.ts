@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -98,7 +99,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     calls.push({ qitemId, target });
     return Promise.resolve("failed:tmux session not found");
   };
-  const tick = () => runWakeLadderTick({
+  const tick = () => runWakeLadderTick({ clock: queueClock(() => new Date()),
     db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r",
     retryIntervalSeconds: 300, retryCap: 3, unconfirmedWindowMinutes: 30, swapGraceSeconds: 180,
     log: (line: string) => lines.push(line),
@@ -430,7 +431,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
   const tick = (seats: string[]) => runWakeLadderTick({
     db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:provider usage limit"), resolveOrchestrator: () => "orch@r",
     retryIntervalSeconds: 300, retryCap: 3, unconfirmedWindowMinutes: 30, swapGraceSeconds: 180,
-    log: (line: string) => lines.push(line), now, usageLimitJitterSeconds: 0, getProviderReadModel: model(seats),
+    log: (line: string) => lines.push(line), clock: queueClock(now), usageLimitJitterSeconds: 0, getProviderReadModel: model(seats),
   });
   const limited = async (dest: string) => {
     const src = await repo.create({ sourceSession: "sender@r", destinationSession: "relay@r", body: "obligation" });

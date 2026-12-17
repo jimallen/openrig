@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -416,7 +417,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
 
       const ports = sqliteQueuePorts(db);
       const view = await buildExecutionView(
-        {
+        { clock: queueClock(() => new Date()),
           queueItems: ports.items,
           queueTransitions: ports.transitions,
           queueWakes: ports.wakes,

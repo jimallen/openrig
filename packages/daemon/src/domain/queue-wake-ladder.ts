@@ -59,7 +59,7 @@ import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { storedInstantMs } from "./time-values.js";
+import { storedInstantMs, type Clock } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
@@ -124,7 +124,7 @@ export interface WakeLadderStatus {
 }
 
 /** The loop's observable heartbeat — rides /healthz beside the S02 sweep's. */
-export function createWakeLadderStatus(): WakeLadderStatus {
+export function createWakeLadderStatus(clock: Clock): WakeLadderStatus {
   const state: WakeLadderStatusSnapshot = {
     lastTickAt: null,
     lastOutcome: null,
@@ -136,7 +136,7 @@ export function createWakeLadderStatus(): WakeLadderStatus {
   };
   return {
     record(outcome, detail) {
-      state.lastTickAt = new Date().toISOString();
+      state.lastTickAt = clock.now();
       state.lastOutcome = outcome;
       state.lastError = outcome === "failed" ? (detail?.error ?? "unknown error") : null;
       state.consecutiveFailures = outcome === "failed" ? state.consecutiveFailures + 1 : 0;
@@ -231,7 +231,7 @@ export interface WakeLadderDeps {
   usageLimitJitterSeconds?: number;
   /** Cached arbitrated activity only: no new probe or native input. */
   readPromptState?: (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown";
-  now?: Date;
+  clock: Clock;
   log?: (line: string) => void;
   /** OPR.0.5.6.1 — the operator rung's delivery leg. dispatchEscalation delivers
    *  (or defers) through the rules engine and reports whether the outcome
@@ -490,7 +490,7 @@ function suspensionReason(handoverAt: (nodeId: NodeId) => string | null, session
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string, isPriorNode?: (qitemId: QitemId, destinationSession: string) => boolean): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(now: Date, handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string, isPriorNode?: (qitemId: QitemId, destinationSession: string) => boolean): WaitingView["nextBackstop"] | null {
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
   const row = { ...facts, claimedAt: facts.claimedAt?.text ?? null, lastHeartbeat: facts.lastHeartbeat?.text ?? null,
@@ -522,7 +522,7 @@ export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | 
     mechanism: "queue-wake-ladder:exhausted; queue-stuck-sweep:undelivered", dueAt: null, intervalSeconds: null,
     note: "No further ladder retry. Inspect the retained exhaustion and delivery evidence; the stuck sweep is the safety net.",
   };
-  const interval = resolveWakeRetryIntervalSeconds(settings), cap = resolveWakeRetryCap(settings), now = new Date();
+  const interval = resolveWakeRetryIntervalSeconds(settings), cap = resolveWakeRetryCap(settings);
   const retry = mode === "failed" && ladder.attempts < cap;
   if (!retry && recovery && !(readStoredJsonStrings(disposition?.tags ?? null) ?? []).includes(WAKE_ESCALATION_TAG)) return recoveryBackstop(recovery, disposition);
   // workspaces-8vpk S12: the face reads the same Instants the ladder decides on (S7, S8, S9, S10).
@@ -647,7 +647,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
   const log = deps.log ?? ((line: string) => { console.error(line); });
   const status = deps.status;
   try {
-    const now = deps.now ?? new Date();
+    const now = new Date(deps.clock.now());
     // First: an escalation whose wake has since arrived retires below, on the item's own result.
     deps.queueRepo.settlePumpedWakes();
     // Retire only aggregates whose explicitly tagged underlying members all

@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-vyp3: a wake whose Enter failed must not be re-pasted by an overdue boot sweep.
 // Real queue, transport and outbox use a private in-memory database and fake tmux; healthy boot is the control.
@@ -80,7 +81,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", bootMode?: "health
   }
   const pastesAfterBoot = pastes.length;
   // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).
-  const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => { return; } });
+  const tick = await runWakeLadderTick({ db, queueRepo: repo, clock: queueClock(new Date(Date.now() + 6 * 3600_000)), log: () => { return; } });
   const rows = db.prepare("SELECT outbox_id, delivery_state, delivery_path, ack_evidence, ack_detail FROM outbox_entries WHERE body LIKE ? ORDER BY outbox_id").all(`%${item.qitemId}%`);
   if (bootMode === "overdue") vi.useRealTimers();
   return { wakeRow, firstResult, ladderMode: classifyWakeResult(firstResult), pastesAfterWake, pastes: pastes.length, pastesAfterBoot, texts: pastes, tick, sweep, rows };

@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-kxaj (ldf4 gaps A & D):
 // - Gap A: rig remove and rig shrink must include composeSeatName(logicalId, rigName) in the
 //   active-qitem check when a seat has no latest session (never launched / unbound), while
@@ -256,7 +257,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
         queueRepo,
         credentialFiles: NO_CREDENTIAL_FILES,
         hostRegistryPath: () => "/nonexistent/hosts.yaml",
-        now: new Date(Date.now() + 20 * 60_000),
+        clock: queueClock(new Date(Date.now() + 20 * 60_000)),
       });
       expect(sweep.findings.filter((f) => f.qitemId === claimed.qitemId && (f.kind === "overdue-claim" || f.kind === "stalled-after-claim"))).toEqual([]);
 

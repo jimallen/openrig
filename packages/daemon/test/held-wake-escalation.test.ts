@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -129,7 +130,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     // These cases need the gate's evidence: the in-memory oracle alone has none.
     if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), must(refused).tsText)).toBe(oracleAlone);
-    const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
+    const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, clock: queueClock(f.clock.value),
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState,
       retryIntervalSeconds: 1, attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => { return; } });
     expect(result.outcome).not.toBe("failed");
@@ -169,7 +170,7 @@ it.each([["codex", "PermissionRequest", null], ["claude-code", "Notification", "
     await f.hook("Stop", null, 0);
     await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect((await f.transport.send(f.name, "synthetic follow-on after Stop")).ok).toBe(true);
-    await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
+    await runWakeLadderTick({ db: f.db, queueRepo: repo, clock: queueClock(f.clock.value),
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState, retryIntervalSeconds: 1,
       attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => { return; } });
     expect(alerts()).toHaveLength(0);

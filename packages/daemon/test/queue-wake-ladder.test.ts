@@ -1,3 +1,4 @@
+import { queueClock } from "./helpers/queue-clock.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { createDb } from "../src/db/connection.js";
@@ -180,7 +181,8 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
 
   async function tick(overrides: Record<string, unknown> = {}) {
     const mod = await import("../src/adapters/sqlite-wake-ladder-composition.js");
-    return mod.composeRunWakeLadderTick({
+    const { now, ...rest } = overrides;
+    return mod.composeRunWakeLadderTick({ clock: queueClock(now instanceof Date ? now : () => new Date()),
       db,
       queueRepo: repo,
       attemptWake,
@@ -190,7 +192,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       unconfirmedWindowMinutes: 30,
       swapGraceSeconds: 180,
       log: () => { return; },
-      ...overrides,
+      ...rest,
     });
   }
 
@@ -220,7 +222,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   });
 
   it("uses the injected open escalation count and propagates its read failure", async () => {
-    const status = (await ladderMod()).createWakeLadderStatus();
+    const status = (await ladderMod()).createWakeLadderStatus(queueClock(() => new Date()));
     const count = vi.fn(() => 37);
     overrideItemReads({ openWakeEscalationCount: count });
     expect((await tick({ status })).outcome).not.toBe("failed");
@@ -797,9 +799,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 10);
     await tick(); // one attempt marker → live ladder
-    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    await runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
-      status: createStuckSweepStatus(),
+      status: createStuckSweepStatus(queueClock(() => new Date())),
       resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60,
       log: () => { return; },
@@ -825,9 +827,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     ageMarkers(baton.qitemId, 30);
     await tick(); // operator rung + exhausted
     const sweep = () =>
-      runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+      runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         queueRepo: repo,
-        status: createStuckSweepStatus(),
+        status: createStuckSweepStatus(queueClock(() => new Date())),
         resolveOrchestrator: () => null,
         unclaimedAgeMinutes: 60,
         log: () => { return; },
@@ -1247,7 +1249,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     }
     ageMarkers(baton.qitemId, 30);
     const mod = await ladderMod();
-    const status = mod.createWakeLadderStatus();
+    const status = mod.createWakeLadderStatus(queueClock(() => new Date()));
     await tick({ resolveOrchestrator: undefined, status });
     // The rungs recorded and the ladder ended...
     expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => r.includes('operator'))).toBe(true);

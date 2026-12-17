@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { queueClock } from "./helpers/queue-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -38,7 +39,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
-      now: new Date(),
+      clock: queueClock(new Date()),
       unclaimedAgeMinutes: 60,
       resolveOrchestrator: () => "exec-cos@eztrack",
       isRegisteredHost: () => false,

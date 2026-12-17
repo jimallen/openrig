@@ -1,4 +1,4 @@
-import { compareStoredInstants } from "./time-values.js";
+import { compareStoredInstants, type Clock } from "./time-values.js";
 import { resolveNodeFile } from "./scope/ports.js";
 import { belongsToProject } from "./workspace/ports.js";
 import { inspectStoredWorkflowGraph, type WorkflowReconciliationFiles } from "./workflow/ports.js";
@@ -105,7 +105,7 @@ export interface ExecutionViewDeps {
       changedAt: string;
     } | null;
   };
-  now?: () => Date;
+  clock: Clock;
   buildInfo?: BuildInfo;
   /** How the repository is asked its commits and ancestry (injectable for tests); default: the installed workspace repository. */
   /** The workspace repository the view asks git through (startup.ts hands it the node adapter). */
@@ -687,11 +687,10 @@ async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha
 }
 
 export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string | undefined; rig?: string | undefined; project?: string | undefined }): Promise<Record<string, unknown>> {
-  const now = deps.now ?? (() => new Date());
   const repository = deps.repository;
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
-  const derivedAt = now().toISOString();
-  const asof = () => now().toISOString();
+  const derivedAt = deps.clock.now();
+  const asof = (): string => deps.clock.now();
 
   const missionsRoot = deps.slicesRoot();
 
@@ -827,7 +826,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       claimedAt: r.claimedAt,
       lastHeartbeat: r.lastHeartbeat,
       postClaimMotionCount: (r.postClaimMotion ?? 0),
-      now: now(),
+      now: new Date(deps.clock.now()),
     }, deps.settings);
     lanes.push({
       qitem_id: r.qitemId,
@@ -1144,7 +1143,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         claimedAt: r.claimedAt,
         lastHeartbeat: r.lastHeartbeat,
         postClaimMotionCount: (r.postClaimMotion ?? 0),
-        now: now(),
+        now: new Date(deps.clock.now()),
       }, deps.settings);
       const wake = armedWake(r.qitemId);
       // park_kind is a CLOSED enum from the DESIGN: deliberate-with-wake |
@@ -1158,7 +1157,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       } else {
         parkKind = "indeterminate";
       }
-      const ageMinutes = pickup.ageMinutes ?? (r.claimedAt ? Math.floor((now().getTime() - Date.parse(r.claimedAt)) / 60_000) : null);
+      const ageMinutes = pickup.ageMinutes ?? (r.claimedAt ? Math.floor((Date.parse(deps.clock.now()) - Date.parse(r.claimedAt)) / 60_000) : null);
       return {
         qitem_id: r.qitemId,
         pickup_state: pickup.state,
