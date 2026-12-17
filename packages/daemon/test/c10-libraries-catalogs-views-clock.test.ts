@@ -48,7 +48,7 @@ const SAMPLE_IMAGE_MANIFEST_YAML = [
   "files: []",
 ].join("\n");
 
-function makeFakeAgentImageShelf(): {
+function makeFakeAgentImageShelf(fileFacts: { sizeBytes: number; modifiedMs: number } | null = null): {
   shelf: AgentImageShelf;
   pins: Map<string, string>;
   installs: Map<string, string>;
@@ -74,7 +74,7 @@ function makeFakeAgentImageShelf(): {
       if (text === undefined) throw new Error(`missing manifest at ${dir}`);
       return text;
     },
-    factsOf: () => null,
+    factsOf: () => fileFacts,
     readStatsText: (dir) => stats.get(dir) ?? null,
     writeStatsText: (dir, text) => {
       stats.set(dir, text);
@@ -103,7 +103,7 @@ function makeFakeAgentImageShelf(): {
   return { shelf, pins, installs };
 }
 
-function makeFakeContextPackShelf(): ContextPackShelf {
+function makeFakeContextPackShelf(fileFacts: { sizeBytes: number; modifiedMs: number } | null = null): ContextPackShelf {
   const manifestYaml = [
     "name: demo-pack",
     "version: 1",
@@ -125,7 +125,7 @@ function makeFakeContextPackShelf(): ContextPackShelf {
       return manifestYaml;
     },
     readFileText: () => "",
-    factsOf: () => null,
+    factsOf: () => fileFacts,
     removePack: () => { return; },
     sourceExists: () => false,
     entryAt: () => "absent",
@@ -252,6 +252,19 @@ describe("C10 F109 no-seam sites: fake Clock controls every wall-clock timestamp
     expect(entry?.updatedAt).toBe(FIXED_INSTANT);
   });
 
+  it("site 3 (R94 F1): AgentImageLibraryService.readImageEntry preserves negative pre-1970 file mtimes instead of substituting Clock", () => {
+    const { shelf } = makeFakeAgentImageShelf({ sizeBytes: 128, modifiedMs: -1 });
+    const service = new AgentImageLibraryService({
+      roots: [{ path: "/lib", sourceType: "user_file" }],
+      shelf,
+      clock: FIXED_CLOCK,
+    });
+    service.scan();
+    const entry = service.get("agent-image:starter:1");
+    expect(entry?.updatedAt).toBe(new Date(-1).toISOString());
+    expect(entry?.updatedAt).not.toBe(FIXED_INSTANT);
+  });
+
   it("site 4: LegacyBundleAssembler.assemble stamps manifest.createdAt from injected Clock", () => {
     const legacySpecYaml = [
       "schema_version: 1",
@@ -299,6 +312,18 @@ describe("C10 F109 no-seam sites: fake Clock controls every wall-clock timestamp
     service.scan();
     const entry = service.getByRef("demo");
     expect(entry?.updatedAt).toBe(FIXED_INSTANT);
+  });
+
+  it("site 6 (R94 F1): ContextPackLibraryService.readPackEntry preserves negative pre-1970 file mtimes instead of substituting Clock", () => {
+    const service = new ContextPackLibraryService({
+      roots: [{ path: "/packs", sourceType: "user_file" }],
+      shelf: makeFakeContextPackShelf({ sizeBytes: 64, modifiedMs: -1 }),
+      clock: FIXED_CLOCK,
+    });
+    service.scan();
+    const entry = service.getByRef("demo");
+    expect(entry?.updatedAt).toBe(new Date(-1).toISOString());
+    expect(entry?.updatedAt).not.toBe(FIXED_INSTANT);
   });
 
   it("site 7: recordManagedWidthReceipt defaults evaluatedAt from injected Clock", () => {
