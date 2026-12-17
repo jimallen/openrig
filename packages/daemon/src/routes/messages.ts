@@ -197,7 +197,7 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
     const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
     const attributedSender = sender ?? formatNonSeatSender({
       label: envelopeLabelFromEnveloped(text) ?? operatorSeatName(c),
-      host: opts?.hosts?.nameFor(selfHost) ?? selfHost,
+      host: opts.hosts?.nameFor(selfHost) ?? selfHost,
       osUser: localOsUser(transport),
       isKnownSeat,
     });

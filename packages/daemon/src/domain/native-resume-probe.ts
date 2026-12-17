@@ -440,7 +440,7 @@ function hasCodexComposer(paneContent: string): boolean {
 function looksLikeCodexLoading(paneContent: string): boolean {
   const headers = [...paneContent.matchAll(/^[ \t]*>_[ \t]+OpenAI Codex \(v[^)\r\n]+\)[ \t]*\r?$/gm)];
   const header = headers.at(-1);
-  if (!header || header.index === undefined) return false;
+  if (!header) return false;
   return /^\r?\n[ \t]*loading[ \t]*(?:\r?\n|$)/i.test(paneContent.slice(header.index + header[0].length));
 }
 

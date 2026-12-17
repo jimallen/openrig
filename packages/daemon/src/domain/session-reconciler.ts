@@ -414,7 +414,7 @@ export class SessionReconciler {
       const resolvedNode = nodeSummary;
       const seatKey = seatId(resolvedNode.rigId, resolvedNode.logicalId);
       const paneFields = paneBindingFields(
-        this.tmuxAdapter ? this.host.hostKind() : undefined,
+        this.host.hostKind(),
         paneObservation.ok ? paneObservation.pane : null,
       );
       const binding: SeatBindingUpdate = paneFields.attachmentType === "hc"

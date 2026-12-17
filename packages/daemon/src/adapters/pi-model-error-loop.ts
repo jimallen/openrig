@@ -20,7 +20,7 @@ import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
 import { ModelErrorLoopState } from "../domain/model-error-loop-state.js";
 
 /** Pi marks a non-final agent_end with willRetry:true (its retry's own agent_start/agent_end follow). */
-export function isFinalAgentEnd(event: PiModelEventRecord, runtime: RunnerRuntime = "pi"): boolean {
+export function isFinalAgentEnd(event: PiModelEventRecord, runtime: string = "pi"): boolean {
   return runtime === "pi" && event.type === "agent_end" && event.willRetry !== true;
 }
 

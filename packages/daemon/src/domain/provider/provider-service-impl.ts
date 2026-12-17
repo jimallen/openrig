@@ -174,7 +174,7 @@ export class ProviderServiceImpl implements ProviderService {
         const claudeConfigDir = entry.runtime === "claude-code" ? this.seatClaudeHome(entry.nodeId) : null;
         seats.push({
           seatSession: entry.canonicalSessionName,
-          rigName: entry.rigName ?? "",
+          rigName: entry.rigName,
           runtime: entry.runtime ?? "unknown",
           lifecycleState: entry.lifecycleState,
           ...(claudeConfigDir ? { claudeConfigDir } : {}),

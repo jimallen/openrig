@@ -34,11 +34,12 @@ export class NodeContextUsageSources implements ContextUsageSources {
   private readSidecarAt(path: string): { ok: true; data: SidecarRaw } | { ok: false; reason: "missing_sidecar" | "parse_error" } {
     try {
       if (!existsSync(path)) return { ok: false, reason: "missing_sidecar" };
-      const raw = JSON.parse(readFileSync(path, "utf-8")) as SidecarRaw;
-      if (raw !== null && typeof raw === "object" && !Array.isArray(raw) && typeof raw.sampled_at === "string") {
-        return { ok: true, data: { ...raw, sampled_at: timeTextOf(raw.sampled_at) } };
+      const parsed: unknown = JSON.parse(readFileSync(path, "utf-8"));
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && typeof (parsed as Record<string, unknown>)["sampled_at"] === "string") {
+        const raw = parsed as SidecarRaw;
+        return { ok: true, data: { ...raw, sampled_at: timeTextOf((parsed as Record<string, unknown>)["sampled_at"] as string) } };
       }
-      return { ok: true, data: raw };
+      return { ok: true, data: parsed as SidecarRaw };
     } catch { return { ok: false, reason: "parse_error" }; }
   }
   readCodexThread(threadId: string, codexHome?: string): { rolloutPath: string } | null {

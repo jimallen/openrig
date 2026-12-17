@@ -41,7 +41,8 @@ export function whoamiRoutes(): Hono {
       }
 
       if (permissionDiagnostics) {
-        const observer = c.get("permissionDriftObserver");
+        const maybeDep = <T>(value: T): T | undefined => value;
+        const observer = maybeDep(c.get("permissionDriftObserver"));
         if (observer) result.permissionDrift = observer.diagnose(result.identity.nodeId);
       }
 

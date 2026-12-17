@@ -65,7 +65,7 @@ function validateIdShapedToken(resumeType: ResumeType, token: string): ResumeTok
 }
 
 function validateSessionFileToken(resumeType: "pi_session_file", token: string): ResumeTokenValidationOk | ResumeTokenValidationErr {
-  const label = resumeType === "pi_session_file" ? "Pi" : "OMP";
+  const label = "Pi";
   if (token.length > MAX_SESSION_FILE_LEN) {
     return { ok: false, error: `${label} session-file token is too long (max ${String(MAX_SESSION_FILE_LEN)} characters).` };
   }

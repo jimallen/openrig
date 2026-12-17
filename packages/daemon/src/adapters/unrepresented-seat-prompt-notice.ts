@@ -77,7 +77,7 @@ export class UnrepresentedSeatPromptNotifier {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => { runTimerTask("unrepresented-seat", () => this.tick(), this.log); }, this.deps.intervalMs ?? UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   stop(): void {

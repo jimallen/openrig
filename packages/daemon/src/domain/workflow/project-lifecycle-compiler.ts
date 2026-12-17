@@ -125,8 +125,10 @@ export function compileProjectLifecycle(input: {
   const commonRefs = [projectPath, missionPath, ...projectRefs.map((ref) => address(workspaceRoot, ref))];
   const parseBoundary = (workflow: Mapping, path: string, root: string): WorkflowSpec => parseWorkflowSpec(stringify({ workflow: {
     id: `lifecycle-${projectId}-${missionName}`, version: "1", ...workflow,
-    steps: Array.isArray(workflow["steps"]) ? workflow["steps"].map((step: Mapping) => {
-      if (!step || !Array.isArray(step["allowed_exits"]) || !step["allowed_exits"].includes("waiting")) return step;
+    steps: Array.isArray(workflow["steps"]) ? workflow["steps"].map((rawStep: unknown) => {
+      if (!rawStep || typeof rawStep !== "object" || Array.isArray(rawStep)) return rawStep;
+      const step = rawStep as Mapping;
+      if (!Array.isArray(step["allowed_exits"]) || !step["allowed_exits"].includes("waiting")) return step;
       const initial = step["re_present_after_seconds"] ?? 300;
       return { ...step, re_present_after_seconds: initial,
         re_present_max_seconds: step["re_present_max_seconds"] ?? Math.max(3600, typeof initial === "number" ? initial : 300) };

@@ -859,4 +859,15 @@ describe("a person's typing", () => {
     expect(await viewer.readHistory("dev@rig", 57)).toBe("a\nb\n");
     expect(asked).toEqual([["dev@rig", 57]]);
   });
+
+  it("treats a terminal.get payload missing labels as absent instead of throwing", async () => {
+    const withoutLabels: HcTerminal = { ...TERMINAL };
+    Reflect.deleteProperty(withoutLabels, "labels");
+    const { viewer } = rig({
+      client: new FakeHc({ "terminal.get": () => withoutLabels }),
+    });
+    const { handlers } = recorder();
+    expect(await viewer.view("dev@rig", handlers)).toEqual({ ok: false, end: { reason: "absent" } });
+    expect(await viewer.readHistory("dev@rig", 20)).toBeNull();
+  });
 });

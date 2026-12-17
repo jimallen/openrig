@@ -94,7 +94,7 @@ export class SlackOutboundDriver {
     } catch { /* unreadable buffer: replay still dedups by decisionId at delivery */ }
     const interval = this.deps.intervalMs ?? 30000;
     this.timer = setInterval(() => void this.sweepOnce(), interval);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   /** One sweep: fresh = active human alerts minus seen minus inflight. Dispatch each. */

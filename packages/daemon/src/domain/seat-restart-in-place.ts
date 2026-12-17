@@ -844,7 +844,7 @@ export class CodexInPlaceRestart {
           message: latest?.reason === "generation_mismatch"
             ? "Replacement Codex posted no activity hook for the current occupant generation (generation_mismatch); restart readiness is unverified."
             : latest?.generationProvenance === "unresolved" || latest?.reason === "generation_unverifiable" || latest?.reason === "generation_unresolvable"
-              ? `Replacement Codex activity hook has unresolved generation attribution (${latest.reason ?? "unresolved"}); restart readiness is unverified.`
+              ? `Replacement Codex activity hook has unresolved generation attribution (${latest.reason}); restart readiness is unverified.`
               : "Replacement Codex posted no post-restart activity hook; only the pre-restart hook remains, so restart readiness is unverified.",
         };
       }

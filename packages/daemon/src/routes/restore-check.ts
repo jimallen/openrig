@@ -46,9 +46,10 @@ restoreCheckRoutes.get("/", async (c) => {
   }
 
   try {
+    const maybeDep = <T>(value: T): T | undefined => value;
     const service = createRestoreCheckService(deps.rigRepo, c.get("sessionRegistry").sessionRecords, seatInventoryOf(c), deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter"), {
-      runtimeAdapters: c.get("runtimeAdapters") ?? {},
-      specReader: c.get("podInstantiator") ?? null,
+      runtimeAdapters: maybeDep(c.get("runtimeAdapters")) ?? {},
+      specReader: maybeDep(c.get("podInstantiator")) ?? null,
       listProcesses: c.get("listProcesses"),
       sessionRecords: c.get("sessionRecords"),
       startupStore: c.get("startupReadPorts"),

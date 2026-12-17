@@ -88,7 +88,7 @@ export function connectGateway(opts: ConnectOpts): GatewayConnection {
         }
       }
       // outbound_decision is gateway->connector only; receiving one is a protocol error
-      else if (msg.kind === "outbound_decision") {
+      else {
         opts.onProtocolError?.(`unexpected outbound_decision frame from the connector (decisionId ${msg.decisionId})`);
       }
     }

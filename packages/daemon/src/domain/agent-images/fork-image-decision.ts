@@ -40,7 +40,7 @@ export type ForkImageRetention = { kind: "retain" } | { kind: "discard" } | { ki
 export function decideForkImageRetention(input: ForkImageRetentionInput, lookup: ForkTargetLookup | undefined): ForkImageRetention {
   if (input.installed === undefined) return { kind: "discard" };
   if (input.outcome?.ok === true) return { kind: "retain" };
-  if (input.outcome && !input.outcome.ok && input.outcome.code === "member_conflict") return { kind: "discard" };
+  if (input.outcome?.code === "member_conflict") return { kind: "discard" };
   try {
     return lookup?.(input.rigId)?.seats.has(input.logicalId) === true ? { kind: "retain" } : { kind: "discard" };
   } catch (error) {

@@ -274,7 +274,7 @@ export class WhoamiService {
       rigName: rig.rig.name,
       nodeId: nodeRow.id,
       logicalId: nodeRow.logicalId,
-      attachmentType: (binding?.attachmentType as WhoamiResult["identity"]["attachmentType"]) ?? "tmux",
+      attachmentType: (binding?.attachmentType as WhoamiResult["identity"]["attachmentType"] | undefined) ?? "tmux",
       podId: nodeRow.podId,
       podNamespace,
       podLabel,

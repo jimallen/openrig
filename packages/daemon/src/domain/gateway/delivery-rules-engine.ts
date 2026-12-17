@@ -169,7 +169,7 @@ export function decideDelivery(input: DeliveryDecisionInput): DeliveryDecision {
   return {
     outcome,
     mention: outcome === "interrupt",
-    ...(outcome === "digest" ? { digestWindow: DIGEST_WINDOWS[deliveryClass as "C" | "D"] ?? "4h" } : {}),
+    ...(outcome === "digest" ? { digestWindow: DIGEST_WINDOWS[deliveryClass as "C" | "D"] } : {}),
     ...(deferMinutes !== undefined ? { deferMinutes } : {}),
     ...(termination !== undefined ? { termination } : {}),
   };

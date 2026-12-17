@@ -127,14 +127,18 @@ export class WatchdogScheduler {
     }, this.tickIntervalMs);
   }
 
+  private isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
   private async tick(): Promise<void> {
-    if (this.shuttingDown) return;
+    if (this.isShuttingDown()) return;
     const passStartedAt = this.now();
     const nowMs = passStartedAt.getTime();
     this.beforeTick?.();
     const active = this.jobsRepo.listActive();
     for (const job of active) {
-      if (this.shuttingDown) return;
+      if (this.isShuttingDown()) return;
       const current = this.jobsRepo.getById(job.jobId);
       if (!current || current.state !== "active" || !isDue(current, nowMs)) continue;
       try {

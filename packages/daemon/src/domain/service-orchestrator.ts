@@ -68,7 +68,7 @@ export class ServiceOrchestrator {
       const pollMs = opts?.waitPollIntervalMs ?? 3_000;
       const start = Date.now();
 
-      while (true) {
+      for (;;) {
         // Get current compose status for condition:healthy targets
         const statusResult = await this.composeAdapter.status({
           composeFile: record.composeFile,

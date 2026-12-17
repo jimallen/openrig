@@ -93,7 +93,7 @@ export function slicesRoutes(): Hono {
           if (!sliceRecord || sliceRecord.qitemIds.length === 0) return false;
           const binding = findSliceWorkflowBinding(workflowInstances, sliceRecord.qitemIds);
           return binding.primary?.workflowName === specName
-            && binding.primary?.workflowVersion === specVersion;
+            && binding.primary.workflowVersion === specVersion;
         });
         boundDiagnostic = { specName, specVersion, matched: filtered.length, total: before };
       }

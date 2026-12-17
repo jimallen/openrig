@@ -179,7 +179,8 @@ export function executeStubScript(script: StubScript, io: StubRunnerIO, identity
       io.die(STUB_MID_TURN_DEATH_EXIT_CODE);
       return;
     }
-    if (step.behavior === "restore") {
+    const remainingBehavior: string = step.behavior;
+    if (remainingBehavior === "restore") {
       // Fire the REAL restore reader (compaction-restore-bridge.cjs): it reads THIS seat's
       // keyed restore-pending marker (written by a prior `emit compaction`), injects ONE
       // additionalContext restore directive, and stamps the marker deliveredAt/deliveryCount

@@ -136,7 +136,7 @@ export class ModelDivergenceMonitor {
     this.timer = setInterval(() => {
       void this.checkOnce().catch((err: unknown) => { this.warn(`[model-divergence] check failed: ${err instanceof Error ? err.message : String(err)}`); });
     }, intervalMs);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   stop(): void {

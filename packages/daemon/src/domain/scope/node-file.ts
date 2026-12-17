@@ -69,7 +69,7 @@ export function resolveNodeFileVia(
   for (const name of NODE_FILE_PRECEDENCE) {
     const candidate = path.join(dir, name);
     const content = read(candidate);
-    if (content !== null && content !== undefined) return { path: candidate, content };
+    if (content !== null) return { path: candidate, content };
   }
   return null;
 }

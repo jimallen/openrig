@@ -316,7 +316,7 @@ export class PsProjectionService {
         const activity = this.agentActivity && session
           ? this.agentActivity.getLatestForNode({ sessionName: session, now: nowDate })
           : null;
-        const modelErrorLoop = session && node.sessionStatus === "running" ? this.agentActivity?.modelErrorLoopFor?.(session, node.runtime, nowDate) ?? null : null;
+        const modelErrorLoop = session && node.sessionStatus === "running" && typeof this.agentActivity?.modelErrorLoopFor === "function" ? this.agentActivity.modelErrorLoopFor(session, node.runtime, nowDate) : null;
         if (seatNeedsAttention(node, activity, arbitratedNeedsInputSignal(arbitrated), modelErrorLoop)) attentionCount++;
       }
 

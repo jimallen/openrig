@@ -159,9 +159,13 @@ export class WorktreeSweepService {
     s.timer = this.ports.defer(() => { void this.fire(rigId); }, SWEEP_SETTLE_MS);
   }
 
+  private isStopped(): boolean {
+    return this.stopped;
+  }
+
   private async fire(rigId: RigId): Promise<void> {
     const s = this.state.get(rigId);
-    if (!s || this.stopped) return;
+    if (!s || this.isStopped()) return;
     s.timer = null;
     const triggers = s.triggers;
     const cwds = s.cwds;
@@ -176,7 +180,7 @@ export class WorktreeSweepService {
       s.running = false;
       const again = s.again;
       s.again = null;
-      if (again && !this.stopped) {
+      if (again && !this.isStopped()) {
         s.triggers.push(...again.triggers);
         s.cwds.push(...again.cwds);
         s.timer = this.ports.defer(() => { void this.fire(rigId); }, SWEEP_SETTLE_MS);

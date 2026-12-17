@@ -484,7 +484,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       }
       projectAgyCodeModeMcpConfig(this.fs, this.stateRoot, paths, {
         codeMode: binding.codeMode,
-        nodeBinary: this.nodeExecPath ?? process.execPath,
+        nodeBinary: this.nodeExecPath,
         mcpServerPath: resolveCodeModeMcpServerPath(),
         workspaceRoot: binding.cwd,
       });

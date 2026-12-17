@@ -309,7 +309,8 @@ export class HcViewer {
     const ref = hcTerminalName(seat);
     try {
       const found = await this.client.call<HcTerminal>("terminal.get", { terminal: ref });
-      return found.labels?.[SEAT_LABEL] === seat ? ref : null;
+      const optionalField = <T>(value: T): T | undefined => value;
+      return optionalField(found.labels)?.[SEAT_LABEL] === seat ? ref : null;
     } catch (err) {
       if (isAbsentFailure(err)) return null;
       throw err;

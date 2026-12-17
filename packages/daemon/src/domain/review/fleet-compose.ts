@@ -356,7 +356,7 @@ export async function composeFleet(deps: FleetComposeDeps): Promise<ComposedFlee
   let next = 0;
   const cap = Math.max(1, Math.min(deps.concurrency ?? FLEET_FANOUT_CONCURRENCY, Math.max(hostIds.length, 1)));
   const workers = Array.from({ length: cap }, async () => {
-    while (true) {
+    for (;;) {
       const i = next;
       const hostId = hostIds[i];
       if (hostId === undefined) return;

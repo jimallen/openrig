@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 338);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 445);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1051,6 +1051,133 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_205_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.205 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_206_files = [
+    "packages/daemon/src/adapters/agy-runtime-adapter.ts",
+    "packages/daemon/src/adapters/bounded-probe-exec.ts",
+    "packages/daemon/src/adapters/claude-resume.ts",
+    "packages/daemon/src/adapters/codex-socket-supervisor-sh.ts",
+    "packages/daemon/src/adapters/hc-host.ts",
+    "packages/daemon/src/adapters/hc-launch-refusal.ts",
+    "packages/daemon/src/adapters/hc-lifecycle.ts",
+    "packages/daemon/src/adapters/hc-placement-carry.ts",
+    "packages/daemon/src/adapters/hc-viewer.ts",
+    "packages/daemon/src/adapters/healthz-response-body.ts",
+    "packages/daemon/src/adapters/node-bundle-files.ts",
+    "packages/daemon/src/adapters/node-context-usage-sources.ts",
+    "packages/daemon/src/adapters/node-history-query-search.ts",
+    "packages/daemon/src/adapters/node-process-table.ts",
+    "packages/daemon/src/adapters/node-workspace-repository.ts",
+    "packages/daemon/src/adapters/pending-renewal-runner.ts",
+    "packages/daemon/src/adapters/pi-model-error-loop.ts",
+    "packages/daemon/src/adapters/pi-operator-login.ts",
+    "packages/daemon/src/adapters/pi-readiness.ts",
+    "packages/daemon/src/routes/restore-check.ts",
+    "packages/daemon/src/routes/snapshots.ts",
+    "packages/daemon/src/routes/startup.ts",
+    "packages/daemon/src/routes/transport.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_206_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.206 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_85_files = [
+    "packages/daemon/src/adapters/remote-daemon-http.ts",
+    "packages/daemon/src/adapters/retired-target-handler.ts",
+    "packages/daemon/src/adapters/runner-pane-io.ts",
+    "packages/daemon/src/adapters/slack-http-transport.ts",
+    "packages/daemon/src/adapters/sqlite-discovery-repository.ts",
+    "packages/daemon/src/adapters/sqlite-outbox-entries.ts",
+    "packages/daemon/src/adapters/sqlite-queue-transitions.ts",
+    "packages/daemon/src/adapters/sqlite-seat-writer.ts",
+    "packages/daemon/src/adapters/sqlite-session-records.ts",
+    "packages/daemon/src/adapters/stub-restore.ts",
+    "packages/daemon/src/adapters/stub-runner.ts",
+    "packages/daemon/src/adapters/unrepresented-seat-prompt-notice.ts",
+    "packages/daemon/src/domain/agent-images/fork-image-decision.ts",
+    "packages/daemon/src/domain/background-held-seat-notice.ts",
+    "packages/daemon/src/domain/bundle/bundle-archive.ts",
+    "packages/daemon/src/domain/bundle/bundle-content-routing.ts",
+    "packages/daemon/src/domain/bundle/bundle-plugins-router.ts",
+    "packages/daemon/src/domain/crash/crash-cart-discovery.ts",
+    "packages/daemon/src/domain/edg-continuation/cross-host-continuation-observer.ts",
+    "packages/daemon/src/domain/edg-continuation/edg-continuation-service.ts",
+    "packages/daemon/src/domain/event-loop-monitor.ts",
+    "packages/daemon/src/domain/feed/attention-aggregator.ts",
+    "packages/daemon/src/domain/finite-telemetry.ts",
+    "packages/daemon/src/domain/gateway/connections-projection.ts",
+    "packages/daemon/src/domain/gateway/delivery-rules-engine.ts",
+    "packages/daemon/src/domain/gateway/human-readiness.ts",
+    "packages/daemon/src/domain/gateway/human-registry.ts",
+    "packages/daemon/src/domain/gateway/slack/outbound-driver.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-subsystem.ts",
+    "packages/daemon/src/domain/gateway/transport.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_85_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.85 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_207_files = [
+    "packages/daemon/src/domain/health/health-policy.ts",
+    "packages/daemon/src/domain/idle-seat-alert-notice.ts",
+    "packages/daemon/src/domain/model-divergence/current-generation-record.ts",
+    "packages/daemon/src/domain/model-divergence/model-divergence-monitor.ts",
+    "packages/daemon/src/domain/native-resume-probe.ts",
+    "packages/daemon/src/domain/node-launcher.ts",
+    "packages/daemon/src/domain/plugin-discovery-service.ts",
+    "packages/daemon/src/domain/policies/artifact-pool-ready.ts",
+    "packages/daemon/src/domain/policies/periodic-reminder.ts",
+    "packages/daemon/src/domain/policies/workflow-keepalive.ts",
+    "packages/daemon/src/domain/post-restart-notifier.ts",
+    "packages/daemon/src/domain/provider/claude-auth-status-reader.ts",
+    "packages/daemon/src/domain/provider/codex/codex-profile-preflight.ts",
+    "packages/daemon/src/domain/provider/codex/codex-seat-home.ts",
+    "packages/daemon/src/domain/provider/provider-service-impl.ts",
+    "packages/daemon/src/domain/ps-projection.ts",
+    "packages/daemon/src/domain/queue/queue-waiting.ts",
+    "packages/daemon/src/domain/requirements-probe.ts",
+    "packages/daemon/src/domain/restore-check-service.ts",
+    "packages/daemon/src/domain/resume-token-validation.ts",
+    "packages/daemon/src/domain/review/fleet-compose.ts",
+    "packages/daemon/src/domain/rig-repository.ts",
+    "packages/daemon/src/domain/rigspec-exporter.ts",
+    "packages/daemon/src/domain/scope/node-file.ts",
+    "packages/daemon/src/domain/seat-delivery-guard.ts",
+    "packages/daemon/src/domain/seat-mcp-servers.ts",
+    "packages/daemon/src/domain/seat-messaging/message-pump.ts",
+    "packages/daemon/src/domain/seat-model-error-loop-notice.ts",
+    "packages/daemon/src/domain/seat-restart-in-place.ts",
+    "packages/daemon/src/domain/seat-structural-activity-service.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_207_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.207 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_208_files = [
+    "packages/daemon/src/domain/seats-waiting-on-input.ts",
+    "packages/daemon/src/domain/service-orchestrator.ts",
+    "packages/daemon/src/domain/session-reconciler.ts",
+    "packages/daemon/src/domain/terminal/terminal-service.ts",
+    "packages/daemon/src/domain/transcript-store.ts",
+    "packages/daemon/src/domain/watchdog-registration.ts",
+    "packages/daemon/src/domain/watchdog-scheduler.ts",
+    "packages/daemon/src/domain/whoami-service.ts",
+    "packages/daemon/src/domain/workflow/project-lifecycle-compiler.ts",
+    "packages/daemon/src/domain/workspace/project-read.ts",
+    "packages/daemon/src/domain/workspace/project-registration.ts",
+    "packages/daemon/src/domain/worktree-sweep-service.ts",
+    "packages/daemon/src/routes/agent-images.ts",
+    "packages/daemon/src/routes/bootstrap.ts",
+    "packages/daemon/src/routes/files.ts",
+    "packages/daemon/src/routes/messages.ts",
+    "packages/daemon/src/routes/mission-control.ts",
+    "packages/daemon/src/routes/plugins.ts",
+    "packages/daemon/src/routes/queue.ts",
+    "packages/daemon/src/routes/scope-approve.ts",
+    "packages/daemon/src/routes/skills.ts",
+    "packages/daemon/src/routes/slices.ts",
+    "packages/daemon/src/routes/spec-library.ts",
+    "packages/daemon/src/routes/whoami.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_208_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.208 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

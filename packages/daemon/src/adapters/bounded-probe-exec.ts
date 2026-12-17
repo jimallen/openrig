@@ -103,7 +103,7 @@ export function boundedProbeExec(
         if (code === 0) resolve(stdout);
         else {
           const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
-          reject(new Error(`Command failed: ${cmd} (${typeof signal === "string" && signal ? `signal ${signal}` : typeof code === "number" ? `exit ${String(code)}` : "exit status unavailable"})${output ? `\n${output}` : ""}`));
+          reject(new Error(`Command failed: ${cmd} (${typeof signal === "string" ? `signal ${signal}` : typeof code === "number" ? `exit ${String(code)}` : "exit status unavailable"})${output ? `\n${output}` : ""}`));
         }
       });
     });

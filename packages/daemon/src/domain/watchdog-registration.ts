@@ -81,9 +81,10 @@ export function assertWatchdogRequirement(jobId: string, exists: boolean): void 
 
 /** Choose the one active or operator-stopped registration; refuse ambiguity or damaged state. */
 export function selectAutoRegistration(rows: WatchdogJob[], policy: string, targetSession: string, targetGenerationUuid: string | null): WatchdogJob | null {
-    const invalid = rows.filter((row) =>
-      row.state !== "active" && row.state !== "stopped" && row.state !== "terminal"
-    );
+    const invalid = rows.filter((row) => {
+      const state: string = row.state;
+      return state !== "active" && state !== "stopped" && state !== "terminal";
+    });
     if (invalid.length > 0) {
       throw new WatchdogJobsError(
         "auto_registration_state_invalid",

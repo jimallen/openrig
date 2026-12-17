@@ -106,7 +106,7 @@ bootstrapRoutes.post("/apply", async (c) => {
       });
     } catch (err) {
       // Exception boundary: the run settles as failed unless it already settled (workspaces-43k2.43).
-      const errorMsg = (err as Error).message ?? "bootstrap failed";
+      const errorMsg = err instanceof Error ? err.message : (typeof err === "object" && err !== null && typeof (err as { message?: unknown }).message === "string" ? (err as { message: string }).message : "bootstrap failed");
       bootstrapOrchestrator.failRun(run, errorMsg);
       return c.json({ runId: run.id, status: "failed", error: errorMsg }, 500);
     }

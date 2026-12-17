@@ -24,7 +24,6 @@ import {
   type QueueTransitionInput,
   type ReviewSettledCandidate,
   type QueueTransitions,
-  type QueueTransitionFeature,
   type RetentionTransitionCandidate,
   type RecentQueueTransition,
   type RecentQueueTransitionFact,
@@ -193,11 +192,8 @@ export class SqliteQueueTransitions implements QueueTransitions {
     } catch { return false; }
   }
 
-  offers(feature: QueueTransitionFeature): boolean {
-    switch (feature) {
-      case "transition-history":
-        return this.hasLiveTable;
-    }
+  offers(feature: string): boolean {
+    return feature === "transition-history" ? this.hasLiveTable : false;
   }
 
   closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null> {

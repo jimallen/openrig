@@ -234,8 +234,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   //   { keepImage: true } → snapshot capture → PIN (evidence-guard protection)
   //                        → add_member(mode: agent_image) → launch.
   router.post("/fork", async (c) => {
+    const maybeDep = <T>(value: T): T | undefined => value;
     const sources = deps.forkSources;
-    const podInstantiator = c.get("podInstantiator");
+    const podInstantiator = maybeDep(c.get("podInstantiator"));
     if (!sources || !podInstantiator) return c.json({ error: "fork_composer_unavailable" }, 503);
 
     const body = (await c.req.json<ForkBody>().catch(() => ({}))) as ForkBody;

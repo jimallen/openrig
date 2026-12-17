@@ -223,7 +223,7 @@ export class PostRestartNotifier {
             this.deps.log?.(typeof reason === "string"
               ? `[post-restart] ${attemptSessionName}: ${reason}; not retried (it may still arrive)`
               : `[post-restart] ${attemptSessionName}: delivery reason unavailable; not retried (it may still arrive)`);
-            return { nodeId, sessionName, outcome: "unconfirmed", attempts, ...(last.reason === undefined ? {} : { detail: last.reason }) };
+            return { nodeId, sessionName, outcome: "unconfirmed", attempts, ...(typeof reason === "string" ? { detail: reason } : {}) };
           }
           // One line per distinct reason, not one per attempt: a busy seat is retried for up to the whole window.
           const why = last.reason ?? last.error ?? "unknown";

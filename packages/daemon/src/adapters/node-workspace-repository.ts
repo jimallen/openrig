@@ -161,7 +161,7 @@ export function createNodeWorkspaceRepository(options?: {
       } catch (err) {
         const { code, status } = err as { code?: string | number; status?: number };
         if (code === 1 || status === 1) return { kind: "not_ancestor" };
-        return { kind: "failed", message: (err as Error).message ?? "" };
+        return { kind: "failed", message: err instanceof Error ? err.message : (typeof err === "object" && err !== null && typeof (err as { message?: unknown }).message === "string" ? (err as { message: string }).message : "") };
       }
     },
   };

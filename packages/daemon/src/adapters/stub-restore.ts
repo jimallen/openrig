@@ -126,7 +126,7 @@ export function fireRestore(opts: FireRestoreOpts): RestoreResult {
   const out = (result.stdout || "").trim();
   if (out.length > 0) {
     try {
-      const parsed = JSON.parse(out) as { hookSpecificOutput?: { additionalContext?: unknown } };
+      const parsed = JSON.parse(out) as { hookSpecificOutput?: { additionalContext?: unknown } } | null;
       const ctx = parsed?.hookSpecificOutput?.additionalContext;
       if (typeof ctx === "string" && ctx.length > 0) additionalContext = ctx;
     } catch {

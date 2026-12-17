@@ -80,7 +80,7 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
       waiting.push({ ...base, kind: "needs-input", latestError: null, question: false, reason: arbitrated.needsInput.reason ?? "input required; no reason recorded", since: arbitrated.changedAt,
         decidedBy: `arbitrated seat state (${arbitrated.decidedBy ?? "no rung named"})` });
     } else if (hook) {
-      waiting.push({ ...base, kind: "needs-input", latestError: null, question: hook.dialog === "question", reason: hook.reason || "needs input", since: hook.eventAt ?? hook.sampledAt ?? null,
+      waiting.push({ ...base, kind: "needs-input", latestError: null, question: hook.dialog === "question", reason: hook.reason || "needs input", since: hook.eventAt ?? hook.sampledAt,
         decidedBy: `the seat's runtime hook${hook.rawEvent ? ` ${hook.rawEvent}` : ""}` });
     }
   }

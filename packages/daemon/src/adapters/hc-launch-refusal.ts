@@ -47,6 +47,6 @@ export async function explainLaunchUnavailable(client: HcClient, what: string): 
 export async function refusedLaunch(client: HcClient, err: unknown, what: string): Promise<TmuxResult | null> {
   if (!(err instanceof HcError) || err.kind !== "unavailable") return null;
   const refusal = await explainLaunchUnavailable(client, what);
-  if (refusal.noHolder) client.noteLaunchBlocked?.(refusal.message);
+  if (refusal.noHolder && typeof client.noteLaunchBlocked === "function") client.noteLaunchBlocked(refusal.message);
   return { ok: false, code: "unknown", message: refusal.message };
 }

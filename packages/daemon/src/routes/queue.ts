@@ -333,7 +333,7 @@ export function queueRoutes(): Hono {
     if (res.ok) {
       // The origin daemon's structured response, verbatim — its row is the
       // record; no optimistic local re-shaping, no local write.
-      return { ok: true, payload: res.payload, status: res.status ?? 200 };
+      return { ok: true, payload: res.payload, status: res.status };
     }
     switch (res.kind) {
       case "timeout":

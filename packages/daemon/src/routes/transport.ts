@@ -115,7 +115,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     const body = await c.req.json<{
       session?: string;
       deliveryId?: string;
-      text: string;
+      text?: string;
       verify?: boolean;
       force?: boolean;
       waitForIdleMs?: number;
