@@ -95,47 +95,51 @@ function stringValuesOf(expr: ts.Expression, constMap: ReadonlyMap<string, strin
   return [];
 }
 
+function parentOf(n: ts.Node | undefined): ts.Node | undefined {
+  return n && !ts.isSourceFile(n) ? n.parent : undefined;
+}
+
 function findMethod(sf: ts.SourceFile, methodName: string): ts.MethodDeclaration {
-  let found: ts.MethodDeclaration | null = null;
+  const result: { found: ts.MethodDeclaration | null } = { found: null };
   const visit = (node: ts.Node) => {
     if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === methodName) {
-      found = node;
+      result.found = node;
       return;
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  if (!found) throw new Error(`Method ${methodName} not found in session-transport.ts`);
-  return found;
+  if (!result.found) throw new Error(`Method ${methodName} not found in session-transport.ts`);
+  return result.found;
 }
 
 function findFunction(sf: ts.SourceFile, fnName: string): ts.FunctionDeclaration {
-  let found: ts.FunctionDeclaration | null = null;
+  const result: { found: ts.FunctionDeclaration | null } = { found: null };
   const visit = (node: ts.Node) => {
     if (ts.isFunctionDeclaration(node) && node.name?.text === fnName) {
-      found = node;
+      result.found = node;
       return;
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  if (!found) throw new Error(`Function ${fnName} not found in session-transport.ts`);
-  return found;
+  if (!result.found) throw new Error(`Function ${fnName} not found in session-transport.ts`);
+  return result.found;
 }
 
 function firstCallEnd(scope: ts.Node, predicate: (call: ts.CallExpression) => boolean): number {
-  let pos: number | null = null;
+  const result: { pos: number | null } = { pos: null };
   const visit = (node: ts.Node) => {
-    if (pos !== null) return;
+    if (result.pos !== null) return;
     if (ts.isCallExpression(node) && predicate(node)) {
-      pos = node.getEnd();
+      result.pos = node.getEnd();
       return;
     }
     ts.forEachChild(node, visit);
   };
   visit(scope);
-  if (pos === null) throw new Error("Expected call boundary not found in session-transport.ts");
-  return pos;
+  if (result.pos === null) throw new Error("Expected call boundary not found in session-transport.ts");
+  return result.pos;
 }
 
 function propAccessName(expr: ts.Expression): string | null {
@@ -191,14 +195,17 @@ function extractSendPathRefusalReasons(sf: ts.SourceFile, includeForwardedErrorC
       const reasonExpr = propValue(node, "reason");
       // Only refusal-shaped SendResults (skip ok: true like HANDED_TO_PUMP and non-SendResult eligibility probes).
       const isOkTrue = okExpr?.kind === ts.SyntaxKind.TrueKeyword;
+      const p1 = parentOf(node);
+      const p2 = parentOf(p1);
+      const p3 = parentOf(p2);
       const isEligibilityCatch =
-        node.parent &&
-        ts.isParenthesizedExpression(node.parent) &&
-        node.parent.parent &&
-        ts.isArrowFunction(node.parent.parent) &&
-        node.parent.parent.parent &&
-        ts.isCallExpression(node.parent.parent.parent) &&
-        propAccessName(node.parent.parent.parent.expression) === "catch" &&
+        p1 !== undefined &&
+        ts.isParenthesizedExpression(p1) &&
+        p2 !== undefined &&
+        ts.isArrowFunction(p2) &&
+        p3 !== undefined &&
+        ts.isCallExpression(p3) &&
+        propAccessName(p3.expression) === "catch" &&
         node.getText(sf).includes("eligibility_error");
       if (reasonExpr && !isOkTrue && !isEligibilityCatch) {
         for (const r of stringValuesOf(reasonExpr, constMap)) reasons.add(r);
@@ -254,31 +261,33 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
     sendUnguarded,
     (c) => propAccessName(c.expression) === "deliver",
   );
-  let submitOnlyEnd: number | null = null;
-  let postPasteStart: number | null = null;
-  let sendMessageCallPos: number | null = null;
+  const regionBounds: { submitOnlyEnd: number | null; postPasteStart: number | null; sendMessageCallPos: number | null } = {
+    submitOnlyEnd: null,
+    postPasteStart: null,
+    sendMessageCallPos: null,
+  };
   const locateRegions = (node: ts.Node) => {
     if (ts.isIfStatement(node)) {
       const condText = node.expression.getText(sf);
-      if (condText.includes("opts?.submitOnly") && submitOnlyEnd === null) {
-        submitOnlyEnd = node.thenStatement.getEnd();
+      if (condText.includes("opts?.submitOnly") && regionBounds.submitOnlyEnd === null) {
+        regionBounds.submitOnlyEnd = node.thenStatement.getEnd();
       }
-      if (condText === "!textResult.ok" && postPasteStart === null) {
-        postPasteStart = node.thenStatement.getEnd();
+      if (condText === "!textResult.ok" && regionBounds.postPasteStart === null) {
+        regionBounds.postPasteStart = node.thenStatement.getEnd();
       }
     }
-    if (ts.isCallExpression(node) && propAccessName(node.expression) === "sendMessage" && sendMessageCallPos === null) {
-      sendMessageCallPos = node.getStart(sf);
+    if (ts.isCallExpression(node) && propAccessName(node.expression) === "sendMessage" && regionBounds.sendMessageCallPos === null) {
+      regionBounds.sendMessageCallPos = node.getStart(sf);
     }
     ts.forEachChild(node, locateRegions);
   };
   locateRegions(sendUnguarded);
-  if (submitOnlyEnd === null || postPasteStart === null || sendMessageCallPos === null) {
+  if (regionBounds.submitOnlyEnd === null || regionBounds.postPasteStart === null || regionBounds.sendMessageCallPos === null) {
     throw new Error("Expected sendUnguarded write boundaries not found");
   }
-  const submitOnlyBoundary = submitOnlyEnd;
-  const postPasteBoundary = postPasteStart;
-  const sendMessagePos = sendMessageCallPos;
+  const submitOnlyBoundary = regionBounds.submitOnlyEnd;
+  const postPasteBoundary = regionBounds.postPasteStart;
+  const sendMessagePos = regionBounds.sendMessageCallPos;
 
   // Map helper functions in sendUnguarded like `const changedRecipient = (sent = false) => ({ ..., reason: "target_runtime_conflict" })`
   // so calls such as `changedRecipient(true)` in the post-paste region are caught.
@@ -303,16 +312,16 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
   // 3. Scan `hcRefusal`: every listed reason mapped there must lie strictly after the `waiting` and `unknown` returns
   //    (i.e. inside the `outcome.state === "not_delivered"` branch).
   const hcRefusal = findFunction(sf, "hcRefusal");
-  let hcUnknownReturnEnd: number | null = null;
+  const hcUnknown: { end: number | null } = { end: null };
   const locateHcUnknown = (node: ts.Node) => {
     if (ts.isIfStatement(node) && node.expression.getText(sf).includes('outcome.state === "unknown"')) {
-      hcUnknownReturnEnd = node.getEnd();
+      hcUnknown.end = node.getEnd();
     }
     ts.forEachChild(node, locateHcUnknown);
   };
   locateHcUnknown(hcRefusal);
-  if (hcUnknownReturnEnd === null) throw new Error("Expected hcRefusal unknown branch not found");
-  const hcUnknownBoundary = hcUnknownReturnEnd;
+  if (hcUnknown.end === null) throw new Error("Expected hcRefusal unknown branch not found");
+  const hcUnknownBoundary = hcUnknown.end;
 
   // 4. Walk all SendResult-shaped object literals and helper calls across send-path roots only (excluding read-only capture()).
   const visit = (node: ts.Node) => {

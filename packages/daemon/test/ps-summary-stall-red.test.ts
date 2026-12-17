@@ -171,9 +171,8 @@ describe("slice-04 ps/summary event-loop regression", () => {
     let out = "", err = "", outTrunc = false, errTrunc = false;
     let child: ChildProcess | null = null;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
-    let watchdogKill: ReturnType<typeof setTimeout> | null = null;
+    const loopState: { stop: boolean; watchdogKill: ReturnType<typeof setTimeout> | null } = { stop: false, watchdogKill: null };
     let probe: Promise<void> | null = null;
-    let stop = false;
     const probeAbort = new AbortController(); // owns the health-probe fetches
     let base = "";
     let port = 0;
@@ -195,7 +194,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
         try { if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM"); } catch { /* noop */ }
         // TRACKED escalation timer; re-checks liveness before KILL so it can never
         // signal a stale/OS-reused PID after the child already exited.
-        watchdogKill = setTimeout(() => {
+        loopState.watchdogKill = setTimeout(() => {
           try { if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); } catch { /* noop */ }
         }, 3_000);
       }, 180_000);
@@ -240,14 +239,15 @@ describe("slice-04 ps/summary event-loop regression", () => {
 
       // one sequential paced health-probe loop, awaited after the burst
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const isStopped = (): boolean => loopState.stop;
       probe = (async () => {
-        while (!stop) {
+        while (!isStopped()) {
           const t = performance.now();
           let status: number;
           try { const r = await fetch(base + "/healthz", { signal: probeAbort.signal }); status = r.status; await r.text().catch(() => {}); }
           catch { status = 0; }
           health.push({ ms: +(performance.now() - t).toFixed(1), status });
-          if (!stop) await sleep(100);
+          if (!isStopped()) await sleep(100);
         }
       })();
 
@@ -257,14 +257,14 @@ describe("slice-04 ps/summary event-loop regression", () => {
         reqs.push(fetch(base + "/api/rigs/summary").then((r) => { sumStatuses.push(r.status); return r.text(); }));
       }
       await Promise.all(reqs);
-      stop = true;
+      loopState.stop = true;
       await probe;
       probe = null;
       const stallRes = await fetch(base + "/__worst-cpu-stall-ms");
       cpuStallMs = ((await stallRes.json()) as { worstCpuStallMs: number }).worstCpuStallMs;
     } finally {
       // Stop + ABORT the probe first so its in-flight fetch cannot stall the drain.
-      stop = true;
+      loopState.stop = true;
       probeAbort.abort();
       try {
         // Terminate + await the child BEFORE draining the probe, with the whole-run
@@ -284,7 +284,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
         if (probe) await probe.catch(() => {});
       } finally {
         if (watchdog) clearTimeout(watchdog);
-        if (watchdogKill) clearTimeout(watchdogKill);
+        if (loopState.watchdogKill) clearTimeout(loopState.watchdogKill);
       }
       // Report the measured worst on every run, pass or fail (and when an earlier step threw), so each CI log
       // keeps the number. Reporting only: the assertions below are unchanged.

@@ -41,9 +41,9 @@ type EffectiveModelRead = { ok: true; model: string } | { ok: false; reason: str
 interface CodexSeat { nodeId: NodeId; sessionName: string; runtime: string; generation: string | null }
 
 let scratch: string;
-let deps: AppDeps;
-let db: Database.Database;
-let pane: ChildProcess;
+let deps: AppDeps | undefined;
+let db: Database.Database | undefined;
+let pane: ChildProcess | undefined;
 let codexChild: number | undefined;
 const savedEnv: Map<string, string | undefined> = new Map();
 
@@ -143,13 +143,14 @@ function priv<T>(obj: unknown, key: string): T {
 }
 
 function readEffectiveModel(seat: CodexSeat): Promise<EffectiveModelRead> {
-  return priv<{ readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }>(deps.modelDivergenceMonitor, "deps").readEffectiveModel(seat);
+  return priv<{ readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }>(must(deps).modelDivergenceMonitor, "deps").readEffectiveModel(seat);
 }
 
 /** A running Codex seat bound to its canonical pane, with its current occupant generation. */
 function codexSeat(name: string, paneId: string): { seat: CodexSeat; bootAtMs: number } {
-  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+  const activeDb = must(db);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(activeDb));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(activeDb));
   const rig = rigs.createRig(must(name.split("@")[1]));
   const node = rigs.addNode(rig.id, mintLogicalId("dev.cx"), { runtime: "codex", model: "gpt-pinned" });
   const session = sessions.registerSession(node.id, mintSessionName(name));
@@ -162,23 +163,23 @@ function codexSeat(name: string, paneId: string): { seat: CodexSeat; bootAtMs: n
 describe("43k2.68: the monitor and the resume refresher read a Codex seat's thread in the process's own CODEX_HOME", () => {
   it("the model-divergence monitor reads the live thread's model although the daemon's CODEX_HOME holds no record of it", async () => {
     const { seat, bootAtMs } = codexSeat(SEAT, "%68");
-    new SeededSeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(must(db)).upsert({
       nodeId: seat.nodeId, verdict: "verified", evidenceSource: "pane_process", reason: null,
-      evidence: { registeredPane: "%68", observedPid: must(pane.pid), observedCommand: "codex", matchedLayer: 1 },
+      evidence: { registeredPane: "%68", observedPid: must(must(pane).pid), observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat.sessionName, observedAt: instantOf(new Date(bootAtMs + 60_000)),
     });
     expect(await readEffectiveModel(seat)).toEqual({ ok: true, model: MODEL });
   });
 
   it("the runtime adapter createDaemon composes reads a fresh seat's thread in the process's own home (F2: its resolveCodexHomeByPid is wired)", async () => {
-    const adapter = deps.runtimeAdapters?.["codex"];
+    const adapter = must(deps).runtimeAdapters?.["codex"];
     if (!adapter || codexChild === undefined) throw new Error("no composed codex adapter or no codex child");
     const read = priv<(pid: number) => Promise<string | undefined>>(adapter, "readThreadIdFromLogs").bind(adapter);
     expect(await read(codexChild)).toBe(THREAD);
   });
 
   it("the resume refresher captures the pane's Codex thread from the process's own home", async () => {
-    const refresher = deps.resumeMetadataRefresher;
+    const refresher = must(deps).resumeMetadataRefresher;
     if (!refresher) throw new Error("createDaemon composed no resume metadata refresher");
     expect(await refresher.captureCodexThreadId(SEAT, { attempts: 1 })).toBe(THREAD);
   });

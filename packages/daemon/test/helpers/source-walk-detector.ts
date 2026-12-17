@@ -53,12 +53,17 @@ function calleeName(call: ts.CallExpression): string | undefined {
   return undefined;
 }
 
+function parentOf(n: ts.Node | undefined): ts.Node | undefined {
+  return n && !api.isSourceFile(n) ? n.parent : undefined;
+}
+
 function isModuleSpecifier(node: ts.Node): boolean {
-  const p = node.parent;
+  const p = parentOf(node);
   if (!p) return false;
   if ((api.isImportDeclaration(p) || api.isExportDeclaration(p)) && p.moduleSpecifier === node) return true;
   if (api.isExternalModuleReference(p)) return true;
-  if (api.isLiteralTypeNode(p) && p.parent && api.isImportTypeNode(p.parent)) return true;
+  const gp = parentOf(p);
+  if (api.isLiteralTypeNode(p) && gp && api.isImportTypeNode(gp)) return true;
   if (api.isCallExpression(p) && p.arguments[0] === node) {
     if (p.expression.kind === api.SyntaxKind.ImportKeyword) return true;
     const name = calleeName(p);
@@ -160,7 +165,7 @@ export class FileWalkModel {
 
   /** The declaration an identifier refers to, by lexical scope. */
   resolve(id: ts.Identifier): Declaration | undefined {
-    for (let n: ts.Node | undefined = id.parent; n; n = n.parent) {
+    for (let n = parentOf(id); n; n = parentOf(n)) {
       const decl = this.scopeOf(n)?.get(id.text);
       if (decl) return decl;
     }
@@ -225,7 +230,8 @@ export class FileWalkModel {
 
   /** A top-level function this file exports. */
   private isExported(fn: FunctionNode): boolean {
-    const stmt = api.isFunctionDeclaration(fn) ? fn : fn.parent && api.isVariableDeclaration(fn.parent) ? fn.parent.parent?.parent : undefined;
+    const fnParent = parentOf(fn);
+    const stmt = api.isFunctionDeclaration(fn) ? fn : fnParent && api.isVariableDeclaration(fnParent) ? parentOf(parentOf(fnParent)) : undefined;
     return stmt !== undefined && stmt.parent === this.sf && api.canHaveModifiers(stmt) && (api.getModifiers(stmt) ?? []).some((m) => m.kind === api.SyntaxKind.ExportKeyword);
   }
 

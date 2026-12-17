@@ -84,7 +84,7 @@ describe("launchHarness — per-agent --model reaches the claude launch (51-07 A
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
-    return (calls[calls.length - 1]?.[1] as string) ?? "";
+    return (calls[calls.length - 1]?.[1] as string | undefined) ?? "";
   };
 
   it("FRESH launch emits --model when the binding declares one", async () => {
@@ -133,7 +133,7 @@ describe("launchHarness — per-agent --effort reaches the claude launch (#75)",
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
-    return (calls[calls.length - 1]?.[1] as string) ?? "";
+    return (calls[calls.length - 1]?.[1] as string | undefined) ?? "";
   };
 
   it("FRESH launch emits --effort when the binding declares one", async () => {
@@ -180,7 +180,7 @@ describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback 
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
-    return (calls[calls.length - 1]?.[1] as string) ?? "";
+    return (calls[calls.length - 1]?.[1] as string | undefined) ?? "";
   };
   const PREFIX = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 ";
 
@@ -220,7 +220,7 @@ describe("launchHarness — the resume token is one shell argument", () => {
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
   const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
     const calls = tmux._sendText.mock.calls;
-    return (calls[calls.length - 1]?.[1] as string) ?? "";
+    return (calls[calls.length - 1]?.[1] as string | undefined) ?? "";
   };
   // Parse the command with a real shell; `claude` is a function that prints its argv, one per line.
   const argvOf = (cmd: string): string[] =>

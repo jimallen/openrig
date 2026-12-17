@@ -74,8 +74,12 @@ export function carriedBy(obj: ts.ObjectLiteralExpression, opts: { funnel: boole
   return null;
 }
 
+function parentOf(n: ts.Node | undefined): ts.Node | undefined {
+  return n && !ts.isSourceFile(n) ? n.parent : undefined;
+}
+
 function inTypePosition(n: ts.Node): boolean {
-  for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+  for (let p = parentOf(n); p; p = parentOf(p)) {
     if (ts.isTypeNode(p) || (ts.isExpressionWithTypeArguments(p) && ts.isHeritageClause(p.parent))) return true;
     if (ts.isStatement(p) || ts.isSourceFile(p)) return false;
   }
@@ -130,7 +134,7 @@ export function portCensus(files: { name: string; text: string }[]): CensusResul
             else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true }) &&
               !(node.text === "PodRigInstantiator" && file === "daemon/src/adapters/sqlite-running-name-composition.ts" &&
                 obj.properties.some((p) => ts.isPropertyAssignment(p) && propName(p.name) === "catalogGitReads" && p.initializer.getText(sf) === "deps.catalogGitReads") &&
-                (() => { let p: ts.Node | undefined = direct.parent; while (p && !ts.isFunctionDeclaration(p)) p = p.parent; return p && ts.isFunctionDeclaration(p) && p.name?.text === "composePodRigInstantiator"; })())) {
+                (() => { let p = parentOf(direct); while (p && !ts.isFunctionDeclaration(p)) p = parentOf(p); return p && ts.isFunctionDeclaration(p) && p.name?.text === "composePodRigInstantiator"; })())) {
               violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
             }
           }
@@ -170,7 +174,7 @@ export interface PortDeclaration { file: string; line: number; kind: "property" 
 export function portDeclarations(sources: readonly { name: string; text: string }[]): PortDeclaration[] {
   const found: PortDeclaration[] = [];
   const enclosing = (n: ts.Node, sf: ts.SourceFile): string => {
-    for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+    for (let p = parentOf(n); p; p = parentOf(p)) {
       if (ts.isConstructorDeclaration(p)) continue;                 // a constructor's deps are the class's
       if ((ts.isInterfaceDeclaration(p) || ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p) || ts.isMethodDeclaration(p) || ts.isTypeAliasDeclaration(p)) && p.name) return p.name.getText(sf);
     }

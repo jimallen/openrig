@@ -62,7 +62,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
     launchGenerations: fullSetup.launchGenerations,
     eventBus: fullSetup.eventBus,
     nodeLauncher: fullSetup.nodeLauncher,
-    tmuxAdapter: fullSetup.tmuxAdapter ?? mockTmuxAdapter(),
+    tmuxAdapter: fullSetup.tmuxAdapter,
     snapshotCapture: fullSetup.snapshotCapture,
     snapshotRepo: fullSetup.snapshotRepo,
     restoreOrchestrator: fullSetup.composedRestore,
@@ -169,7 +169,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
       const before = (db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n;
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(res.status).toBe(500);
-      const thrown = errors.mock.calls.map(([e]) => (e as Error)?.message);
+      const thrown = errors.mock.calls.map(([e]) => (e instanceof Error ? e.message : undefined));
       expect(thrown).toContain("SeatHandoverService: launchGenerations must share the same db handle");
       expect((db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(before);
     } finally {
@@ -184,7 +184,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
       const app = createAppWithUiDist(db, NO_UI_BUNDLE);
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(res.status).not.toBe(500);
-      expect(errors.mock.calls.map(([e]) => (e as Error)?.message).filter((m) => (m ?? "").includes('must share the same db handle'))).toEqual([]);
+      expect(errors.mock.calls.map(([e]) => (e instanceof Error ? e.message : "")).filter((m) => m.includes('must share the same db handle'))).toEqual([]);
     } finally {
       errors.mockRestore(); db.close();
     }

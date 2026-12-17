@@ -75,6 +75,10 @@ async function prefGitDir(): Promise<string> {
   return dir;
 }
 
+function spawnOutputText(value: string | Buffer | null | undefined): string {
+  return value?.toString() ?? "";
+}
+
 /** Run 'git <args>' through PATH lookup, as a seat does, under real bash via the shim's shebang. A loop is
  * cut off by the timeout and shows as a signal. */
 function runGit(args: string[], pathDirs: string[], cwd: string, extraEnv: Record<string, string> = {}) {
@@ -83,7 +87,7 @@ function runGit(args: string[], pathDirs: string[], cwd: string, extraEnv: Recor
     env: { ...hermeticGitEnv({ ...process.env, PATH: pathDirs.join(path.delimiter) }), ...extraEnv },
     timeout: 5000,
   });
-  return { status: r.status, signal: r.signal, stdout: r.stdout?.toString() ?? "", stderr: r.stderr?.toString() ?? "" };
+  return { status: r.status, signal: r.signal, stdout: spawnOutputText(r.stdout), stderr: spawnOutputText(r.stderr) };
 }
 
 /** The shim's one refusal line for a worktree path outside <toplevel>/.rig-worktrees (workspaces-o9o.102). Plain paths

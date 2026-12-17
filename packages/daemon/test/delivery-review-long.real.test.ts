@@ -37,7 +37,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       const s = fixture([], "claude-code"); await s.launch();
       daemon(s); await hopSaw(s, "booted");
       s.accept("long", "x".repeat(1500)); s.accept("next");
-      await until(() => { failed(s); return s.read("long"); }, (r) => r?.["message_pause_reason"] === "long_no_socket", "the pause", 20_000);
+      await until(() => { failed(s); return s.read("long"); }, (r) => r["message_pause_reason"] === "long_no_socket", "the pause", 20_000);
       await healthSays(s, "too long to paste");
       await wait(1000);
       expect(s.log().filter((l) => l.startsWith("agent") || l.startsWith("unmarked"))).toEqual([]);
@@ -85,7 +85,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
         let receivedWithoutBody = 0;
         await until(() => {
           failed(s);
-          const v = String(s.read("long")?.["message_state"]);
+          const v = String(s.read("long")["message_state"]);
           if (v === "received" && context(s, "long").length === 0) receivedWithoutBody += 1;
           return v;
         }, (v) => v === "received" || receivedWithoutBody > 0, "long received", 30_000);
@@ -114,7 +114,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       // From here until the body is in the agent's context, the row must never read received. Sampled every 25 ms; with the fix, `received` needs the body on file,
       // and the stub files it after its context line, so a received row with no context line is exactly the defect.
       let receivedWithoutBody = 0; let lastState = "";
-      await until(() => { failed(s); lastState = String(s.read("long")?.["message_state"]); if (lastState === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return lastState; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);  // the grace above is 5 s, long enough that a pump pass inside it always sees the record; the gate's own default is 30 s, which this limit does not wait out
+      await until(() => { failed(s); lastState = String(s.read("long")["message_state"]); if (lastState === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return lastState; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);  // the grace above is 5 s, long enough that a pump pass inside it always sees the record; the gate's own default is 30 s, which this limit does not wait out
       expect(receivedWithoutBody).toBe(0);
       await wait(800);
       expect(context(s, "long")).toEqual([`context long ${sha(body)} 1500`]);
@@ -138,7 +138,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       await until(() => { failed(s); return agent(s, "long"); }, (l) => l.length === 1, "the note ran", 20_000);
       expect(context(s, "long")).toEqual([]);
       let receivedWithoutBody = 0;
-      await until(() => { failed(s); const v = String(s.read("long")?.["message_state"]); if (v === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return v; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);
+      await until(() => { failed(s); const v = String(s.read("long")["message_state"]); if (v === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return v; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);
       expect(receivedWithoutBody).toBe(0);
       await wait(800);
       expect(agent(s, "long")).toHaveLength(2);
@@ -188,7 +188,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       let receivedWithoutPart2 = 0;
       await until(() => {
         failed(s);
-        const v = String(s.read("big")?.["message_state"]);
+        const v = String(s.read("big")["message_state"]);
         if (v === "received" && context(s, "big.part2of2").length === 0) receivedWithoutPart2 += 1;
         return v;
       }, (v) => v === "received" || receivedWithoutPart2 > 0, "big received", 30_000);

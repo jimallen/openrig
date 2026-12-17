@@ -178,6 +178,10 @@ export function hcScratchFallback(tmp: string): string {
  * caller to judge; every test that starts or restarts a private core itself goes through this (the census in
  * hc-private-core-start-budget-census.test.ts holds the tree to it).
  */
+function spawnText(value: string | null | undefined): string {
+  return value ?? "";
+}
+
 export function hcServerUntilUpResult(
   spawn: (args: string[]) => SpawnSyncReturns<string>, verb: "start" | "restart",
 ): { result: SpawnSyncReturns<string>; args: string[]; attempt: number } {
@@ -185,7 +189,7 @@ export function hcServerUntilUpResult(
     const args = ["server", attempt === 1 ? verb : "start"];
     const result = spawn(args);
     if (result.status === 0) return { result, args, attempt };
-    const said = `${result.stderr ?? ""}${result.stdout ?? ""}`;
+    const said = `${spawnText(result.stderr)}${spawnText(result.stdout)}`;
     if (result.status !== 5 || !said.includes('did not start within') || attempt > 3) return { result, args, attempt };
   }
 }
@@ -228,7 +232,7 @@ export function hcServerUntilUp(hc: string, env: NodeJS.ProcessEnv, verb: "start
   ensurePrivateCoreConfig(env);  // before the core reads its config: every private core starts through here
   const { result: r, args, attempt } = hcServerUntilUpResult((a) => spawnSync(hc, a, { env, encoding: "utf8" }), verb);
   if (r.status === 0) return;
-  const said = `${r.stderr ?? ""}${r.stdout ?? ""}`.trim();
+  const said = `${spawnText(r.stderr)}${spawnText(r.stdout)}`.trim();
   const exit = r.status === null ? r.signal ?? "null" : String(r.status);
   throw new Error(`hc ${args.join(" ")} failed (exit ${exit}, attempt ${String(attempt)}): ${said || r.error?.message || "no output"}`);
 }
@@ -380,7 +384,7 @@ function askingTestFile(): string | undefined {
 
 /** The `hc` on PATH, or null (a suite skips on null). */
 export function findHc(env: EnvLike = process.env): string | null {
-  const out = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8", env: { PATH: withoutSeatPath(env["PATH"] ?? process.env["PATH"] ?? "") ?? "" } });
+  const out = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8", env: { PATH: withoutSeatPath(env["PATH"] ?? process.env["PATH"] ?? "") } });
   const path = out.stdout.trim();
   return path.length > 0 ? path : null;
 }
@@ -431,7 +435,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
 
   // BUILT, not copied: only PATH comes from the caller. A seat's HC_* names, DOCKER_HOST, credentials: none reaches the core.
   const env: NodeJS.ProcessEnv = {
-    PATH: withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? "") ?? "", // workspaces-o9o.77: never a seat's PATH head
+    PATH: withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? ""), // workspaces-o9o.77: never a seat's PATH head
     HOME: dirs.home,
     HC_SESSION: session,
     XDG_CONFIG_HOME: dirs.config,
@@ -517,7 +521,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
     // A binary that cannot be run at all (spawn error) has a null status and no stderr; say so instead of throwing on the missing text.
     if (started.status !== 0) {
       const what = started.error ? `could not run (${started.error.message})` : `exited ${started.status === null ? "null" : String(started.status)}`;
-      throw new Error(`hc scratch: \`hc server start\` ${what}: ${(started.stderr ?? "").trim().slice(0, 300)}`);
+      throw new Error(`hc scratch: \`hc server start\` ${what}: ${spawnText(started.stderr).trim().slice(0, 300)}`);
     }
     if (!existsSync(socketPath)) throw new Error(`hc scratch: core started but ${socketPath} does not exist`);
     record();

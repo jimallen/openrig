@@ -280,11 +280,9 @@ describe("views routes (PL-004 Phase B)", () => {
         if (!done && value) buffer += decoder.decode(value, { stream: true });
         if (buffer.includes('"type":"view.changed"') && buffer.includes('"viewName":"recently-active"')) {
           observed = true;
-          break;
-        }
-        // Push another mutation if we haven't seen the event yet — the
-        // first one may have raced past the SSE handler's subscription.
-        if (!observed) {
+        } else {
+          // Push another mutation if we haven't seen the event yet — the
+          // first one may have raced past the SSE handler's subscription.
           await queueRepo.create({
             sourceSession: "alice@rig",
             destinationSession: "bob@rig",
@@ -353,9 +351,7 @@ describe("views routes (PL-004 Phase B)", () => {
           buffer.includes('"cause":"queue.updated"')
         ) {
           observed = true;
-          break;
-        }
-        if (!observed) {
+        } else {
           const item2 = await queueRepo.create({
             sourceSession: "alice@rig",
             destinationSession: "bob@rig",
