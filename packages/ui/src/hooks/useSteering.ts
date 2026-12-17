@@ -69,7 +69,7 @@ async function fetchSteering(): Promise<SteeringPayload | SteeringUnavailable> {
   return (await res.json()) as SteeringPayload;
 }
 
-export function useSteering(): UseQueryResult<SteeringPayload | SteeringUnavailable, Error> {
+export function useSteering(): UseQueryResult<SteeringPayload | SteeringUnavailable> {
   return useQuery({
     queryKey: ["steering"],
     queryFn: fetchSteering,
@@ -107,7 +107,7 @@ async function fetchContextHealth(): Promise<ContextHealthSummary> {
   return (await res.json()) as ContextHealthSummary;
 }
 
-export function useNodeHealth(): UseQueryResult<NodeHealthSummary, Error> {
+export function useNodeHealth(): UseQueryResult<NodeHealthSummary> {
   return useQuery({
     queryKey: ["health-summary", "nodes"],
     queryFn: fetchNodeHealth,
@@ -115,7 +115,7 @@ export function useNodeHealth(): UseQueryResult<NodeHealthSummary, Error> {
   });
 }
 
-export function useContextHealth(): UseQueryResult<ContextHealthSummary, Error> {
+export function useContextHealth(): UseQueryResult<ContextHealthSummary> {
   return useQuery({
     queryKey: ["health-summary", "context"],
     queryFn: fetchContextHealth,
@@ -155,7 +155,7 @@ async function fetchSpecReview(kind: "rig" | "agent", yaml: string): Promise<Spe
   return (await res.json()) as SpecReviewResponse;
 }
 
-export function useSpecReview(kind: "rig" | "agent" | null, yaml: string | null): UseQueryResult<SpecReviewResponse, Error> {
+export function useSpecReview(kind: "rig" | "agent" | null, yaml: string | null): UseQueryResult<SpecReviewResponse> {
   return useQuery({
     queryKey: ["spec-review", kind, yaml ? yaml.length : 0, yaml ? yaml.slice(0, 64) : ""],
     queryFn: () => {

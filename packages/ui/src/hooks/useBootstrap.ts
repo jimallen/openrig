@@ -63,7 +63,7 @@ export interface BootstrapApplyRequest {
   approvedActionKeys?: string[] | undefined;
 }
 
-export function useBootstrapPlan(): UseMutationResult<BootstrapPlanResult, Error, BootstrapPlanRequest, unknown> {
+export function useBootstrapPlan(): UseMutationResult<BootstrapPlanResult, Error, BootstrapPlanRequest> {
   return useMutation<BootstrapPlanResult, Error, BootstrapPlanRequest>({
     mutationFn: async ({ sourceRef }) => {
       const res = await fetch("/api/bootstrap/plan", {
@@ -80,7 +80,7 @@ export function useBootstrapPlan(): UseMutationResult<BootstrapPlanResult, Error
   });
 }
 
-export function useBootstrapApply(): UseMutationResult<BootstrapApplyResult, Error, BootstrapApplyRequest, unknown> {
+export function useBootstrapApply(): UseMutationResult<BootstrapApplyResult, Error, BootstrapApplyRequest> {
   const queryClient = useQueryClient();
   return useMutation<BootstrapApplyResult, Error, BootstrapApplyRequest>({
     mutationFn: async ({ sourceRef, autoApprove, approvedActionKeys }) => {

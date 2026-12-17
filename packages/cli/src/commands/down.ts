@@ -250,7 +250,7 @@ refuses and lists them; name the rig instead.`);
         let localNodesRes: { status: number; data: unknown } | undefined;
         let localNodesErr: unknown;
         try {
-          localNodesRes = await client.get<unknown>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, { timeoutMs: 2_000 });
+          localNodesRes = await client.get(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, { timeoutMs: 2_000 });
         } catch (err) {
           localNodesErr = err;
         }

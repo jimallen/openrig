@@ -153,7 +153,7 @@ export function terminalCommand(depsOverride?: TerminalDeps): Command {
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>("/api/terminal/views");
+        const res = await client.get("/api/terminal/views");
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });
@@ -169,7 +169,7 @@ export function terminalCommand(depsOverride?: TerminalDeps): Command {
         const path = opts.provider
           ? `/api/terminal/status?provider=${encodeURIComponent(opts.provider)}`
           : "/api/terminal/status";
-        const res = await client.get<unknown>(path);
+        const res = await client.get(path);
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });

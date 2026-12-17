@@ -54,7 +54,7 @@ async function fetchContextPacks(): Promise<ContextPackEntry[]> {
   return Array.isArray(body) ? (body as ContextPackEntry[]) : [];
 }
 
-export function useContextPackLibrary(): UseQueryResult<ContextPackEntry[], Error> {
+export function useContextPackLibrary(): UseQueryResult<ContextPackEntry[]> {
   return useQuery({
     queryKey: ["context-packs", "library"],
     queryFn: fetchContextPacks,
@@ -69,7 +69,7 @@ async function fetchContextPackPreview(ref: string): Promise<ContextPackPreview>
   return (await res.json()) as ContextPackPreview;
 }
 
-export function useContextPackPreview(ref: string | null): UseQueryResult<ContextPackPreview, Error> {
+export function useContextPackPreview(ref: string | null): UseQueryResult<ContextPackPreview> {
   return useQuery({
     queryKey: ["context-packs", "preview", ref],
     queryFn: () => {
@@ -87,7 +87,7 @@ export interface ContextPackSyncResult {
   entries: ContextPackEntry[];
 }
 
-export function useContextPackSync(): UseMutationResult<ContextPackSyncResult, Error, void, unknown> {
+export function useContextPackSync(): UseMutationResult<ContextPackSyncResult, Error, void> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {

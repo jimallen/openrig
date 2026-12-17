@@ -47,7 +47,7 @@ async function fetchRead(skillId: string, path: string): Promise<SkillFilesReadR
   return (await res.json()) as SkillFilesReadResponse;
 }
 
-export function useSkillFilesList(skillId: string | null, path: string | null): UseQueryResult<SkillFilesListResponse, Error> {
+export function useSkillFilesList(skillId: string | null, path: string | null): UseQueryResult<SkillFilesListResponse> {
   return useQuery({
     queryKey: ["skill-files", "list", skillId, path],
     queryFn: () => {
@@ -59,7 +59,7 @@ export function useSkillFilesList(skillId: string | null, path: string | null): 
   });
 }
 
-export function useSkillFilesRead(skillId: string | null, path: string | null): UseQueryResult<SkillFilesReadResponse, Error> {
+export function useSkillFilesRead(skillId: string | null, path: string | null): UseQueryResult<SkillFilesReadResponse> {
   return useQuery({
     queryKey: ["skill-files", "read", skillId, path],
     queryFn: () => {

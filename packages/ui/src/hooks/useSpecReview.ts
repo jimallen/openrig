@@ -112,7 +112,7 @@ function hashYaml(yaml: string): number {
   return hash;
 }
 
-export function useRigSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<RigSpecReview, Error> {
+export function useRigSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<RigSpecReview> {
   return useQuery({
     queryKey: ["spec-review", "rig", yaml ? hashYaml(yaml) : null, sourceState],
     queryFn: () => {
@@ -123,7 +123,7 @@ export function useRigSpecReview(yaml: string | null, sourceState = "draft"): Us
   });
 }
 
-export function useAgentSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<AgentSpecReview, Error> {
+export function useAgentSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<AgentSpecReview> {
   return useQuery({
     queryKey: ["spec-review", "agent", yaml ? hashYaml(yaml) : null, sourceState],
     queryFn: () => {

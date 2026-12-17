@@ -4986,6 +4986,39 @@ export const NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES = [
   "packages/daemon/test/watchdog-auto-registration.test.ts",
 ];
 
+export const NO_UNNECESSARY_TYPE_ARGUMENTS_FILES = [
+  "packages/cli/src/commands/queue.ts",
+  "packages/ui/src/hooks/mutations.ts",
+  "packages/cli/src/commands/workflow.ts",
+  "packages/cli/src/commands/project.ts",
+  "packages/cli/src/commands/watchdog.ts",
+  "packages/ui/src/hooks/useFiles.ts",
+  "packages/ui/src/hooks/useHosts.ts",
+  "packages/ui/src/hooks/usePackageDetail.ts",
+  "packages/ui/src/hooks/useReview.ts",
+  "packages/ui/src/hooks/useSettings.ts",
+  "packages/ui/src/hooks/useSlices.ts",
+  "packages/ui/src/hooks/useSteering.ts",
+  "packages/ui/src/hooks/useWorkflow.ts",
+  "packages/cli/src/commands/stream.ts",
+  "packages/cli/src/commands/view.ts",
+  "packages/ui/src/hooks/useAgentImageLibrary.ts",
+  "packages/ui/src/hooks/useContextPackLibrary.ts",
+  "packages/ui/src/hooks/usePlugins.ts",
+  "packages/ui/src/hooks/useSpecLibrary.ts",
+  "packages/cli/src/commands/terminal.ts",
+  "packages/cli/src/remote-host-ops.ts",
+  "packages/cli/test/chatroom.test.ts",
+  "packages/daemon/src/domain/stored-json.ts",
+  "packages/ui/src/hooks/useBootstrap.ts",
+  "packages/ui/src/hooks/useBundles.ts",
+  "packages/ui/src/hooks/useNodePreview.ts",
+  "packages/ui/src/hooks/usePluginFiles.ts",
+  "packages/ui/src/hooks/useSkillFiles.ts",
+  "packages/ui/src/hooks/useSpecReview.ts",
+  "packages/cli/src/commands/down.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -5133,6 +5166,13 @@ export default defineConfig(
     files: NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES,
     rules: {
       "@typescript-eslint/no-unnecessary-template-expression": "error",
+    },
+  },
+  {
+    name: "openrig/no-unnecessary-type-arguments",
+    files: NO_UNNECESSARY_TYPE_ARGUMENTS_FILES,
+    rules: {
+      "@typescript-eslint/no-unnecessary-type-arguments": "error",
     },
   },
 );

@@ -106,7 +106,7 @@ async function fetchLibraryReview(id: string, hostId: string): Promise<LibraryRi
   return (await res.json()) as LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview;
 }
 
-export function useSpecLibrary(kind?: SpecLibraryKind): UseQueryResult<SpecLibraryEntry[], Error> {
+export function useSpecLibrary(kind?: SpecLibraryKind): UseQueryResult<SpecLibraryEntry[]> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["spec-library", kind ?? "all", hostId],
@@ -115,7 +115,7 @@ export function useSpecLibrary(kind?: SpecLibraryKind): UseQueryResult<SpecLibra
   });
 }
 
-export function useLibraryReview(id: string | null): UseQueryResult<LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview, Error> {
+export function useLibraryReview(id: string | null): UseQueryResult<LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["spec-library", "review", id, hostId],
@@ -146,7 +146,7 @@ async function fetchActiveLens(): Promise<ActiveLensPayload | null> {
   return body.activeLens ?? null;
 }
 
-export function useActiveLens(): UseQueryResult<ActiveLensPayload | null, Error> {
+export function useActiveLens(): UseQueryResult<ActiveLensPayload | null> {
   return useQuery({
     queryKey: ["spec-library", "active-lens"],
     queryFn: fetchActiveLens,

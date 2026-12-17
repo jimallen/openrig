@@ -182,7 +182,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     .action(async (opts: { session: string; evaluateDeadnessFirst?: boolean; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>("/api/projects/lease/acquire", {
+        const res = await client.post("/api/projects/lease/acquire", {
           classifierSession: opts.session,
           evaluateDeadnessFirst: opts.evaluateDeadnessFirst,
         });
@@ -199,7 +199,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     .action(async (opts: { leaseId: string; session: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>("/api/projects/lease/heartbeat", {
+        const res = await client.post("/api/projects/lease/heartbeat", {
           leaseId: opts.leaseId,
           classifierSession: opts.session,
         });
@@ -214,7 +214,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>("/api/projects/lease");
+        const res = await client.get("/api/projects/lease");
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });
@@ -233,7 +233,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     .action(async (opts: { session: string; ifDead?: boolean; reason?: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>("/api/projects/reclaim-classifier", {
+        const res = await client.post("/api/projects/reclaim-classifier", {
           byClassifierSession: opts.session,
           ifDead: opts.ifDead,
           reason: opts.reason,
@@ -294,7 +294,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       }
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>("/api/projects/project", {
+        const res = await client.post("/api/projects/project", {
           streamItemId,
           classifierSession: opts.session,
           leaseId: opts.leaseId,
@@ -340,7 +340,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       if (opts.needsHuman) params.set("needsHuman", opts.needsHuman);
       if (opts.limit) params.set("limit", opts.limit);
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/projects/list?${params.toString()}`);
+        const res = await client.get(`/api/projects/list?${params.toString()}`);
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });
@@ -352,7 +352,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     .action(async (projectId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/projects/${encodeURIComponent(projectId)}`);
+        const res = await client.get(`/api/projects/${encodeURIComponent(projectId)}`);
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });

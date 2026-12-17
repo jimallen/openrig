@@ -187,7 +187,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
       if (opts.after) params.set("afterSortKey", opts.after);
       if (opts.includeArchived) params.set("includeArchived", "true");
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/stream/list?${params.toString()}`);
+        const res = await client.get(`/api/stream/list?${params.toString()}`);
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });
@@ -259,7 +259,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
     .action(async (streamItemId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/stream/${encodeURIComponent(streamItemId)}`);
+        const res = await client.get(`/api/stream/${encodeURIComponent(streamItemId)}`);
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });
@@ -271,7 +271,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
     .action(async (streamItemId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>(`/api/stream/${encodeURIComponent(streamItemId)}/archive`, {});
+        const res = await client.post(`/api/stream/${encodeURIComponent(streamItemId)}/archive`, {});
         printResult(opts.json ?? false, res.data, res.status);
       }, opts.json);
     });

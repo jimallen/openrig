@@ -38,7 +38,7 @@ async function fetchHosts(): Promise<HostsResponse> {
   return (await res.json()) as HostsResponse;
 }
 
-export function useHosts(): UseQueryResult<HostsResponse, Error> {
+export function useHosts(): UseQueryResult<HostsResponse> {
   return useQuery<HostsResponse>({
     queryKey: ["hosts"],
     queryFn: fetchHosts,
@@ -105,7 +105,7 @@ export interface SelectHostRequest {
  *  is a thin client of POST /api/config/host.selected). Invalidate the
  *  hosts query so indicator + all host-keyed reads retarget immediately
  *  instead of waiting out the 5s poll. */
-export function useSelectHost(): UseMutationResult<unknown, Error, SelectHostRequest, unknown> {
+export function useSelectHost(): UseMutationResult<unknown, Error, SelectHostRequest> {
   const qc = useQueryClient();
   return useMutation<unknown, Error, SelectHostRequest>({
     mutationFn: async ({ hostId }) => {
@@ -139,7 +139,7 @@ export interface PairHostRequest {
   id?: string;
 }
 
-export function usePairHost(): UseMutationResult<PairStart, Error, PairHostRequest, unknown> {
+export function usePairHost(): UseMutationResult<PairStart, Error, PairHostRequest> {
   return useMutation<PairStart, Error, PairHostRequest>({
     mutationFn: async (input) => {
       const res = await fetch("/api/hosts/pair", {
@@ -162,7 +162,7 @@ export interface PairPollResult {
 
 /** Poll the local daemon's pull-through pair leg while a pairing is live.
  *  Pass null to idle the hook (no request). */
-export function usePairPoll(pairId: string | null): UseQueryResult<PairPollResult, Error> {
+export function usePairPoll(pairId: string | null): UseQueryResult<PairPollResult> {
   const qc = useQueryClient();
   return useQuery<PairPollResult>({
     queryKey: ["hosts-pair", pairId],

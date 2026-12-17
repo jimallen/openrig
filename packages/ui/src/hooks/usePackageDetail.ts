@@ -38,7 +38,7 @@ export interface JournalEntry {
   createdAt: string;
 }
 
-export function usePackageInfo(packageId: string): UseQueryResult<PackageInfo, Error> {
+export function usePackageInfo(packageId: string): UseQueryResult<PackageInfo> {
   return useQuery<PackageInfo>({
     queryKey: ["packages", packageId],
     queryFn: async () => {
@@ -50,7 +50,7 @@ export function usePackageInfo(packageId: string): UseQueryResult<PackageInfo, E
   });
 }
 
-export function useInstallHistory(packageId: string): UseQueryResult<InstallSummary[], Error> {
+export function useInstallHistory(packageId: string): UseQueryResult<InstallSummary[]> {
   return useQuery<InstallSummary[]>({
     queryKey: ["packages", packageId, "installs"],
     queryFn: async () => {
@@ -62,7 +62,7 @@ export function useInstallHistory(packageId: string): UseQueryResult<InstallSumm
   });
 }
 
-export function useJournalEntries(installId: string | null): UseQueryResult<JournalEntry[], Error> {
+export function useJournalEntries(installId: string | null): UseQueryResult<JournalEntry[]> {
   return useQuery<JournalEntry[]>({
     queryKey: ["installs", installId, "journal"],
     queryFn: async () => {
@@ -75,7 +75,7 @@ export function useJournalEntries(installId: string | null): UseQueryResult<Jour
   });
 }
 
-export function useRollbackInstall(packageId: string): UseMutationResult<unknown, Error, string, unknown> {
+export function useRollbackInstall(packageId: string): UseMutationResult<unknown, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (installId: string) => {

@@ -60,7 +60,7 @@ export interface BundleInstallRequest {
   targetRoot?: string;
 }
 
-export function useBundleInspect(): UseMutationResult<InspectResult, Error, BundleInspectRequest, unknown> {
+export function useBundleInspect(): UseMutationResult<InspectResult, Error, BundleInspectRequest> {
   return useMutation<InspectResult, Error, BundleInspectRequest>({
     mutationFn: async ({ bundlePath }) => {
       const res = await fetch("/api/bundles/inspect", {
@@ -76,7 +76,7 @@ export function useBundleInspect(): UseMutationResult<InspectResult, Error, Bund
   });
 }
 
-export function useBundleInstall(): UseMutationResult<BundleInstallResult, Error, BundleInstallRequest, unknown> {
+export function useBundleInstall(): UseMutationResult<BundleInstallResult, Error, BundleInstallRequest> {
   return useMutation<BundleInstallResult, Error, BundleInstallRequest>({
     mutationFn: async ({ bundlePath, plan, autoApprove, targetRoot }) => {
       const res = await fetch("/api/bundles/install", {
