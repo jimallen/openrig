@@ -364,7 +364,8 @@ export async function readPiSessionEntryIds(
   } catch {
     return null;
   } finally {
-    await handle?.close().catch(() => {});
+    const ignoreCloseError = (): void => undefined;
+    await handle?.close().catch(ignoreCloseError);
   }
 }
 
@@ -1563,7 +1564,8 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   /** Children stopped on purpose by restartChild: their exit is not the runner's, and their late output is not the seat's. */
   const replaced: WeakSet<ChildProcessWithoutNullStreams> = new WeakSet();
   /** Set below for a Pi seat, once the child's exit handling exists. */
-  let restartPi: (sessionFile: string) => void = () => {};
+  const beforeRestartWired = (): void => undefined;
+  let restartPi: (sessionFile: string) => void = beforeRestartWired;
 
   const chargeLookup = new OpenRouterChargeLookup({
     fetchGeneration: openRouterGenerationFetcher(() => childEnv["OPENROUTER_API_KEY"]),

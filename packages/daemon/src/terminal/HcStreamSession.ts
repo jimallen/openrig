@@ -284,7 +284,8 @@ export class HcStreamSession {
 
   private enqueueInput(op: () => Promise<void>): Promise<void> {
     const run = this.inputQueue.then(op, op);
-    this.inputQueue = run.catch(() => {});
+    const ignoreInputQueueError = (): void => undefined;
+    this.inputQueue = run.catch(ignoreInputQueueError);
     return run;
   }
 }

@@ -171,7 +171,8 @@ export function streamRoutes(): Hono {
         if (!item) return;
         const sse = { id: item.streamItemId, data: JSON.stringify(item) };
         if (initialDone.value) {
-          stream.writeSSE(sse).catch(() => {});
+          const ignoreSseWriteError = (): void => undefined;
+          stream.writeSSE(sse).catch(ignoreSseWriteError);
         } else {
           pending.push(sse);
         }

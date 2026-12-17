@@ -112,7 +112,8 @@ export class PluginVendorService {
     this.userPluginsDir = deps.userPluginsDir;
     this.fs = deps.fs;
     this.httpClient = deps.httpClient;
-    this.logger = deps.logger ?? (() => {});
+    const ignoreLog = (): void => undefined;
+    this.logger = deps.logger ?? ignoreLog;
     this.errorLogger = deps.errorLogger ?? this.logger;
   }
 

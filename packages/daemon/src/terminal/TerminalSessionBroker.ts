@@ -432,7 +432,8 @@ export class TerminalSessionBroker {
     this.scrollOffsets.clear();
     if (this.pipeActive) {
       this.pipeActive = false;
-      void this.tmux.stopPipePane(this.sessionName).catch(() => {});
+      const ignoreStopPipeError = (): void => undefined;
+      void this.tmux.stopPipePane(this.sessionName).catch(ignoreStopPipeError);
     }
     this.teardownResources();
     this.onEmpty?.(this.sessionName);
@@ -448,8 +449,9 @@ export class TerminalSessionBroker {
     // FR-7 fixed geometry: window-size manual so tmux will NOT auto-shrink the
     // window to the smallest attached client; then the canonical width/height
     // ONCE. Deliberately NOT aggressive-resize, which does the opposite.
-    await this.tmux.setWindowOption(this.sessionName, "window-size", "manual").catch(() => {});
-    await this.tmux.resizeWindow(this.sessionName, this.cols, this.rows).catch(() => {});
+    const ignoreResizeError = (): void => undefined;
+    await this.tmux.setWindowOption(this.sessionName, "window-size", "manual").catch(ignoreResizeError);
+    await this.tmux.resizeWindow(this.sessionName, this.cols, this.rows).catch(ignoreResizeError);
 
     // workspaces-rxn (from the kgu census): the output file used to be a PREDICTABLE name directly in the shared system temp dir, created
     // without O_EXCL, so another local user could pre-create it (a link, or a file of their own) and read or redirect a seat's terminal
@@ -479,7 +481,8 @@ export class TerminalSessionBroker {
 
     // Nudge a redraw so the freshly attached pipe captures current pane content
     // (parity with the prior single-connection behavior; FR-9 no regression).
-    await this.tmux.sendKeys(this.sessionName, ["", ""]).catch(() => {});
+    const ignoreSendKeysError = (): void => undefined;
+    await this.tmux.sendKeys(this.sessionName, ["", ""]).catch(ignoreSendKeysError);
     return { ok: true };
   }
 
@@ -603,7 +606,8 @@ export class TerminalSessionBroker {
     this.subscribers.clear();
     if (this.pipeActive) {
       this.pipeActive = false;
-      void this.tmux.stopPipePane(this.sessionName).catch(() => {});
+      const ignoreStopPipeError = (): void => undefined;
+      void this.tmux.stopPipePane(this.sessionName).catch(ignoreStopPipeError);
     }
     this.teardownResources();
     for (const sub of subs) {
@@ -622,7 +626,8 @@ export class TerminalSessionBroker {
     this.torndown = true;
     if (this.pipeActive) {
       this.pipeActive = false;
-      await this.tmux.stopPipePane(this.sessionName).catch(() => {});
+      const ignoreStopPipeError = (): void => undefined;
+      await this.tmux.stopPipePane(this.sessionName).catch(ignoreStopPipeError);
     }
     this.teardownResources();
     this.onEmpty?.(this.sessionName);
@@ -664,7 +669,8 @@ export class TerminalSessionBroker {
 
   private enqueueInput(op: () => Promise<void>): Promise<void> {
     const run = this.inputQueue.then(op, op);
-    this.inputQueue = run.catch(() => {});
+    const ignoreInputQueueError = (): void => undefined;
+    this.inputQueue = run.catch(ignoreInputQueueError);
     return run;
   }
 }

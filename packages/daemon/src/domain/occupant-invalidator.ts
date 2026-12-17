@@ -55,7 +55,8 @@ export class DefaultOccupantInvalidator implements OccupantInvalidator {
     retiringGeneration?: string;
   }): void {
     const { retiringSessionName, retiringGeneration } = args;
-    const log = this.deps.log ?? (() => {});
+    const ignoreLog = (): void => undefined;
+    const log = this.deps.log ?? ignoreLog;
 
     // Class-A — hard-delete by name (safe by TIMING; runs at commit() before the successor writes).
     this.deps.enforcer.invalidateOccupant(retiringSessionName);

@@ -94,7 +94,8 @@ export class SeatLaunchRecords {
   withFreshCredential(env: Readonly<Record<string, string>>): { ok: true; env: Record<string, string>; giveBack: () => void; credentialMissing: boolean } | { ok: false; code: "seat_credential_revoke_failed"; message: string } {
     const rest = Object.fromEntries(Object.entries(env).filter(([key]) => key !== SEAT_CREDENTIAL_ENV));
     const seat = rest["OPENRIG_NODE_ID"];
-    if (!this.credentials) return { ok: true, env: rest, giveBack: () => {}, credentialMissing: false };
+    const noCredentialGiveBack = (): void => undefined;
+    if (!this.credentials) return { ok: true, env: rest, giveBack: noCredentialGiveBack, credentialMissing: false };
     if (!seat) return { ok: false, code: "seat_credential_revoke_failed", message: "The seat could not be identified for credential revocation; the respawn was refused." };
     const issued = this.credentials.issue(nodeId(seat));
     if (!issued.ok) return issued;

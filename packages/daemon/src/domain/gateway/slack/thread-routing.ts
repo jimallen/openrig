@@ -31,7 +31,8 @@ export function makeThreadRouteResolver(opts: {
   unroutedDestination: string;
   log?: (msg: string) => void;
 }): (ev: SlackEvent & { thread_ts?: string | undefined }) => InboundRoute {
-  const log = opts.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = opts.log ?? ignoreLog;
   return (ev) => {
     const threadTs = (ev as { thread_ts?: string }).thread_ts;
     if (threadTs) {

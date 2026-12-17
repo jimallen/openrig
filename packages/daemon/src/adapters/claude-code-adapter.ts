@@ -220,7 +220,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     this.activityRelayPath = deps.activityRelayPath ?? null;
     this.claudeHooksManifestPath = deps.claudeHooksManifestPath ?? null;
     this.rigBodyGuardScript = deps.rigBodyGuardScript ?? claudeRigBodyGuardScriptPath();
-    this.recordProjection = deps.recordProjection ?? (() => {});
+    const ignoreProjectionRecord = (): void => undefined;
+    this.recordProjection = deps.recordProjection ?? ignoreProjectionRecord;
     this.projectionLedger = deps.projectionLedger;
     this.pluginCopyClaims = deps.pluginCopyClaims;
   }

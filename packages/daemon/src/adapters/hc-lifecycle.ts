@@ -112,7 +112,8 @@ export class HcLifecycle {
    *  not wait. */
   async admitted<T>(target: string, act: (check: () => void) => Promise<T>, options: { endingOnly?: boolean; madeHere?: boolean } = {}): Promise<T> {
     const guard = this.options.guard;
-    if (!guard) return act(() => {});
+    const unguardedTargetCheck = (): void => undefined;
+    if (!guard) return act(unguardedTargetCheck);
     const noTarget = () => { throw new DeliveryGuardError("guard_target_changed", `${target}: its terminal changed after it was read; nothing was done.`); };
     const seen = await this.find(target);
     if (seen === null || (options.endingOnly && seen.state !== "live")) return act(noTarget);
@@ -204,7 +205,8 @@ export class HcLifecycle {
     const namedEnv = opts?.env ?? recalled?.env ?? (this.options.launches?.restartEnv(sessionEnvFromLabels(before.labels)) ?? sessionEnvFromLabels(before.labels));
     // workspaces-8en0: a respawn the caller did not hand a seat credential (an in-place restart, a respawn after a daemon restart) starts its new
     // program with a fresh one; a caller's own (the handover successor's) is kept. Given back below when nothing is started.
-    const fresh = opts?.env?.[SEAT_CREDENTIAL_ENV] !== undefined || !this.options.launches ? { ok: true as const, env: namedEnv, giveBack: () => {}, credentialMissing: false } : this.options.launches.withFreshCredential(namedEnv);
+    const noCredentialGiveBack = (): void => undefined;
+    const fresh = opts?.env?.[SEAT_CREDENTIAL_ENV] !== undefined || !this.options.launches ? { ok: true as const, env: namedEnv, giveBack: noCredentialGiveBack, credentialMissing: false } : this.options.launches.withFreshCredential(namedEnv);
     if (!fresh.ok) return fresh;
     const seatEnv = fresh.env;
     const hints: SeatLaunchHints = { ...(recalled?.hints ?? {}), ...(opts?.remoteControl !== undefined ? { remoteControl: opts.remoteControl } : {}) };

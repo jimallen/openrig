@@ -470,14 +470,15 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   private async guardedInput(target: string, write: (pane: string, beforeWrite: () => void) => Promise<TmuxResult>, allowAbsent = false): Promise<TmuxResult> {
     const guard = this.deliveryGuard;
-    if (!guard) return write(target, () => {});
+    const unguardedTargetCheck = (): void => undefined;
+    if (!guard) return write(target, unguardedTargetCheck);
     try {
       const probePane = this.freshProbes.get(target);
       if (probePane && !guard.maybeTarget(target)) {
         const panes = await this.listPanes(target);
         if (panes.length !== 1 || panes[0]?.id !== probePane) throw new Error("Private probe target changed; no input written.");
         // Awaited so a refusal inside the write (#188: the probe kill) returns as a result, not a throw.
-        return await write(probePane, () => {});
+        return await write(probePane, unguardedTargetCheck);
       }
       const created = this.freshManaged.get(target);
       const identity = created?.nodeId ?? target;

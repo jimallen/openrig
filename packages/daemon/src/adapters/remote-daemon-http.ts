@@ -288,7 +288,8 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   // A redirect the caller won't follow is classified on its status alone; its body is never read.
   if (opts.redirect === "manual" && res.status >= 300 && res.status < 400) {
     clearTimeout(timer);
-    await res.body?.cancel().catch(() => {});
+    const ignoreBodyCancelError = (): void => undefined;
+    await res.body?.cancel().catch(ignoreBodyCancelError);
     return { ok: false, kind: "http", status: res.status, detail: "" };
   }
 
@@ -333,8 +334,9 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
 /** The body as text, or null once it passes `maxBytes` (the rest isn't read). */
 async function readBounded(res: Response, maxBytes: number): Promise<string | null> {
   const declared = Number(res.headers.get("content-length"));
+  const ignoreStreamCancelError = (): void => undefined;
   if (Number.isFinite(declared) && declared > maxBytes) {
-    await res.body?.cancel().catch(() => {});
+    await res.body?.cancel().catch(ignoreStreamCancelError);
     return null;
   }
   if (!res.body) return "";
@@ -346,7 +348,7 @@ async function readBounded(res: Response, maxBytes: number): Promise<string | nu
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {
-      await reader.cancel().catch(() => {});
+      await reader.cancel().catch(ignoreStreamCancelError);
       return null;
     }
     chunks.push(value);

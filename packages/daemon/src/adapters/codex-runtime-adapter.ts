@@ -271,7 +271,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.activityRelayPath = deps.activityRelayPath;
     this.reconcileSeatGate = deps.reconcileSeatGate;
     this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
-    this.recordProjection = deps.recordProjection ?? (() => {});
+    const ignoreProjectionRecord = (): void => undefined;
+    this.recordProjection = deps.recordProjection ?? ignoreProjectionRecord;
     this.projectionLedger = deps.projectionLedger;
     this.pluginCopyClaims = deps.pluginCopyClaims;
     this.readThreadIdByPid = deps.readThreadIdByPid ?? ((pid) => this.readThreadIdFromLogs(pid));

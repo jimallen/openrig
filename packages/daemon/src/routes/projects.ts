@@ -387,7 +387,8 @@ export function projectsRoutes(): Hono {
           event.type !== "classifier.reclaimed"
         ) return;
         const sse = { id: String(event.seq), data: JSON.stringify(event) };
-        stream.writeSSE(sse).catch(() => {});
+        const ignoreSseWriteError = (): void => undefined;
+        stream.writeSSE(sse).catch(ignoreSseWriteError);
       });
       try {
         await new Promise<void>((resolve) => { stream.onAbort(() => { resolve(); }); });

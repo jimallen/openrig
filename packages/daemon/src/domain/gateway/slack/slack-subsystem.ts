@@ -145,7 +145,8 @@ export function makeInboundFilePort(opts: {
   log?: (msg: string) => void;
   maxBytes?: number;
 }): InboundFilePort {
-  const log = opts.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = opts.log ?? ignoreLog;
   const { mkdirp, writeFile } = opts;
   return {
     async transfer(files: unknown[], eventTs: string, eventChannel?: string): Promise<InboundFileResult> {
@@ -220,7 +221,8 @@ function deadLetterBacklogFields(
 /** Build the production Slack gateway wire from config + secrets. Never throws on a missing
  *  configuration — that is an honest inert wire, not a boot failure. */
 export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
-  const log = opts.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = opts.log ?? ignoreLog;
   const cfg = loadConfig(opts.home, opts.slackFiles);
   const ignored = unsupportedChannelMapFields(cfg);
   if (ignored.length) log(`slack channel map: IGNORING unsupported field(s) ${ignored.join(", ")} (written by a newer OpenRig?); \`rig slack status\` names them`);
@@ -404,7 +406,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const runCtl = new AbortController();
 
   // Late-bound so deliver can release the driver's in-flight guard (built after the wire).
-  let releaseRef: (key: string) => void = () => {};
+  const beforeDriverWired = (): void => undefined;
+  let releaseRef: (key: string) => void = beforeDriverWired;
 
   const deliver = outboundReady
     ? subsystemSlackDeliver({

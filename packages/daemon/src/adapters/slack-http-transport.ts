@@ -26,7 +26,8 @@ async function boundedBytes(response: Response, maxBytes: number): Promise<{ kin
       if (done) break;
       length += value.byteLength;
       if (length > maxBytes) {
-        await reader.cancel().catch(() => {});
+        const ignoreReaderCancelError = (): void => undefined;
+        await reader.cancel().catch(ignoreReaderCancelError);
         return { kind: "too_large", length };
       }
       chunks.push(value);

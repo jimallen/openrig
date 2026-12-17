@@ -139,7 +139,8 @@ const JUST_CLOSED_MS = 10_000;
 /** Start the Socket Mode loop (the shipped runner's exact shape, service-ified with a stop()). */
 export function startSocketInbound(appToken: string, router: InboundRouter, deps: SocketInboundDeps): SocketInboundHandle {
   const time = deps.time;
-  const log = deps.log ?? (() => {});
+  const ignoreLog = (): void => undefined;
+  const log = deps.log ?? ignoreLog;
   const retryIntervalMs = deps.retryIntervalMs ?? 5 * 60 * 1000;
   const openTimeoutMs = deps.openTimeoutMs ?? 30_000;
   const serverPingTimeoutMs = deps.serverPingTimeoutMs ?? 30_000;
@@ -167,7 +168,8 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   let pendingTimer: SocketInboundTimer | undefined;
   let openTimer: SocketInboundTimer | undefined;
   let retryTimer: SocketInboundTimer | undefined;
-  let finish: () => void = () => {};
+  const pendingFinish = (): void => undefined;
+  let finish: () => void = pendingFinish;
   const status: SocketInboundStatus = { generation: 0, reconnects: 0, state: "disconnected", delivery: "unknown" };
   const stamp = () => new Date(time.now()).toISOString();
   const cancelTimer = (timer: SocketInboundTimer | undefined): void => { timer?.cancel(); };

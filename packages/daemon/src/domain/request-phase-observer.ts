@@ -122,8 +122,9 @@ export class RequestPhaseObserver {
         this.rejected++; return;
       }
       this.admitted++;
+      const beforeDetachWired = (): void => undefined;
       const trace: Trace = { attemptId, serverRequestId: randomUUID(), route, started: at, phases: new Set(),
-        entered: false, exited: false, closed: false, retired: false, detach: () => {} };
+        entered: false, exited: false, closed: false, retired: false, detach: beforeDetachWired };
       const fields = (): Fields => {
         const state = request.responseState();
         return { status: state.status, headersSent: state.headSent, writableFinished: state.fullyWritten };
