@@ -161,7 +161,7 @@ describe("contained Claude restore activity resources", () => {
     db.prepare("DELETE FROM bindings WHERE node_id=?").run(node.id);
     return { rig, node, snap, saved };
   }
-  function restore(f: ReturnType<typeof seed>, runtimeAdapter: RuntimeAdapter = adapter, beforeResume = () => {}, failJoined = false) {
+  function restore(f: ReturnType<typeof seed>, runtimeAdapter: RuntimeAdapter = adapter, beforeResume = () => { return; }, failJoined = false) {
     const claude = stubOf<ClaudeResumeAdapter>({ canResume: () => true, resume: vi.fn(() => { beforeResume(); return Promise.resolve({ ok: true as const }); }) });
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux, db });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: registry.sessionRecords, eventBus: events,
@@ -223,7 +223,7 @@ describe("contained Claude restore activity resources", () => {
     vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue({
       ok: true, startupStatus: "ready", continuityOutcome: "resumed", warnings: [],
     });
-    const result = await restore(f, adapter, () => {}, true);
+    const result = await restore(f, adapter, () => { return; }, true);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("Expected a per-seat restore result");
     expect(result.result.nodes[0]).toMatchObject({

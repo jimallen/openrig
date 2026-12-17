@@ -244,7 +244,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
         while (!stop) {
           const t = performance.now();
           let status: number;
-          try { const r = await fetch(base + "/healthz", { signal: probeAbort.signal }); status = r.status; await r.text().catch(() => {}); }
+          try { const r = await fetch(base + "/healthz", { signal: probeAbort.signal }); status = r.status; await r.text().catch(() => { return; }); }
           catch { status = 0; }
           health.push({ ms: +(performance.now() - t).toFixed(1), status });
           if (!stop) await sleep(100);
@@ -281,7 +281,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
           portClosed = port > 0 ? await tcpClosed("127.0.0.1", port, 2_000) : false;
         }
         // Drain the now-aborted probe (its fetch carries probeAbort.signal, so it settles).
-        if (probe) await probe.catch(() => {});
+        if (probe) await probe.catch(() => { return; });
       } finally {
         if (watchdog) clearTimeout(watchdog);
         if (watchdogKill) clearTimeout(watchdogKill);

@@ -1112,7 +1112,7 @@ requirements:
         if (data) sseEvents.push({ id, data });
       }
     }
-    reader.cancel().catch(() => {});
+    reader.cancel().catch(() => { return; });
 
     // Find the package.installed event in the SSE stream
     const installedEvents = sseEvents.filter((e) => {
@@ -1203,7 +1203,7 @@ requirements:
         if (data) sseEvents.push({ data });
       }
     }
-    reader.cancel().catch(() => {});
+    reader.cancel().catch(() => { return; });
 
     // Should have rig.created, but NOT package.validated
     const types = sseEvents.map((e) => parseJson<PackageEventPayload>(e.data).type);

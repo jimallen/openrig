@@ -88,7 +88,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")), listPanes: vi.fn(() => Promise.resolve([])),
     });
     const orch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: async () => {},
+      startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: async () => { await Promise.resolve(); },
     });
     const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
     const actions: StartupAction[] = [
@@ -225,7 +225,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const tmux: TmuxAdapter = new Proxy(mockTmuxAdapter(), { get: (_t, name) => () => { tmuxCalls.push(String(name)); return Promise.resolve({ ok: true }); } });
     const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-      runtimeAdapters: { fixture: withholding(), codex: { ...withholding(), runtime: "codex", freshStart: "supported", startupContent: "deliver" } }, sleep: async () => {},
+      runtimeAdapters: { fixture: withholding(), codex: { ...withholding(), runtime: "codex", freshStart: "supported", startupContent: "deliver" } }, sleep: async () => { await Promise.resolve(); },
     });
     const rig = rigRepo.createRig("seat-rig");
     for (const [logical, runtime] of [["dev.research", "fixture"], ["dev.impl", "codex"]] as const) {

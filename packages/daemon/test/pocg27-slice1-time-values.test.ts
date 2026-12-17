@@ -242,9 +242,9 @@ describe("workspaces-pocg.27 Slice 1 — SQLite adapters stay byte-identical on 
         targetDir: "/seat/.claude/plugins/p",
         wanted: new Set([target]),
         owner: "n1",
-        ledger: { lastHash: () => null, forget: () => {} },
+        ledger: { lastHash: () => null, forget: () => { return; } },
         claims,
-        fs: { readFile: () => "", lstat: () => "file", removeFile: () => {} },
+        fs: { readFile: () => "", lstat: () => "file", removeFile: () => { return; } },
         now: () => at,
       });
       expect(spy).toHaveBeenCalledWith("/seat/.claude/plugins/p", "n1", new Set([target]), at);

@@ -368,7 +368,7 @@ describe("W1 transactional closure — W1-c: the seam guard (a terminal close ca
 
     // Synthetic close-without-intent: the close is still written, but no wake
     // intent is staged — the exact class the guard forbids.
-    Reflect.set(h.repo, "stageWakeIntent", () => {});
+    Reflect.set(h.repo, "stageWakeIntent", () => { return; });
 
     await expect(
       h.repo.handoff({
@@ -395,7 +395,7 @@ describe("W1 transactional closure — W1-c: the seam guard (a terminal close ca
 
     // Intent staging skipped AND nudge:false — the guard must recognize that no
     // wake was intended and let the close commit.
-    Reflect.set(h.repo, "stageWakeIntent", () => {});
+    Reflect.set(h.repo, "stageWakeIntent", () => { return; });
 
     const { closed } = await h.repo.handoff({
       qitemId: source.qitemId,

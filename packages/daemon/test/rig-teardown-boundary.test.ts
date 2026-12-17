@@ -66,8 +66,8 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
   unstoppedRows: { id: string; nodeId: NodeId; sessionName: SessionName }[] = [];
 
   constructor(
-    onClearBinding: (nodeId: NodeId) => void = () => {},
-    onDetachAdopted: (sessionId: string) => void = () => {},
+    onClearBinding: (nodeId: NodeId) => void = () => { return; },
+    onDetachAdopted: (sessionId: string) => void = () => { return; },
   ) {
     this.onClearBinding = onClearBinding;
     this.onDetachAdopted = onDetachAdopted;

@@ -51,7 +51,7 @@ function endedTmux(kind: "tmux" | "hc", probe: SessionProbe): TmuxAdapter {
     getPaneCommand: vi.fn(() => Promise.resolve(null)), capturePaneContent: vi.fn(() => Promise.resolve("")),
   });
 }
-const noFiles = { readFile: () => { throw new Error("ENOENT"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+const noFiles = { readFile: () => { throw new Error("ENOENT"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
 
 describe.each([
   ["Pi", (tmux: TmuxAdapter) => new PiRuntimeAdapter({ tmux, fsOps: stubOf<ConstructorParameters<typeof PiRuntimeAdapter>[0]["fsOps"]>(noFiles), stateRoot: "/state", runnerEntryPath: "/r.js", sleep: () => Promise.resolve() }), "pi-runner exited: its terminal has ended"],

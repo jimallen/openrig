@@ -57,7 +57,7 @@ describe("typed remote-host capabilities", () => {
     ["read-provider-status", "read timed out: response headers arrived (HTTP 503) but the body never completed"],
     ["read-provider-settings", "read timed out: response headers arrived (HTTP 503) but the body never completed"],
   ] as const)("keeps the %s body-timeout diagnostic", async (kind, diagnostic) => {
-    const fetchImpl: typeof fetch = () => Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 503 }));
+    const fetchImpl: typeof fetch = () => Promise.resolve(new Response(new ReadableStream({ start() { return; } }), { status: 503 }));
     const client = new HttpRemoteDaemonClient({ fetchImpl, protection: fakeCredentialProtection });
     expect(await client.exchange(HOST, { kind, deadlineMs: 20 })).toEqual({ ok: false, kind: "timeout", diagnostic });
   });
@@ -217,7 +217,7 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
 
   it("headers-then-stalled-body → kind=timeout phase=body carrying the status (the G-R2B1-1 class, now structural)", async () => {
     const stalled = (() =>
-      Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 500, headers: { "Content-Type": "application/json" } }))) as typeof fetch;
+      Promise.resolve(new Response(new ReadableStream({ start() { return; } }), { status: 500, headers: { "Content-Type": "application/json" } }))) as typeof fetch;
     const res = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 20, fetchImpl: stalled });
     expect(res).toEqual({ ok: false, kind: "timeout", phase: "body", status: 500, detail: "" });
     const raw = await remoteRawRequest(HOST, "/api/x", { timeoutMs: 20, fetchImpl: stalled });

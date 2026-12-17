@@ -226,8 +226,8 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     const created = await post("/api/queue/create", { sourceSession: "orch@rig", destinationSession: "dev-x@rig", body: "r", summary: "Original subject" }, "orch@rig");
     const id = ((await created.json()) as { qitemId: string }).qitemId;
     // The adapter can decline optional metadata even while the stored row remains readable.
-    vi.spyOn(repo["items"], "setSummary").mockImplementation(() => {});
-    vi.spyOn(repo["items"], "setEvidenceRef").mockImplementation(() => {});
+    vi.spyOn(repo["items"], "setSummary").mockImplementation(() => { return; });
+    vi.spyOn(repo["items"], "setEvidenceRef").mockImplementation(() => { return; });
     const events: PersistedEvent[] = [];
     bus.subscribe((e) => { events.push(e); });
     const res = await post(`/api/queue/${id}/update`, { actorSession: "dev-x@rig", state: "in-progress", summary: "New subject", evidenceRef: "/proof/new.md" }, "dev-x@rig");

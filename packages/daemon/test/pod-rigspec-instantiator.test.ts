@@ -189,7 +189,7 @@ profiles:
       [target]: "operator content",
     };
     const lastHash = vi.fn(() => "different-hash");
-    const projectionManifest = { lastHash, record: () => {}, get: () => null, forget: () => {}, isReadable: () => true };
+    const projectionManifest = { lastHash, record: () => { return; }, get: () => null, forget: () => { return; }, isReadable: () => true };
     const { db, inst } = setup(files, undefined, undefined, undefined, undefined, { projectionManifest });
     try {
       const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);

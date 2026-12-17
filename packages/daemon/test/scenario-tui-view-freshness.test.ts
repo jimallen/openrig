@@ -21,7 +21,7 @@ describe("the runner hands each surface read its expect's start time", () => {
     await runValidatedScenario(scenario, {
       runAction: () => Promise.resolve(ok),
       observe: (_surface, o) => { seen.push(o.since); return Promise.resolve({ ok: true }); },
-      now: () => (t += 500), sleep: async () => {}, defaults: { withinMs: 1000, pollIntervalMs: 100 },
+      now: () => (t += 500), sleep: async () => { await Promise.resolve(); }, defaults: { withinMs: 1000, pollIntervalMs: 100 },
     });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((v) => v === 1_500)).toBe(true);
@@ -39,7 +39,7 @@ describe("an equals expect's reads carry the same since", () => {
     await runValidatedScenario(scenario, {
       runAction: () => Promise.resolve(ok),
       observe: (surface, o) => { seen.push([surface, o.since]); return Promise.resolve(surface === "ps" ? [{ name: "r" }] : [{ destinationSession: "a@r" }]); },
-      now: () => (t += 500), sleep: async () => {}, defaults: { withinMs: 1000, pollIntervalMs: 100 },
+      now: () => (t += 500), sleep: async () => { await Promise.resolve(); }, defaults: { withinMs: 1000, pollIntervalMs: 100 },
     });
     expect(seen.map(([s]) => s).sort()).toEqual(["ps", "queue"]);
     expect(seen.every(([, v]) => v === 1_500)).toBe(true);

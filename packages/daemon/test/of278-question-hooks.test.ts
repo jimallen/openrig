@@ -186,8 +186,8 @@ describe("delivery into a seat's settings.local.json", () => {
     const store: Record<string, string> = { [`${SRC_DIR}/activity-relay.cjs`]: "// relay", [`${SRC_DIR}/credential-transport.mjs`]: "// transport", "/assets/claude.json": MANIFEST, ...(withCompanion ? { [`${SRC_DIR}/question-wait.cjs`]: "// wait" } : {}), ...(seeded ? { [SETTINGS]: seeded } : {}) };
     const fs: ClaudeAdapterFsOps = {
       readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); }, writeFile: (p: string, c: string) => { store[p] = c; },
-      exists: (p: string) => p in store, mkdirp: () => {}, copyFile: (s: string, d: string) => { store[d] = store[s] ?? ""; },
-      listFiles: () => [], statMode: () => 0o755, chmod: () => {}, homedir: "/home/test",
+      exists: (p: string) => p in store, mkdirp: () => { return; }, copyFile: (s: string, d: string) => { store[d] = store[s] ?? ""; },
+      listFiles: () => [], statMode: () => 0o755, chmod: () => { return; }, homedir: "/home/test",
     };
     const adapter = new ClaudeCodeAdapter({ tmux: tmuxStub({}), fsOps: fs, stateDir: STATE, activityRelayPath: `${SRC_DIR}/activity-relay.cjs`, claudeHooksManifestPath: "/assets/claude.json" });
     return { store, adapter };

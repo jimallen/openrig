@@ -113,7 +113,7 @@ describe("original wake continuation after prompt clearing", () => {
           wakes.push({ via: "ladder", qitemId, second });
           repo.recordNudgeAttempt(qitemId, "failed:fixture");
           return Promise.resolve("failed:fixture");
-        }, log: () => {},
+        }, log: () => { return; },
       });
       expect(result.outcome).not.toBe("failed");
     };
@@ -319,7 +319,7 @@ describe("original wake continuation after prompt clearing", () => {
     retired.mockImplementation(() => { throw new Error("retirement lookup failed"); });
     expect(() => queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toThrow("retirement lookup failed");
     expect(() => readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toThrow("retirement lookup failed");
-    const tickResult = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, now: at(60), log: () => {} });
+    const tickResult = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, now: at(60), log: () => { return; } });
     expect(tickResult).toMatchObject({ outcome: "failed", error: "retirement lookup failed" });
     retired.mockReturnValue(true);
     f.observe("clear", 20); await f.tick(120);

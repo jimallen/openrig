@@ -69,7 +69,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
   /** What a launch (stop + `rig launch`, fresh, `rig up --existing`, successor) types for this seat, with the daemon's lookups. */
   async function launchCommand(): Promise<string> {
     const fs = memFs(); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {},
+    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); },
       ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
     expect((await adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).ok).toBe(true);
     return must(typed[0]);
@@ -78,7 +78,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
   async function resumeCommand(): Promise<string> {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const adapter = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
-      { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
+      { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); }, ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
     await adapter.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     return must(typed[0]);
   }

@@ -41,7 +41,7 @@ function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (comm
     return hooks.exec ? hooks.exec(command)
       : command.includes("list-panes") ? "%1|0|/inert|80|24|1\n"
       : command.includes("#{session_id}") ? "$1" : "";
-  }, { writeFile: async () => { await hooks.file?.(); }, unlink: async () => {}, tmpName: () => "/inert/buffer", bufferName: () => "inert" });
+  }, { writeFile: async () => { await hooks.file?.(); }, unlink: async () => { await Promise.resolve(); }, tmpName: () => "/inert/buffer", bufferName: () => "inert" });
   const guard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
   if (!hooks.realPanes) tmux.listPanes = () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1" })]);
   tmux.hasSession = () => Promise.resolve(true);
@@ -51,7 +51,7 @@ function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (comm
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
   const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, storage: new SqliteSessionReconcilerStorage(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
   const teardown = new RigTeardownOrchestrator({ platform: process.platform, ...deps, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, composedRigRepo), snapshotCapture: stubOf<SnapshotCapture>({ captureSnapshot: () => stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "private" }) }) });
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => {} });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => { await Promise.resolve(); } });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
 }
 function signal() { let release!: () => void; const ready: Promise<void> = new Promise(r => { release = r; }); return { ready, release }; }
