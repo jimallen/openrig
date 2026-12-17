@@ -272,11 +272,10 @@ describe("the paths that make a terminal", () => {
     });
   }).sort();
 
-  it("creates a session in two places: the launcher, with the hint, and a metadata probe, which is no seat", () => {
+  it("creates a session in one place: the launcher, with the hint (workspaces-nh8w removed the metadata probe session)", () => {
     const found = callers("createSession");
-    expect(found).toHaveLength(2);
+    expect(found).toHaveLength(1);
     expect(found[0]).toMatch(/^domain\/node-launcher\.ts: .*remoteControl/);
-    expect(found[1]).toMatch(/^domain\/resume-metadata-refresher\.ts: probeSession,/);
   });
   it("respawns in two files: the successor, with the hint, and Codex's restart in place (two sites: a pane that is Codex itself, and OF-200's script-backed pane), which cannot declare Remote Control", () => {
     const found = callers("respawnPane");

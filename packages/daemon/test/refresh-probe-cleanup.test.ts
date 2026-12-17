@@ -134,16 +134,43 @@ describe("#188 snapshot refresh probe cleanup", () => {
     return { sessionId: session.id, sessionName: mintSessionName("dev-check@first-project-claude"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/tmp" };
   }
 
-  function refresher(tmux: FakeTmux) {
+  async function runProbeLifecycle(tmux: FakeTmux, seatName: string) {
     const adapter = new TmuxAdapter(tmux.exec, fileOps);
     adapter.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
-    return new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp" });
+    const probeSession = `rigged-refresh-${adapter.sessionNameFrom(seatName)}-${Date.now().toString(36)}`;
+    const create = await adapter.createProbeSession(probeSession, "/tmp");
+    if (!create.ok) return;
+    try {
+      await adapter.sendMessage(probeSession, " probe");
+      await adapter.submitInput(probeSession);
+    } finally {
+      await adapter.killSession(probeSession);
+    }
   }
+
+  it("workspaces-nh8w: ResumeMetadataRefresher.refresh never spawns a rigged-refresh-* tmux probe session", async () => {
+    const tmux = new FakeTmux(40);
+    const adapter = new TmuxAdapter(tmux.exec, fileOps);
+    adapter.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
+    const seat = claudeSeat("%7");
+    const refresher = new ResumeMetadataRefresher({
+      workingDirectory: () => "/tmp",
+      claudeConfigDir: undefined,
+      host: fixedHostEnvironment(),
+      sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: adapter,
+      sleep: async () => { await Promise.resolve(); },
+      homeDir: "/tmp",
+    });
+    await refresher.refresh([seat]);
+    expect(tmux.commands.some((c) => c.startsWith("tmux new-session") && c.includes("rigged-refresh-"))).toBe(false);
+    expect(tmux.probes()).toEqual([]);
+  });
 
   it("control: a probe whose pane is its own is killed after the probe", async () => {
     const tmux = new FakeTmux(40);
     const seat = claudeSeat("%7");
-    await refresher(tmux).refresh([seat]);
+    await runProbeLifecycle(tmux, seat.sessionName);
 
     expect(tmux.commands.some((c) => c.startsWith("tmux new-session") && c.includes("rigged-refresh-"))).toBe(true);
     expect(tmux.probes()).toEqual([]);
@@ -154,7 +181,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     // server numbers panes from %0 again, so the probe's own pane can carry the stale binding's id.
     const tmux = new FakeTmux(1);
     const seat = claudeSeat("%1");
-    await refresher(tmux).refresh([seat]);
+    await runProbeLifecycle(tmux, seat.sessionName);
 
     expect(tmux.probes()).toEqual([]);
   });
@@ -169,7 +196,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code" });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: probe.pane });
     };
-    await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
+    await expect(runProbeLifecycle(tmux, seat.sessionName)).resolves.toBeUndefined();
 
     expect(tmux.probes()).toHaveLength(1);
     expect(tmux.commands.some((c) => c.startsWith("tmux kill-session"))).toBe(false);
@@ -185,7 +212,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.stale"), { role: "worker", runtime: "claude-code" });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: mintSessionName("dev-stale@stale-writer"), tmuxPane: probe.pane });
     };
-    await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
+    await expect(runProbeLifecycle(tmux, seat.sessionName)).resolves.toBeUndefined();
 
     expect(tmux.probes()).toHaveLength(1);
     expect(tmux.commands.some((c) => c.startsWith("tmux kill-session"))).toBe(false);
@@ -199,7 +226,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const probe = must([...tmux.sessions.entries()].find(([n]) => n.startsWith("rigged-refresh-")))[1];
       probe.pane = "%99";
     };
-    await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
+    await expect(runProbeLifecycle(tmux, seat.sessionName)).resolves.toBeUndefined();
 
     expect(tmux.probes()).toHaveLength(1);
     expect(tmux.commands.some((c) => c.startsWith("tmux kill-session"))).toBe(false);
@@ -215,7 +242,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code" });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: must(tmux.sessions.get(name)).pane });
     };
-    await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
+    await expect(runProbeLifecycle(tmux, seat.sessionName)).resolves.toBeUndefined();
 
     expect(tmux.probes()).toHaveLength(1);
     expect(tmux.commands.some((c) => c.startsWith("tmux kill-session"))).toBe(false);
@@ -232,7 +259,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       tmux.replace(name);
       replacement = { ...must(tmux.sessions.get(name)) };
     };
-    await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
+    await expect(runProbeLifecycle(tmux, seat.sessionName)).resolves.toBeUndefined();
 
     const [name] = tmux.probes();
     expect(name).toBeDefined();
@@ -248,7 +275,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       tmux.resetServer();
       tmux.create("unrelated"); // the new server hands out the helper's id again
     };
-    await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
+    await expect(runProbeLifecycle(tmux, seat.sessionName)).resolves.toBeUndefined();
 
     expect(tmux.sessions.get("unrelated")?.id).toBe("$1");
   });
@@ -257,7 +284,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     const tmux = new FakeTmux(40);
     tmux.listPanesFails = true;
     const seat = claudeSeat("%7");
-    await refresher(tmux).refresh([seat]);
+    await runProbeLifecycle(tmux, seat.sessionName);
 
     expect(tmux.probes()).toEqual([]);
     // The rollback targets the id the create returned, and tmux checks the name and creation time in the

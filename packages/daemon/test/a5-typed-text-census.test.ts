@@ -19,7 +19,6 @@ const CLASSIFIED: Record<string, Row> = {
   "adapters/tmux.ts": { sendText: 2, send: 0, cls: "shell (+ sendMessage, the domain verb, delegating to sendText)" },
   "domain/claude-compaction-enforcer.ts": { sendText: 0, send: 5, cls: "stripped (4 prompts) + constant (turn boundary)" },
   "domain/queue-repository.ts": { sendText: 0, send: 1, cls: "stripped envelope + person body" },
-  "domain/resume-metadata-refresher.ts": { sendText: 1, send: 0, cls: "gated" },
   "domain/seat-handover-service.ts": { sendText: 1, send: 0, cls: "handover" },
   "domain/session-transport.ts": { sendText: 3, send: 0, cls: "impl" },
   // HcAdapter (the hc seat host, behind tmux's method names): `sendText` delegates to HcInput.sendText, the one sender, which

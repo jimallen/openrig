@@ -19,7 +19,6 @@ function files(dir: string): string[] {
 }
 const expected: Record<string, string[]> = {
   "domain/node-launcher.ts": ["createSession"],
-  "domain/resume-metadata-refresher.ts": ["createSession"], // private probe, never a seat
   "domain/seat-handover-service.ts": ["createSuccessor"],
   "domain/seat-restart-in-place.ts": ["respawnPane", "respawnPane", "sendResumeCommand"],
   "domain/startup-orchestrator.ts": ["launchHarness"],
