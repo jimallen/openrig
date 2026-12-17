@@ -603,7 +603,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const sessionFile = typeof state.sessionFile === "string" && state.sessionFile.length > 0 ? state.sessionFile : null;
     const sessionFileExists = sessionFile !== null && this.fs.exists(sessionFile);
     return {
-      ready: state.ready === true,
+      ready: state.ready,
       alive: piSidecarAlive(state, this.now().getTime()),
       exited: state.exited !== undefined,
       sessionFile,

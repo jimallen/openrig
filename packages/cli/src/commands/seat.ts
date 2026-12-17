@@ -1490,7 +1490,7 @@ Examples:
         return;
       }
       await runLifecycleVerb(opts.plan ? "launch-plan" : "launch", seat, {
-        fresh: opts.fresh === true,
+        fresh: opts.fresh,
         reason: opts.reason,
         stop: opts.stop === true,
         operator: opts.operator,

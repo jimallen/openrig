@@ -201,7 +201,7 @@ export class ProviderServiceImpl implements ProviderService {
   async switchAccount(input: ProviderSwitchInput): Promise<ProviderSwitchResult> {
     // Precheck-gate: never switch past an unsafe verdict unless explicitly forced.
     const verdict = await this.precheck({ seat: input.seat, toAccount: input.toAccount });
-    if (verdict.safe === false && !input.forceUnsafe) {
+    if (!verdict.safe && !input.forceUnsafe) {
       const reasons = verdict.reasons.length > 0 ? verdict.reasons : ["precheck_unsafe"];
       return { outcome: "failed_safely", reasons: reasons as [string, ...string[]] };
     }

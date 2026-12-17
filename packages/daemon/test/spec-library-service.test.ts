@@ -129,9 +129,9 @@ describe("SpecLibraryService", () => {
       const id = must(lib.list()[0]).id;
       const removed = lib.remove(id);
       expect(removed.ok).toBe(false);
-      expect(removed.ok === false && removed.code).toBe("read_only");
+      expect(!removed.ok && removed.code).toBe("read_only");
       const renamed = lib.rename(id, "other");
-      expect(renamed.ok === false && renamed.code).toBe("read_only");
+      expect(!renamed.ok && renamed.code).toBe("read_only");
       expect(readFileSync(join(outside, "team", "rig.yaml"), "utf-8")).toBe(VALID_RIG_YAML);
       expect(existsSync(join(tmpDir, "team", "other.yaml"))).toBe(false);
     });

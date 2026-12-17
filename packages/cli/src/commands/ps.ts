@@ -1578,7 +1578,7 @@ function formatContextUsage(ctx: NodeEntry["contextUsage"]): string {
   if (!ctx || ctx.availability !== "known" || typeof ctx.usedPercentage !== "number") {
     return "??";
   }
-  const stale = ctx.fresh === false ? "*" : "";
+  const stale = !ctx.fresh ? "*" : "";
   return `${String(ctx.usedPercentage)}%${stale}`;
 }
 

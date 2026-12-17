@@ -19,7 +19,7 @@ function parseCallerField(raw: unknown): { ok: true; value: DaemonSeatInventoryS
   if (raw === undefined) return { ok: true, value: undefined };
   const rec = asPlainRecord(raw);
   if (rec === null || typeof rec["verified"] !== "boolean") return { ok: false };
-  if (rec["verified"] === true) {
+  if (rec["verified"]) {
     if (typeof rec["session"] !== "string" || typeof rec["nodeId"] !== "string") return { ok: false };
     return { ok: true, value: { verified: true, session: rec["session"], nodeId: rec["nodeId"] } };
   }

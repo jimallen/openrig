@@ -83,7 +83,7 @@ export class TmuxOptionDefaultsApplier implements FreshSeatTerminalDefaults {
 
     let statusBar: boolean;
     try {
-      statusBar = this.readTmuxOptionDefaults().statusBar === true;
+      statusBar = this.readTmuxOptionDefaults().statusBar;
     } catch {
       statusBar = false;
     }

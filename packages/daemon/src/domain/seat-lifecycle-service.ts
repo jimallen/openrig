@@ -1884,7 +1884,7 @@ export class SeatLifecycleService {
   private async launchFreshFrom(input: Parameters<SeatLifecycleService["launchFresh"]>[0], launchBeganAt: string): Promise<LaunchFreshResult> {
     const required = this.requireReason(input.reason);
     if (required) return required;
-    if (input.fresh !== true) {
+    if (!input.fresh) {
       return {
         ok: false,
         code: "fresh_required",

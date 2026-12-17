@@ -64,7 +64,7 @@ export function isAgyPerSeatHomeActive(opts: {
   daemonHome?: string | undefined;
 }): boolean {
   const enabled = opts.perSeatHome ?? defaultAgyPerSeatHomeEnabled(opts.platform);
-  return enabled === true
+  return enabled
     && isAgyPerSeatHomeSupported(opts.platform)
     && typeof opts.daemonHome === "string"
     && opts.daemonHome.trim().length > 0

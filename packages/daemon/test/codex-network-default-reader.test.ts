@@ -183,7 +183,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     cleanups.push(() => { fs.rmSync(empty, { recursive: true, force: true }); });
     const missing = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: empty })(f.cwd);
     expect(missing).toMatchObject({ apply: false });
-    expect(missing.apply === false && missing.reason).toMatch(/could not start/);
+    expect(!missing.apply && missing.reason).toMatch(/could not start/);
   });
 
   it("does not block the daemon's event loop while Codex starts", async () => {
