@@ -21,6 +21,7 @@ import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const STUB = fileURLToPath(new URL("./helpers/stub-claude-composer.mjs", import.meta.url));
 const SUGGESTION = 'Try "fix lint errors"';
@@ -74,7 +75,7 @@ describe.skipIf(!HC)("Claude's faint suggestion on a real core (workspaces-6lw1)
   }
   function message(name: string, id: string): SeatMessage {
     store.accept({ id: messageId(id), seat: name, sender: "lead@rig", body: "Do the thing", messageClass: "content" }, targetNode.noLocalNode());
-    store.claimAttempts([store.headOf(name)!], 0);
+    store.claimAttempts([must(store.headOf(name))], 0);
     return { ids: [messageId(id)], seat: name, body: "Do the thing", messageClass: "content", lane: 2 };
   }
 
