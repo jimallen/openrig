@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES, UNIFIED_SIGNATURES_FILES } from "../eslint.config.mjs";
+import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES, PREFER_NULLISH_COALESCING_FILES, TYPED_FILES, UNIFIED_SIGNATURES_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -2817,67 +2817,85 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
     `${ruleName} control must fire on logical-or fallback for nullable object`,
   );
 });
-test("oi4t.23.98+: no-unnecessary-type-parameters is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+test("oi4t.23.464: no-unnecessary-type-parameters covers all typed files in openrig/type-aware, stays off JS, and detects a violation", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-unnecessary-type-parameters";
+
+  // 1. Structural assertions on TYPED_FILES and openrig/type-aware (must bite on dropped glob, negation, ignores, or partial block).
+  const expectedTypedGlobs = [
+    "packages/{daemon,cli,ui,tui}/src/**/*.{ts,tsx,mts,cts}",
+    "packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx,mts,cts}",
+    "packages/ui/twin/**/*.{ts,tsx,mts,cts}",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.d.mts",
+    "packages/cli/scripts/**/*.{mts,cts}",
+    "scripts/**/*.{mts,cts}",
+  ];
+  for (const glob of expectedTypedGlobs) {
+    assert.ok(TYPED_FILES.includes(glob), `TYPED_FILES must include ${glob}`);
+  }
+  assert.ok(
+    TYPED_FILES.every((entry) => typeof entry === "string" && !entry.startsWith("!")),
+    "TYPED_FILES must not contain negated globs",
+  );
+  const typeAwareBlocks = config.filter((b) => b.name === "openrig/type-aware");
+  assert.equal(typeAwareBlocks.length, 1, "expected exactly one openrig/type-aware block");
+  const typeAwareBlock = typeAwareBlocks[0];
+  assert.ok(isDeepStrictEqual(typeAwareBlock.files, TYPED_FILES), "openrig/type-aware.files must match TYPED_FILES");
+  assert.equal(typeAwareBlock.ignores, undefined, "openrig/type-aware must not declare ignores");
+  assert.equal(typeAwareBlock.rules?.[ruleName], "error", `openrig/type-aware must enable ${ruleName} as "error"`);
+
+  // No other config block may configure or override this rule (prevents partial-cohort or weakened shadow blocks).
+  const otherRuleBlocks = config.filter((b) => b.name !== "openrig/type-aware" && b.rules && Object.prototype.hasOwnProperty.call(b.rules, ruleName));
+  assert.deepEqual(
+    otherRuleBlocks.map((b) => b.name ?? "<unnamed>"),
+    [],
+    `${ruleName} must only be configured in openrig/type-aware (list-free full coverage)`,
+  );
+
+  // Global ignore block must not exclude any tracked TypeScript file.
+  const trackedTs = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "ls-files", "--", "*.ts", "*.tsx", "*.mts", "*.cts"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  }).split("\n").filter(Boolean);
+  assert.ok(trackedTs.length > 0, "control: tracked TypeScript file census must be non-empty");
+  const ignoredTs = [];
+  for (const rel of trackedTs) {
+    if (await eslint.isPathIgnored(join(ROOT, rel))) ignoredTs.push(rel);
+  }
+  assert.deepEqual(ignoredTs, [], `global ignore block openrig/ignores must not exclude tracked TypeScript files: ${ignoredTs.join(", ")}`);
+
+  // 2. Live resolved config across all 6 TYPED_FILES globs, plus JS and untyped root TS staying off.
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.length >= 40);
-  const slice_workspaces_oi4t_23_98_files = [
-    "packages/cli/test/slack-cutover-cli.test.ts",
-    "packages/cli/test/queue.test.ts",
-    "packages/daemon/test/openrig-upgrade-skill.test.ts",
+  const untypedRootTs = await eslint.calculateConfigForFile(join(ROOT, "packages/cli/vitest.config.ts"));
+  assert.ok(untypedRootTs.rules[ruleName] === undefined || OFF.has(severity(untypedRootTs.rules[ruleName])), `${ruleName} must stay off untyped config TS`);
+
+  const allTypedSamples = [
+    "packages/daemon/src/startup.ts",
+    "packages/daemon/src/domain/stored-json.ts",
+    "packages/daemon/test/snapshot-data-boundary.test.ts",
     "packages/cli/src/commands/ps.ts",
-    "packages/cli/test/ob79-4-guided-2xx-refusal.test.ts",
-    "packages/daemon/src/domain/unreadable-row.ts",
-    "packages/daemon/src/routes/seat.ts",
-    "packages/daemon/test/codex-limit-banner.test.ts",
-    "packages/daemon/test/eval-paired-live-arm.test.ts",
-    "packages/daemon/test/helpers/sender-alias.ts",
-    "packages/daemon/test/walk-consumption-primitives.test.ts",
-    "packages/cli/src/commands/launch.ts",
-    "packages/cli/src/fresh-seat-accept.ts",
-    "packages/cli/src/shared-tui.ts",
-    "packages/cli/test/affected-skills-corpus.test.ts",
-    "packages/cli/test/affected-skills.test.ts",
-    "packages/cli/test/rig-advice-handle.test.ts",
-    "packages/cli/test/scope-approve-workspace.test.ts",
-    "packages/cli/test/shared-tui.test.ts",
-    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
-    "packages/cli/test/yrq3-shared-tui-refusal.test.ts",
-    "packages/daemon/src/domain/restore/restore-check-context.ts",
-    "packages/daemon/src/domain/rigspec-codec.ts",
-    "packages/daemon/test/codex-network-default-reader.test.ts",
-    "packages/daemon/test/codex-process-home-readers-wiring.test.ts",
-    "packages/daemon/test/codex-record-identity-wiring.test.ts",
-    "packages/daemon/test/context-pack-default-work-context-parity.test.ts",
-    "packages/daemon/test/control-plane-json-generator.test.ts",
-    "packages/daemon/test/edg-phase3-artery-scenarios.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_98_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.includes(relPath), `workspaces-oi4t.23.98 file missing from NO_UNNECESSARY_TYPE_PARAMETERS_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_231_files = [
-    "packages/daemon/test/packages-routes.test.ts",
-    "packages/daemon/test/precompact-hook.test.ts",
-    "packages/daemon/test/prompt-answer-delivery.test.ts",
-    "packages/daemon/test/seat-handover-pump.real.test.ts",
-    "packages/daemon/test/seat-message-supersede.test.ts",
-    "packages/daemon/test/session-records-register.test.ts",
-    "packages/daemon/test/slack-long-human-ask.test.ts",
-    "packages/daemon/test/startup-pump.real.test.ts",
-    "packages/daemon/test/startup-wiring-pins.test.ts",
-    "packages/tui/src/observe/view-digest.ts",
+    "packages/cli/test/queue.test.ts",
+    "packages/ui/src/App.tsx",
+    "packages/ui/test/setup.ts",
+    "packages/ui/twin/index.ts",
+    "packages/tui/src/index.ts",
     "packages/tui/test/helpers/served-seat-status.ts",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.d.mts",
+    "packages/cli/scripts/example.mts",
+    "scripts/example.mts",
   ];
-  for (const relPath of slice_workspaces_oi4t_23_231_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.includes(relPath), `workspaces-oi4t.23.231 file missing from NO_UNNECESSARY_TYPE_PARAMETERS_FILES: ${relPath}`);
+  for (const rel of allTypedSamples) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
   }
-  const sample = NO_UNNECESSARY_TYPE_PARAMETERS_FILES[0];
-  const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
-  assert.equal(severity(cfgForSample.rules[ruleName]), 2);
-  const [res] = await eslint.lintText("export function _probeTypeParam<T>(x: T): void { void x; }", { filePath: join(ROOT, sample) });
-  assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
+
+  // 3. Positive control probe on a newly covered file (outside former 79-file cohort) and on stored-json.ts.
+  const [resNewlyCovered] = await eslint.lintText(
+    "export function _probeTypeParam<T>(x: T): void { void x; }\n",
+    { filePath: join(ROOT, "packages/daemon/src/startup.ts") },
+  );
+  assert.ok(resNewlyCovered.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} control to fire on newly covered file`);
 });
 
 
@@ -4720,7 +4738,6 @@ test("oi4t.23.508: no-unnecessary-type-parameters and typed-file lint lists enro
   const ruleName = "@typescript-eslint/no-unnecessary-type-parameters";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.length >= 39);
   const slice_workspaces_oi4t_23_508_files = [
     "packages/daemon/src/adapters/sqlite-rig-repository-records.ts",
     "packages/daemon/src/adapters/sqlite-seat-inventory-facts.ts",
@@ -4763,7 +4780,6 @@ test("oi4t.23.508: no-unnecessary-type-parameters and typed-file lint lists enro
     "packages/daemon/test/snapshot-repository.test.ts",
   ];
   for (const relPath of slice_workspaces_oi4t_23_508_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_UNNECESSARY_TYPE_PARAMETERS_FILES: ${relPath}`);
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
@@ -4773,10 +4789,8 @@ test("oi4t.23.508: no-unnecessary-type-parameters and typed-file lint lists enro
     assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
     const dotList = relPath.includes("/test/") ? DOT_NOTATION_TEST_FILES : DOT_NOTATION_FILES;
     assert.ok(dotList.includes(relPath), `workspaces-oi4t.23.508 file missing from dot-notation list: ${relPath}`);
-  }
-  for (const rel of NO_UNNECESSARY_TYPE_PARAMETERS_FILES) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, relPath));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${relPath}`);
   }
   const probeFile = join(ROOT, "packages/daemon/src/domain/stored-json.ts");
   const original = readFileSync(probeFile, "utf8");
