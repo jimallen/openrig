@@ -37,6 +37,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.6.FAC1 commit 3 — the capability resolver (AC-2 core; BR-1/2/
 // 3/5; ARCH Q1/Q2/Q3/Q5; GUARD B1-B4). Two layers here:
@@ -295,7 +296,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
       actorSession: "dev-planner1@factory-a",
     });
     expect(projected.nextOwnerSession).toBe(driverSeat);
-    const packet = queueRepo.getById(projected.nextQitemId!);
+    const packet = queueRepo.getById(must(projected.nextQitemId));
     expect(packet?.destinationSession).toBe(driverSeat);
     // owner_resolution trail evidence (mode=role, boundRig named).
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
@@ -360,7 +361,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
       actorSession: plannerSeat,
     });
     // The gate packet belongs to the ROLE OWNER (capability-resolved) and parks on the human.
-    const packet = queueRepo.getById(projected.nextQitemId!);
+    const packet = queueRepo.getById(must(projected.nextQitemId));
     expect(packet?.destinationSession).toBe(plannerSeat);
     expect(packet?.blockedOn).toBe("human@kernel");
   });
@@ -418,7 +419,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
     // The driver step fails → instance failed.
     await runtime.projector.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: projected.nextQitemId!,
+      currentPacketId: must(projected.nextQitemId),
       exit: "failed",
       actorSession: firstDriver,
       resultNote: "driver died",
@@ -457,7 +458,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
       )
       .all(`%instance:${inst.instance.instanceId}%`) as { destination_session: string }[];
     expect(items).toHaveLength(1);
-    expect(items[0]!.destination_session).toBe(orchSeat);
+    expect(must(items[0]).destination_session).toBe(orchSeat);
   });
 
   it("vanished rig: the bound rig torn down mid-run fails resolution loud with bound_rig_not_found", async () => {

@@ -8,6 +8,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { startTranscriptRotation, clearAllTranscriptRotationsForTest, getLastCaptureAt, getTranscriptCaptureStats } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 let root: string;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "adaptive-capture-")); vi.useFakeTimers(); });
@@ -39,7 +40,7 @@ describe("adaptive capture", () => {
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(12);
     expect(adapter.readAllSessionWindowActivity).toHaveBeenCalledTimes(17);
     expect(getTranscriptCaptureStats().idleSeats).toBe(2);
-    expect(Date.now() - getLastCaptureAt("seat")!).toBe(2000);
+    expect(Date.now() - must(getLastCaptureAt("seat"))).toBe(2000);
     activity(1, "same-second output not reflected by the hint\n");
     await vi.advanceTimersByTimeAsync(6000);
     expect(fs.readFileSync(file, "utf8")).toBe("same-second output not reflected by the hint\n");
@@ -133,7 +134,7 @@ describe("adaptive capture", () => {
     // Includes tick spacing, a slow hint and capture, after backoff reaches its ceiling.
     for (let n = 0; n < 250; n++) {
       await vi.advanceTimersByTimeAsync(100);
-      expect(Date.now() - getLastCaptureAt("seat")!).toBeLessThan(10_000);
+      expect(Date.now() - must(getLastCaptureAt("seat"))).toBeLessThan(10_000);
     }
   });
 
@@ -176,7 +177,7 @@ describe("adaptive capture", () => {
     expect(getLastCaptureAt("seat")).toBe(first);
     await vi.advanceTimersByTimeAsync(1000);
     expect(adapter.capturePaneContent.mock.calls.length).toBeGreaterThan(count);
-    expect(getLastCaptureAt("seat")).toBeGreaterThan(first!);
+    expect(getLastCaptureAt("seat")).toBeGreaterThan(must(first));
   });
 
   it("retains active tick cadence despite nonzero capture duration and a normal stop", async () => {
@@ -186,7 +187,7 @@ describe("adaptive capture", () => {
     const began = Date.now();
     adapter.capturePaneContent.mockImplementation(async () => {
       starts.push(Date.now() - began);
-      const content = starts.at(-1)! >= 3100 ? "last output\n" : "first\n";
+      const content = must(starts.at(-1)) >= 3100 ? "last output\n" : "first\n";
       await new Promise((resolve) => setTimeout(resolve, 100));
       return content;
     });

@@ -2,6 +2,7 @@ import { afterEach, beforeAll, afterAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 // Seat names are free text to the daemon: they hold the metadata separator of a listing format, leading and trailing spaces, and
 // each other as prefixes. tmux needed a listing format and quoting that survived all of that; hc keeps the name in a label, and
@@ -42,7 +43,7 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
       for (const name of seats) {
         const panes = await adapter.listPanes(name);
         expect(panes, name).toHaveLength(1);
-        expect(panes[0]!.id).toMatch(/^t\d+$/);
+        expect(must(panes[0]).id).toMatch(/^t\d+$/);
       }
     });
   });
@@ -55,9 +56,9 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
       for (const name of seats) {
         const single = await adapter.capturePaneContent(name);
         expect(single).toContain("native-session-fixture");
-        expect(batch!.get(name)?.text).toBe(single);
+        expect(must(batch).get(name)?.text).toBe(single);
       }
-      expect(batch!.get("missing")?.text).toBeNull();
+      expect(must(batch).get("missing")?.text).toBeNull();
     });
   });
 
@@ -65,7 +66,7 @@ describe.skipIf(!findHc())("hc literal seat names", () => {
     await withSeats(["plain"], async () => {
       expect(await adapter.listSessions()).toEqual([expect.objectContaining({ name: "plain", windows: 1, attached: false })]);
       const batch = await adapter.capturePanesContent(["plain"]);
-      expect(batch!.get("plain")?.text).toBe(await adapter.capturePaneContent("plain"));
+      expect(must(batch).get("plain")?.text).toBe(await adapter.capturePaneContent("plain"));
     });
   });
 });

@@ -7,6 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 interface UpFailureBody {
   runId?: string;
@@ -95,15 +96,15 @@ edges: []
     const runId = body.runId;
     expect(runId, JSON.stringify(body)).toBeTypeOf("string");
 
-    const events = bootstrapEventTypes(db, runId!);
+    const events = bootstrapEventTypes(db, must(runId));
     const terminal = events.filter((type) => TERMINAL.includes(type));
     // Exactly one terminal fact, and it is the outcome the run reached, not a failure.
     expect(terminal, events.join(",")).toHaveLength(1);
     expect(["bootstrap.completed", "bootstrap.partial"]).toContain(terminal[0]);
     expect(events).not.toContain("bootstrap.failed");
     // The committed status agrees with the published fact.
-    const run = setup.bootstrapRepo.getRun(runId!);
-    expect(run?.status).toBe(terminal[0]!.slice("bootstrap.".length));
+    const run = setup.bootstrapRepo.getRun(must(runId));
+    expect(run?.status).toBe(must(terminal[0]).slice("bootstrap.".length));
   });
 
   // workspaces-39r49 L609 (M12): if bootstrap throws before settling the run, routes/up.ts catch must still fail the run.
@@ -134,7 +135,7 @@ edges: []
 
     expect(res.status).toBe(500);
     expect(body.runId, JSON.stringify(body)).toBeTypeOf("string");
-    expect(setup.bootstrapRepo.getRun(body.runId!)?.status).toBe("failed");
-    expect(bootstrapEventTypes(db, body.runId!)).toContain("bootstrap.failed");
+    expect(setup.bootstrapRepo.getRun(must(body.runId))?.status).toBe("failed");
+    expect(bootstrapEventTypes(db, must(body.runId))).toContain("bootstrap.failed");
   });
 });

@@ -3027,6 +3027,22 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/private-core-guard-census.test.ts",
   "packages/daemon/test/profile-composer.test.ts",
   "packages/daemon/test/progress-indexer.test.ts",
+  // workspaces-oi4t.23.121
+  "packages/daemon/test/agy-stale-cwd-culture.test.ts",
+  "packages/daemon/test/ask-service-session.test.ts",
+  "packages/daemon/test/audit-browse.test.ts",
+  "packages/daemon/test/bootstrap-run-terminal-once.test.ts",
+  "packages/daemon/test/tmux-pane-cwd-native.test.ts",
+  "packages/daemon/test/tmux-session-names-native.test.ts",
+  "packages/daemon/test/topology-manifest.test.ts",
+  "packages/daemon/test/transcript-adaptive-capture.test.ts",
+  "packages/daemon/test/usage-burn-evidence.test.ts",
+  "packages/daemon/test/vendored-reads-in-domain-words.test.ts",
+  "packages/daemon/test/workflow-member-advisory.test.ts",
+  "packages/daemon/test/workflow-role-resolution.test.ts",
+  "packages/daemon/test/workflow-spec-cache-port.test.ts",
+  "packages/daemon/test/workspaces-kxaj-seat-removal-qitems.test.ts",
+  "packages/daemon/test/y4-paste-input.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23). */

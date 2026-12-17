@@ -37,6 +37,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
+import { must } from "./helpers/must.js";
 
 const RIG = "kxaj-rig";
 const WORKER_LOGICAL = "dev.impl";
@@ -109,7 +110,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
 
       expect(result).toMatchObject({ ok: false, code: "active_qitems", activeQitemIds: [pending.qitemId] });
       expect(!result.ok && result.error).toContain(WORKER_SEAT);
-      expect(rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(true);
+      expect(must(rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(true);
       expect(queueRepo.getById(pending.qitemId)).toMatchObject({ destinationSession: WORKER_SEAT, state: "pending" });
     });
 
@@ -128,7 +129,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
       const result = await lifecycle.removeNode(rig.id, WORKER_LOGICAL, { fallbackDestination: FALLBACK_SEAT });
 
       expect(result).toMatchObject({ ok: true, reroutedQitemIds: [pending.qitemId], fallbackDestination: FALLBACK_SEAT });
-      expect(rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(false);
+      expect(must(rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(false);
       expect(queueRepo.getById(pending.qitemId)).toMatchObject({
         destinationSession: FALLBACK_SEAT,
         state: "pending",
@@ -152,7 +153,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
       const result = await lifecycle.shrinkPod(rig.id, pod.id);
 
       expect(result).toMatchObject({ ok: false, code: "active_qitems", activeQitemIds: [pending.qitemId] });
-      expect(rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(true);
+      expect(must(rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(true);
       expect(queueRepo.getById(pending.qitemId)).toMatchObject({ destinationSession: WORKER_SEAT, state: "pending" });
     });
 
@@ -172,7 +173,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
       const result = await lifecycle.shrinkPod(rig.id, pod.id, { fallbackDestination: FALLBACK_SEAT });
 
       expect(result).toMatchObject({ ok: true, status: "ok", reroutedQitemIds: [pending.qitemId], fallbackDestination: FALLBACK_SEAT });
-      expect(rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(false);
+      expect(must(rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === mintLogicalId(WORKER_LOGICAL))).toBe(false);
       expect(queueRepo.getById(pending.qitemId)).toMatchObject({
         destinationSession: FALLBACK_SEAT,
         state: "pending",

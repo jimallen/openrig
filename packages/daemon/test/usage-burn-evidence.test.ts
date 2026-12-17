@@ -5,6 +5,7 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 const NOW = "2026-08-07T12:00:00.000Z";
 let db: Database;
 let store: SqliteUsageSamples;
@@ -26,12 +27,12 @@ it("does not fabricate a rate from one partial and one complete observation", ()
 });
 it("ignores a missing-counter sample instead of inventing a restart and subsequent burn", () => {
   sample("2026-08-07T10:00:00.000Z", 1000, 100); sample("2026-08-07T11:00:00.000Z", null, null); sample(NOW, 1100, 100);
-  const row = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]!;
+  const row = must(computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]);
   expect(row.tokensDelta).toBe(100); expect(row.resets).toBe(0); expect(row.samples).toBe(2); expect(row.tokensPerHour).toBe(50);
 });
 it("includes the exact snapshot endpoint but excludes future context observations", () => {
   sample("2026-08-07T10:00:00.000Z", 1000, 0); sample(NOW, 1100, 0); sample("2026-08-07T13:00:00.000Z", 101100, 0);
-  const row = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]!;
+  const row = must(computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]);
   expect(row.samples).toBe(2); expect(row.tokensDelta).toBe(100); expect(row.spanHours).toBe(2);
 });
 it("excludes future provider observations from the same reporting snapshot", () => {
@@ -39,6 +40,6 @@ it("excludes future provider observations from the same reporting snapshot", () 
   for (const [at, usedPercent] of [["2026-08-07T10:00:00.000Z", 10], [NOW, 20], ["2026-08-07T13:00:00.000Z", 90]] as const) {
     store.appendProviderWindowSample({ seatSession: "dev@fixture", window: "five_hour", usedPercent, resetsAt: null, asOf: at }, parseInstant(at));
   }
-  const row = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]!.windows[0]!;
+  const row = must(must(computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]).windows[0]);
   expect(row.usedPercentLast).toBe(20); expect(row.percentPerHour).toBe(5);
 });

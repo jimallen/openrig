@@ -41,6 +41,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const START = "\u001b[200~";
 const END = "\u001b[201~";
 const CSI8_END = "\u009b201~";
@@ -502,7 +503,7 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
     const { c, sidecars, ready } = core(runtime, clock);
     c.start();
     ready();
-    expect("pasteLeftover" in sidecars.at(-1)!).toBe(false);
+    expect("pasteLeftover" in must(sidecars.at(-1))).toBe(false);
     const before = sidecars.length;
     c.setPasteLeftover(true);
     expect(sidecars.length).toBe(before + 1);
@@ -511,7 +512,7 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
     c.tickAlive();
     expect(sidecars.at(-1)).toMatchObject({ pasteLeftover: true, aliveAt: iso(NOW + 60_000) });
     c.setPasteLeftover(false);
-    expect("pasteLeftover" in sidecars.at(-1)!).toBe(false);
+    expect("pasteLeftover" in must(sidecars.at(-1))).toBe(false);
     expect(sidecars.at(-1)).toMatchObject({ ready: true });
   });
 
@@ -524,7 +525,7 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
     expect(sidecars.at(-1)).toMatchObject({ pasteOpen: true, pasteLeftover: true });
     c.setPasteOpen(false);
     expect(sidecars.at(-1)).toMatchObject({ pasteLeftover: true });
-    expect("pasteOpen" in sidecars.at(-1)!).toBe(false);
+    expect("pasteOpen" in must(sidecars.at(-1))).toBe(false);
   });
 
   it("the child exiting drops it: the exited record is the last word and carries no flag", () => {
@@ -534,7 +535,7 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
     c.setPasteLeftover(true);
     c.handlePiExit(1);
     expect(sidecars.at(-1)).toMatchObject({ exited: { code: 1 } });
-    expect("pasteLeftover" in sidecars.at(-1)!).toBe(false);
+    expect("pasteLeftover" in must(sidecars.at(-1))).toBe(false);
   });
 
   it("before ready nothing is written, but the flag is kept for the first ready write", () => {

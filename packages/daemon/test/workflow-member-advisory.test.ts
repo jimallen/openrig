@@ -33,6 +33,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.6.FAC3 C2 — the FR-5 member-exists instantiate ADVISORY
 // (plan v1.1 §3 C2; PRD FR-5 ACs + BR-2). The engine bit (B) of the
@@ -334,7 +335,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     expect(result.entryOwnerSession).toBe("dev-typo1@acme-build");
     expect(result.entryQitemId).toBeTruthy();
     expect(result.advisories).toHaveLength(1);
-    const advisory = result.advisories[0]!;
+    const advisory = must(result.advisories[0]);
     expect(advisory).toContain('"dev-typo1@acme-build"');
     expect(advisory).toContain('"acme-build"');
     expect(advisory).toContain('step "build"');
@@ -426,7 +427,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
       createdBySession: "orch@acme-build",
     });
     expect(result.advisories).toHaveLength(1);
-    const advisory = result.advisories[0]!;
+    const advisory = must(result.advisories[0]);
     expect(advisory).toContain('"dev-typo2@acme-build"');
     expect(advisory).toContain('step "check"');
     expect(advisory).toContain('role "gatekeeper"');
@@ -441,7 +442,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
       createdBySession: "orch@acme-build",
     });
     expect(result.advisories).toHaveLength(1);
-    const advisory = result.advisories[0]!;
+    const advisory = must(result.advisories[0]);
     // Exactly one `step "audit" (role "gatekeeper")` clause — the
     // actor_role probe and the gate-target probe collapsed.
     const occurrences = advisory.split('step "audit" (role "gatekeeper")').length - 1;
@@ -457,7 +458,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
       createdBySession: "orch@acme-build",
     });
     expect(result.advisories).toHaveLength(1);
-    const advisory = result.advisories[0]!;
+    const advisory = must(result.advisories[0]);
     expect(advisory).toContain('step "build-one"');
     expect(advisory).toContain('step "build-two"');
   });

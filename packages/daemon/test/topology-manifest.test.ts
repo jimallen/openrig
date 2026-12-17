@@ -16,6 +16,7 @@ import {
   yamlTextHasTopLevelRigsList,
 } from "../src/domain/topology/topology-manifest.js";
 import { nodeTopologyManifestFiles } from "../src/adapters/node-topology-manifest-files.js";
+import { must } from "./helpers/must.js";
 
 const SRC = "/fixture/factory.rigtopology";
 
@@ -48,8 +49,8 @@ describe("topology-manifest — valid shapes", () => {
     if (res.ok) {
       expect(res.manifest.concurrency).toBe(2);
       expect(res.manifest.rigs.map((r) => r.source)).toEqual(["./orch.yaml", "./workers/rig.yaml", "specs/watch.yaml"]);
-      expect(res.manifest.rigs[1]!.host).toBe("vps-b");
-      expect(res.manifest.rigs[0]!.host).toBeUndefined();
+      expect(must(res.manifest.rigs[1]).host).toBe("vps-b");
+      expect(must(res.manifest.rigs[0]).host).toBeUndefined();
     }
   });
 
@@ -149,7 +150,7 @@ describe("topology-manifest — v0 source-form boundary (arch ruling 2026-07-05:
   it(".rigbundle entries reject naming the v0 boundary AND the direct single-rig rig-up workaround (stamped FR-1 wording)", () => {
     const res = validateTopologyManifest({ rigs: [{ source: "./workers.rigbundle" }] }, SRC);
     expect(res.ok).toBe(false);
-    const msg = errorsOf(res)[0]!;
+    const msg = must(errorsOf(res)[0]);
     expect(msg).toContain("rigs[0].source");
     expect(msg).toContain("SPEC PATHS ONLY");
     expect(msg).toContain("per-entry targetRoot");
@@ -159,7 +160,7 @@ describe("topology-manifest — v0 source-form boundary (arch ruling 2026-07-05:
   it("bare library/rig-name entries reject naming the deferral AND the rig-up-individually workaround", () => {
     const res = validateTopologyManifest({ rigs: [{ source: "orchestrator" }] }, SRC);
     expect(res.ok).toBe(false);
-    const msg = errorsOf(res)[0]!;
+    const msg = must(errorsOf(res)[0]);
     expect(msg).toContain("'orchestrator' is a bare library/rig name");
     expect(msg).toContain("SPEC PATHS ONLY");
     expect(msg).toContain("rig up orchestrator");
