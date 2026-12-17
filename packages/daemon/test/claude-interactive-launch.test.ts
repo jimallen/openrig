@@ -175,8 +175,8 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
             await adapter.resume(mintSessionName(name), "claude_id", token, dir, "floor", model, undefined, mintNodeId(name));
           } else {
             const adapter = new ClaudeCodeAdapter({ tmux: transport, seatLaunchEnvironment: helper,
-              fsOps: { readFile: () => { throw Error("no native files"); }, writeFile: () => {}, exists: () => false,
-                mkdirp: () => {}, copyFile: () => {}, readdir: () => [], homedir: dir },
+              fsOps: { readFile: () => { throw Error("no native files"); }, writeFile: () => { return; }, exists: () => false,
+                mkdirp: () => { return; }, copyFile: () => { return; }, readdir: () => [], homedir: dir },
               sessionIdFactory: () => "22222222-2222-4222-8222-222222222222" });
             Reflect.set(adapter, "verifyResumeLaunch", () => Promise.resolve({ ok: false, error: "native identity not assessed" }));
             await adapter.launchHarness(stubOf<NodeBinding>({ nodeId: mintNodeId(name), id: name, tmuxSession: mintSessionName(name), cwd: dir, model,

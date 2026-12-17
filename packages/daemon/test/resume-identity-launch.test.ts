@@ -73,7 +73,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
       resumeTokenCapturer: { captureCodexThreadId: () => Promise.resolve(undefined) },
-      readinessTimeoutMs: 50, sleep: async () => {},
+      readinessTimeoutMs: 50, sleep: async () => { await Promise.resolve(); },
     });
   }
 
@@ -214,7 +214,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
       resumeTokenCapturer: { captureCodexThreadId: () => Promise.resolve(undefined) },
-      readinessTimeoutMs: 50, sleep: async () => {},
+      readinessTimeoutMs: 50, sleep: async () => { await Promise.resolve(); },
     });
   }
 
@@ -269,7 +269,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
   });
 
   it("the successor's harness launch throwing", async () => {
-    const r = await failingHandover(() => {}, () => Promise.reject(new Error("synthetic harness launch failure")));
+    const r = await failingHandover(() => { return; }, () => Promise.reject(new Error("synthetic harness launch failure")));
     expect(typeof r.generation).toBe("string");
     expect(r.after).toBeNull();
   });
@@ -284,7 +284,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
   });
 
   it("control: a handover that commits leaves no launch in flight, and its held id is on the new row", async () => {
-    const r = await failingHandover(() => {});
+    const r = await failingHandover(() => { return; });
     expect(r.thrown).toBe("");
     expect(r.during).toBe(r.generation);
     expect(r.after).toBeNull();

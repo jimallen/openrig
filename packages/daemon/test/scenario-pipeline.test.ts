@@ -44,7 +44,7 @@ describe("loadScenarioFile", () => {
       deps: { seedRegression },
       daemon: scaffold => Promise.resolve({
         port: 9, baseUrl: "http://127.0.0.1:9", readEnv: scaffold.env,
-        sigterm: async () => {}, restart: async () => {},
+        sigterm: async () => { await Promise.resolve(); }, restart: async () => { await Promise.resolve(); },
         stop: () => { scaffold.cleanup(); return Promise.resolve(); },
       }),
     });
@@ -232,7 +232,7 @@ describe("D3 — env.scope_mission survives the WHOLE path into the shipped argv
         // a real ScenarioDaemon's readEnv carries the scaffold env (PATH included)
         readEnv: { PATH: process.env["PATH"] }, baseUrl: "http://127.0.0.1:1",
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-        sigterm: async () => {}, restart: async () => {}, stop: () => { scaffold.cleanup(); return Promise.resolve(); },
+        sigterm: async () => { await Promise.resolve(); }, restart: async () => { await Promise.resolve(); }, stop: () => { scaffold.cleanup(); return Promise.resolve(); },
       }));
       await runScenarioFile(scenarioPath, {
         rigBin: fakeRig,

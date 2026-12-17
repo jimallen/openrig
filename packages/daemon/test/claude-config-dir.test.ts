@@ -528,7 +528,7 @@ describe("a native fork across Claude homes is refused up front", () => {
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd: root, claudeConfigDir: cel });
     const typed: string[] = [];
     const tmux = partial<TmuxAdapter>({ sendShellCommand: (_s: string, cmd: string) => { typed.push(cmd); return Promise.resolve({ ok: true as const }); } });
-    const fsOps: ClaudeAdapterFsOps = { homedir: home, exists: fs.existsSync, mkdirp: () => {}, readFile: p => fs.readFileSync(p, "utf8"), writeFile: () => {}, copyFile: () => {}, readdir: p => fs.readdirSync(p) };
+    const fsOps: ClaudeAdapterFsOps = { homedir: home, exists: fs.existsSync, mkdirp: () => { return; }, readFile: p => fs.readFileSync(p, "utf8"), writeFile: () => { return; }, copyFile: () => { return; }, readdir: p => fs.readdirSync(p) };
     const saved = process.env["CLAUDE_CONFIG_DIR"];
     delete process.env["CLAUDE_CONFIG_DIR"];
     try {

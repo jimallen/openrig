@@ -45,8 +45,8 @@ function mockFs(): ClaudeAdapterFsOps {
       store[p] = c;
     },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
-    copyFile: () => {},
+    mkdirp: () => { return; },
+    copyFile: () => { return; },
     listFiles: () => [],
   };
 }
@@ -120,9 +120,9 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
   it("Codex native FORK carries the posture: OFF -s workspace-write / ON -s danger-full-access", async () => {
     const codexFs = stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>({
       readFile: () => { throw new Error("nf"); },
-      writeFile: () => {},
+      writeFile: () => { return; },
       exists: () => false,
-      mkdirp: () => {},
+      mkdirp: () => { return; },
       listFiles: () => [],
     });
     const forkOpts = { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id" as const, value: "parent-123" } };

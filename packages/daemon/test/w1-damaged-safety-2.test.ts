@@ -338,7 +338,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
     repo.attachTransport(transport);
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
 
     const tally = await repo.drainPendingWakeIntents();
     errors.mockRestore();
@@ -364,7 +364,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     await goodIntent(1);
     repo.attachTransport({ send() { return Promise.resolve({ ok: false, verified: false, error: "no tmux" }); } });
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const tally = await repo.drainPendingWakeIntents();
     errors.mockRestore();
     expect(tally.delivered).toBe(0);
@@ -587,7 +587,7 @@ describe("workflow readers", () => {
       db.prepare("UPDATE workflow_instances SET status = 'completed' WHERE instance_id = ?").run(good.instanceId);
       if (which === "packet") db.prepare("UPDATE queue_items SET chain_of_record = ? WHERE qitem_id = ?").run(NOT_JSON, badPacket);
       else db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?").run(NOT_JSON, bad.instanceId);
-      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const logged = vi.spyOn(console, "error").mockImplementation(() => { return; });
 
       let closed = -1;
       expect(() => { closed = runtime.reconcileStuckExceptions(); }).not.toThrow();
@@ -626,7 +626,7 @@ describe("workflow readers", () => {
       // The shape an older diagnostic writer left: no version, the only copy of the identity is the stored spec - which is damaged.
       db.prepare("UPDATE workflow_specs SET version = '', status = 'error', error_message = 'old parse error', spec_json = ? WHERE spec_id = ?").run(NOT_JSON, must(row).spec_id);
       unlinkSync(file);
-      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const logged = vi.spyOn(console, "error").mockImplementation(() => { return; });
 
       const result = scan();
 

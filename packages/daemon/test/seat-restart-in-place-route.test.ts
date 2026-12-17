@@ -41,7 +41,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   });
 
   it("the production Codex adapter satisfies the in-place surface; a non-Codex seat is refused 409", async () => {
-    const codex = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
+    const codex = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } } });
     expect(typeof codex.buildResumeCommand).toBe("function");
     expect(typeof codex.verifyResumeInPane).toBe("function");
     const { post } = app("claude-code", { codex });
@@ -49,7 +49,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   });
 
   it("verify with nothing restarted is a 409 refusal", async () => {
-    const codex = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
+    const codex = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } } });
     const { post } = app("codex", { codex });
     expect(await post("restart-verify", { expectAccount: "me@example.com" })).toMatchObject({ status: 409, body: { code: "no_restart_recorded" } });
   });

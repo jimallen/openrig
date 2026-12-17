@@ -97,7 +97,7 @@ async function reconcileCommand(claudeCommand: string, expectedToken = TOKEN): P
   let recorded: { verdict: string; reason: string | null } | undefined;
   const seatWriter = stubOf<SeatWriter>({
     recordIdentityVerdict: (_seat, identity) => { recorded = identity; return { kind: "done" }; },
-    keepIdentityVerdictsOnly: () => {},
+    keepIdentityVerdictsOnly: () => { return; },
   });
   const tmux: Pick<TmuxAdapter, "listSessions" | "getPanePid" | "getPaneCommand"> = {
     listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "build-arch@openrig" })])),
@@ -893,7 +893,7 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
         configDir: f.claudeConfigDir,
         executable: "claude",
         command: (args: readonly string[]) => `claude ${args.join(" ")}`,
-        assertCurrent: () => {},
+        assertCurrent: () => { return; },
       }));
       const managed = stubOf<ClaudeManagedLaunch>({
         seatConfigDir: () => f.claudeConfigDir,
@@ -950,7 +950,7 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
         configDir: f.claudeConfigDir,
         executable: "claude",
         command: (args: readonly string[]) => `claude ${args.join(" ")}`,
-        assertCurrent: () => {},
+        assertCurrent: () => { return; },
       }));
       const prepareCodeModeSpy = vi.fn(() => []);
       const managed = stubOf<ClaudeManagedLaunch>({

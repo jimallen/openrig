@@ -248,7 +248,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-workflow-exception-composition.ts", text: "Stuck exception: Queue items must share the exception database connection",
     act: (db, other) => composeEnsureStuckExceptionItem(partial<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Wake ladder: Queue items must share the ladder database connection",
-    act: async (db, other) => { const result = await composeRunWakeLadderTick({ db, queueRepo: on(other).queueRepo, log: () => {} }); if (result.outcome === "failed") throw new Error(result.error); } },
+    act: async (db, other) => { const result = await composeRunWakeLadderTick({ db, queueRepo: on(other).queueRepo, log: () => { return; } }); if (result.outcome === "failed") throw new Error(result.error); } },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
     act: (db, other) => composeQueueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
@@ -312,7 +312,7 @@ const ROWS: Row[] = [
   })),
   { site: "adapters/sqlite-seat-handover-persistence.ts", text: "SeatHandoverService: occupantInvalidator must share the same db handle",
     act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({
-      ...on(db), occupantInvalidator: new DefaultOccupantInvalidator({ enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: occupantInvalidatorWatchdog(on(other).watchdogJobs) }),
+      ...on(db), occupantInvalidator: new DefaultOccupantInvalidator({ enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } }, watchdog: occupantInvalidatorWatchdog(on(other).watchdogJobs) }),
     })) },
   { site: "adapters/sqlite-seat-reader.ts", text: "SqliteSeatReader: session records must share the database connection",
     act: (db, other) => new SqliteSeatReader(db, on(other).sessionRecords) },
@@ -674,7 +674,7 @@ const ROWS: Row[] = [
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const sessionTransport = composeSessionTransport(on(db).composedRigRepo, { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(), tmuxAdapter: tmux,
-        sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
+        sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => { await Promise.resolve(); } });
       return createApp({ ...createTestApp(db, { tmux }).appDependencies, sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },  // workspaces-pocg.9.11: a seat-message lane and a queued-message reader on another connection from the outbox (route behaviour at base:
   // create-app-message-lane-outbox-connection.test.ts).

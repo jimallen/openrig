@@ -1200,7 +1200,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 383);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 413);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1668,6 +1668,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_76_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.76 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_187_files = [
+    "packages/daemon/test/d3a7-schema-version-reporting.test.ts",
+    "packages/daemon/test/delivery-rules-engine.test.ts",
+    "packages/daemon/test/hc-client.test.ts",
+    "packages/daemon/test/hc-host.real.test.ts",
+    "packages/daemon/test/hc-input.test.ts",
+    "packages/daemon/test/of90-runner-usage-chunks.test.ts",
+    "packages/daemon/test/pi-activity-generation.test.ts",
+    "packages/daemon/test/pi-session-identity-generation.test.ts",
+    "packages/daemon/test/resume-identity-launch.test.ts",
+    "packages/daemon/test/s01-p2-capture-observer.test.ts",
+    "packages/daemon/test/same-connection-guards-census.test.ts",
+    "packages/daemon/test/scenario-pipeline.test.ts",
+    "packages/daemon/test/seat-launch-environment.test.ts",
+    "packages/daemon/test/seat-restart-in-place-native.test.ts",
+    "packages/daemon/test/seat-restart-in-place-route.test.ts",
+    "packages/daemon/test/simulator-lifecycle.test.ts",
+    "packages/daemon/test/tmux-argv-legacy-equivalence.test.ts",
+    "packages/daemon/test/w1-damaged-safety-2.test.ts",
+    "packages/daemon/test/xzle-urgent-past-attempted-head.test.ts",
+    "packages/daemon/test/yolo-mode.test.ts",
+    "packages/daemon/test/activity-hook-rip-proof.test.ts",
+    "packages/daemon/test/adapter-plugin-projection.test.ts",
+    "packages/daemon/test/attention-aggregate-route.test.ts",
+    "packages/daemon/test/claude-bootstrap-config-home.test.ts",
+    "packages/daemon/test/claude-config-dir.test.ts",
+    "packages/daemon/test/claude-interactive-launch.test.ts",
+    "packages/daemon/test/claude-launch-identity-contract.test.ts",
+    "packages/daemon/test/claude-lsp-wrapper.test.ts",
+    "packages/daemon/test/claude-managed-block-destination.test.ts",
+    "packages/daemon/test/codex-activity-hooks.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_187_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.187 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

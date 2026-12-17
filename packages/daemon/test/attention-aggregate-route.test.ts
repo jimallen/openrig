@@ -53,10 +53,10 @@ async function makeApp(opts: { subscriptions?: { hostId: string; enabled: boolea
     return origListAttention(query);
   });
   const store = new SettingsStore(
-    { path: "/dev/null", read: () => ({ ok: false, problem: "missing", message: "missing" }), exists: () => false, write: () => {}, remove: () => {} },
+    { path: "/dev/null", read: () => ({ ok: false, problem: "missing", message: "missing" }), exists: () => false, write: () => { return; }, remove: () => { return; } },
     "/tmp/attention-aggregate-route-test",
     {},
-    { warn: () => {} },
+    { warn: () => { return; } },
   );
   vi.spyOn(store, "listFeedHostSubscriptions").mockImplementation(() => opts.subscriptions ?? []);
   const app = new Hono();

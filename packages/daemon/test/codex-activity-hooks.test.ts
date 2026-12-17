@@ -20,7 +20,7 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
@@ -127,7 +127,7 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
 
   it("fail-safe: skips writing + warns when the relay asset is missing", () => {
     const fs = mockCodexFs({}); // RELAY not present in the store
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "error").mockImplementation(() => { return; });
     makeAdapter(fs, RELAY).ensureCodexActivityHooks();
     expect(fs._store[CONFIG]).toBeUndefined();
     expect(warn).toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
 
   it("no-ops silently when no activityRelayPath is configured", () => {
     const fs = mockCodexFs({});
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "error").mockImplementation(() => { return; });
     // construct WITHOUT activityRelayPath (not via the default-param helper)
     new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs }).ensureCodexActivityHooks();
     expect(fs._store[CONFIG]).toBeUndefined();
