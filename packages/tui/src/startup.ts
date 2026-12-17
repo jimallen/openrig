@@ -202,7 +202,7 @@ export class StartupController {
     }
     const rig = s.rig;
     const seat = rig?.seats[s.selected];
-    if (s.page === "seats" && key === "t" && rig && rig.seats.some((seat) => seat.observed.state === "transport_unavailable")) {
+    if (s.page === "seats" && key === "t" && rig?.seats.some((seat) => seat.observed.state === "transport_unavailable")) {
       await this.run(async () => {
         s.notice = "Starting the terminal service only…"; this.changed();
         await this.deps.client.forAction().startupRequest("/terminal", {});

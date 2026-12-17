@@ -289,7 +289,7 @@ function wildmatchPathname(pattern: string, text: string): boolean {
       if (pc === 0x5b /* '[' */) {
         if (tc === 0x2f) return false;
         const br = matchBracket(pattern, p, tc);
-        if (!br || !br.matched) return false;
+        if (!br?.matched) return false;
         p = br.nextPatternIndex;
         t++;
         continue;

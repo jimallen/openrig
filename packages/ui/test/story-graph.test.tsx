@@ -126,7 +126,7 @@ describe("StoryGraph", () => {
     fireEvent.click(getByTestId("story-open-full"));
     expect(setSelection).toHaveBeenCalledTimes(1);
     const arg = setSelection.mock.calls[0]?.[0];
-    if (!arg || arg.type !== "qitem") throw new Error("Expected qitem drawer selection");
+    if (arg?.type !== "qitem") throw new Error("Expected qitem drawer selection");
     expect(arg.type).toBe("qitem");
     expect(arg.data.fullDetail).toBe(true);
     expect(arg.data.chain).toContain("root-q");

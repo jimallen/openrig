@@ -260,7 +260,7 @@ export function codexServerWritableRoots(args: readonly string[]): string[] | nu
   let value: string | undefined;
   for (let i = 0; i < args.length - 1; i += 1) {
     const next = args[i + 1];
-    if ((args[i] === "-c" || args[i] === "--config") && next !== undefined && next.startsWith(prefix)) value = next.slice(prefix.length);
+    if ((args[i] === "-c" || args[i] === "--config") && next?.startsWith(prefix)) value = next.slice(prefix.length);
   }
   if (value === undefined) return [];
   try {

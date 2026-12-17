@@ -88,7 +88,7 @@ export function splitMarkedBlock(block: string): { text: string; markers: SeatMa
   let end = lines.length;
   while (end > 0) {
     const line = lines[end - 1];
-    if (line === undefined || line.trim() !== "") break;
+    if (line?.trim() !== "") break;
     end -= 1;
   }
   const markers: SeatMarker[] = [];
@@ -106,7 +106,7 @@ export function splitMarkedBlock(block: string): { text: string; markers: SeatMa
   if (markers.length === 0) return { text: block, markers };
   while (start > 0) {
     const line = lines[start - 1];
-    if (line === undefined || line.trim() !== "") break;
+    if (line?.trim() !== "") break;
     start -= 1;
   }
   return { text: lines.slice(0, start).join("\n"), markers };

@@ -140,7 +140,7 @@ export function bracketedPasteOn(painted: string): boolean {
   let on = false;
   for (const match of painted.matchAll(BRACKETED_PASTE_MODE)) {
     const modes = match[1];
-    if (modes !== undefined && modes.split(";").includes("2004")) on = match[2] === "h";
+    if (modes?.split(";").includes("2004")) on = match[2] === "h";
   }
   return on;
 }

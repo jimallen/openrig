@@ -187,7 +187,7 @@ export class SqliteQueueItems implements QueueItems {
         SELECT *, (SELECT text_rows FROM floor) AS __created_text_rows FROM candidates
         ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as (QueueItemRow & { __created_text_rows: number })[];
       const firstRow = rows[0];
-      const missable = firstRow !== undefined && firstRow.__created_text_rows === n
+      const missable = firstRow?.__created_text_rows === n
         && rows.filter((row) => storedInstantMs(row.ts_created) !== null).length < n;
       return missable ? full(clauses, n) : rows;
     };
@@ -677,7 +677,7 @@ export class SqliteQueueItems implements QueueItems {
        WHERE ${where} AND (ts_updated >= (SELECT day FROM floor) OR ts_updated < '0') ${order}`)
       .all({ like, limit }) as { destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null; text_rows: number }[];
     const firstBounded = bounded[0];
-    const missable = firstBounded !== undefined && firstBounded.text_rows === limit
+    const missable = firstBounded?.text_rows === limit
       && bounded.filter(row => storedInstantMs(row.ts_updated) !== null).length < limit;
     const rows = missable
       ? this.db.prepare(`SELECT destination_session, state, ts_updated, blocked_on FROM queue_items WHERE ${where} ${order}`)

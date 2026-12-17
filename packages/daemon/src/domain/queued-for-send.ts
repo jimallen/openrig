@@ -24,7 +24,7 @@ export function describeNativeQueuedHead(
   head: { readonly id: string; readonly pauseReason: MessagePauseReason | null; readonly acceptedAt: Instant | null } | null | undefined,
   nowMs: number,
 ): NativeQueuedHead | null {
-  if (!head || head.pauseReason !== "native_queued" || head.acceptedAt === null) return null;
+  if (head?.pauseReason !== "native_queued" || head.acceptedAt === null) return null;
   const acceptedMs = Date.parse(head.acceptedAt);
   if (!Number.isFinite(acceptedMs)) return null;
   const ageMs = Math.max(0, nowMs - acceptedMs);

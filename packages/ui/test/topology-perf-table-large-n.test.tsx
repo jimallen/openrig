@@ -160,7 +160,7 @@ describe("TopologyTableView large-N smoke (bug-fix slice topology-perf)", () => 
     const rigIdxSet = new Set(
       nodeCalls.map((u) => {
         const match = NODES_RE.exec(u);
-        if (!match || match[1] === undefined) throw new Error(`Expected node URL match for ${u}`);
+        if (match?.[1] === undefined) throw new Error(`Expected node URL match for ${u}`);
         return match[1];
       }),
     );

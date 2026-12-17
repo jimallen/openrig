@@ -340,7 +340,7 @@ function controlledTree(
       // workspaces-zaev5 (Rule A): skip ONLY the verified link-free Homebrew prefix's own `.git`,
       // continuing upward so any enclosing `.git` above it or nested `.git` below it is still refused.
       const linkFreeId = homebrewRoots && homebrewRoots.ids.size > 0 ? linkFreeDirectoryIdentity(d, io) : null;
-      const isVerifiedHomebrewRoot = linkFreeId !== null && homebrewRoots !== undefined && homebrewRoots.ids.has(linkFreeId);
+      const isVerifiedHomebrewRoot = linkFreeId !== null && (homebrewRoots?.ids.has(linkFreeId) ?? false);
       if (!isVerifiedHomebrewRoot) return `the git work tree ${d}`;
     }
     const up = nodePath.dirname(d);

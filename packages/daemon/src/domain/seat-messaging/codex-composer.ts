@@ -155,7 +155,7 @@ export function readComposer(snapshot: ComposerSnapshot): ComposerRead {
   let end = lines.length;
   for (let i = lines.length - 1; i > prompt.index; i -= 1) {
     const line = lines[i];
-    if (line !== undefined && line.includes(" · ")) { end = i; break; }
+    if (line?.includes(" · ")) { end = i; break; }
   }
   // The glyph, then the one space Codex draws after it, which the core trims from a bare prompt.
   const glyphMatch = PROMPT_GLYPH.exec(prompt.line);

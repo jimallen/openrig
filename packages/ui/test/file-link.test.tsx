@@ -100,7 +100,7 @@ describe("FileLink primitive", () => {
     const firstCall = setSelection.mock.calls[0];
     if (!firstCall) throw new Error("Expected setSelection to be called");
     const call = firstCall[0];
-    if (!call || call.type !== "file") throw new Error("Expected file drawer selection");
+    if (call?.type !== "file") throw new Error("Expected file drawer selection");
     expect(call.data.kind).toBeUndefined();
     expect(call.data.path).toBe("cover.jpg");
   });

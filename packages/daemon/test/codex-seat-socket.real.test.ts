@@ -42,7 +42,7 @@ function appServers(sock: string): number[] {
   const out = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8" });
   return out.split("\n").flatMap((line) => {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (!m || m[1] === undefined || m[2] === undefined) return [];
+    if (m?.[1] === undefined || m[2] === undefined) return [];
     const cmd = m[2];
     return cmd.includes("app-server") && cmd.includes(sock) && !cmd.includes("/bin/sh -c") ? [Number(m[1])] : [];
   });

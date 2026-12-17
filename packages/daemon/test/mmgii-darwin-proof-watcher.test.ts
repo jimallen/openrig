@@ -141,7 +141,7 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     // Negative control: creating a file inside a symlinked directory is not descended
     fs.writeFileSync(path.join(linkedDir, "inside.yaml"), "x: 1\n");
     await new Promise((r) => setTimeout(r, 350));
-    expect(seen.some((f) => f !== null && f.includes("inside.yaml"))).toBe(false);
+    expect(seen.some((f) => f?.includes("inside.yaml"))).toBe(false);
     seen.length = 0;
 
     // Positive control 1: editing symlink target file fires for link.yaml

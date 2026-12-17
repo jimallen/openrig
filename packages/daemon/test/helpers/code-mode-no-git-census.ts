@@ -76,7 +76,8 @@ interface ModuleExports {
 
 function bindingEquals(a: BindingValue | undefined, b: BindingValue | undefined): boolean {
   if (a === b) return true;
-  if (!a || !b || a.kind !== b.kind) return false;
+  if (!a || !b) return false;
+  if (a.kind !== b.kind) return false;
   switch (a.kind) {
     case "cp_spawn":
       return b.kind === "cp_spawn" && a.spawnName === b.spawnName;

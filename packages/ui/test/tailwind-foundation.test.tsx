@@ -95,7 +95,7 @@ describe("Tailwind Foundation", () => {
     const config = readFileSync(resolve(__dirname, "../tailwind.config.ts"), "utf-8");
 
     const radiusMatch = /borderRadius:\s*\{([^}]+)\}/.exec(config);
-    if (!radiusMatch || radiusMatch[1] === undefined) {
+    if (radiusMatch?.[1] === undefined) {
       throw new Error("Expected borderRadius block in tailwind.config.ts");
     }
 

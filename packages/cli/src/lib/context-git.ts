@@ -113,7 +113,7 @@ function readSelection(target: string): Selection {
   const parsed: unknown = JSON.parse(readFileSync(join(target, RECEIPT), "utf8"));
   const value = (typeof parsed === "object" && parsed !== null ? parsed : null) as Partial<Selection> | null;
   if (
-    !value || value.format !== 1
+    value?.format !== 1
     || typeof value.libraryRoot !== "string" || !isAbsolute(value.libraryRoot)
     || typeof value.checkout !== "string" || !isAbsolute(value.checkout)
     || typeof value.pack !== "string"
