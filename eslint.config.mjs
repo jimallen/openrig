@@ -5321,6 +5321,17 @@ export const NO_UNNECESSARY_TYPE_PARAMETERS_FILES = [
   "packages/daemon/test/context-pack-default-work-context-parity.test.ts",
   "packages/daemon/test/control-plane-json-generator.test.ts",
   "packages/daemon/test/edg-phase3-artery-scenarios.test.ts",
+  "packages/daemon/test/packages-routes.test.ts",
+  "packages/daemon/test/precompact-hook.test.ts",
+  "packages/daemon/test/prompt-answer-delivery.test.ts",
+  "packages/daemon/test/seat-handover-pump.real.test.ts",
+  "packages/daemon/test/seat-message-supersede.test.ts",
+  "packages/daemon/test/session-records-register.test.ts",
+  "packages/daemon/test/slack-long-human-ask.test.ts",
+  "packages/daemon/test/startup-pump.real.test.ts",
+  "packages/daemon/test/startup-wiring-pins.test.ts",
+  "packages/tui/src/observe/view-digest.ts",
+  "packages/tui/test/helpers/served-seat-status.ts",
 ];
 
 export default defineConfig(

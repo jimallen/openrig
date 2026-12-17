@@ -107,12 +107,12 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
       if (existsSync(join(dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(dir, "child-failed"), "utf8").slice(0, 1500)}`);
       return JSON.parse(must(lines("hop.log").find((x) => x.startsWith("result "))).slice("result ".length)) as Record<string, unknown>;
     };
-    const query = <T>(sql: string): T => { const h = createDb(db); try { return h.prepare(sql).all() as T; } finally { h.close(); } };
+    const query = (sql: string): Record<string, unknown>[] => { const h = createDb(db); try { return h.prepare(sql).all() as Record<string, unknown>[]; } finally { h.close(); } };
     return { tenure, result, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };
   }
 
   type Row = Record<string, unknown>;
-  const startupRows = (f: Awaited<ReturnType<typeof fixture>>) => f.query<Row[]>("SELECT * FROM outbox_entries WHERE sender_session = 'startup@system' ORDER BY rowid");
+  const startupRows = (f: Awaited<ReturnType<typeof fixture>>): Row[] => f.query("SELECT * FROM outbox_entries WHERE sender_session = 'startup@system' ORDER BY rowid");
 
   it("two files and a queued message arrive file, file, message, each by the seat's gate, bound to the occupant", async () => {
     const f = await fixture({ gate: "gate", queued: "queued-1" });
