@@ -2236,4 +2236,24 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
       else delete process.env["OPENRIG_URL"];
     }
   });
+
+  it("oi4t.23.466: getDaemonStatus with malformed daemon.json missing pid and no shutdown receipt does not crash in receiptMatchesState", async () => {
+    const savedUrl = process.env["OPENRIG_URL"];
+    delete process.env["OPENRIG_URL"];
+    try {
+      const deps = mockDeps({
+        exists: vi.fn((p: string) => p.endsWith("daemon.json")),
+        readFile: vi.fn((p: string) => (
+          p.endsWith("daemon.json")
+            ? JSON.stringify({ port: 7331, startedAt: "2026-01-01T00:00:00.000Z" })
+            : null
+        )),
+        isProcessAlive: vi.fn(() => false),
+      });
+      const status = await getDaemonStatus(deps);
+      expect(status.state).toBe("stale");
+    } finally {
+      if (savedUrl !== undefined) process.env["OPENRIG_URL"] = savedUrl;
+    }
+  });
 });
