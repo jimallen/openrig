@@ -2,9 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { backOffQueueWait, refreshQueueWaits } from "../src/domain/queue/queue-wait-backoff.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import type { QueueEventJournal, QueuePorts } from "../src/domain/queue-ports.js";
-import { qitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { UNAVAILABLE_PROOF_FS } from "../src/domain/proof/ports.js";
 
@@ -36,12 +33,4 @@ it("reads proof at the wait interval, not a millisecond before", () => {
   expect(exists).not.toHaveBeenCalled();
   refreshQueueWaits(wakes, transitions, jobs, undefined, false, proofFs, () => start + 30_000);
   expect(exists).toHaveBeenCalled();
-});
-
-it("records a nudge attempt at the injected time", () => {
-  const recordNudgeAttempt = vi.fn<QueuePorts["items"]["recordNudgeAttempt"]>();
-  const ports = stubOf<QueuePorts>({ items: stubOf<QueuePorts["items"]>({ recordNudgeAttempt }) });
-  const repo = new QueueRepository(stubOf<QueueEventJournal>({}), ports, { now: () => Date.parse("2001-02-03T00:00:00.000Z") });
-  repo.recordNudgeAttempt(qitemId("qitem-one"), "verified");
-  expect(recordNudgeAttempt.mock.calls[0]?.[1]).toBe("2001-02-03T00:00:00.000Z");
 });

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -700,6 +700,14 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
         "const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));",
       ),
     ).toEqual(["synthetic-fixture.mjs:1"]);
+  });
+
+  it("records a nudge attempt at the injected time", () => {
+    const rig = makeInMemoryQueueRig();
+    const record = vi.spyOn(rig.ports.items, "recordNudgeAttempt");
+    const repo = new QueueRepository(rig.journal, rig.ports, { now: () => Date.parse("2001-02-03T00:00:00.000Z") });
+    repo.recordNudgeAttempt(mintQitemId("qitem-one"), "verified");
+    expect(record.mock.calls[0]?.[1]).toBe("2001-02-03T00:00:00.000Z");
   });
 
   it("Pure in-memory QueueRepository runs create, update, recordForeignWakeReturn, and create savepoint isolation without SQLite or EventBus", async () => {

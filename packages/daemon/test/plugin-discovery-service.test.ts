@@ -109,7 +109,9 @@ describe("PluginDiscoveryService", () => {
       writeHookManifest(core, "claude", "Stop", 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/refocus.cjs"');
       writeHookManifest(lab, "claude", "Stop", 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/refocus.cjs"');
       const writeExclusive = vi.fn((path: string, content: string, mode: number) => { nodePluginDiscoveryFiles.writeExclusive(path, content, mode); });
-      new PluginDiscoveryService({ ...dirs, files: { ...nodePluginDiscoveryFiles, writeExclusive }, guardedRead: nodeGuardedReadOps, processIdentity: { pid: 4321, now: () => 1000 } });
+      new PluginDiscoveryService({ openrigPluginsDir: dirs.openrigPluginsDir, claudeCacheDir: dirs.claudeCacheDir,
+        codexCacheDir: dirs.codexCacheDir, specLibraryDir: dirs.specLibraryDir,
+        files: { ...nodePluginDiscoveryFiles, writeExclusive }, guardedRead: nodeGuardedReadOps, processIdentity: { pid: 4321, now: () => 1000 } });
       expect(writeExclusive).toHaveBeenCalledTimes(2);
       for (const [path] of writeExclusive.mock.calls) expect(path).toContain(".openrig-migration-4321-1000.tmp");
     });

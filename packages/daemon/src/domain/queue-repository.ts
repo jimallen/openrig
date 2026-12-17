@@ -739,6 +739,12 @@ export interface QueueRepositoryOptions {
   sourceWorkspaces?: SourceWorkspaces | undefined;
 }
 
+/** Domain construction requires a clock; composition may supply its real-clock default. */
+export interface QueueRepositoryDomainOptions extends QueueRepositoryOptions {
+  now: () => number;
+  settings?: SettingsReader;
+}
+
 export class QueueRepository {
   private readonly queuePorts: QueuePorts;
   private readonly transitions: QueueTransitions;
@@ -804,7 +810,7 @@ export class QueueRepository {
     events: QueueEventJournal,
     /** The Queue aggregate's persistence and unit-of-work ports (pocg.9.10 Q1 / U11 Slice 2). */
     queuePorts: QueuePorts,
-    opts: QueueRepositoryOptions & { now: () => number },
+    opts: QueueRepositoryDomainOptions,
   ) {
     this.queuePorts = queuePorts;
     this.now = opts.now;
