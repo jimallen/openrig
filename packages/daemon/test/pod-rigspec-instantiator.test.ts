@@ -1701,7 +1701,7 @@ state: 2-named
     }
     // Rig + sessions PRESERVED — the operator can list them via rig ps.
     expect(rigRepo.listRigs()).toHaveLength(1);
-    if (!result.ok && result.code === "attention_required") {
+    if (!result.ok) {
       const fullRig = rigRepo.getRig(result.rigId);
       expect(fullRig).not.toBeNull();
       expect(must(fullRig).nodes.length).toBe(2);

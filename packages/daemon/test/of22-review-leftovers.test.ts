@@ -97,6 +97,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
 describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
   let scratch: string;
   let db: Database.Database;
+  let openDb: Database.Database | undefined;
   let deps: Awaited<ReturnType<typeof createDaemon>>["deps"];
   let stopMonitor: (() => void) | undefined;
   const saved: Record<string, string | undefined> = {};
@@ -113,14 +114,15 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
       tmuxExec: () => Promise.resolve(""),
       dbPath: process.env["OPENRIG_DB"],
     });
-    db = result.db;
+    openDb = result.db;
+    db = openDb;
     deps = result.deps;
     stopMonitor = () => deps.modelDivergenceMonitor?.stop();
   }, 60000);
 
   afterAll(() => {
     stopMonitor?.();
-    db?.close();
+    openDb?.close();
     restoreDaemonFixtureEnvironment(new Map(Object.entries(saved)));
     fs.rmSync(scratch, { recursive: true, force: true });
   });

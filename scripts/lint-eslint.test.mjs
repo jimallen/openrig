@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 454);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 484);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1187,6 +1187,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_211_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.211 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_87_files = [
+    "packages/daemon/test/helpers/scenario-schema.ts",
+    "packages/daemon/test/helpers/wait-timeout.ts",
+    "packages/daemon/test/herdr-app-provider.real.test.ts",
+    "packages/daemon/test/host-memory-kill-hermetic-census.test.ts",
+    "packages/daemon/test/host-wiring-census.test.ts",
+    "packages/daemon/test/hosts-registry-path-census.test.ts",
+    "packages/daemon/test/image-capturer-unused-deps-census.test.ts",
+    "packages/daemon/test/keep-capture-on-kill-failure.test.ts",
+    "packages/daemon/test/kernel-provisioning.test.ts",
+    "packages/daemon/test/lwpv-busy-grace.test.ts",
+    "packages/daemon/test/lwpv-lock-pruning.test.ts",
+    "packages/daemon/test/message-pump-crash.real.test.ts",
+    "packages/daemon/test/mission-control-read-layer-no-db-census.test.ts",
+    "packages/daemon/test/node-launcher-u12d-contract-census.test.ts",
+    "packages/daemon/test/non-interruptive.test.ts",
+    "packages/daemon/test/of22-review-leftovers.test.ts",
+    "packages/daemon/test/pi-activity-generation.test.ts",
+    "packages/daemon/test/pi-runner-hostile-error.real.test.ts",
+    "packages/daemon/test/pi-shell-launch-native.test.ts",
+    "packages/daemon/test/plugins-routes.test.ts",
+    "packages/daemon/test/pocg27-slice1-time-values.test.ts",
+    "packages/daemon/test/pocg27-slice4b-time-values.test.ts",
+    "packages/daemon/test/pod-rigspec-instantiator.test.ts",
+    "packages/daemon/test/progress-review-done-coherence.test.ts",
+    "packages/daemon/test/prompt-answer-delivery.test.ts",
+    "packages/daemon/test/proof-judgments.test.ts",
+    "packages/daemon/test/public-world-pack.test.ts",
+    "packages/daemon/test/queue-cross-host-br1.test.ts",
+    "packages/daemon/test/queue-cross-host-target-repo.test.ts",
+    "packages/daemon/test/queue-list-compact.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_87_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.87 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -84,11 +84,10 @@ function analyzeDaemonSpawner(file: string): {
     return { rel, entrypointLiteral: false, spawnCalls: 0, setsKillOff: false };
   }
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  let entrypointLiteral = false;
-  let spawnCalls = 0;
+  const state = { entrypointLiteral: false, spawnCalls: 0 };
   const visit = (node: ts.Node): void => {
     if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && namesDaemonEntrypoint(node.text, pkg)) {
-      entrypointLiteral = true;
+      state.entrypointLiteral = true;
     }
     if (ts.isCallExpression(node)) {
       const callee = ts.isIdentifier(node.expression)
@@ -96,12 +95,12 @@ function analyzeDaemonSpawner(file: string): {
         : ts.isPropertyAccessExpression(node.expression)
           ? node.expression.name.text
           : "";
-      if (SPAWN_CALLEES.has(callee)) spawnCalls += 1;
+      if (SPAWN_CALLEES.has(callee)) state.spawnCalls += 1;
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return { rel, entrypointLiteral, spawnCalls, setsKillOff: entrypointLiteral && spawnCalls > 0 ? setsKillOffSwitch(text) : false };
+  return { rel, entrypointLiteral: state.entrypointLiteral, spawnCalls: state.spawnCalls, setsKillOff: state.entrypointLiteral && state.spawnCalls > 0 ? setsKillOffSwitch(text) : false };
 }
 
 /** Files that name a daemon entrypoint + call spawn, where no real unpinned daemon starts with kill authority. */

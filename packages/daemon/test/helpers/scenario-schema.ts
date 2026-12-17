@@ -330,12 +330,12 @@ function validateEnvStepCrossRequirements(
   push: (code: ValidationErrorCode, message: string, path: string) => void,
 ): void {
   const surfacesRead: Set<string> = new Set();
-  let drivesTui = false;
+  const state = { drivesTui: false };
   steps.forEach((step) => {
     if (!isPlainObject(step)) return;
     const ex = step["expect"];
     if (isPlainObject(ex) && typeof ex["surface"] === "string") surfacesRead.add(ex["surface"]);
-    if ("tui" in step) drivesTui = true;
+    if ("tui" in step) state.drivesTui = true;
   });
 
   if (surfacesRead.has("scope")) {
@@ -348,7 +348,7 @@ function validateEnvStepCrossRequirements(
       );
     }
   }
-  if ((surfacesRead.has("tui_socket") || surfacesRead.has("tui_view") || drivesTui) && env?.["tui"] !== true) {
+  if ((surfacesRead.has("tui_socket") || surfacesRead.has("tui_view") || state.drivesTui) && env?.["tui"] !== true) {
     push(
       "TUI_NOT_DECLARED",
       "env.tui: true is required when any step expects the tui_socket or tui_view surface, or runs the tui action — the control socket exists only inside the TUI the pipeline provisions on opt-in",

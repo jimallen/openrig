@@ -43,10 +43,12 @@ const atParts = (s: string): number => s.split("@").length - 1;
 
 describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier after a full cross-host walk", () => {
   let db: Database.Database;
-  afterEach(() => db?.close());
+  let openDb: Database.Database | undefined;
+  afterEach(() => { openDb?.close(); openDb = undefined; });
 
   it("session carriers stay ≤2-part everywhere; closure_target alone carries the host-qualified successor key on cross-host closes", async () => {
-    db = createDb();
+    openDb = createDb();
+    db = openDb;
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const repo = composeQueueRepository(db, bus, { validateRig: () => true });

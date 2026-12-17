@@ -204,7 +204,7 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
     expect(item).not.toHaveProperty("chainOfRecord");
     expect(item).not.toHaveProperty("humanQuestions");
     expect(item.fieldsElided).toEqual(["body", "evidenceRef", "humanDetail", "waiting", "chainOfRecord", "replyTo", "humanQuestions", "humanAnswers"]);
-    for (const field of item.fieldsElided ?? []) expect(item).not.toHaveProperty(field);
+    for (const field of item.fieldsElided) expect(item).not.toHaveProperty(field);
   });
 
   it("distinguishes a genuinely empty full item from an elided compact item", () => {

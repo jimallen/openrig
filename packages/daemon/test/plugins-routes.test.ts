@@ -259,7 +259,7 @@ describe("plugins HTTP routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json() as {
         entry: { name: string };
-        claudeManifest: { name: string };
+        claudeManifest?: { name: string };
         skills: { name: string }[];
         hooks: { runtime: string; events: string[] }[];
       };

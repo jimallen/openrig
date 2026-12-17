@@ -26,8 +26,9 @@ const ESC = "\u001b";
 
 describe.skipIf(!findHc())("a hostile error line does not break the Pi runner's pane, through a private hc core", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); });
-  afterAll(() => { scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   /** Run the runner as terminal `name` until it ends and return what the pane holds (screen and history, trailing blanks dropped). */
   async function runToEnd(name: string, options: { path: string; flags: string[] }): Promise<string[]> {

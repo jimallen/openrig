@@ -40,6 +40,7 @@ const SEATS = ["pi-test@w37", "cos-lead@w37", "dev-one@w37"];
 
 describe.skipIf(!findHc())("rig terminal open through the app provider, on a private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let dir: string;
   let service: TerminalService;
   const log = (): { argv: string[] }[] => (fs.existsSync(path.join(dir, "calls.log")) ? fs.readFileSync(path.join(dir, "calls.log"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { argv: string[] }) : []);
@@ -47,7 +48,8 @@ describe.skipIf(!findHc())("rig terminal open through the app provider, on a pri
   const screen = async (name: string) => (await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
 
   beforeAll(async () => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     dir = fs.mkdtempSync(path.join(scratch.root, "app-"));
     // A fake `herdr-app`: `ls` answers the state file (exit 1 while the `down` file exists, as the real one with no window),
     // `do space.new | tab.new | pane.split` add to it and answer the ids the real one is documented to answer. It logs argv.
@@ -99,7 +101,7 @@ if (argv[0] === "ls") {
   }, 60_000);
 
   afterAll(() => {
-    scratch?.cleanup();
+    activeScratch?.cleanup();
   });
 
   it("opens every live seat: one new space, the lead's pane first, two splits, each pane the composer's hc attach", async () => {

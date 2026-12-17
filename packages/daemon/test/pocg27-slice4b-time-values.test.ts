@@ -146,7 +146,7 @@ describe("workspaces-pocg.27 Slice 4b: Classifier Leases & RigEvent.lastHeartbea
       expect(expired?.state).toBe("expired");
       const deadEvent = w.captured.find((e) => e.type === "classifier.dead");
       expect(deadEvent, raw).toBeDefined();
-      if (deadEvent && deadEvent.type === "classifier.dead") {
+      if (deadEvent) {
         expect(typeof deadEvent.lastHeartbeat).toBe("string");
         expect(deadEvent.lastHeartbeat).toBe(raw);
       }
