@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -162,7 +163,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       tmuxAdapter: adapter,
       sleep: async () => { await Promise.resolve(); },
       homeDir: "/tmp",
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     await refresher.refresh([seat]);
     expect(tmux.commands.some((c) => c.startsWith("tmux new-session") && c.includes("rigged-refresh-"))).toBe(false);

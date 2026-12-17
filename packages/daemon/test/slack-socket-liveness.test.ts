@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { nodeSlackSocketTime } from "../src/adapters/node-slack-socket-time.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // Socket Mode liveness. On Build (10-09) a connection reported "connected" for an hour while Slack
 // delivered nothing to it, and two button presses were lost. These tests drive the real socket
@@ -80,6 +81,7 @@ describe("Socket Mode liveness", () => {
     });
     handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
       transport: openTransport,
+      time: { ...nodeSlackSocketTime, monotonicClock: { nowMs: () => performance.now() } },
       wsFactory: () => {
         const sent: string[] = [];
         const ws: WsLike = { send: (d) => sent.push(d), close: () => { fake.closed = true; }, onopen: null, onmessage: null, onclose: null, onerror: null };
@@ -127,7 +129,7 @@ describe("Socket Mode liveness", () => {
         return ws;
       },
       pingChannel,
-      time: { clock: { now: () => instantOf(new Date(now)) }, defer, repeat },
+      time: { clock: { now: () => instantOf(new Date(now)) }, monotonicClock: { nowMs: () => now }, defer, repeat },
     });
     await openSocket(1);
     ping();

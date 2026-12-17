@@ -16,6 +16,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
@@ -103,7 +104,7 @@ function seed(root: string, id: string) {
 it("selected state root wins without querying PID HOME or falling through to another home", async () => {
   const f = fixture(); seed(path.join(f.home, '.codex'), 'first'); seed(f.selected, 'second');
   const pidHome = vi.fn(() => f.home);
-  const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: f.home, codexHome: f.selected, resolveHomeDirByPid: pidHome, logStore: sqliteCodexThreadLogStore, clock: systemClock });
+  const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: f.home, codexHome: f.selected, resolveHomeDirByPid: pidHome, logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock });
   expect(await resolver.resolve(42, 'Sat Oct  3 00:00:00 2026')).toBe('second'); expect(pidHome).not.toHaveBeenCalled();
   expect(await resolver.resolve(42, 'Sat Oct  3 00:00:00 2037')).toBeUndefined();
   fs.unlinkSync(path.join(f.selected, 'logs_2.sqlite'));

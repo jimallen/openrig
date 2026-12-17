@@ -17,6 +17,7 @@ import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTable
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock } from "./time-values.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle (domain/seat-terminal.ts). */
@@ -97,6 +98,8 @@ interface ResumeMetadataRefresherDeps {
   codexThreadLogStore?: CodexThreadLogStore;
   /** Outbound wall clock forwarded to CodexThreadIdResolver. */
   clock: Clock;
+  /** Outbound monotonic clock forwarded to CodexThreadIdResolver for unsettled cache TTL. */
+  monotonicClock: MonotonicClock;
 }
 
 export class ResumeMetadataRefresher {
@@ -137,6 +140,7 @@ export class ResumeMetadataRefresher {
       resolveHomeDirByPid: this.resolveHomeDirByPid,
       ...(deps.codexThreadLogStore ? { logStore: deps.codexThreadLogStore } : {}),
       clock: deps.clock,
+      monotonicClock: deps.monotonicClock,
     });
     // S10 follow-on: identity is REQUIRED on resolve(); an identity-less read routes EXPLICITLY
     // through the named ungated escape hatch — never a silent fallback (r1 owed item 3).

@@ -583,6 +583,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(NOW_MS)) },
+      monotonicClock: { nowMs: () => NOW_MS },
       log: vi.fn(),
     });
     const out = await service.runOnce("hourly");
@@ -805,6 +806,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(NOW_MS)) },
+      monotonicClock: { nowMs: () => NOW_MS },
       log: vi.fn(),
     });
 
@@ -859,6 +861,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       defer: (fn): TimerHandle => { deferCb = fn; return { cancel: loadCancel }; },
       scheduleInterval: (fn): TimerHandle => { intervalCb = fn; return { cancel: intervalCancel }; },
       clock: { now: () => instantOf(new Date(NOW_MS)) },
+      monotonicClock: { nowMs: () => NOW_MS },
       log: vi.fn(),
     });
 
@@ -930,6 +933,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         defer: () => ({ cancel: vi.fn() }),
         scheduleInterval: () => ({ cancel: vi.fn() }),
         clock: { now: () => instantOf(new Date(nowMs)) },
+      monotonicClock: { nowMs: () => nowMs },
         log: vi.fn(),
       });
 
@@ -977,6 +981,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(nowMs)) },
+      monotonicClock: { nowMs: () => nowMs },
       log: vi.fn(),
     });
     await freeService.runOnce("hourly");
@@ -1020,6 +1025,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(nowMs)) },
+      monotonicClock: { nowMs: () => nowMs },
       log: vi.fn(),
     });
 
@@ -1063,6 +1069,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(nowMs)) },
+      monotonicClock: { nowMs: () => nowMs },
       log: (line) => { logs.push(line); },
     });
 
@@ -1269,6 +1276,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         defer: () => ({ cancel: vi.fn() }),
         scheduleInterval: () => ({ cancel: vi.fn() }),
         clock: { now: () => instantOf(new Date(NOW_MS)) },
+      monotonicClock: { nowMs: () => NOW_MS },
         log: vi.fn(),
         signaler: {
           reverifyAndSignal: (t, sig) => {
@@ -1448,6 +1456,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(NOW_MS)) },
+      monotonicClock: { nowMs: () => NOW_MS },
       log: vi.fn(),
     });
     const out = await service.runOnce("load");

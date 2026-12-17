@@ -4,6 +4,7 @@
 // and never spawns a tmux probe session.
 import { describe, expect, it, vi } from "vitest";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import {
@@ -71,7 +72,7 @@ function deps(
     sessionRecords: records(),
     tmuxAdapter: tmux,
     sleep: () => Promise.resolve(),
-    clock: systemClock,
+    clock: systemClock, monotonicClock: nodeMonotonicClock,
   };
   if (workingDirectory === null) Reflect.deleteProperty(base, "workingDirectory");
   else base.workingDirectory = workingDirectory;

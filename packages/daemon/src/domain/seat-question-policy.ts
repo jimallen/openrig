@@ -15,6 +15,7 @@ import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHU
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import { instantOf, storedInstantOf, type Clock, type Instant, type StoredTime } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 
@@ -220,6 +221,7 @@ export class SeatQuestionRefusal extends Error {
 export interface SeatQuestionServiceDeps {
   store: SeatQuestionRepository;
   clock: Clock;
+  monotonicClock: MonotonicClock;
   sleep: (ms: number) => Promise<void>;
   resolveSeat: (input: { sessionName: string | null; nodeId: NodeId | null }) => { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null;
   /** Whether the seat's newest activity is still this open dialog: the question_dialog reason, in this generation. */
@@ -306,8 +308,8 @@ export class SeatQuestionService {
   }
 
   private async hold(first: SeatQuestionRow): Promise<SeatQuestionReply> {
-    const { store, clock } = this.deps;
-    const until = Date.parse(clock.now()) + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
+    const { store, clock, monotonicClock } = this.deps;
+    const until = monotonicClock.nowMs() + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
     for (;;) {
       if (this.stopped) return { action: "wait" };
       const row = store.get(first.id);
@@ -321,9 +323,10 @@ export class SeatQuestionService {
       if (row.state !== "waiting") return { action: "none", why: `the question is ${row.state}` };
       const due = row.dueAt ? Date.parse(row.dueAt.text) : Number.NaN;
       if (Number.isFinite(due) && Date.parse(clock.now()) >= due) return this.take(row);
-      if (Date.parse(clock.now()) >= until) return { action: "wait" };
+      const nowMono = monotonicClock.nowMs();
+      if (nowMono >= until) return { action: "wait" };
       const untilDue = Number.isFinite(due) ? due - Date.parse(clock.now()) : 1000;
-      await this.deps.sleep(Math.max(1, Math.min(1000, untilDue, until - Date.parse(clock.now()))));
+      await this.deps.sleep(Math.max(1, Math.min(1000, untilDue, until - nowMono)));
     }
   }
 

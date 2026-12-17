@@ -112,7 +112,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     // The daemon's own wiring (startup.ts): every recorded activity is offered to the question store.
     const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(clock)), onActivityRecorded: settleQuestionsOnActivity(questions, c1SystemClock) });
     const service = new SeatQuestionService({
-      store: questions, clock: { now: () => instantOf(new Date(clock)) }, sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
+      store: questions, clock: { now: () => instantOf(new Date(clock)) }, monotonicClock: { nowMs: () => clock }, sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
       resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
       emit: () => { return; }, tell: async () => { await Promise.resolve(); }, howToOverride: (seat) => `rig send ${seat}`,
     });

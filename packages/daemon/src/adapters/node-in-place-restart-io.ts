@@ -20,6 +20,7 @@ import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import { nodeCodexDbFiles, sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { nodeDarwinProcessFactsIo, readDarwinProcessFacts, type DarwinProcessFactsIo } from "./darwin-process-facts.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { systemClock } from "./system-clock.js";
 
 const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
@@ -98,6 +99,7 @@ export function defaultInPlaceRestartIo(
         resolveHomeDirByPid,
         logStore: sqliteCodexThreadLogStore,
         clock: systemClock,
+        monotonicClock: nodeMonotonicClock,
         ...(of === "app_server" ? { threadSources: CODEX_APP_SERVER_THREAD_SOURCES } : {}),
       }).resolve(pid, startedAt);
     },

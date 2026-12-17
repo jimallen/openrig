@@ -4,8 +4,12 @@
 // clock reading no parser can read. Each expectation is today's behaviour, measured at release-7 be3ca4c58 before the move.
 import { describe, expect, it } from "vitest";
 import { ModelErrorLoopTracker } from "../src/adapters/pi-model-error-loop.js";
+import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { ModelErrorLoopState } from "../src/domain/model-error-loop-state.js";
-import { InvalidTimeValueError, instantOf, parseInstant, type Instant } from "../src/domain/time-values.js";
+import { InvalidTimeValueError, instantOf, parseInstant, storedInstantOf, type Instant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
 const MIN = 60_000;
@@ -134,11 +138,125 @@ describe("a clock that goes backwards", () => {
   });
 });
 
-describe("the shared Clock boundary refuses unreadable readings before they reach the state machine", () => {
+describe("unreadable clock readings at the shared Clock and RunnerCore boundary", () => {
+  function trackerWithRawAdapter() {
+    let raw: string = iso(T0);
+    let fallback: Instant = iso(T0);
+    const t = new ModelErrorLoopTracker("pi", { now: () => storedInstantOf(raw) ?? fallback });
+    return {
+      t,
+      at(when: number | string, fallbackMinutes?: number) {
+        raw = typeof when === "number" ? iso(T0 + when * MIN) : when;
+        if (fallbackMinutes !== undefined) fallback = iso(T0 + fallbackMinutes * MIN);
+        return this;
+      },
+      feed(...events: Record<string, unknown>[]) { return events.map((e) => t.observe(e)); },
+    };
+  }
+
+  function runnerWithRawClock() {
+    let raw: string = iso(T0);
+    const sidecars: PiRunnerState[] = [];
+    const io: RunnerIo = {
+      sendRpc: () => undefined,
+      mirrorLine: () => undefined,
+      mirrorAppend: () => undefined,
+      postActivity: () => undefined,
+      writeSidecar: (s) => { sidecars.push(s); },
+      sessionFileExists: () => true,
+      clock: { now: () => storedInstantOf(raw) ?? systemClock.now() },
+    };
+    const core = new RunnerCore(io, { sessionName: "devpi-a@some-rig", nodeId: "node-1", generation: "g1", launchId: "l1" }, { runtime: "pi" });
+    core.start();
+    core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: "/state/s.jsonl", sessionId: "s1" } }));
+    sidecars.length = 0;
+    return {
+      at(when: number | string) { raw = typeof when === "number" ? iso(T0 + when * MIN) : when; return this; },
+      feed(...events: Record<string, unknown>[]) { for (const e of events) core.handlePiLine(JSON.stringify(e)); },
+      loop: () => sidecars.at(-1)?.modelErrorLoop,
+    };
+  }
+
   it("parseInstant refuses non-ISO clock text with InvalidTimeValueError", () => {
     expect(() => parseInstant("not-a-time")).toThrow(InvalidTimeValueError);
     expect(() => parseInstant("bad-1")).toThrow(InvalidTimeValueError);
     expect(() => parseInstant("bad-2")).toThrow(InvalidTimeValueError);
+  });
+
+  it("a failure at an unreadable reading does not corrupt the window: ModelErrorLoopTracker and RunnerCore substitute a valid fallback Instant", () => {
+    const w = trackerWithRawAdapter();
+    w.at(0, 0).feed(start, error());
+    // Fallback is 20m past T0, so the unreadable reading drops the stale T0 entry rather than storing NaN
+    w.at("not-a-time", 20).feed(error(), error());
+    expect(w.t.current).toBeNull();
+    w.at(21, 21).feed(error());
+    expect(w.t.current).toEqual({
+      count: 3,
+      total: 3,
+      since: iso(T0 + 20 * MIN),
+      lastAt: iso(T0 + 21 * MIN),
+      lastError: "terminated",
+    });
+
+    const r = runnerWithRawClock();
+    r.at("not-a-time").feed(start, error(), error(), error());
+    const flag = must(r.loop());
+    expect(flag.count).toBe(3);
+    expect(flag.total).toBe(3);
+    expect(flag.since).not.toBe("not-a-time");
+    expect(flag.lastAt).not.toBe("not-a-time");
+    expect(() => parseInstant(flag.since)).not.toThrow();
+    expect(() => parseInstant(flag.lastAt)).not.toThrow();
+  });
+
+  it("does not throw, and a flag already raised updates cleanly with a valid fallback Instant on an unreadable reading", () => {
+    const w = trackerWithRawAdapter();
+    w.at(0, 0).feed(start, error(), error(), error());
+    expect(() => w.at("not-a-time", 20).feed(error("late"))).not.toThrow();
+    expect(w.t.current).toEqual({
+      count: 1,
+      total: 4,
+      since: iso(T0),
+      lastAt: iso(T0 + 20 * MIN),
+      lastError: "late",
+    });
+
+    const r = runnerWithRawClock();
+    r.at(0).feed(start, error(), error(), error());
+    expect(() => { r.at("not-a-time").feed(error("late")); }).not.toThrow();
+    const flag = must(r.loop());
+    expect(flag.total).toBe(4);
+    expect(flag.lastError).toBe("late");
+    expect(flag.since).toBe(iso(T0));
+    expect(flag.lastAt).not.toBe("not-a-time");
+    expect(() => parseInstant(flag.lastAt)).not.toThrow();
+  });
+
+  it("two failed turns at unreadable readings still raise the given-up flag with valid fallback Instants", () => {
+    const w = trackerWithRawAdapter();
+    w.at("bad-1", 5).feed(start, error(), finalEnd);
+    w.at("bad-2", 25).feed(start, error(), finalEnd);
+    expect(w.t.current).toEqual({
+      count: 1,
+      total: 2,
+      since: iso(T0 + 5 * MIN),
+      lastAt: iso(T0 + 25 * MIN),
+      lastError: "terminated",
+      gaveUpAt: iso(T0 + 25 * MIN),
+    });
+
+    const r = runnerWithRawClock();
+    r.at("bad-1").feed(start, error(), finalEnd);
+    r.at("bad-2").feed(start, error(), finalEnd);
+    const flag = must(r.loop());
+    expect(flag.total).toBe(2);
+    expect(flag.lastError).toBe("terminated");
+    expect(flag.since).not.toBe("bad-1");
+    expect(flag.lastAt).not.toBe("bad-2");
+    expect(flag.gaveUpAt).toBeDefined();
+    expect(() => parseInstant(flag.since)).not.toThrow();
+    expect(() => parseInstant(flag.lastAt)).not.toThrow();
+    expect(() => parseInstant(must(flag.gaveUpAt))).not.toThrow();
   });
 });
 

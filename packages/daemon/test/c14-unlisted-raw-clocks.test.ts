@@ -299,6 +299,7 @@ function createMemorySeatMessages(
 describe("C14 behavioral fake-clock proofs across all 24 converted domain files", () => {
   it("1. domain/seat-question-policy.ts: SeatQuestionService honors fake Clock for askedAt, takenAt, markNoted, and markLogged", async () => {
     const wall = createFakeWallClock("2026-07-01T10:00:00.000Z");
+    const mono = createFakeMonotonicClock(1_000);
     const rows: Map<string, SeatQuestionRow> = new Map();
     const notedAtCalls: Instant[] = [];
     const loggedAtCalls: Instant[] = [];
@@ -360,6 +361,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     const service = new SeatQuestionService({
       store,
       clock: wall.clock,
+      monotonicClock: mono.clock,
       sleep: async () => {
         wall.set("2026-07-01T10:01:00.000Z");
         await Promise.resolve();
@@ -406,10 +408,11 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     expect(loggedAtCalls).toEqual([parseInstant("2026-07-01T10:01:06.000Z")]);
   });
 
-  it("2. domain/codex-thread-id.ts: CodexThreadIdResolver honors fake Clock for settled vs minTs epoch and unsettled cache TTL", async () => {
+  it("2. domain/codex-thread-id.ts: CodexThreadIdResolver honors fake Clock for settled vs minTs epoch and MonotonicClock for unsettled cache TTL", async () => {
     const lstart = "Wed Jul 01 10:00:00 2026";
     const minTs = must(lstartToMinTs(lstart));
     const wall = createFakeWallClock(instantOf(new Date(minTs * 1000 + 250)));
+    const mono = createFakeMonotonicClock(10_000);
     let probeCalls = 0;
 
     const resolver = new CodexThreadIdResolver({
@@ -417,6 +420,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
       defaultHome: "/default-home",
       homeTtlMs: 5_000,
       clock: wall.clock,
+      monotonicClock: mono.clock,
       resolveHomeDirByPid: () => {
         probeCalls += 1;
         return "/probed-home";
@@ -428,22 +432,23 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     expect(await resolver.resolve(101, lstart)).toBe("thread-probed");
     expect(probeCalls).toBe(1);
 
-    // Within homeTtlMs: cached hit
-    wall.advanceMs(4_000);
+    // Within monotonic homeTtlMs: cached hit even if wall clock jumps +1 hour
+    wall.advanceMs(60 * 60_000);
+    mono.advanceMs(4_000);
     expect(await resolver.resolve(101, lstart)).toBe("thread-probed");
     expect(probeCalls).toBe(1);
 
-    // Past homeTtlMs: unsettled entry expires and re-probes
-    wall.advanceMs(2_000);
+    // Past monotonic homeTtlMs (with wall clock frozen): unsettled entry expires and re-probes
+    mono.advanceMs(2_000);
     expect(await resolver.resolve(101, lstart)).toBe("thread-probed");
     expect(probeCalls).toBe(2);
 
-    // Settled: probe starts strictly after (minTs + 1) * 1000 -> never expires even well past homeTtlMs
+    // Settled: probe starts strictly after (minTs + 1) * 1000 -> never expires even well past monotonic homeTtlMs
     wall.set(instantOf(new Date((minTs + 2) * 1000)));
     expect(await resolver.resolve(202, lstart)).toBe("thread-probed");
     expect(probeCalls).toBe(3);
 
-    wall.advanceMs(60 * 60_000);
+    mono.advanceMs(60 * 60_000);
     expect(await resolver.resolve(202, lstart)).toBe("thread-probed");
     expect(probeCalls).toBe(3);
   });
@@ -473,6 +478,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     const router = createNoopInboundRouter(fsops);
     const store = new ChannelCoverageStore("/mem/coverage.json", fsops);
     const wall = createFakeWallClock("2026-07-03T08:00:00.000Z");
+    const mono = createFakeMonotonicClock(10_000);
 
     const transport: SlackTransport = {
       webhook: () => Promise.resolve({ ok: true, status: 200, errorBody: "" }),
@@ -489,6 +495,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
       transport,
       store,
       clock: wall.clock,
+      monotonicClock: mono.clock,
     });
 
     recovery.initialize();
@@ -509,6 +516,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     const fsops = createMemoryStateFs();
     const router = createNoopInboundRouter(fsops);
     const wall = createFakeWallClock("2026-07-04T09:00:00.000Z");
+    const mono = createFakeMonotonicClock(10_000);
 
     let openedWs: WsLike | undefined;
     let resolveOpened: ((ws: WsLike) => void) | undefined;
@@ -528,6 +536,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     const noopTimer: SocketInboundTimer = { cancel: () => undefined, unref: () => undefined };
     const time: SocketInboundTimePort = {
       clock: wall.clock,
+      monotonicClock: mono.clock,
       defer: () => noopTimer,
       repeat: () => noopTimer,
     };
@@ -624,6 +633,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
 
   it("7. domain/host-memory-watch-service.ts: HostMemoryWatchService stamps report, alert evidenceRef, and alert state from fake Clock", async () => {
     const wall = createFakeWallClock("2026-07-05T14:00:00.000Z");
+    const mono = createFakeMonotonicClock(10_000);
     let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     const filed: HostMemoryNotice[] = [];
     const logged: HostMemoryWatchReport[] = [];
@@ -674,6 +684,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
       defer: () => ({ cancel: () => undefined }),
       scheduleInterval: () => ({ cancel: () => undefined }),
       clock: wall.clock,
+      monotonicClock: mono.clock,
       log: () => undefined,
     });
 
@@ -1732,8 +1743,14 @@ describe("C14 top-level AST composition-root wiring verification", () => {
       expect(calls, `startup.ts: expected ${String(site.expectedCount)} new ${site.className} site(s)`).toHaveLength(site.expectedCount);
       for (const [idx, call] of calls.entries()) {
         expectObjectArgClock(call, 0, "clock", site.expectedClock, `startup.ts:${site.className}#${String(idx + 1)}`);
-        if (site.className === "EventLoopMonitor") {
-          expectObjectArgClock(call, 0, "monotonicClock", "nodeMonotonicClock", "startup.ts:EventLoopMonitor.monotonicClock");
+        if (
+          site.className === "EventLoopMonitor"
+          || site.className === "HostMemoryWatchService"
+          || site.className === "SeatQuestionService"
+          || site.className === "CodexThreadIdResolver"
+          || site.className === "ResumeMetadataRefresher"
+        ) {
+          expectObjectArgClock(call, 0, "monotonicClock", "nodeMonotonicClock", `startup.ts:${site.className}#${String(idx + 1)}.monotonicClock`);
         }
       }
       totalVerifiedSites += calls.length;
@@ -1784,6 +1801,7 @@ describe("C14 top-level AST composition-root wiring verification", () => {
         for (const decl of stmt.declarationList.declarations) {
           if (ts.isIdentifier(decl.name) && decl.name.text === "nodeSlackSocketTime" && decl.initializer && ts.isObjectLiteralExpression(decl.initializer)) {
             expect(isIdentifier(getTopLevelObjectProp(decl.initializer, "clock"), "systemClock")).toBe(true);
+            expect(isIdentifier(getTopLevelObjectProp(decl.initializer, "monotonicClock"), "nodeMonotonicClock")).toBe(true);
             verified = true;
           }
         }
@@ -1797,6 +1815,7 @@ describe("C14 top-level AST composition-root wiring verification", () => {
       const calls = findNewCalls(sf, "CodexThreadIdResolver");
       expect(calls).toHaveLength(1);
       expectObjectArgClock(must(calls[0]), 0, "clock", "systemClock", "node-in-place-restart-io.ts:CodexThreadIdResolver");
+      expectObjectArgClock(must(calls[0]), 0, "monotonicClock", "nodeMonotonicClock", "node-in-place-restart-io.ts:CodexThreadIdResolver.monotonicClock");
     }
 
     // 3. adapters/node-permission-drift-fs.ts
@@ -1942,7 +1961,437 @@ describe("C14 top-level AST composition-root wiring verification", () => {
           && clockExpr.expression.name.text === "socketTime"
           && isIdentifier(clockExpr.expression.expression, "opts"),
         ).toBe(true);
+        const monoExpr = unwrapExpr(getTopLevelObjectProp(arg, "monotonicClock"));
+        expect(
+          monoExpr !== undefined
+          && ts.isPropertyAccessExpression(monoExpr)
+          && monoExpr.name.text === "monotonicClock"
+          && ts.isPropertyAccessExpression(monoExpr.expression)
+          && monoExpr.expression.name.text === "socketTime"
+          && isIdentifier(monoExpr.expression.expression, "opts"),
+        ).toBe(true);
       }
     }
+  });
+});
+
+describe("R104 F2 wall-vs-monotonic divergence proofs for mixed wall/elapsed services", () => {
+  const formatLocalPsLstart = (ms: number): string => {
+    const d = new Date(ms);
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n: number): string => String(n).padStart(2, "0");
+    return `${must(days[d.getDay()])} ${must(months[d.getMonth()])} ${String(d.getDate()).padStart(2, " ")} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${String(d.getFullYear())}`;
+  };
+
+  it("HostMemoryWatchService.waitForExitGrace ignores +60m wall-clock jump and honors monotonic grace deadline", async () => {
+    const baseMs = Date.parse("2026-07-05T14:00:00.000Z");
+    const startedOld = formatLocalPsLstart(baseMs - 30 * 60_000);
+    const psRaw = [
+      "PID PPID UID RSS UCOMM STARTED",
+      `9301 1 501 102400 swift-build ${startedOld}`,
+    ].join("\n");
+
+    // Case A: wall jumps +60m during grace sleep while monotonic advances 1s of 5s grace;
+    // process exits on second probe -> must NOT escalate prematurely to SIGKILL.
+    const wallA = createFakeWallClock("2026-07-05T14:00:00.000Z");
+    const monoA = createFakeMonotonicClock(10_000);
+    const signalsA: { pid: number; signal: string }[] = [];
+    let probesA = 0;
+    let alertStateA: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    const svcA = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.resolve(psRaw),
+        homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),
+      },
+      memoryReader: {
+        read: () => Promise.resolve({
+          ok: true,
+          platform: "darwin",
+          source: "fake",
+          swapConfigured: true,
+          swapTotalBytes: 10_000,
+          swapUsedBytes: 1_000,
+          swapFreeBytes: 9_000,
+          swapUsedPct: 10,
+          memTotalBytes: 100_000,
+          memAvailableBytes: 80_000,
+          freePct: 80,
+          memoryPressureLevel: null,
+          memoryPressureFreePct: null,
+          linuxPsi: null,
+        }),
+      },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => alertStateA, write: (next) => { alertStateA = next; } },
+      alertSink: { file: () => Promise.resolve() },
+      defer: () => ({ cancel: () => undefined }),
+      scheduleInterval: () => ({ cancel: () => undefined }),
+      clock: wallA.clock,
+      monotonicClock: monoA.clock,
+      log: () => undefined,
+      signaler: {
+        reverifyAndSignal: (target, signal) => {
+          signalsA.push({ pid: target.pid, signal });
+          return Promise.resolve({ pid: target.pid, signal, result: "signaled" });
+        },
+        isStillSameProcess: () => {
+          probesA += 1;
+          return Promise.resolve(probesA >= 3 ? "exited" : "alive_same");
+        },
+      },
+      killEnabled: true,
+      currentUid: 501,
+      daemonPid: 99999,
+      killGraceMs: 5_000,
+      killPollIntervalMs: 1_000,
+      sleep: () => {
+        wallA.advanceMs(60 * 60_000);
+        monoA.advanceMs(1_000);
+        return Promise.resolve();
+      },
+    });
+    await svcA.runOnce("hourly");
+    expect(probesA).toBe(3);
+    expect(signalsA).toEqual([{ pid: 9301, signal: "SIGTERM" }]);
+
+    // Case B: wall stays frozen while monotonic crosses the 5s grace window -> must escalate to SIGKILL.
+    const wallB = createFakeWallClock("2026-07-05T14:00:00.000Z");
+    const monoB = createFakeMonotonicClock(20_000);
+    const signalsB: { pid: number; signal: string }[] = [];
+    let sleepsB = 0;
+    let alertStateB: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    const svcB = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.resolve(psRaw),
+        homeOf: () => Promise.resolve(undefined),
+        codexEnvironmentOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),
+      },
+      memoryReader: {
+        read: () => Promise.resolve({
+          ok: true,
+          platform: "darwin",
+          source: "fake",
+          swapConfigured: true,
+          swapTotalBytes: 10_000,
+          swapUsedBytes: 1_000,
+          swapFreeBytes: 9_000,
+          swapUsedPct: 10,
+          memTotalBytes: 100_000,
+          memAvailableBytes: 80_000,
+          freePct: 80,
+          memoryPressureLevel: null,
+          memoryPressureFreePct: null,
+          linuxPsi: null,
+        }),
+      },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => alertStateB, write: (next) => { alertStateB = next; } },
+      alertSink: { file: () => Promise.resolve() },
+      defer: () => ({ cancel: () => undefined }),
+      scheduleInterval: () => ({ cancel: () => undefined }),
+      clock: wallB.clock,
+      monotonicClock: monoB.clock,
+      log: () => undefined,
+      signaler: {
+        reverifyAndSignal: (target, signal) => {
+          signalsB.push({ pid: target.pid, signal });
+          return Promise.resolve({ pid: target.pid, signal, result: "signaled" });
+        },
+        isStillSameProcess: () => Promise.resolve("alive_same"),
+      },
+      killEnabled: true,
+      currentUid: 501,
+      daemonPid: 99999,
+      killGraceMs: 5_000,
+      killPollIntervalMs: 2_500,
+      sleep: (ms) => {
+        sleepsB += 1;
+        if (sleepsB > 5) throw new Error("waitForExitGrace ignored monotonic progress while wall clock was frozen");
+        monoB.advanceMs(ms);
+        return Promise.resolve();
+      },
+    });
+    await svcB.runOnce("hourly");
+    expect(sleepsB).toBe(2);
+    expect(signalsB).toEqual([
+      { pid: 9301, signal: "SIGTERM" },
+      { pid: 9301, signal: "SIGKILL" },
+    ]);
+  });
+
+  it("ChannelRecovery.scan ignores +60s wall-clock jump and bounds its 15s scan budget with MonotonicClock", async () => {
+    const fsops = createMemoryStateFs();
+    const router = createNoopInboundRouter(fsops);
+    const store = new ChannelCoverageStore("/mem/coverage-mono.json", fsops);
+    const wall = createFakeWallClock("2026-07-03T08:00:00.000Z");
+    const mono = createFakeMonotonicClock(10_000);
+    const initMs = Date.parse("2026-07-03T08:00:00.000Z");
+    const msg1Ts = slackTimestamp(BigInt(initMs + 10_000) * 1000n);
+    const msg2Ts = slackTimestamp(BigInt(initMs + 5_000) * 1000n);
+    let pageCalls = 0;
+
+    const transport: SlackTransport = {
+      webhook: () => Promise.resolve({ ok: true, status: 200, errorBody: "" }),
+      webApi: () => {
+        pageCalls += 1;
+        if (pageCalls === 1) {
+          // Jump wall clock +60s (> 15s scan budget) while monotonic advances only 100ms
+          wall.advanceMs(60_000);
+          mono.advanceMs(100);
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: { ok: true, messages: [{ type: "message", ts: msg1Ts, text: "p1" }], has_more: true },
+            grantedScopes: [],
+          });
+        }
+        mono.advanceMs(100);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: { ok: true, messages: [{ type: "message", ts: msg2Ts, text: "p2" }], has_more: false },
+          grantedScopes: [],
+        });
+      },
+      privateFile: () => Promise.resolve({ kind: "http", status: 404 }),
+      upload: () => Promise.resolve({ ok: true, status: 200 }),
+    };
+
+    const recovery = new ChannelRecovery({
+      channel: "C123",
+      token: "xoxb-test",
+      stateDir: "/mem",
+      router,
+      transport,
+      store,
+      clock: wall.clock,
+      monotonicClock: mono.clock,
+    });
+    recovery.initialize();
+    wall.set("2026-07-03T08:00:30.000Z");
+    await recovery.run();
+    expect(pageCalls).toBe(2);
+    expect(recovery.status().state).toBe("scanned");
+
+    // Case B: wall stays frozen while monotonic crosses the 15s scan budget -> must halt with pass-budget
+    const fsopsB = createMemoryStateFs();
+    const storeB = new ChannelCoverageStore("/mem/coverage-mono-b.json", fsopsB);
+    const wallB = createFakeWallClock("2026-07-03T08:00:00.000Z");
+    const monoB = createFakeMonotonicClock(10_000);
+    let pageCallsB = 0;
+    const transportB: SlackTransport = {
+      webhook: () => Promise.resolve({ ok: true, status: 200, errorBody: "" }),
+      webApi: () => {
+        pageCallsB += 1;
+        monoB.advanceMs(16_000);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: { ok: true, messages: [{ type: "message", ts: msg1Ts, text: "p1" }], has_more: true },
+          grantedScopes: [],
+        });
+      },
+      privateFile: () => Promise.resolve({ kind: "http", status: 404 }),
+      upload: () => Promise.resolve({ ok: true, status: 200 }),
+    };
+    const recoveryB = new ChannelRecovery({
+      channel: "C123",
+      token: "xoxb-test",
+      stateDir: "/mem",
+      router: createNoopInboundRouter(fsopsB),
+      transport: transportB,
+      store: storeB,
+      clock: wallB.clock,
+      monotonicClock: monoB.clock,
+    });
+    recoveryB.initialize();
+    wallB.set("2026-07-03T08:00:30.000Z");
+    await recoveryB.run();
+    expect(pageCallsB).toBe(1);
+    expect(recoveryB.status().state).toBe("incomplete");
+    expect(recoveryB.status().reason).toBe("pass-budget");
+  });
+
+  it("startSocketInbound ping and echo timeouts ignore +10m wall-clock jump and trigger on MonotonicClock", async () => {
+    const fsops = createMemoryStateFs();
+    const router = createNoopInboundRouter(fsops);
+    const wall = createFakeWallClock("2026-07-04T09:00:00.000Z");
+    const mono = createFakeMonotonicClock(10_000);
+
+    let openCalls = 0;
+    const sockets: WsLike[] = [];
+    let resolveFirst: ((ws: WsLike) => void) | undefined;
+    const firstOpened: Promise<WsLike> = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    let pingListener: ((msg: unknown) => void) | undefined;
+    let livenessTick: (() => void) | undefined;
+    const noopTimer: SocketInboundTimer = { cancel: () => undefined, unref: () => undefined };
+
+    const time: SocketInboundTimePort = {
+      clock: wall.clock,
+      monotonicClock: mono.clock,
+      defer: () => noopTimer,
+      repeat: (run, ms) => {
+        if (ms === 5_000) livenessTick = run;
+        return noopTimer;
+      },
+    };
+    const transport: SlackTransport = {
+      webhook: () => Promise.resolve({ ok: true, status: 200, errorBody: "" }),
+      webApi: () => Promise.resolve({ ok: true, status: 200, json: { ok: true, url: "wss://fake.slack.test/link" }, grantedScopes: [] }),
+      privateFile: () => Promise.resolve({ kind: "http", status: 404 }),
+      upload: () => Promise.resolve({ ok: true, status: 200 }),
+    };
+
+    const handle = startSocketInbound("xapp-test", router, {
+      transport,
+      time,
+      serverPingTimeoutMs: 30_000,
+      echoTimeoutMs: 60_000,
+      socket: {
+        open(): WsLike {
+          openCalls += 1;
+          const ws: WsLike = {
+            send: () => undefined,
+            close: () => undefined,
+            onopen: null,
+            onmessage: null,
+            onclose: null,
+            onerror: null,
+          };
+          sockets.push(ws);
+          if (openCalls === 1) resolveFirst?.(ws);
+          return ws;
+        },
+        pings: {
+          subscribe: (fn) => { pingListener = fn; },
+          unsubscribe: () => { pingListener = undefined; },
+        },
+      },
+    });
+
+    const ws1 = await firstOpened;
+    ws1.onopen?.();
+    pingListener?.({});
+    // Arm echo tracking by echoing one post, then register two un-echoed posts
+    handle.expectEcho("1700000000.000001");
+    ws1.onmessage?.({ data: JSON.stringify({ type: "events_api", envelope_id: "e1", payload: { event: { type: "message", ts: "1700000000.000001" } } }) });
+    handle.expectEcho("1700000000.000002");
+    handle.expectEcho("1700000000.000003");
+
+    // Wall jumps +10 min while monotonic advances only 1s -> must NOT trigger no-server-pings or events-missing
+    wall.advanceMs(10 * 60_000);
+    mono.advanceMs(1_000);
+    must(livenessTick)();
+    expect(openCalls).toBe(1);
+    expect(handle.status().delivery).toBe("delivering");
+
+    // Wall frozen while monotonic exceeds serverPingTimeoutMs (30s) -> triggers no-server-pings replacement
+    mono.advanceMs(35_000);
+    must(livenessTick)();
+    await Promise.resolve();
+    expect(handle.status().delivery).toBe("no-server-pings");
+    expect(handle.status().lastAutoReconnect?.reason).toBe("no-server-pings");
+    handle.stop();
+    await handle.done;
+  });
+
+  it("SeatQuestionService.hold ignores +5m wall-clock jump and bounds poll chunk with MonotonicClock", async () => {
+    const wall = createFakeWallClock("2026-07-01T10:00:00.000Z");
+    const mono = createFakeMonotonicClock(5_000);
+    const rows: Map<string, SeatQuestionRow> = new Map();
+    const store: SeatQuestionRepository = {
+      get: (id) => rows.get(id) ?? null,
+      insert: (input) => {
+        if (rows.has(input.id)) return false;
+        rows.set(input.id, {
+          id: input.id,
+          rigId: input.rigId,
+          nodeId: input.nodeId,
+          sessionName: input.sessionName,
+          generation: input.generation,
+          state: input.state,
+          toolInput: input.toolInput,
+          answers: null,
+          askedAt: storedTimeOf(input.askedAt),
+          dueAt: input.dueAt ? storedTimeOf(input.dueAt) : null,
+          settledAt: null,
+          loggedAt: null,
+          notedAt: null,
+          note: input.note,
+        });
+        return true;
+      },
+      settle: () => false,
+      claimAutoAnswer: () => false,
+      settleFromActivity: () => 0,
+      asksFromCode: () => false,
+      openUnanswered: () => [...rows.values()],
+      markLogged: () => false,
+      markNoted: () => false,
+      autoAnsweredSince: () => [],
+      rigWaitMinutes: () => 10,
+    };
+
+    const targetNode = nodeId("node-q-mono");
+    const targetRig = rigId("rig-q-mono");
+    const targetSession = sessionName("dev@rig-q-mono");
+    let sleeps = 0;
+    const service = new SeatQuestionService({
+      store,
+      clock: wall.clock,
+      monotonicClock: mono.clock,
+      sleep: () => {
+        sleeps += 1;
+        if (sleeps === 1) {
+          // Jump wall +5m (still 5m before dueAt, but > 60s chunkMs) while monotonic advances only 1s
+          wall.advanceMs(5 * 60_000);
+          mono.advanceMs(1_000);
+        } else {
+          // Wall frozen while monotonic crosses 60s chunkMs
+          mono.advanceMs(60_000);
+        }
+        return Promise.resolve();
+      },
+      resolveSeat: () => ({ rigId: targetRig, nodeId: targetNode, sessionName: targetSession, runtime: "claude-code" }),
+      stillAsking: () => true,
+      recordAsking: () => undefined,
+      emit: () => undefined,
+      tell: () => Promise.resolve(),
+      howToOverride: () => "reply in thread",
+      chunkMs: 60_000,
+    });
+
+    const reply = await service.wait({
+      requestId: "req-mono-chunk",
+      sessionName: targetSession,
+      nodeId: targetNode,
+      generation: "gen-1",
+      toolInput: { questions: [{ question: "Proceed?", options: [{ label: "Yes (Recommended)" }, { label: "No" }] }] },
+      askedAtMs: Date.parse("2026-07-01T10:00:00.000Z"),
+    });
+    expect(reply).toEqual({ action: "wait" });
+    expect(sleeps).toBe(2);
   });
 });

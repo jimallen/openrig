@@ -631,7 +631,7 @@ export function createTestApp(
     queueRepo, // workspaces-8en0: the queue routes read it from the context (server.ts), so a test app can drive them
     listProcesses, resolveHomeDirByPid,
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable), clock: nodeMonotonicClock }),
-    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock }),
+    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock }),
     authProbe: testAuthProbe,
     telemetryHistory: (queue?: QueueTransitionTelemetry) => new SqliteTelemetryHistoryFacts(db, queue),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },

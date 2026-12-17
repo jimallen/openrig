@@ -211,6 +211,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
           tell: () => Promise.resolve(),
           howToOverride: () => "reply",
           clock: { now: () => instantOf(new Date(nowMs)) },
+          monotonicClock: { nowMs: () => nowMs },
           sleep: () => Promise.resolve(),
         });
         const reply = await service.wait({
@@ -251,6 +252,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
         tell: () => Promise.resolve(),
         howToOverride: () => "reply",
         clock: { now: () => instantOf(new Date(dueNow)) },
+        monotonicClock: { nowMs: () => dueNow },
         sleep: () => Promise.resolve(),
       });
       const takeReply = await serviceTake.wait({

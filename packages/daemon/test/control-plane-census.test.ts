@@ -10,6 +10,7 @@ import { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-div
 import { resolveLiveCodexThreadId } from "../src/domain/model-divergence/current-generation-record.js";
 import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
@@ -95,7 +96,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       listProcesses: () => { throw new Error("tick must use the cycle census, not the instance lister"); },
       readCodexThreadIdByPid: () => undefined,
       sleep,
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     type SchedulerDeps = ConstructorParameters<typeof PeriodicSnapshotScheduler>[0];
     const scheduler = new PeriodicSnapshotScheduler({
@@ -124,7 +125,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/home/me" ? "thread-1" : undefined),
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     expect(await hitDefault.resolveUngatedLegacy(42)).toBe("thread-1");
     expect(resolveHome).toHaveBeenCalledTimes(0);
@@ -134,7 +135,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-2" : undefined),
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     expect(await resolver.resolveUngatedLegacy(43)).toBe("thread-2");
     expect(await resolver.resolveUngatedLegacy(43)).toBe("thread-2");
@@ -146,7 +147,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       defaultHome: "/home/me",
       resolveHomeDirByPid: failing,
       readFromLogs: () => undefined,
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     await expect(failed.resolveUngatedLegacy(44)).rejects.toThrow("ps died");
     await expect(failed.resolveUngatedLegacy(44)).rejects.toThrow("ps died");
@@ -160,7 +161,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-9" : undefined),
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     const a = resolver.resolveUngatedLegacy(77);
     const b = resolver.resolveUngatedLegacy(77);
@@ -181,7 +182,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: () => undefined,
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     expect(await resolver.resolveUngatedLegacy(88)).toBeUndefined();
     expect(await resolver.resolveUngatedLegacy(88)).toBeUndefined();
@@ -190,7 +191,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
   });
 
   it("S10 follow-on: resolveUngatedLegacy is the only identity-less read path (the compile pin lives in src/)", () => {
-    const r = new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock });
+    const r = new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock, monotonicClock: nodeMonotonicClock });
     // The REVIEW-VISIBLE compile pin — that resolve() must keep identity REQUIRED — lives in
     // src/domain/codex-thread-id.ts (ResolveRequiresIdentity), NOT here: packages/daemon/tsconfig.json
     // excludes "test", so a ts-expect-error directive in this file would NEVER be evaluated (r1 finding
@@ -212,6 +213,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       readFromLogs: (_pid, home) => (home === "/home/old" ? "old-thread" : home === "/home/new" ? "new-thread" : undefined),
       homeTtlMs: 60_000,
       clock: { now: () => instantOf(new Date(t)) },
+      monotonicClock: { nowMs: () => t },
     });
     expect(await resolver.resolveUngatedLegacy(4242)).toBe("old-thread");
     // The pid is reused by a NEW process with a different HOME.
@@ -237,6 +239,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       readFromLogs: (_pid, home) => (home === "/home/old" ? "old-thread" : home === "/home/new" ? "new-thread" : undefined),
       homeTtlMs: 60_000,
       clock: { now: () => instantOf(new Date(0)) }, // clock frozen INSIDE the TTL — only identity can invalidate
+      monotonicClock: { nowMs: () => 0 },
     });
     expect(await resolver.resolve(4242, "Sun Aug 23 10:00:00 2026")).toBe("old-thread");
     expect(await resolver.resolve(4242, "Sun Aug 23 10:00:00 2026")).toBe("old-thread");
@@ -273,6 +276,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
         readFromLogs: (_pid, home) => (home === "/home/old" ? "old-thread" : home === "/home/new" ? "new-thread" : undefined),
         homeTtlMs: 60_000,
         clock: { now: () => instantOf(new Date(0)) },
+        monotonicClock: { nowMs: () => 0 },
       });
       const a = resolver.resolve(4242, "identity-A");
       const b = resolver.resolve(4242, "identity-B");
@@ -320,7 +324,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       // live under a non-default home); the zero-subprocess contract is for
       // the HIT path. The probe honestly answers "default home".
       const homeProbes = vi.fn(() => Promise.resolve(home));
-      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes, logStore: sqliteCodexThreadLogStore, clock: systemClock });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes, logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock });
 
       // The NEW occupant (started 19:30) must NOT receive the retired thread.
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
@@ -364,7 +368,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       db.close();
 
       const homeProbes = vi.fn(() => Promise.resolve(home));
-      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes, logStore: sqliteCodexThreadLogStore, clock: systemClock });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes, logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
 
       // r2 round-6 superseded round-5's same-second acceptance: ownership
@@ -408,7 +412,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
         .run(startTs, "pid:4242:retired-process-uuid", "retired-thread");
       db.close();
 
-      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => Promise.resolve(home), logStore: sqliteCodexThreadLogStore, clock: systemClock });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => Promise.resolve(home), logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock });
       // The ambiguous second fails closed: the retired row must not resolve…
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
       // …and even B's OWN same-second row stays unresolved (undecidable ownership).
@@ -449,6 +453,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-x" : undefined),
       clock: { now: () => instantOf(new Date(t)) },
+      monotonicClock: { nowMs: () => t },
     });
     expect(await resolver.resolve(500, "Sun Aug 23 10:00:00 2026")).toBe("thread-x");
     t = BASE + 61_000; // the next divergence poll
@@ -491,6 +496,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-x" : undefined),
       clock: { now: () => instantOf(new Date(t)) },
+      monotonicClock: { nowMs: () => t },
     });
     expect(await resolver.resolve(500, "Sun Aug 23 10:00:00 2026")).toBe("thread-x");
     t += 900_001; // past the former identityHomeTtlMs: must still be cached
@@ -520,6 +526,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       // occupant's rows fail the strict ts > startTs gate (round-6).
       readFromLogs: (_pid, home) => (home === "/home/new" ? "new-thread" : undefined),
       clock: { now: () => instantOf(new Date(t)) },
+      monotonicClock: { nowMs: () => t },
     });
     // First resolve races the seat's first second: caches the doomed answer,
     // fails closed (no thread).
@@ -554,6 +561,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/home/new" ? "new-thread" : undefined),
       clock: { now: () => instantOf(new Date(t)) },
+      monotonicClock: { nowMs: () => t },
     });
     const first = resolver.resolve(4242, "Sun Aug 23 10:00:00 2026");
     // The pid is reused within S (same key). The in-flight probe observed
@@ -600,7 +608,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       listProcesses,
       readCodexThreadIdByPid: () => undefined,
       sleep,
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     await refresher.captureCodexThreadId("seat@rig");
     // The direct (non-snapshot) capture still makes its 8 attempts.

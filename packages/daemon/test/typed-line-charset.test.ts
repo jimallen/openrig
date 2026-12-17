@@ -10,6 +10,7 @@ import type { ResumeTokenWrite } from "../src/domain/resume-token-policy.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { shellWord } from "../src/adapters/tmux-server.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
@@ -64,7 +65,7 @@ describe("resume probe accepts only shell-inert words and reads files without to
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: "/claude", host: fixedHostEnvironment(),
       sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux),
       files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation },
-      sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp", clock: systemClock,
+      sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp", clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     const probeClaude = Reflect.get(refresher, "defaultProbeClaudeResume") as (s: string, t: string, c: string) => string;
     return { tmux, inspectClaudeConversation, result: Promise.resolve(probeClaude.call(refresher, sessionName, token, "/tmp")) };
@@ -124,7 +125,7 @@ describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
       sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPaneCommand: vi.fn(() => Promise.resolve("claude")) }),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: sessionId } }) },
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     return { writeResumeToken, run: () => refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
@@ -156,7 +157,7 @@ describe("the codex thread id read from a live process is stored only when well-
       listProcesses: () => Promise.resolve([{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }]),
       readCodexThreadIdByPid: () => Promise.resolve(threadId),
       sleep: async () => { await Promise.resolve(); },
-      clock: systemClock,
+      clock: systemClock, monotonicClock: nodeMonotonicClock,
     });
     return { writeResumeToken, run: () => refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("seat@rig"), runtime: "codex", resumeType: null, resumeToken: null },

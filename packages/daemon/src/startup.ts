@@ -801,7 +801,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const resolveCodexHomeByPid = codexHomeResolverOf(processTable);
   // The generation receipts' census (coalesces concurrent receipts, rechecks each later read) and thread-id resolver (its cache outlives a request; CODEX_HOME is read once, as it was at load).
   const generationCensus = new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable), clock: nodeMonotonicClock });
-  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: nonEmptyEnv(process.env["CODEX_HOME"]), resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock });
+  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: nonEmptyEnv(process.env["CODEX_HOME"]), resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock });
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
@@ -1871,7 +1871,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // #421 — the pane's current Claude process start time; a sidecar sampled earlier is not this
   // process's, so capture and null-fill skip it.
   const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter, listProcesses: nativeListProcesses });
-  const resumeMetadataRefresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env["CLAUDE_CONFIG_DIR"], listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome, clock: systemClock,
+  const resumeMetadataRefresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env["CLAUDE_CONFIG_DIR"], listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome, clock: systemClock, monotonicClock: nodeMonotonicClock,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
@@ -2213,6 +2213,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return { cancel: () => { clearInterval(timer); } };
     },
     clock: systemClock,
+    monotonicClock: nodeMonotonicClock,
     log: (line) => { console.warn(line); },
   });
   // workspaces-rpg53: host inotify WATCH headroom (load + every 5 min, report-only): warns the top holders' seats and their rigs'
@@ -2268,6 +2269,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatQuestions = new SeatQuestionService({
     store: seatQuestionStore,
     clock: systemClock,
+    monotonicClock: nodeMonotonicClock,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     resolveSeat: (input) => agentActivityStore.resolveSession(input),
     ...activityBackedPorts(agentActivityStore),
@@ -3674,7 +3676,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // divergence surface: no more `ps -Ao` per seat per poll, no more `ps eww`
       // per pid (default-home-first + bounded PID cache).
       const divergenceCensus = new ProcessCensus({ list: censusListerOf(processTable), clock: nodeMonotonicClock });
-      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock });
+      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock });
       const currentGenDeps = {
         getPanePid: async (sessionTarget: string) => tmuxAdapter.getPanePid(sessionTarget),
         listProcesses: () => divergenceCensus.list(),

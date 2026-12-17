@@ -15,6 +15,7 @@ import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SqliteSnapshotCaptureStore } from "../src/adapters/sqlite-snapshot-capture-store.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -409,7 +410,7 @@ describe("RigTeardownOrchestrator", () => {
     const tmux = mockTmux();
     tmux.getPanePid = vi.fn(() => Promise.resolve(100));
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux,
-      listProcesses: () => Promise.reject(new Error("process discovery timed out")), clock: systemClock });
+      listProcesses: () => Promise.reject(new Error("process discovery timed out")), clock: systemClock, monotonicClock: nodeMonotonicClock });
     tmux.killSession = vi.fn((): Promise<TmuxResult> => {
       const captured = usableSnapshotData(snapshotRepo.findLatestAutoPreDown(mintRigId(rigId)));
       expect(captured.sessions.find(s => s.id === sessionId)).toMatchObject({ status: "running", resumeToken: "saved-thread" });

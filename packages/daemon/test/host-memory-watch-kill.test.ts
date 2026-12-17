@@ -777,6 +777,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(fakeNow)) },
+      monotonicClock: { nowMs: () => fakeNow },
       log: vi.fn(),
       signaler: {
         reverifyAndSignal: (t, signal) => {
@@ -883,6 +884,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
       clock: { now: () => instantOf(new Date(fakeNow)) },
+      monotonicClock: { nowMs: () => fakeNow },
       log: vi.fn(),
       signaler: fakeSignaler,
       killEnabled: opts.killEnabled,
@@ -1219,6 +1221,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         defer: () => ({ cancel: vi.fn() }),
         scheduleInterval: () => ({ cancel: vi.fn() }),
         clock: { now: () => instantOf(new Date(NOW_MS)) },
+        monotonicClock: { nowMs: () => NOW_MS },
         log: (line) => { logs.push(line); },
         signaler: {
           reverifyAndSignal: (target, signal) => {

@@ -14,6 +14,7 @@ import {
 } from "../src/domain/host-memory-watch.js";
 import { HostMemoryWatchService } from "../src/domain/host-memory-watch-service.js";
 import { formatPsLstart } from "../src/domain/process-start-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 import { must } from "./helpers/must.js";
 
@@ -194,7 +195,8 @@ describe("workspaces-alskr: one pressure condition files one row, to one coordin
       alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
       defer: () => ({ cancel: vi.fn() }),
       scheduleInterval: () => ({ cancel: vi.fn() }),
-      now: () => new Date(nowMs),
+      clock: { now: () => instantOf(new Date(nowMs)) },
+      monotonicClock: { nowMs: () => nowMs },
       log: vi.fn(),
     });
     for (let sweep = 0; sweep < 3; sweep += 1) {

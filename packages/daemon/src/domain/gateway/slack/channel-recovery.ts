@@ -1,5 +1,6 @@
 // Available channel history, including broadcast replies. A seen event is not scanned coverage.
 import path from "node:path";
+import type { MonotonicClock } from "../../monotonic-clock.js";
 import type { Clock } from "../../time-values.js";
 import { callWebApi, type SlackTransport } from "./slack-api.js";
 import { ingestDecision, type InboundRouter, type SlackEvent } from "./inbound.js";
@@ -14,6 +15,7 @@ interface RecoveryOptions {
   transport: SlackTransport;
   store: ChannelCoverageStore;
   clock: Clock;
+  monotonicClock: MonotonicClock;
 }
 
 /** Channel recovery as reported: its state and reason, the channel's scanned coverage, this process's counts, and the stated limits. */
@@ -28,6 +30,7 @@ export class ChannelRecovery {
   private readonly opts: RecoveryOptions;
   private readonly store: ChannelCoverageStore;
   private readonly clock: Clock;
+  private readonly monotonicClock: MonotonicClock;
   private coverage?: ChannelCoverage;
   private pass: Promise<void> | undefined;
   private stopped = false;
@@ -40,6 +43,7 @@ export class ChannelRecovery {
   constructor(opts: RecoveryOptions) {
     this.opts = opts;
     this.clock = opts.clock;
+    this.monotonicClock = opts.monotonicClock;
     this.store = opts.store;
   }
 
@@ -92,7 +96,7 @@ export class ChannelRecovery {
   private async scan(initialCoverage: ChannelCoverage, token: string, channel: string): Promise<void> {
     let coverage = initialCoverage;
     if (coverage.nextRetryAt && coverage.nextRetryAt > this.nowMs()) { this.state = "backoff"; return; }
-    const deadline = this.nowMs() + 15_000;
+    const deadline = this.monotonicClock.nowMs() + 15_000;
     this.lastScanAt = this.clock.now();
     this.state = "scanning"; this.reason = undefined;
     if (!coverage.pending) {
@@ -109,7 +113,7 @@ export class ChannelRecovery {
       this.save(channel, coverage);
     }
     let entries = 0;
-    for (let pages = 0; pages < 4 && !this.isStopped() && this.nowMs() < deadline; pages++) {
+    for (let pages = 0; pages < 4 && !this.isStopped() && this.monotonicClock.nowMs() < deadline; pages++) {
       const c = { ...coverage };
       const pending = c.pending;
       if (!pending) return;
@@ -121,7 +125,7 @@ export class ChannelRecovery {
       const r = await callWebApi("conversations.history", token, {
         channel, oldest: slackTimestamp(lower > 0n ? lower - 1n : 0n),
         latest: pending.nextLatest, inclusive: false, limit: Math.min(25, 100 - entries),
-      }, this.opts.transport, Math.min(5000, deadline - this.nowMs()));
+      }, this.opts.transport, Math.min(5000, deadline - this.monotonicClock.nowMs()));
       if (this.isStopped()) return;
       if (!r.ok) {
         const known = ["missing_scope", "not_in_channel", "channel_not_found", "invalid_auth", "token_revoked"];
@@ -163,7 +167,7 @@ export class ChannelRecovery {
       if (r.json["is_limited"] === true) c.historyLimited = true;
       for (const { message } of ordered) {
         if (this.isStopped()) return;
-        if (this.nowMs() >= deadline || entries >= 100) { this.state = "incomplete"; this.reason = "pass-budget"; return; }
+        if (this.monotonicClock.nowMs() >= deadline || entries >= 100) { this.state = "incomplete"; this.reason = "pass-budget"; return; }
         entries++;
         const ev: SlackEvent = { ...message, channel, recoveredAfterGap: true };
         // Broadcast replies are channel history too; preserve their thread routing.

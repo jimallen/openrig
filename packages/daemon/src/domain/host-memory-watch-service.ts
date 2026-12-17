@@ -48,6 +48,7 @@ import {
 } from "./host-memory-watch.js";
 import { withTrueStartTimes } from "./process-start-clock.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock, Instant } from "./time-values.js";
 import type { TimerHandle } from "./timer-edge.js";
 import type { ProcessCwds } from "./worktree-sweep.js";
@@ -70,6 +71,7 @@ export interface HostMemoryWatchPorts {
   readonly intervalMs?: number;
   readonly loadDelayMs?: number;
   readonly clock: Clock;
+  readonly monotonicClock: MonotonicClock;
   readonly log: (line: string) => void;
   /** U2 kill authority ports (optional so U1 report-only tests stay clean without a signaler). */
   readonly signaler?: VerifiedProcessSignaler;
@@ -412,7 +414,7 @@ export class HostMemoryWatchService {
     expectedUid: number,
   ): Promise<KillTargetPid[]> {
     let stillAlive = [...targets];
-    const deadlineMs = Date.parse(this.ports.clock.now()) + this.killGraceMs;
+    const deadlineMs = this.ports.monotonicClock.nowMs() + this.killGraceMs;
     while (stillAlive.length > 0) {
       const nextAlive: KillTargetPid[] = [];
       for (const target of stillAlive) {
@@ -421,7 +423,7 @@ export class HostMemoryWatchService {
       }
       stillAlive = nextAlive;
       if (stillAlive.length === 0) break;
-      const remainingMs = deadlineMs - Date.parse(this.ports.clock.now());
+      const remainingMs = deadlineMs - this.ports.monotonicClock.nowMs();
       if (remainingMs <= 0) break;
       await this.sleep(Math.min(this.killPollIntervalMs, remainingMs));
     }

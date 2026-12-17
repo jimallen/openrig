@@ -432,7 +432,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
     const generationCensus = new ProcessCensus({ freshnessMs: 0, clock: nodeMonotonicClock });
-    const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock });
+    const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock, monotonicClock: nodeMonotonicClock });
     app = new Hono<GenerationEnv>();
     app.use("*", sessionRecordsContext(registry.sessionRecords));
     app.use("*", async (c, next) => {
@@ -919,7 +919,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
         setContextValue(c, "tmuxAdapter", { getPanePid: () => Promise.resolve(10) });
         c.set("seatInventory", inventory2);
         c.set("generationCensus", new ProcessCensus({ freshnessMs: 0, clock: nodeMonotonicClock }));
-        c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock }));
+        c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment(), clock: systemClock, monotonicClock: nodeMonotonicClock }));
         await next();
       });
       authed.route("/api/sessions", sessionAdminRoutes);

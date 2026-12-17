@@ -785,7 +785,7 @@ if (kind === "slack" && b.handle) return b.handle;
       } : {}),
       log,
     });
-    const channelRecovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport, store: new ChannelCoverageStore(path.join(stateDir(opts.home), "slack-channel-coverage.json"), opts.stateFiles), clock: opts.socketTime.clock });
+    const channelRecovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport, store: new ChannelCoverageStore(path.join(stateDir(opts.home), "slack-channel-coverage.json"), opts.stateFiles), clock: opts.socketTime.clock, monotonicClock: opts.socketTime.monotonicClock });
     recovery = channelRecovery;
     starts.push(() => {
       channelRecovery.initialize(); // persist the once-only floor before any live events

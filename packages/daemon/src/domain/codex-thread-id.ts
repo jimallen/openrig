@@ -1,5 +1,6 @@
 import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type CodexProcessEnvironment, type ProcessTable } from "./process-table.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock } from "./time-values.js";
 import nodePath from "node:path";
 
@@ -94,8 +95,10 @@ export class CodexThreadIdResolver {
        *  periodic expiry of settled entries synchronizes an unnecessary
        *  probe herd, measured live as resolve_home +20 in 1.5s.) */
       homeTtlMs?: number;
-      /** Wall clock for comparing probe start against lstart epoch and unsettled cache TTL. */
+      /** Wall clock for comparing probe start against lstart epoch. */
       clock: Clock;
+      /** Monotonic clock for bounding unsettled cache TTL. */
+      monotonicClock: MonotonicClock;
     };
   /** Bounded (pid,identity)→home cache of SUCCESSFUL resolutions — INCLUDING
    *  the default home (a stable default-home pid with no thread log must not
@@ -155,8 +158,10 @@ export class CodexThreadIdResolver {
        *  periodic expiry of settled entries synchronizes an unnecessary
        *  probe herd, measured live as resolve_home +20 in 1.5s.) */
       homeTtlMs?: number;
-      /** Wall clock for comparing probe start against lstart epoch and unsettled cache TTL. */
+      /** Wall clock for comparing probe start against lstart epoch. */
       clock: Clock;
+      /** Monotonic clock for bounding unsettled cache TTL. */
+      monotonicClock: MonotonicClock;
     },
   ) {
     this.opts = opts;
@@ -230,7 +235,8 @@ export class CodexThreadIdResolver {
     probe: (pid: number) => Promise<string | undefined> | string | undefined, tried: string,
     read: (pid: number, location: string) => string | undefined,
   ): Promise<string | undefined> {
-    const nowMs = () => Date.parse(this.opts.clock.now());
+    const wallNowMs = () => Date.parse(this.opts.clock.now());
+    const monoNowMs = () => this.opts.monotonicClock.nowMs();
     const ttl = this.opts.homeTtlMs ?? 60_000;
 
     // 2. FRESH cached home for this (pid, identity): no subprocess. A reused
@@ -241,7 +247,7 @@ export class CodexThreadIdResolver {
     const key = `${String(pid)}|${identity ?? ""}`;
     const cached = this.homeByKey.get(key);
     if (cached) {
-      if (cached.settled || nowMs() - cached.at <= ttl) {
+      if (cached.settled || monoNowMs() - cached.at <= ttl) {
         return cached.home === tried ? undefined : read(pid, cached.home);
       }
       this.homeByKey.delete(key);
@@ -261,7 +267,7 @@ export class CodexThreadIdResolver {
       // deferred probe that started inside the second may describe the
       // retired occupant even if it completes later, so its entry keeps the
       // short TTL. Coalesced waiters inherit the ORIGINAL probe's verdict.
-      const settled = minTs !== undefined && nowMs() >= (minTs + 1) * 1000;
+      const settled = minTs !== undefined && wallNowMs() >= (minTs + 1) * 1000;
       const p = Promise.resolve(probe(pid)).then(
         (home) => {
           this.inFlightByKey.delete(key);
@@ -288,7 +294,7 @@ export class CodexThreadIdResolver {
       const oldest = this.homeByKey.keys().next().value;
       if (oldest !== undefined) this.homeByKey.delete(oldest);
     }
-    this.homeByKey.set(key, { home, at: Date.parse(this.opts.clock.now()), settled });
+    this.homeByKey.set(key, { home, at: this.opts.monotonicClock.nowMs(), settled });
   }
 }
 

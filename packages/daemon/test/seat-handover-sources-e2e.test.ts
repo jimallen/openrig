@@ -22,6 +22,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -297,7 +298,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: w.sessionRegistry.sessionRecords, tmuxAdapter: adapter(),
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
-        readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => { await Promise.resolve(); }, clock: systemClock,
+        readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => { await Promise.resolve(); }, clock: systemClock, monotonicClock: nodeMonotonicClock,
       });
       const refresh = () => refresher.refresh([{ sessionId: must(current).id, sessionName: mintSessionName(SEAT), runtime: "codex", resumeType: null, resumeToken: null }], { fillNullOnly: true });
       nativeAnswer = undefined;
