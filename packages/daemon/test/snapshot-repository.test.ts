@@ -207,7 +207,7 @@ describe("SnapshotRepository", () => {
     const reader = createDb(file);
     const writer = createDb(file);
     const selectionRepo = new SqliteSnapshotRepository(reader);
-    let restorePhase = () => {};
+    let restorePhase = () => { return; };
     try {
       migrate(reader, [coreSchema, snapshotsSchema]);
       writer.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'r01')").run();

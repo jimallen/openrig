@@ -56,7 +56,7 @@ function sqliteMappings(): { store: ThreadSeatMappings; close: () => void } {
 }
 
 describe.each([
-  ["memory", () => ({ store: new MemoryThreadSeatMappings(), close: () => {} })],
+  ["memory", () => ({ store: new MemoryThreadSeatMappings(), close: () => { return; } })],
   ["SQLite", sqliteMappings],
 ])("thread mapping domain through %s port", (_name, create) => {
   it("retains the invalid clock refusal without writing a root", () => {

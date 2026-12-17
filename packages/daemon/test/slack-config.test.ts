@@ -14,7 +14,7 @@ describe("Slack configuration through its file port", () => {
     let refuse = false;
     const files: SlackConnectorFiles = {
       readOwnConfig: () => content === undefined ? { ok: false, problem: "missing", message: "missing" } : { ok: true, content },
-      ensureConfigDirectory: () => {},
+      ensureConfigDirectory: () => { return; },
       writeOwnConfig: (_path, text) => { if (refuse) return { ok: false, message: "refused" }; content = text; return { ok: true }; },
       configExists: () => content !== undefined,
     };

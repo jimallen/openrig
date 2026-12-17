@@ -105,7 +105,7 @@ describe("compaction stages across a restart", () => {
   it("one unreadable row costs only that seat", () => {
     seed("turn_boundary");
     db.prepare("INSERT INTO compaction_stages (session_name, state, updated_at) VALUES ('bad@demo', '{', 'x')").run();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     expect(enforcer().hasPendingPostCompactStage(mintSessionName(SEAT))).toBe(true);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();

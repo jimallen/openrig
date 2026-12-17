@@ -30,7 +30,7 @@ function subscriber() {
     sent: [] as string[], closed: [] as { code: number; reason: string }[],
     send(data: string) { sub.sent.push(data); },
     close(code: number, reason: string) { sub.closed.push({ code, reason }); },
-    size() {},
+    size() { return; },
     text: () => sub.sent.join(""),
   };
   return sub satisfies TerminalSubscriber & { text(): string };

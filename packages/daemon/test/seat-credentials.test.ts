@@ -127,7 +127,7 @@ it("reports an unsafe respawn id, revokes the predecessor and leaves other crede
   w.register(w.a, "a@rig-c", "gen-1");
   w.db.prepare("INSERT INTO seat_credentials (id, node_id, generation, digest, launch_kind) VALUES (?, ?, 'other', 'fixture-other', 'launch')")
     .run(9_007_199_254_740_991n, w.b);
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
   try {
     const result = w.creds.respawnIssuer().issue(w.a);
     expect(result).toMatchObject({ ok: true, value: null });

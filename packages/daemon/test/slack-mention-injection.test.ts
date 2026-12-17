@@ -24,7 +24,7 @@ function memFs(): StateFsOps {
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 const clock = () => new Date("2026-08-27T02:00:00.000Z");

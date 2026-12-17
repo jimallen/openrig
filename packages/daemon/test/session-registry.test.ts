@@ -573,7 +573,7 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
   });
 
   it("watchdog failures never roll back the session; ensure warns once and coverage stays loud", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const ensure = vi.fn(() => { throw new Error("injected ensure failure"); });
     const assertCoverage = vi.fn(() => { throw new Error("missing auto-registration"); });
     const registry = withObserver({ ensure, assertCoverage });

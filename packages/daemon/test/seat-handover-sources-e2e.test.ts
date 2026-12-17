@@ -296,7 +296,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: w.sessionRegistry.sessionRecords, tmuxAdapter: adapter(),
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
-        readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => {},
+        readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => { await Promise.resolve(); },
       });
       const refresh = () => refresher.refresh([{ sessionId: must(current).id, sessionName: mintSessionName(SEAT), runtime: "codex", resumeType: null, resumeToken: null }], { fillNullOnly: true });
       nativeAnswer = undefined;

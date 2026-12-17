@@ -57,7 +57,7 @@ function run(opts: { seedPlantsForeignRig?: boolean; tuiScreen?: string; tuiMiss
       return Promise.resolve(null);
     },
     now: () => (t += 1000),
-    sleep: async () => {},
+    sleep: async () => { await Promise.resolve(); },
     defaults: { withinMs: 3000, pollIntervalMs: 1000 },
   });
   const tuiStep = scenario.steps.findIndex((s) => "expect" in s && (s["expect"] as { surface?: string }).surface === "tui_socket");

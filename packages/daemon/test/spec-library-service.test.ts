@@ -265,7 +265,7 @@ describe("SpecLibraryService", () => {
   });
   describe("guarded scan (OF-16)", () => {
     function warnings(fn: () => void): string[] {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
       try { fn(); return warn.mock.calls.map((c) => String(c[0])); } finally { warn.mockRestore(); }
     }
 
