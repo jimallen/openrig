@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
@@ -289,7 +290,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const sessionNames = new SqliteSessionNameLookup(db);
     const latest = vi.spyOn(sessionNames, "latest");
-    const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }) });
+    const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }) });
     const probe = Reflect.get(runtime, "seatLivenessCheck") as (ref: string) => { alive: boolean; reason?: string };
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
     expect(latest).toHaveBeenCalledWith(NAME);

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-ztzw: Mission Control action & queue transition view models carry identityProvenance so CLI and TUI
 // surfaces distinguish relayed (relay:v1, asserted one hop away and never verified here) from local actions.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -179,7 +180,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
       workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer,
-      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
+      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
     });
     const detail = projector.project(must(indexer.get("ztzw-slice")));
 

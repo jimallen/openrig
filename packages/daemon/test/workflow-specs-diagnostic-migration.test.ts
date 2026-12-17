@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // Slice 11 (workflow-spec-folder-discovery) — migration 040
 // adds status + error_message columns to workflow_specs. WorkflowSpecCache
 // gains writeDiagnostic / removeBySourcePath / queryDiagnostics methods
@@ -125,7 +126,7 @@ describe("WorkflowSpecCache diagnostic methods (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     tmp = mkdtempSync(joinPath(tmpdir(), "wf-diag-"));
   });
   afterEach(() => {

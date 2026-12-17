@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-pocg.9 U9a: the WorkflowInstances and WorkflowStepTrails ports. The SQLite adapters are driven on the full schema and on the legacy one (no version,
 // resume, bound-rig or lifecycle columns, no frontier-binding or failure tables); the store class is driven through an in-memory fake of the port; and the five domain
@@ -214,7 +215,7 @@ describe("WorkflowInstanceStore.updateFrontier current step, over the SQLite por
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
+      const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), clockFrom(() => AT));
       const instance = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
       db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(raw, instance.instanceId);
       expect(store.getByIdOrThrow(instance.instanceId).version).toEqual({ kind: "unavailable", reason: "stored value is not an integer" });
@@ -224,7 +225,7 @@ describe("WorkflowInstanceStore.updateFrontier current step, over the SQLite por
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
+      const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), clockFrom(() => AT));
       const instance = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
       const blob = Buffer.from("malformed-version");
       db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(blob, instance.instanceId);
@@ -247,7 +248,7 @@ describe("WorkflowInstanceStore.updateFrontier current step, over the SQLite por
   });
   it("keeps the step by default, replaces it with text, empties it on 'clear' and keeps it on 'preserve'", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
-    const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
+    const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), clockFrom(() => AT));
     const inst = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", currentStepId: "s1" });
     store.updateFrontier(inst.instanceId, [], "active");
     expect(store.getByIdOrThrow(inst.instanceId).currentStepId).toBe("s1");
@@ -352,7 +353,7 @@ class MemoryInstances implements WorkflowInstances {
 describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
   it("mints the id and the creation time itself and hands the port the domain's words", () => {
     const fake = new MemoryInstances();
-    new WorkflowInstanceStore(fake, () => AT).create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", boundRig: "r" });
+    new WorkflowInstanceStore(fake, clockFrom(() => AT)).create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", boundRig: "r" });
     expect(fake.inserted).toHaveLength(1);
     expect(fake.inserted[0]).toMatchObject({ workflowName: "wf", createdAt: AT.toISOString(), initialFrontier: [], currentStepId: null, boundRig: "r", lifecycle: null });
     expect(fake.inserted[0]?.instanceId).toMatch(/^[0-9A-Z]{26}$/);
@@ -363,7 +364,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
     fake.inserted.push({ ...NEW });
     fake.version = 4;
     fake.conflictNext = true;
-    const store = new WorkflowInstanceStore(fake, () => new Date());
+    const store = new WorkflowInstanceStore(fake, clockFrom(() => new Date()));
     let thrown: unknown;
     try { store.updateFrontier("inst-1", [], "active", { expectedVersion: 2 }); } catch (e) { thrown = e; }
     expect(thrown).toBeInstanceOf(WorkflowInstanceError);
@@ -376,7 +377,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
 
   it("names the missing-schema refusals and the already-resolved failure", () => {
     const fake = new MemoryInstances();
-    const store = new WorkflowInstanceStore(fake, () => new Date());
+    const store = new WorkflowInstanceStore(fake, clockFrom(() => new Date()));
     fake.frontierBindingsAvailable = false;
     fake.failureOccurrencesAvailable = false;
     expect(() => store.bindFrontierPacket({ instanceId: "i", packetId: "q" as QitemId, stepId: "s" })).toThrow(expect.objectContaining({ code: "frontier_bindings_unavailable" }));
@@ -388,12 +389,12 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
   });
 
   it("revises a lifecycle by throwing the named conflict when the port says the instance moved", () => {
-    expect(() => { new WorkflowInstanceStore(new MemoryInstances(), () => new Date()).reviseLifecycle("i", 1, "2", "d", {}); }).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
+    expect(() => { new WorkflowInstanceStore(new MemoryInstances(), clockFrom(() => new Date())).reviseLifecycle("i", 1, "2", "d", {}); }).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
   });
 
   it("maps every commitLifecycleRevision port outcome to its exact domain result or error", () => {
     const fake = new MemoryInstances();
-    const store = new WorkflowInstanceStore(fake, () => new Date());
+    const store = new WorkflowInstanceStore(fake, clockFrom(() => new Date()));
     const sampleInput: CommitLifecycleRevisionInput = {
       instanceId: "inst-1",
       operationKey: "op-rev-1",
@@ -602,7 +603,7 @@ describe("the runtime and the stores' connection", () => {
     const bus = new EventBus(new SqliteRigEventLog(a));
     const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
-    const deps = { now: () => new Date(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo, ...own };
+    const deps = { clock: clockFrom(() => new Date()), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo, ...own };
     expect(() => composeWorkflowRuntime(deps)).not.toThrow();
     expect(() => composeWorkflowRuntime({ ...deps, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow(/workflowInstances must be the store of the runtime's own connection/);
     expect(() => composeWorkflowRuntime({ ...deps, workflowStepTrails: new SqliteWorkflowStepTrails(b) })).toThrow(/workflowStepTrails must be the store of the runtime's own connection/);
@@ -675,7 +676,7 @@ describe("time fields at the ports", () => {
 
   it("serializes a time exactly as the store holds it: the store classes hand the shared types the stored text, damaged or not", () => {
     const port = new SqliteWorkflowInstances(db);
-    const store = new WorkflowInstanceStore(port, () => AT);
+    const store = new WorkflowInstanceStore(port, clockFrom(() => AT));
     const created = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
     db.prepare("UPDATE workflow_instances SET created_at = ?, completed_at = ?").run("2026-11-24 10:00:00", "2026-11-24 11:00:00");
     const read = store.getByIdOrThrow(created.instanceId);
@@ -693,7 +694,7 @@ describe("time fields at the ports", () => {
   it("hands the shared binding, occurrence, slice binding and lifecycle receipt the stored time text, damaged or not", () => {
     const DMG = "2026-11-24 10:00:00";
     const port = new SqliteWorkflowInstances(db);
-    const store = new WorkflowInstanceStore(port, () => AT);
+    const store = new WorkflowInstanceStore(port, clockFrom(() => AT));
     const live = mintQitemId();
     port.insert({ ...NEW, initialFrontier: [live] });
     store.bindFrontierPacket({ instanceId: "inst-1", packetId: live, stepId: "s1" });
@@ -716,7 +717,7 @@ describe("time fields at the ports", () => {
   });
 
   it("a completed time that is not the canonical form is refused at the mint and never reaches the store; a minted Instant is stored and read back (FrontierChange.completedAt is an Instant)", () => {
-    const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
+    const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), clockFrom(() => AT));
     const created = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
     for (const bad of ["2026-11-24 10:00:00", "2026-11-24T10:00:00+01:00", "tomorrow"]) {
       expect(() => { store.updateFrontier(created.instanceId, [], "completed", { completedAt: parseInstant(bad, "test.completedAt") }); }).toThrow(InvalidTimeValueError);

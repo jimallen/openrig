@@ -95,7 +95,7 @@ import type {
 import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../workspace-repository.js";
-import { compareStoredInstants, instantOf, storedInstantMs } from "../time-values.js";
+import { compareStoredInstants, storedInstantMs, type Clock } from "../time-values.js";
 import type { GraphOperation, GraphReconciliation, GraphRevision } from "./workflow-reconciliation.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
@@ -138,7 +138,7 @@ export interface WorkflowRuntimeDeps {
   inventory: SeatInventory;
   eventBus: EventBus;
   queueRepo: QueueRepository;
-  now: () => Date;
+  clock: Clock;
   /**
    * OPR.0.4.6.WF1 FR-3: when supplied, instantiate + handoff
    * projections auto-arm the per-instance workflow-keepalive watchdog
@@ -240,7 +240,7 @@ export class WorkflowRuntime {
   private readonly inventory: SeatInventory;
   private readonly eventBus: EventBus;
   private readonly queueRepo: QueueRepository;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly watchdogJobsRepo: WatchdogJobsRepository | undefined;
   private readonly exceptionDial?: WorkflowRuntimeDeps["exceptionDial"];
   private readonly credentialFiles: CredentialFileReader;
@@ -264,7 +264,7 @@ export class WorkflowRuntime {
     this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
@@ -277,9 +277,9 @@ export class WorkflowRuntime {
     };
     this.guardedExecResolver = deps.guardedExecResolver ?? FAIL_CLOSED_EXECUTABLE_RESOLVER;
     this.guardedExecExecutor = deps.guardedExecExecutor;
-    this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.lifecycleFiles, this.now);
+    this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.lifecycleFiles, this.clock);
     this.workflowInstances = deps.workflowInstances;
-    this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
+    this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.clock);
     this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);
     this.validator = new WorkflowValidator();
     this.runtimeCommitter = deps.buildRuntimeCommitter
@@ -305,7 +305,7 @@ export class WorkflowRuntime {
       this.instanceStore,
       this.trailLog,
       this.specCache,
-      this.now,
+      this.clock,
       this.workspaceRepository,
       this.watchdogJobsRepo,
       deps.exceptionDial,
@@ -324,7 +324,7 @@ export class WorkflowRuntime {
 
   inspectGraph(instanceId: string): GraphReconciliation { return inspectGraph(this.instanceStore, instanceId, this.specCache, this.lifecycleFiles); }
   recoverOperation(key: string): GraphOperation | null { return recoverGraphOperation(this.instanceStore, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[2]): GraphRevision { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles, this.now); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[2]): GraphRevision { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles, this.clock); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey, files: this.lifecycleFiles });
@@ -1096,7 +1096,7 @@ export class WorkflowRuntime {
           if (storedInstantMs(anchor) === null) continue;
           const binding = this.instanceStore.getFrontierBinding(id, packetId);
           const verdict = evaluateStepDeadline({ ...instance, currentFrontier: [packetId],
-            currentStepId: binding?.stepId ?? instance.currentStepId }, [packet], this.now());
+            currentStepId: binding?.stepId ?? instance.currentStepId }, [packet], new Date(this.clock.now()));
           if (verdict.state !== "healthy") continue;
         }
         closures.push({
@@ -1162,7 +1162,7 @@ export class WorkflowRuntime {
         deadline: evaluateStepDeadline(
           { ...instance, currentFrontier: [packetId], currentStepId: stepId },
           packet ? [packet] : [],
-          this.now(),
+          new Date(this.clock.now()),
         ),
       };
     });
@@ -1194,7 +1194,7 @@ export class WorkflowRuntime {
         }
         const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
         const bindingByPacket = new Map(this.instanceStore.listFrontierBindings(instance.instanceId).map((binding) => [binding.packetId, binding]));
-        const closedAt = instantOf(this.now());
+        const closedAt = this.clock.now();
         const packets: { packetId: QitemId; stepId: string; stepRole: string }[] = [];
         for (const packetId of instance.currentFrontier) {
           const packet = this.queueRepo.getById(packetId);
@@ -1933,7 +1933,7 @@ export class WorkflowRuntime {
     const packets = instance.currentFrontier
       .map((id) => this.queueRepo.getById(id))
       .filter((p): p is NonNullable<typeof p> => p != null);
-    return evaluateStepDeadline(instance, packets, this.now());
+    return evaluateStepDeadline(instance, packets, new Date(this.clock.now()));
   }
 
   /** The additive read enrichment consumed by list/show/trace routes. */

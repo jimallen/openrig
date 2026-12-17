@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -100,7 +101,7 @@ function world(enforce: string, answer: SeatCredentialAnswer = { kind: "absent" 
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
-  const runtime = composeWorkflowRuntime({ now: () => new Date(),
+  const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),
     hostRegistryPath: testHostRegistryPath,
     credentialFiles: NO_CREDENTIAL_FILES,

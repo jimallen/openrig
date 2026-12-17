@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF1 FR-3 (G2): keepalive auto-arm in-txn + disarm + the
@@ -120,7 +121,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
@@ -143,9 +144,9 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     try {
       const foreign = new WatchdogJobsRepository(other);
       const bus = new EventBus(new SqliteRigEventLog(db));
-      expect(() => composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: foreign }))
+      expect(() => composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: foreign }))
         .toThrow("WorkflowRuntime: watchdog jobs must use the same database connection as db");
-      expect(() => composeWorkflowProjector(db, new SqliteWorkflowRigDirectory(db), new SqliteSessionNameLookup(db), inventoryOver(db), bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, () => new Date(), UNAVAILABLE_WORKSPACE_REPOSITORY, foreign))
+      expect(() => composeWorkflowProjector(db, new SqliteWorkflowRigDirectory(db), new SqliteSessionNameLookup(db), inventoryOver(db), bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, clockFrom(() => new Date()), UNAVAILABLE_WORKSPACE_REPOSITORY, foreign))
         .toThrow("WorkflowProjector: watchdog jobs must use the same database connection as db");
     } finally { other.close(); }
   });
@@ -309,7 +310,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -111,7 +112,7 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
-    writerRuntime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    writerRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-deadline-read-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -137,7 +138,7 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
-      now: () => new Date(Date.now() + offsetSeconds * 1000),
+      clock: clockFrom(() => new Date(Date.now() + offsetSeconds * 1000)),
     });
     return buildApp({ eventBus: bus, runtime: reader });
   }

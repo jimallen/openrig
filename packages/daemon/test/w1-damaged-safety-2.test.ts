@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -527,7 +528,7 @@ describe("workflow readers", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -609,7 +610,7 @@ describe("workflow readers", () => {
     let tick: number;
     beforeEach(() => {
       tick = 0;
-      cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date((base + tick + 1) * 1000));
+      cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date((base + tick + 1) * 1000)));
       folder = mkdtempSync(join(tmpdir(), "w1-specs-"));
       file = join(folder, "flow.yaml");
     });

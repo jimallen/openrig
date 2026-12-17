@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-43k2.33 (F214): pins WatchdogPolicyEngine evaluation outcomes
 // (unknown policy terminal, policy terminal, pre-delivery terminal, loud skip,
 // target-generation mismatch, fired with receipt) AND pins atomic rollback
@@ -94,7 +95,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus: bus }),
       deliver: opts.deliver ?? (() => Promise.resolve({ status: "ok" })),
-      now: () => new Date("2026-12-13T05:00:00.000Z"),
+      clock: clockFrom(() => new Date("2026-12-13T05:00:00.000Z")),
       ...(opts.additionalPolicies ? { additionalPolicies: opts.additionalPolicies } : {}),
       ...(opts.resolveTargetGeneration ? { resolveTargetGeneration: opts.resolveTargetGeneration } : {}),
       ...(opts.resolvePreDeliveryTerminalReason ? { resolvePreDeliveryTerminalReason: opts.resolvePreDeliveryTerminalReason } : {}),
@@ -569,7 +570,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
         historyLog,
         evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus: bus }),
         deliver: () => Promise.resolve({ status: "ok" }),
-        now: () => new Date("2026-12-13T05:00:00.000Z"),
+        clock: clockFrom(() => new Date("2026-12-13T05:00:00.000Z")),
         resolveTargetGeneration: () => "gen-bind-1",
       });
       db.exec(`
@@ -681,7 +682,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
           order.push("deliver");
           return Promise.resolve({ status: "ok" });
         },
-        now: () => new Date("2026-12-13T05:00:00.000Z"),
+        clock: clockFrom(() => new Date("2026-12-13T05:00:00.000Z")),
         onWakeAttempt: () => {
           expect(inTx).toBe(false);
           order.push("onWakeAttempt");

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -60,7 +61,7 @@ describe("S06 lifecycle HTTP surface", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queue = composeQueueRepository(db, bus, { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     app = new Hono();
     app.use("*", async (c, next) => {
       setContextValue(c, "eventBus", bus);
@@ -171,7 +172,7 @@ describe("S06 lifecycle HTTP surface", () => {
     }
     const view = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
-      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
+      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
     const instance = must((view["lifecycle_instances"] as { frontier_packets: Record<string, unknown>[] }[])[0]);
     const packet = must(instance.frontier_packets[0]);
     if (which === "packet") expect(packet["owner"]).toBe("injected@rig");
@@ -205,7 +206,7 @@ describe("S06 lifecycle HTTP surface", () => {
     sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(firstBody.entryQitemId), state: "pending", actorSession: "pinner@rig", transitionNote: "pinned latest note" });
     const newest = db.prepare("SELECT ts, state, transition_note, actor_session FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(firstBody.entryQitemId);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
-      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -220,7 +221,7 @@ describe("S06 lifecycle HTTP surface", () => {
     }]);
     // U9c-1: the project filter of the lifecycle read — the bound project keeps its instance, another project drops it.
     const executionDeps = { repository: createNodeWorkspaceRepository(),
-      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },

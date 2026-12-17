@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.3 (EDG P3d): RED-first & regression suite for local queue handoff --on-receipt continuations.
 // Covers:
 //   - INV-CONT-RIG-ACTION-ONLY (exec refused 400 before queue mutation)
@@ -80,7 +81,7 @@ function makeHarness(opts: {
   }
   const edgGraphStore = rawGraphStore;
   const workflowStepTrails = new SqliteWorkflowStepTrails(db);
-  const service = composeEdgContinuationService({ now: () => instantOf(new Date()),
+  const service = composeEdgContinuationService({ clock: clockFrom(() => instantOf(new Date())),
     db,
     queueRepo,
     edgGraphStore,
@@ -584,7 +585,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
         throw new Error("should not be called");
       },
     });
-    const svc = new EdgContinuationService({ now: () => instantOf(new Date()), committer: mockCommitter, mintGraphId: () => "g-test" });
+    const svc = new EdgContinuationService({ clock: clockFrom(() => instantOf(new Date())), committer: mockCommitter, mintGraphId: () => "g-test" });
     expect(() => svc.handoffWithContinuation({
       qitemId: mintQitemId("qitem-src"),
       fromSession: "cos@openrig",

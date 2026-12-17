@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
@@ -437,7 +438,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
         historyLog: history,
         evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: must(deps.watchdogJobsRepo), historyLog: history, eventBus: deps.eventBus }),
         deliver,
-        now: () => now,
+        clock: clockFrom(() => now),
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
         resolveTargetGeneration: (seat) => deps.sessionRegistry.currentOccupantGenerationForSession(seat),
       });

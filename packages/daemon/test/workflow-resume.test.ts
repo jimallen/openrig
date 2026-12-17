@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF5 FR-4: resume (redrive) — the one engine extension.
 //
@@ -123,7 +124,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // Workflows in Spec Library v0 — scanner tests.
 //
 // Verifies that scanWorkflowSpecs reads from the workflow_specs SQLite
@@ -70,7 +71,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-scanner-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     userDir = join(tmp, "user-specs");
@@ -174,7 +175,7 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-review-"));
   });
   afterEach(() => {
@@ -246,7 +247,7 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     tmp = mkdtempSync(join(tmpdir(), "wf-c1-"));
   });
   afterEach(() => {
@@ -393,7 +394,7 @@ describe("scanWorkflowSpecs trust-boundary JSON guards (oi4t.23.83 F10)", () => 
     db = createDb(":memory:");
     migrate(db, [coreSchema, workflowSpecsSchema]);
     tmp = mkdtempSync(join(tmpdir(), "wf-scan-f10-"));
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
   });
 
   afterEach(() => {

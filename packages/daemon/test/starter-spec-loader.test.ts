@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // Built-in workflow spec loader tests.
 //
 // Drives the loader against a temp builtin directory + an in-memory
@@ -64,7 +65,7 @@ describe("built-in workflow spec loader", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     cleanupRoot = mkdtempSync(join(tmpdir(), "starter-loader-"));
     builtinDir = join(cleanupRoot, "workflow-specs");
     mkdirSync(builtinDir, { recursive: true });

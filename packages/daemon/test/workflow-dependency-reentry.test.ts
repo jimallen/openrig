@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -93,7 +94,7 @@ describe("dependency graph re-entry through a routed exit", () => {
     } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     clock = undefined;
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, now: () => clock ?? new Date() });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, clock: clockFrom(() => clock ?? new Date()) });
     dir = mkdtempSync(join(tmpdir(), "dependency-reentry-"));
   });
   afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });

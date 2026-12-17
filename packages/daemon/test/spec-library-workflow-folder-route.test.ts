@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 // Slice 11 (workflow-spec-folder-discovery) — route-level TDD.
 //
@@ -69,7 +70,7 @@ describe("spec-library route folder scan (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     tmp = mkdtempSync(join(tmpdir(), "wf-folder-route-"));
     folder = join(tmp, "workflows");
     builtinDir = join(tmp, "builtins", "workflow-specs");

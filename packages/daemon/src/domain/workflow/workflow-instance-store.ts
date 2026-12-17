@@ -9,7 +9,7 @@
 import { ulid } from "ulid";
 import type { IdentityProvenance } from "../identity-provenance.js";
 import type { QitemId } from "../qitem-id.js";
-import { instantOf, type Instant } from "../time-values.js";
+import { type Instant, type Clock } from "../time-values.js";
 import type { PersistedEvent } from "../rig-event-types.js";
 import type { CommitLifecycleRevisionInput, DamagePolicy, FrontierChange, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "./workflow-instances.js";
 import { WorkflowSpecError } from "./workflow-spec-cache.js";
@@ -84,13 +84,13 @@ function sharedOccurrence(s: StoredFailureOccurrence): WorkflowFailureOccurrence
 
 export class WorkflowInstanceStore {
   private readonly instances: WorkflowInstances;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   constructor(
     instances: WorkflowInstances,
-    now: () => Date,
+    clock: Clock,
   ) {
     this.instances = instances;
-    this.now = now;
+    this.clock = clock;
   }
 
   create(input: CreateWorkflowInstanceInput): WorkflowInstance {
@@ -101,7 +101,7 @@ export class WorkflowInstanceStore {
       workflowVersion: input.workflowVersion,
       createdBySession: input.createdBySession,
       createdByProvenance: input.createdByProvenance ?? null,
-      createdAt: instantOf(this.now()),
+      createdAt: this.clock.now(),
       initialFrontier: input.initialFrontier ?? [],
       currentStepId: input.currentStepId ?? null,
       boundRig: input.boundRig ?? null,
@@ -204,7 +204,7 @@ export class WorkflowInstanceStore {
       branchDrive: input.branchDrive ?? 0,
       hopCount: input.hopCount ?? 0,
       hopsBaseline: input.hopsBaseline ?? 0,
-      createdAt: instantOf(this.now()),
+      createdAt: this.clock.now(),
     });
     const binding = this.getFrontierBinding(input.instanceId, input.packetId);
     if (!binding) {
@@ -246,7 +246,7 @@ export class WorkflowInstanceStore {
       hopCount: input.hopCount ?? 0,
       hopsBaseline: input.hopsBaseline ?? 0,
       failureReason: input.failureReason ?? null,
-      failedAt: instantOf(this.now()),
+      failedAt: this.clock.now(),
     });
     const occurrence = this.getFailureOccurrence(input.instanceId, input.failedPacketId);
     if (!occurrence) {
@@ -265,7 +265,7 @@ export class WorkflowInstanceStore {
   }
 
   resolveFailureOccurrence(instanceId: string, occurrenceId: string, redrivePacketId: QitemId, resumeDecision?: string): void {
-    const outcome = this.instances.resolveFailureOccurrence(instanceId, occurrenceId, redrivePacketId, resumeDecision ?? null, instantOf(this.now()));
+    const outcome = this.instances.resolveFailureOccurrence(instanceId, occurrenceId, redrivePacketId, resumeDecision ?? null, this.clock.now());
     if (outcome === "not_unresolved") {
       throw new WorkflowInstanceError(
         "failure_occurrence_not_unresolved",

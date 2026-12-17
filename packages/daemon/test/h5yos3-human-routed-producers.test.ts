@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-h5yos.3: workflow and Mission Control producers either carry a truthful summary and evidence_ref when an item
 // goes to, or parks on, a human-class session (human@kernel/host, *@external), or refuse clearly before any write.
 // - A human never owns an ordinary workflow step: entry, serial and DAG projection, resume and re-route refuse with
@@ -189,7 +190,7 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     folder = mkdtempSync(join(tmpdir(), "h5yos3-"));
   });
   afterEach(() => { db.close(); rmSync(folder, { recursive: true, force: true }); });

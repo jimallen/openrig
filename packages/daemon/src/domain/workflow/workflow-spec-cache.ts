@@ -16,7 +16,7 @@ import { ulid } from "ulid";
 import { RowColumnReader } from "../unreadable-row.js";
 import { parse as parseYaml } from "yaml";
 import { validateGuardedExecGuard } from "../edg/ports.js";
-import { instantOf } from "../time-values.js";
+import { type Clock } from "../time-values.js";
 import { GUARDED_EXEC_LIMITS } from "./workflow-guarded-exec-policy.js";
 import type { WorkflowGuardedExecOutcome, WorkflowGuardedExecSpec, WorkflowRoleSpec, WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
 import {
@@ -690,15 +690,15 @@ export interface WorkflowSpecFiles {
 export class WorkflowSpecCache {
   private readonly specs: WorkflowSpecs;
   private readonly files: WorkflowSpecFiles;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   constructor(
     specs: WorkflowSpecs,
     files: WorkflowSpecFiles,
-    now: () => Date,
+    clock: Clock,
   ) {
     this.specs = specs;
     this.files = files;
-    this.now = now;
+    this.clock = clock;
   }
 
   /**
@@ -736,7 +736,7 @@ export class WorkflowSpecCache {
       // A repair back to the cached bytes records this scan, so the next scan skips the file.
       let repaired = existing;
       if (cleared > 0) {
-        const repairedAt = instantOf(this.now());
+        const repairedAt = this.clock.now();
         this.specs.recordRepair(existing.specId, repairedAt);
         repaired = { ...existing, cachedAt: repairedAt };
       }
@@ -750,7 +750,7 @@ export class WorkflowSpecCache {
       if (!existing.specJson) this.specs.backfillSpecJson(existing.specId, JSON.stringify(spec));
       return { ...rowToWorkflowSpec(repaired, spec), parsedContent: raw };
     }
-    const write = specWrite(spec, sourcePath, sourceHash, instantOf(this.now()));
+    const write = specWrite(spec, sourcePath, sourceHash, this.clock.now());
     if (existing) {
       // Update in place (same name+version, content changed).
       this.specs.replace(existing.specId, write);
@@ -765,7 +765,7 @@ export class WorkflowSpecCache {
   prepareGenerated(spec: WorkflowSpec, sourcePath: string, sourceHash: string): { specId: string; write: WorkflowSpecWrite } {
     return {
       specId: ulid(),
-      write: specWrite(spec, sourcePath, sourceHash, instantOf(this.now())),
+      write: specWrite(spec, sourcePath, sourceHash, this.clock.now()),
     };
   }
 
@@ -787,7 +787,7 @@ export class WorkflowSpecCache {
       }
       return rowToWorkflowSpec(existing, spec);
     }
-    const write = specWrite(spec, sourcePath, sourceHash, instantOf(this.now()));
+    const write = specWrite(spec, sourcePath, sourceHash, this.clock.now());
     const specId = ulid();
     this.specs.add(specId, write);
     return rowToWorkflowSpec(stored(specId, write), spec);
@@ -864,7 +864,7 @@ export class WorkflowSpecCache {
     sourceHash: string;
     errorMessage: string;
   }): void {
-    this.specs.recordDiagnostic({ ...opts, cachedAt: instantOf(this.now()) });
+    this.specs.recordDiagnostic({ ...opts, cachedAt: this.clock.now() });
   }
 
   /**

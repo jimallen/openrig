@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // OF-117: the workflow stores a decision rests on (the instance frontier the projector rewrites, the cached spec a projection
 // runs against, the step trail the replay absorption compares) parsed their saved JSON columns bare, so one damaged row was a
 // bare SyntaxError: HTTP 500 for the instance and spec listings, and a boot sweep that stopped at the first damaged instance.
@@ -71,7 +72,7 @@ beforeEach(() => {
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
   queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
   watchdogRepo = new WatchdogJobsRepository(db);
-  runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+  runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
   tmp = mkdtempSync(join(tmpdir(), "of117-wf-"));
   specPath = join(tmp, "spec.yaml");
   writeFileSync(specPath, SPEC);
@@ -128,7 +129,7 @@ describe("workflow instances", () => {
     const armed = (instanceId: string) => watchdogRepo.listAll().filter((job) => JSON.stringify(job).includes(instanceId));
     for (const job of watchdogRepo.listAll()) watchdogRepo.markTerminal(job.jobId, "simulated_pre_wf1_state");
     setColumn(bad.instanceId, "current_frontier_json", NOT_JSON);
-    const result = await runWorkflowBootSweep({ now: () => new Date(), instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo: watchdogRepo, log: (line) => lines.push(line) });
+    const result = await runWorkflowBootSweep({ clock: clockFrom(() => new Date()), instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo: watchdogRepo, log: (line) => lines.push(line) });
     expect(result.instancesSwept).toBe(1);
     expect(result.keepalivesArmed).toBe(1);
     expect(result.unreadableInstances).toEqual([{ instanceId: bad.instanceId, columns: ["current_frontier_json"] }]);
@@ -139,7 +140,7 @@ describe("workflow instances", () => {
 
   it("control: with nothing damaged the sweep result has no unreadableInstances key", async () => {
     await instance("good");
-    const result = await runWorkflowBootSweep({ now: () => new Date(), instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo: watchdogRepo, log: (line) => lines.push(line) });
+    const result = await runWorkflowBootSweep({ clock: clockFrom(() => new Date()), instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo: watchdogRepo, log: (line) => lines.push(line) });
     expect("unreadableInstances" in result).toBe(false);
   });
 

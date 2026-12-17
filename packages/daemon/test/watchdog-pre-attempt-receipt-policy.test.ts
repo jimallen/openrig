@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-40fq: unit pins per reason on BOTH receipt-bearing watchdog policies (idle-gate-qitem and
 // deadline-gated workflow-keepalive). Transient pre-attempt refusals (Bucket 1) stay unbanked and retry
 // once the condition clears; deterministic/ambiguous/post-write/unknown reasons remain unconfirmed and bank.
@@ -97,7 +98,7 @@ function setupIdleGate(firstResult: WatchdogSendResult) {
     jobsRepo: jobs,
     historyLog: history,
     evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }),
-    now: () => new Date(nowMs),
+    clock: clockFrom(() => new Date(nowMs)),
     deliver: () => {
       deliveries += 1;
       const transport = deliveries === 1 ? firstResult : { ok: true };
@@ -153,7 +154,7 @@ function setupWorkflowKeepalive(firstResult: WatchdogSendResult) {
     jobsRepo: jobs,
     historyLog: history,
     evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }),
-    now: () => new Date(nowMs),
+    clock: clockFrom(() => new Date(nowMs)),
     deliver: () => {
       deliveries += 1;
       const transport = deliveries === 1 ? firstResult : { ok: true };

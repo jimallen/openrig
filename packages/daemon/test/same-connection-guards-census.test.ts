@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { SqliteSeatRotationStore, composeSeatAttentionReconciler, rebindAndVerifyPaneIdentityOverSqlite } from "../src/adapters/sqlite-seat-attention-reconciler.js";
@@ -243,9 +244,9 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
     act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
   { site: "adapters/sqlite-edg-continuation-composition.ts", text: "EdgContinuation: edgGraphStore must share the database connection with db",
-    act: (db, other) => composeEdgContinuationService({ now: () => instantOf(new Date()), db, queueRepo: on(db).queueRepo, edgGraphStore: new SqliteEdgGraphStore(other) }) },
+    act: (db, other) => composeEdgContinuationService({ clock: clockFrom(() => instantOf(new Date())), db, queueRepo: on(db).queueRepo, edgGraphStore: new SqliteEdgGraphStore(other) }) },
   { site: "adapters/sqlite-edg-continuation-composition.ts", text: "EdgContinuation: queueRepo must share the database connection with db",
-    act: (db, other) => composeEdgContinuationService({ now: () => instantOf(new Date()), db, queueRepo: on(other).queueRepo, edgGraphStore: new SqliteEdgGraphStore(db) }) },
+    act: (db, other) => composeEdgContinuationService({ clock: clockFrom(() => instantOf(new Date())), db, queueRepo: on(other).queueRepo, edgGraphStore: new SqliteEdgGraphStore(db) }) },
   { site: "adapters/sqlite-workflow-exception-composition.ts", text: "Stuck exception: Queue items must share the exception database connection",
     act: (db, other) => composeEnsureStuckExceptionItem(partial<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Wake ladder: Queue items must share the ladder database connection",
@@ -614,7 +615,7 @@ const ROWS: Row[] = [
       const same = on(db);
       const pick = member === "inventory" ? { inventory: on(other).inventory, jobs: same.watchdogJobs } : { inventory: same.inventory, jobs: on(other).watchdogJobs };
       return composeWorkflowProjector(db, partial<P[1]>({}), same.sessionNames, pick.inventory, same.eventBus, same.queueRepo, partial<P[6]>({}), partial<P[7]>({}),
-        partial<P[8]>({}), () => new Date(), partial<P[10]>({}), pick.jobs);
+        partial<P[8]>({}), clockFrom(() => new Date()), partial<P[10]>({}), pick.jobs);
     },
   })),
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowProjector: session names must read the same database connection as db",
@@ -622,7 +623,7 @@ const ROWS: Row[] = [
       type P = Parameters<typeof composeWorkflowProjector>;
       const same = on(db);
       return composeWorkflowProjector(db, partial<P[1]>({}), new SqliteSessionNameLookup(other), same.inventory, same.eventBus, same.queueRepo, partial<P[6]>({}),
-        partial<P[7]>({}), partial<P[8]>({}), () => new Date(), partial<P[10]>({}));
+        partial<P[7]>({}), partial<P[8]>({}), clockFrom(() => new Date()), partial<P[10]>({}));
     } },
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: session names must read the same database connection as db",
     act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({

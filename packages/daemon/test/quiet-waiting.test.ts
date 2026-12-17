@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -51,7 +52,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
     const historyLog = new WatchdogHistoryLog(db);
-    scheduler = new WatchdogScheduler({ now: () => new Date(), jobsRepo: jobs, beforeTick: () => { queue.reconcileWaitReminders(); }, policyEngine: new WatchdogPolicyEngine({ now: () => new Date(),
+    scheduler = new WatchdogScheduler({ clock: clockFrom(() => new Date()), jobsRepo: jobs, beforeTick: () => { queue.reconcileWaitReminders(); }, policyEngine: new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => queue.evaluateWaitReminder(input),
       onWakeAttempt: ({ jobId, deliveryStatus }) => { queue.recordWatchdogWakeAttempt(jobId, deliveryStatus); },

@@ -42,7 +42,7 @@ import {
 } from "../queue/ports.js";
 import type { QitemId } from "../qitem-id.js";
 import type { PersistedEvent } from "../rig-event-types.js";
-import { timeTextOf, type Instant, type TimeText } from "../time-values.js";
+import { timeTextOf, type Instant, type TimeText, type Clock } from "../time-values.js";
 
 /** Symbolic root-qitem token authors may write in `--on-receipt` before the successor qitem is minted. */
 export const CONTINUATION_ROOT_TOKEN = "$root";
@@ -1289,7 +1289,7 @@ export function formatContinuationRefusals(refusals: readonly EdgRefusal[]): str
 export interface EdgContinuationServiceOpts<TItem = unknown> {
   readonly committer: EdgContinuationCommitter<TItem>;
   readonly mintGraphId: () => string;
-  readonly now: () => Instant;
+  readonly clock: Clock;
   readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
 
@@ -1297,13 +1297,13 @@ export interface EdgContinuationServiceOpts<TItem = unknown> {
 export class EdgContinuationService<TItem = unknown> {
   private readonly committer: EdgContinuationCommitter<TItem>;
   private readonly mintGraphId: () => string;
-  private readonly now: () => Instant;
+  private readonly clock: Clock;
   private readonly onError: (context: string, err: unknown) => void;
 
   constructor(opts: EdgContinuationServiceOpts<TItem>) {
     this.committer = opts.committer;
     this.mintGraphId = opts.mintGraphId;
-    this.now = opts.now;
+    this.clock = opts.clock;
     this.onError =
       opts.onError ??
       ((context, err) => {
@@ -1606,7 +1606,7 @@ export class EdgContinuationService<TItem = unknown> {
     const startedText = timeTextOf(claim.startedAt);
     try {
       const execResult = await this.committer.executeAsyncRigAction(claim);
-      const finishedAt = this.now();
+      const finishedAt = this.clock.now();
       const finishedText = timeTextOf(finishedAt);
       if (!execResult.ok) {
         const reason = "action_failed";
@@ -1653,7 +1653,7 @@ export class EdgContinuationService<TItem = unknown> {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      const finishedAt = this.now();
+      const finishedAt = this.clock.now();
       const finishedText = timeTextOf(finishedAt);
       const reason = "action_failed";
       const detail = `aborted_fallback (${reason}): continuation step "${claim.step.id}" threw: ${msg}`;

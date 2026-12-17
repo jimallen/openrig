@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,9 +63,9 @@ describe("authored mission boundary with event-first wait", () => {
     jobs = new WatchdogJobsRepository(db);
     queue.attachWatchdogJobsRepository(jobs);
     stopEvents = queue.startWaitReminders();
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
     const historyLog = new WatchdogHistoryLog(db);
-    scheduler = new WatchdogScheduler({ now: () => new Date(), jobsRepo: jobs, policyEngine: new WatchdogPolicyEngine({ now: () => new Date(),
+    scheduler = new WatchdogScheduler({ clock: clockFrom(() => new Date()), jobsRepo: jobs, policyEngine: new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: ({ message }) => { delivered.push(message); return Promise.resolve({ status: "ok" }); },
       onWakeAttempt: ({ jobId, deliveryStatus }) => { queue.recordWatchdogWakeAttempt(jobId, deliveryStatus); },

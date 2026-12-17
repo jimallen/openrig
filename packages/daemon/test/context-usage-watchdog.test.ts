@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,7 +108,7 @@ describe("context-usage-threshold watchdog", () => {
   });
 
   function engine() {
-    return new WatchdogPolicyEngine({ now: () => new Date(), seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
+    return new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
@@ -330,7 +331,7 @@ describe("context-usage-threshold watchdog", () => {
       watchedFilePath: transcript,
       thresholdBytes: 8,
     });
-    const retryEngine = new WatchdogPolicyEngine({ now: () => new Date(), seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
+    const retryEngine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
@@ -403,7 +404,7 @@ describe("context-usage-threshold watchdog", () => {
       thresholdBytes: 8,
     });
     const createdIds: Awaited<ReturnType<typeof createContinuityCutoverBaton>>["qitemId"][] = [];
-    const extEngine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const extEngine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)),
       policySources: nodePolicySources,
       jobsRepo: repo,
@@ -576,12 +577,12 @@ describe("context-usage-threshold watchdog", () => {
         return Promise.resolve({ status: "ok" as const });
       },
       resolveTargetGeneration: () => generation,
-      now,
+      clock: clockFrom(now),
     });
     const scheduler = new WatchdogScheduler({
       jobsRepo: repo,
       policyEngine: passEngine,
-      now,
+      clock: clockFrom(now),
     });
 
     await scheduler.runTickNow();

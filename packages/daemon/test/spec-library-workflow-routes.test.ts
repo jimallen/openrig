@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 // Workflows in Spec Library + Activation Lens v0 — route-level tests.
 //
@@ -72,7 +73,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-routes-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     mkdirSync(builtinDir, { recursive: true });

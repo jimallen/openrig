@@ -25,6 +25,7 @@
 // BR-2 holds: the sweep arms, nudges, and logs — it never advances an
 // instance (project() stays the sole advance write path).
 
+import type { Clock } from "../time-values.js";
 import type { QueueRepository } from "../queue-repository.js";
 import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import type { WorkflowInstanceStore } from "./workflow-instance-store.js";
@@ -56,7 +57,7 @@ export interface WorkflowBootSweepDeps {
   queueRepo: QueueRepository;
   watchdogJobsRepo: WatchdogJobsRepository;
   log?: (line: string) => void;
-  now: () => Date;
+  clock: Clock;
   /** OPR.0.4.6.WF5 FR-2 class (b): when supplied, a non-healthy deadline
    *  verdict ENSURES the durable exception item at detection time (the
    *  crash-surviving never-lost leg — re-detection re-creates a missed
@@ -74,7 +75,7 @@ export async function runWorkflowBootSweep(
 ): Promise<WorkflowBootSweepResult> {
   const ignoreLog = (): void => undefined;
   const log = deps.log ?? ignoreLog;
-  const now = deps.now();
+  const now = new Date(deps.clock.now());
   const exceptionsClosed = deps.reconcileStuckExceptions?.() ?? 0;
   if (exceptionsClosed) log(`workflow boot sweep: ${String(exceptionsClosed)} resolved overdue exception item(s) closed`);
   const inFlight = [

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -33,9 +34,9 @@ async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml
   });
   let now = Date.parse(must(job.registeredAt)) + 21 * 24 * 60 * 60 * 1000;
   let deliveries = 0;
-  const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), now: () => new Date(now),
+  const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), clock: clockFrom(() => new Date(now)),
     deliver: () => { deliveries += 1; return Promise.resolve(typeof result === "string" ? { status: result } : result); } });
-  const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
+  const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, clock: clockFrom(() => new Date(now)) });
   await scheduler.runTickNow();
   expect(deliveries).toBe(1);
   const firstAt = new Date(now).toISOString();
@@ -98,9 +99,9 @@ describe("periodic reminder delivery retries", () => {
     const ids: (string | undefined)[] = [];
     const history = new SqliteWatchdogHistory(db);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), now: () => new Date(now),
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), clock: clockFrom(() => new Date(now)),
       deliver: (_req, source) => { ids.push(source.occurrenceId); return Promise.resolve({ status: "failed", reason: "send_failed" }); } });
-    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
+    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, clock: clockFrom(() => new Date(now)) });
     for (let attempt = 0; attempt < 7; attempt++) {
       await scheduler.runTickNow();
       const current = jobs.getByIdOrThrow(job.jobId);
@@ -127,9 +128,9 @@ describe("periodic reminder delivery retries", () => {
     const ids: (string | undefined)[] = [];
     const history = new SqliteWatchdogHistory(db);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), now: () => new Date(now),
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), clock: clockFrom(() => new Date(now)),
       deliver: (_req, source) => { ids.push(source.occurrenceId); return Promise.resolve({ status: ids.length <= 2 ? "failed" : "ok" }); } });
-    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
+    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, clock: clockFrom(() => new Date(now)) });
     for (let attempt = 0; attempt < 4; attempt++) {
       await scheduler.runTickNow();
       now = must(nextDueAt(jobs.getByIdOrThrow(job.jobId)));

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-oi4t.23.98: corrupt-but-valid JSON shape pins for every RowColumnReader site
 // that dropped an unchecked `<T>` generic in favour of typed domain decoders.
 // Each test inserts syntactically valid JSON of the WRONG shape and verifies that the
@@ -200,7 +201,7 @@ describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON s
 
   it("workflow-spec-cache.ts:1005,1031,1032 refuses malformed spec_json, roles_json, and steps_json shapes", () => {
     const specs = new SqliteWorkflowSpecs(db);
-    const cache = new WorkflowSpecCache(specs, nodeLifecycleFiles, () => new Date());
+    const cache = new WorkflowSpecCache(specs, nodeLifecycleFiles, clockFrom(() => new Date()));
     db.prepare(
       `INSERT INTO workflow_specs (spec_id, name, version, purpose, target_rig, roles_json, steps_json, coordination_terminal_turn_rule, source_path, source_hash, cached_at, spec_json)
        VALUES ('sp-bad-spec', 'bad-spec', '1', NULL, NULL, '{}', '[]', 'hot_potato', '/x/bad-spec.yaml', 'h', '2026-12-01T00:00:00.000Z', '{"not":"a-spec"}')`,
@@ -223,7 +224,7 @@ describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON s
 
   it("workflow-spec-cache.ts round-trips persisted guarded_exec specs with normalized step/maxBytes guards", () => {
     const specs = new SqliteWorkflowSpecs(db);
-    const cache = new WorkflowSpecCache(specs, nodeLifecycleFiles, () => new Date());
+    const cache = new WorkflowSpecCache(specs, nodeLifecycleFiles, clockFrom(() => new Date()));
     const storedSpec = {
       id: "ge-roundtrip",
       version: "1",

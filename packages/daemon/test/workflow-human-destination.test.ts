@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -81,7 +82,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     terminal = vi.fn<TransportSend>(() => Promise.resolve({ ok: true })); // the transport's own result shape; every row asserts it is never called
     queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
     specPath = join(dir, "workflow.yaml");
     writeFileSync(specPath, spec);
   });

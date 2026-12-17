@@ -1,3 +1,4 @@
+import { clockFrom } from "./clock-from.js";
 // workspaces-pocg.9 U9a: the SQLite workflow instance and step trail stores a test hands to the runtime, the store classes, the projector and the views.
 import type Database from "better-sqlite3";
 import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
@@ -13,7 +14,7 @@ export function workflowStores(db: Database.Database): { workflowInstances: Sqli
 
 /** The domain store class over a connection's SQLite store (what tests used to build as `new WorkflowInstanceStore(db, now)`). */
 export function instanceStoreOf(db: Database.Database, now?: () => Date): WorkflowInstanceStore {
-  return new WorkflowInstanceStore(new SqliteWorkflowInstances(db), now ?? (() => new Date()));
+  return new WorkflowInstanceStore(new SqliteWorkflowInstances(db), clockFrom(now ?? (() => new Date())));
 }
 
 export function trailLogOf(db: Database.Database): WorkflowStepTrailLog {

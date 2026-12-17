@@ -14,6 +14,7 @@ import { OutboxHandler } from "../../daemon/src/adapters/sqlite-outbox-entries.j
 import { composeQueueRepository } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../../daemon/src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflow-composition.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { workflowRoutes } from "../../daemon/src/routes/workflow.js";
 import { DaemonClient } from "../src/client.js";
@@ -64,7 +65,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ clock: systemClock, ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
 
     const app = new Hono();
     app.get("/healthz", (c) => c.json({ status: "ok" }));

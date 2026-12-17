@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-nqjb: the spec library's "if stored" read. A store that never had the workflow_specs table is an ordinary empty (undefined); a table that
 // exists but cannot be read the way the adapter reads it throws, so the caller can name it. The table name and the sqlite_master check live here, in
 // the adapter, and not in the slice-detail domain.
@@ -30,13 +31,13 @@ describe("SqliteWorkflowSpecs.findByNameVersionIfStored", () => {
 // workspaces-b5qy (unit B): the execution view reads the stored spec text only to display it.
 describe("WorkflowSpecCache.storedSpecJson", () => {
   it("answers null when the store has no workflow_specs table", () => {
-    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(new Database(":memory:")), nodeLifecycleFiles, () => new Date());
+    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(new Database(":memory:")), nodeLifecycleFiles, clockFrom(() => new Date()));
     expect(cache.storedSpecJson("a", "1")).toBeNull();
   });
 
   it("still throws when the table exists but cannot be read, so the caller can name it", () => {
     const db = new Database(":memory:");
     db.exec("CREATE TABLE workflow_specs (name TEXT)");
-    expect(() => new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()).storedSpecJson("a", "1")).toThrow(/no such column/);
+    expect(() => new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())).storedSpecJson("a", "1")).toThrow(/no such column/);
   });
 });

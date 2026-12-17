@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import type { WatchdogPolicyEngine } from "./watchdog-policy-engine.js";
 import { nextDueAt } from "./watchdog-due.js";
@@ -37,7 +38,7 @@ export interface WatchdogSchedulerDeps {
   /** Tick wake-up cadence. Default 1000 ms. */
   tickIntervalMs?: number;
   /** Override clock for tests. */
-  now: () => Date;
+  clock: Clock;
   /** Override timer scheduler for tests. */
   setTimer?: (cb: () => void, ms: number) => TimerHandle;
   clearTimer?: (handle: TimerHandle) => void;
@@ -51,7 +52,7 @@ export class WatchdogScheduler {
   private readonly jobsRepo: WatchdogJobsRepository;
   private readonly policyEngine: WatchdogPolicyEngine;
   private readonly tickIntervalMs: number;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly setTimer: (cb: () => void, ms: number) => TimerHandle;
   private readonly clearTimer: (handle: TimerHandle) => void;
   private readonly beforeTick: (() => void) | undefined;
@@ -67,7 +68,7 @@ export class WatchdogScheduler {
     this.beforeTick = deps.beforeTick;
     this.policyEngine = deps.policyEngine;
     this.tickIntervalMs = deps.tickIntervalMs ?? 1000;
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.setTimer = deps.setTimer ?? ((cb, ms) => {
       const handle = setTimeout(cb, ms);
       return { cancel: () => { clearTimeout(handle); } };
@@ -137,7 +138,7 @@ export class WatchdogScheduler {
 
   private async tick(): Promise<void> {
     if (this.isShuttingDown()) return;
-    const passStartedAt = this.now();
+    const passStartedAt = new Date(this.clock.now());
     const nowMs = passStartedAt.getTime();
     this.beforeTick?.();
     const active = this.jobsRepo.listActive();

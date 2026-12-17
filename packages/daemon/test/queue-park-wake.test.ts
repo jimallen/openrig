@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -215,7 +216,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     repo.update({ qitemId: row.qitemId, actorSession: "timer-owner@rig", state: "blocked", blockedOn: "external:cooldown", transitionNote: "continuation", wakeAfterSeconds: 90 });
     const jobId = (wakes(row.qitemId)[0] as { wake_ref: string }).wake_ref;
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: () => Promise.resolve({ status: "failed" }),
       isParkGeneratedTimer: ({ jobId: id }) => repo.isParkGeneratedTimer(id),
       onWakeAttempt: ({ jobId: id, deliveryStatus }) => {
@@ -270,7 +271,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const guardCalls: string[] = [];
     const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs,
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -300,7 +301,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
   it("OPR.0.5.8.1 S1c — the delivery guard preserves actionable timers and attached watchdogs", async () => {
     const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs,
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -363,7 +364,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // attachment can never wake.
     const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs,
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -422,7 +423,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
   function scriptedEngine(statuses: ("ok" | "retained" | "failed")[]) {
     const deliveries: { targetSession: string; status: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs,
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -437,7 +438,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // The real scheduler, on a test clock: each step moves past the 90 s interval and runs one tick, so only
     // active, due jobs are evaluated. Steps stop once the job is no longer active (bounded here).
     let clock = Date.now();
-    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(clock) });
+    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, clock: clockFrom(() => new Date(clock)) });
     const outcomesOf = (jobId: string) => (db.prepare(
       "SELECT outcome FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at, history_id",
     ).all(jobId) as { outcome: string }[]).map((r) => r.outcome);
@@ -617,7 +618,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // not disarm the guard S1c exists for. With no attachment sharing the job,
     // a terminal timer row still retires the legacy residue.
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs,
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -812,7 +813,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
 
       const deliveries: { targetSession: string; message: string }[] = [];
       const historyLog = new WatchdogHistoryLog(db);
-      const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+      const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
         jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
         resolveQueueWait: input => repo.evaluateWaitReminder(input),
         resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
@@ -864,7 +865,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       .mockResolvedValueOnce({ status, ...(status === "failed" ? { error: "owner temporarily unreachable" } : { outboxIds: ["held-wake"] }) })
       .mockResolvedValueOnce({ status: "ok" });
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
       onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); }, deliver });
@@ -895,7 +896,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     repo.claim({ qitemId: attached.qitemId, destinationSession: owner });
     const deliver = vi.fn(() => Promise.resolve({ status: "ok" as const }));
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
       onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); }, deliver });
@@ -1042,7 +1043,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       wakeWatchdogId: jobId });
     const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),

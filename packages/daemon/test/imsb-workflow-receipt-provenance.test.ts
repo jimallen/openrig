@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-imsb: relayed POST /api/workflow/project stamps identity_provenance on the queue transition,
 // and lifecycleObligations / lastTransitionOf / buildExecutionView project optional identityProvenance onto
 // workflow boundary receipts and packet latest_transition (omitted when null or on pre-067 schemas).
@@ -75,7 +76,7 @@ function setupLifecycleWorld() {
   const queue = composeQueueRepository(db, bus, { validateRig: () => true });
   const jobs = new SqliteWatchdogJobs(db);
   queue.attachWatchdogJobsRepository(jobs);
-  const runtime = composeWorkflowRuntime({ now: () => new Date(),
+  const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),
     hostRegistryPath: testHostRegistryPath,
     credentialFiles: NO_CREDENTIAL_FILES,
@@ -112,7 +113,7 @@ function setupLifecycleWorld() {
         queueWakes: sqliteQueuePorts(db).wakes,
         queueTransitions: sqliteQueuePorts(db).transitions,
         workflowInstances: new SqliteWorkflowInstances(db),
-        specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
+        specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
         slicesRoot: () => join(root, "missions"),
         rigsRoot: testSharedDocsRigsRoot,
       },

@@ -61,7 +61,7 @@ import { shellQuote } from "../shell-quote.js";
 import type { IdentityProvenance } from "../identity-provenance.js";
 import type { QitemId } from "../qitem-id.js";
 import type { WorkspaceRepository } from "../workspace-repository.js";
-import { instantOf, type Instant } from "../time-values.js";
+import { type Instant, type Clock } from "../time-values.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";
@@ -430,7 +430,7 @@ export class WorkflowProjector {
   private readonly instanceStore: WorkflowInstanceStore;
   private readonly trailLog: WorkflowStepTrailLog;
   private readonly specCache: WorkflowSpecCache;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   /** The workspace repository the guidance locates a catalog's work tree through (WorkflowRuntime hands it). */
   private readonly workspaceRepository: WorkspaceRepository;
   /** OPR.0.4.6.WF5 FR-2: the maturity-dial inputs, injected at startup
@@ -456,7 +456,7 @@ export class WorkflowProjector {
       instanceStore,
       trailLog,
       specCache,
-      now,
+      clock,
       workspaceRepository,
       ,
       exceptionDial,
@@ -479,7 +479,7 @@ export class WorkflowProjector {
       instanceStore: WorkflowInstanceStore,
       trailLog: WorkflowStepTrailLog,
       specCache: WorkflowSpecCache,
-      now: () => Date,
+      clock: Clock,
       workspaceRepository: WorkspaceRepository,
       /** OPR.0.4.6.WF1 FR-3: optional — composeWorkflowProjector threads this into SqliteWorkflowProjectionCommitter. */
       watchdogJobsRepo?: WatchdogJobsRepository,
@@ -501,7 +501,7 @@ export class WorkflowProjector {
     this.instanceStore = instanceStore;
     this.trailLog = trailLog;
     this.specCache = specCache;
-    this.now = now;
+    this.clock = clock;
     this.workspaceRepository = workspaceRepository;
     this.exceptionDial = exceptionDial;
     this.guidanceLibrary = guidanceLibrary;
@@ -754,7 +754,7 @@ export class WorkflowProjector {
       };
     }
 
-    const evaluatedAt = instantOf(this.now());
+    const evaluatedAt = this.clock.now();
 
     // OPR.0.4.6.FAC1: the bound-rig resolution context — LAZY (building
     // it reads nothing; the snapshot materializes only if tier-3 role
@@ -1232,7 +1232,7 @@ export class WorkflowProjector {
     if (maxHopsTripped) nextSteps = [];
     const isFailureOccurrence = effectiveExit === "failed" && (!mappedTarget || maxHopsTripped);
 
-    const evaluatedAt = instantOf(this.now());
+    const evaluatedAt = this.clock.now();
     let resolvedOwnerPlans: {
       step: WorkflowStepSpec;
       gate: GateCompileResult | null;

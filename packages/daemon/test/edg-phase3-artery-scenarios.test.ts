@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.6 (EDG P3f Part 2): Mandatory RFC §6.3 end-to-end artery conformance suite.
 // Exercises real HTTP routes (/api/workflow/*, /api/queue/*, /api/graphs/*), real SQLite DBs
 // (including on-disk close + reopen across daemon restart), real NodeEdgProcessExecutor +
@@ -281,7 +282,7 @@ function bootDaemonStack(opts: {
     killGraceMs: 150,
   });
 
-  const runtime = composeWorkflowRuntime({ now: () => new Date(),
+  const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),
     db,
     hostRegistryPath: testHostRegistryPath,
@@ -300,7 +301,7 @@ function bootDaemonStack(opts: {
     guardedExecProvenance: provenanceReader,
   });
 
-  const executor = new EdgWorkflowExecutor({ now: () => instantOf(new Date()),
+  const executor = new EdgWorkflowExecutor({ clock: clockFrom(() => instantOf(new Date())),
     seatGuard: new RigBodySeatGuard(),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
@@ -316,7 +317,7 @@ function bootDaemonStack(opts: {
     },
   });
 
-  const continuationService = composeEdgContinuationService({ now: () => instantOf(new Date()),
+  const continuationService = composeEdgContinuationService({ clock: clockFrom(() => instantOf(new Date())),
     db,
     queueRepo,
     edgGraphStore,
@@ -331,7 +332,7 @@ function bootDaemonStack(opts: {
 
   const observer =
     opts.remoteClient && opts.hostRegistry
-      ? new CrossHostContinuationObserver({ now: () => instantOf(new Date()),
+      ? new CrossHostContinuationObserver({ clock: clockFrom(() => instantOf(new Date())),
           continuationService,
           remoteClient: opts.remoteClient,
           hostRegistry: opts.hostRegistry,
@@ -741,7 +742,7 @@ exit 0
     expect(boot2.queueRepo.getById(gatePacketId)?.state).toBe("in-progress");
     expect(boot2.queueRepo.getById(gatePacketId)?.destinationSession).toBe(DAEMON_EDG_ACTOR);
 
-    const sweep = await runWorkflowBootSweep({ now: () => new Date(),
+    const sweep = await runWorkflowBootSweep({ clock: clockFrom(() => new Date()),
       instanceStore: boot2.runtime.instanceStore,
       queueRepo: boot2.queueRepo,
       watchdogJobsRepo: boot2.watchdogJobsRepo,

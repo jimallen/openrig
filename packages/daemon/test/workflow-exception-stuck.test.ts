@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF5 FR-2 class (b): detection-time stuck/overdue exception
@@ -78,7 +79,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
     const ensurer = composeEnsureStuckExceptionItem({
       db,
@@ -105,7 +106,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
   };
 
   const sweep = (f: Awaited<ReturnType<typeof build>>) =>
-    runWorkflowBootSweep({ now: () => new Date(),
+    runWorkflowBootSweep({ clock: clockFrom(() => new Date()),
       instanceStore: f.runtime.instanceStore,
       queueRepo: f.queueRepo,
       watchdogJobsRepo: f.watchdogJobsRepo,
@@ -190,7 +191,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
       resolveRoute: () => null,
       humanFallbackSeat: "human@host",
     });
-    await runWorkflowBootSweep({ now: () => new Date(),
+    await runWorkflowBootSweep({ clock: clockFrom(() => new Date()),
       instanceStore: f.runtime.instanceStore,
       queueRepo: f.queueRepo,
       watchdogJobsRepo: f.watchdogJobsRepo,

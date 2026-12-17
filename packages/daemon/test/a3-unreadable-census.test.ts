@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -72,7 +73,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
     tmp = mkdtempSync(join(tmpdir(), "a3-census-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -141,7 +142,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
 
     expect(() => reviseGraph(bus, instanceStoreOf(db), {
       instanceId: target.instanceId, operationKey: "op-retry", expectedVersion: before, expectedDigest: "x", actorSession: "ops@rig", reason: "retry",
-    }, runtime.specCache, nodeLifecycleFiles, () => new Date())).toThrow(UnreadableRowError);
+    }, runtime.specCache, nodeLifecycleFiles, clockFrom(() => new Date()))).toThrow(UnreadableRowError);
     expect(versionOf(target.instanceId)).toBe(before);
   });
 

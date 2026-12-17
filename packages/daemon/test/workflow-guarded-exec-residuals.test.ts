@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.7 (P3c follow-up): RED-first runtime pins for guarded_exec process-lifetime
 // and safety residuals:
 //   - Item 1: Normal-exit and signaled-exit process-group teardown (no surviving detached grandchildren,
@@ -286,7 +287,7 @@ function setupRuntimeHarness(opts: {
   const rigDirectory = new SqliteWorkflowRigDirectory(db);
   const watchdogJobsRepo = new SqliteWatchdogJobs(db);
 
-  const runtime = composeWorkflowRuntime({ now: () => new Date(),
+  const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),
     db,
     hostRegistryPath: testHostRegistryPath,
@@ -306,7 +307,7 @@ function setupRuntimeHarness(opts: {
   });
 
   const errors: unknown[] = [];
-  const executor = new EdgWorkflowExecutor({ now: () => instantOf(new Date()),
+  const executor = new EdgWorkflowExecutor({ clock: clockFrom(() => instantOf(new Date())),
     seatGuard: opts.seatGuard ?? (opts.edgPreToolUseGuard !== undefined
       ? edgSeatGuard({ readSetting: () => settingsStore.resolveRawStrict(EDG_PRE_TOOL_USE_GUARD_KEY).raw })
       : new RigBodySeatGuard()),

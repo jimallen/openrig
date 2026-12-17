@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -196,7 +197,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
       return Promise.resolve({ status: deliveryStatus() });
     };
     const engine = new WatchdogPolicyEngine({
-      jobsRepo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }), deliver, now: () => clock,
+      jobsRepo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }), deliver, clock: clockFrom(() => clock),
       additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
     });
     const registered = jobsRepo.register({
@@ -503,7 +504,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
         historyLog,
         evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
         deliver,
-        now: () => NOW,
+        clock: clockFrom(() => NOW),
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
       });
 
@@ -572,7 +573,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
         historyLog,
         evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
         deliver,
-        now: () => NOW,
+        clock: clockFrom(() => NOW),
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
       });
       const registered = jobsRepo.register({

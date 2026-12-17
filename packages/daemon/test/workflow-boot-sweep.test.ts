@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // OPR.0.4.6.WF1 FR-4 (G5): the startup resume sweep.
 //
 //   - re-arms missing keepalives (heals pre-WF-1 instances);
@@ -107,7 +108,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
       },
     });
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
@@ -125,7 +126,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
   });
 
   function sweep() {
-    return runWorkflowBootSweep({ now: () => new Date(),
+    return runWorkflowBootSweep({ clock: clockFrom(() => new Date()),
       instanceStore: runtime.instanceStore,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,

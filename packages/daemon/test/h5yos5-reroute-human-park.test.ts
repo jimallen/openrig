@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-h5yos.5: re-routing a workflow packet that is parked on a human-class session (human@kernel/host, *@external)
 // re-parks the successor on the same human. A packet parked before h5yos.3 can carry no summary or evidence_ref, and the
 // re-park then failed inside the queue write (human_route_fields_required, an HTTP 500) or carried the gap onto the successor.
@@ -72,7 +73,7 @@ describe("h5yos.5 re-route of a packet parked on a human", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     folder = mkdtempSync(join(tmpdir(), "h5yos5-"));
   });
   afterEach(() => { db.close(); rmSync(folder, { recursive: true, force: true }); });

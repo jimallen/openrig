@@ -14,7 +14,7 @@ import {
 } from "../hosts/ports.js";
 import { isClosedState, QUEUE_STATES, type QueueState } from "../queue/ports.js";
 import type { QitemId } from "../qitem-id.js";
-import type { Instant } from "../time-values.js";
+import type { Clock } from "../time-values.js";
 import { runTimerTask } from "../timer-edge.js";
 import type {
   ContinuationQueueItemSnapshot,
@@ -137,7 +137,7 @@ export interface CrossHostContinuationObserverOpts {
   readonly continuationService: EdgContinuationService;
   readonly remoteClient: RemoteDaemonClient;
   readonly hostRegistry: () => HostRegistryLoadResult;
-  readonly now: () => Instant;
+  readonly clock: Clock;
   readonly config?: CrossHostObserverConfig | undefined;
 }
 
@@ -145,7 +145,7 @@ export class CrossHostContinuationObserver {
   private readonly continuationService: EdgContinuationService;
   private readonly remoteClient: RemoteDaemonClient;
   private readonly hostRegistry: () => HostRegistryLoadResult;
-  private readonly now: () => Instant;
+  private readonly clock: Clock;
   private readonly config: ResolvedCrossHostObserverConfig;
   private readonly inFlightGraphs: Set<string> = new Set();
   private readonly lastPolledAtMs: Map<string, number> = new Map();
@@ -157,7 +157,7 @@ export class CrossHostContinuationObserver {
     this.continuationService = opts.continuationService;
     this.remoteClient = opts.remoteClient;
     this.hostRegistry = opts.hostRegistry;
-    this.now = opts.now;
+    this.clock = opts.clock;
     this.config = resolveCrossHostObserverConfig(opts.config);
   }
 
@@ -201,7 +201,7 @@ export class CrossHostContinuationObserver {
       if (!activeGraphIds.has(gid)) this.lastPolledAtMs.delete(gid);
     }
 
-    const nowMs = Date.parse(this.now());
+    const nowMs = Date.parse(this.clock.now());
     const startIdx = allWatches.length > 0 ? this.cursor % allWatches.length : 0;
     const selected: RemoteWatchTarget[] = [];
     const seenGraphsInTick: Set<string> = new Set();
@@ -240,7 +240,7 @@ export class CrossHostContinuationObserver {
     if (this.inFlightGraphs.has(watch.graphId)) return;
     this.inFlightGraphs.add(watch.graphId);
     try {
-      const nowMs = Date.parse(this.now());
+      const nowMs = Date.parse(this.clock.now());
       this.lastPolledAtMs.set(watch.graphId, nowMs);
       const createdAtMs = Date.parse(watch.graphCreatedAt);
       const totalElapsedMs = Number.isFinite(createdAtMs) ? Math.max(0, nowMs - createdAtMs) : 0;

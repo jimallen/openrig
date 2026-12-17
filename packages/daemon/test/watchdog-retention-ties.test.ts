@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -63,7 +64,7 @@ describe("watchdog retention timestamp ties", () => {
     const deliveries: string[] = [];
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const engine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources, jobsRepo: jobs, historyLog: history,
-      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus }), now: () => new Date(old), resolveTargetGeneration: () => "generation",
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus }), clock: clockFrom(() => new Date(old)), resolveTargetGeneration: () => "generation",
       deliver: request => { deliveries.push(request.targetSession); return Promise.resolve({ status: "ok" }); } });
     await engine.evaluate(job);
     expect(deliveries).toEqual(["worker@rig"]);

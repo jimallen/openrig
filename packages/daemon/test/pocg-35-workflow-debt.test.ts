@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-pocg.35: RED->GREEN tests for workflow bounded-context architecture debt:
 // - F605 (DDD-006): workflow rig binding resolves through canonical resolveRigReference (id first, archived refused, ambiguity refused)
 // - F607 (DDD-003): startup noise-dir spec prune protects specs pinned by non-terminal instances (active/waiting/failed) and unreadable pin state
@@ -171,7 +172,7 @@ describe("workspaces-pocg.35: workflow bounded-context architecture debt", () =>
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     tmp = mkdtempSync(join(tmpdir(), "pocg35-"));
-    runtime = composeWorkflowRuntime({ now: () => new Date(),
+    runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -415,7 +416,7 @@ describe("workspaces-pocg.35: workflow bounded-context architecture debt", () =>
         stuckClosures: [],
       };
 
-      const recordingRuntime = composeWorkflowRuntime({ now: () => new Date(),
+      const recordingRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
         ...workflowStores(db),
         hostRegistryPath: testHostRegistryPath,
         credentialFiles: NO_CREDENTIAL_FILES,

@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-ktio: domain-wide hexagonal boundary rule forbidding hono imports and Response/Request construction
 // anywhere under packages/daemon/src/domain (baseline 0), AST census of every Hono route sub-app under
 // packages/daemon/src/routes, and route parity pins for DeliveryGuardError (409) and UnreadableRowError (422)
@@ -322,7 +323,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     });
     const startupReadPorts = testSeatStartupPorts(db).startupStore;
     const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, h.eventBus, h.queueRepo));
-    const workflowRuntime = composeWorkflowRuntime({ now: () => new Date(),
+    const workflowRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -371,7 +372,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer: sliceIndexer,
-      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
+      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
     });
     const reviewGatherer = new ReviewGatherer({
       files: nodeReviewFiles,

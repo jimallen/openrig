@@ -66,7 +66,7 @@ import { markableIdPart } from "../domain/seat-messaging/ports.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { WorkflowRuntime } from "../domain/workflow/workflow-runtime.js";
 import type { WorkflowStepTrails } from "../domain/workflow/workflow-step-trails.js";
-import { timeTextOf, type Instant, type TimeText } from "../domain/time-values.js";
+import { timeTextOf, type Clock, type Instant, type TimeText } from "../domain/time-values.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 const REMOTE_HANDOFF_DEADLINE_MS = 10_000;
@@ -82,7 +82,7 @@ export interface EdgContinuationCompositionDeps {
   readonly remoteClient?: RemoteDaemonClient | undefined;
   readonly hostRegistry?: (() => HostRegistryLoadResult) | undefined;
   readonly selfHostId?: (() => string | null) | undefined;
-  readonly now: () => Instant;
+  readonly clock: Clock;
   readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
 
@@ -117,7 +117,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
   private readonly remoteClient?: RemoteDaemonClient | undefined;
   private readonly hostRegistry?: (() => HostRegistryLoadResult) | undefined;
   private readonly selfHostId: () => string | null;
-  private readonly now: () => Instant;
+  private readonly clock: Clock;
   private readonly onError: (context: string, err: unknown) => void;
 
   constructor(deps: EdgContinuationCompositionDeps) {
@@ -130,7 +130,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     this.remoteClient = deps.remoteClient;
     this.hostRegistry = deps.hostRegistry;
     this.selfHostId = deps.selfHostId ?? getSelfHostId;
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.onError =
       deps.onError ??
       ((context, err) => {
@@ -147,7 +147,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     };
   }): ContinuationHandoffOutcome<QueueItem> {
     const { handoff, bindGraph } = input;
-    const nowText = timeTextOf(this.now());
+    const nowText = timeTextOf(this.clock.now());
 
     const committed = this.db.transaction(() => {
       const txResult = handoff.mode === "handoff_and_complete"
@@ -266,7 +266,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     readonly prepared: PreparedCrossHostContinuation;
   }): CrossHostHandoffCommitOutcome<QueueItem> {
     const { prepared } = input;
-    const nowText = timeTextOf(this.now());
+    const nowText = timeTextOf(this.clock.now());
 
     const committed = this.db.transaction(() => {
       const closedRes = this.queueRepo.closeCrossHostHandoffSourceWithinTransaction({
@@ -356,7 +356,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     const aborted = this.db.transaction((): boolean => {
       const graph = this.edgGraphStore.getGraph(graphId);
       if (graph?.status.kind !== "active") return false;
-      const nowText = timeTextOf(this.now());
+      const nowText = timeTextOf(this.clock.now());
       const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, detail), nowText);
       if (!fb.committed) return false;
       postCommitEvents = fb.events;
@@ -481,7 +481,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       const graph = this.edgGraphStore.getGraph(graphId);
       if (graph?.status.kind !== "active") return { kind: "noop" };
       const executions = this.edgGraphStore.listExecutions(graphId);
-      const now = this.now();
+      const now = this.clock.now();
       const nowText = timeTextOf(now);
 
       const receiptOf = (qid: string): QueueReceiptObservation | undefined => {
@@ -665,7 +665,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       const graph = this.edgGraphStore.getGraph(graphId);
       if (graph?.status.kind !== "active") return false;
       const executions = this.edgGraphStore.listExecutions(graphId);
-      const nowText = timeTextOf(this.now());
+      const nowText = timeTextOf(this.clock.now());
       const plan = planRecovery(graph, executions, nowText);
       if (!plan) return false;
       for (const failedRow of plan.failedExecutions) {
@@ -852,7 +852,7 @@ export function composeEdgContinuationService(deps: EdgContinuationCompositionDe
   return new EdgContinuationService<QueueItem>({
     committer,
     mintGraphId: () => `edg-cont-${randomUUID().replaceAll("-", "").slice(0, 16)}`,
-    now: deps.now,
+    clock: deps.clock,
     onError: deps.onError,
   });
 }

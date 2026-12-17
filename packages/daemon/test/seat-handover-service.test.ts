@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -667,7 +668,7 @@ describe("SeatHandoverService", () => {
           historyLog,
           evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
           deliver,
-          now: () => now,
+          clock: clockFrom(() => now),
           additionalPolicies: [composeIdleGateQitemPolicy({
             db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
             seatActivity: { getSeatStateBySession: () => null },
@@ -734,7 +735,7 @@ describe("SeatHandoverService", () => {
       historyLog,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
       deliver,
-      now: () => now,
+      clock: clockFrom(() => now),
       additionalPolicies: [composeIdleGateQitemPolicy({
         db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
         seatActivity: { getSeatStateBySession: () => null },

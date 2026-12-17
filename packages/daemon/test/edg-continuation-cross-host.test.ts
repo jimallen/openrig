@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.4 (EDG P3e): cross-host --on-receipt continuations — origin polls far daemon via RemoteDaemonClient,
 // fail-closed author wake on every indeterminate/timeout/unreachable/auth/redirect/spoofed/not-found/TTL outcome,
 // deterministic re-drive deduplication, and bounded restart-safe polling (no poll storm).
@@ -101,14 +102,14 @@ function makeHarness(opts: HarnessOpts = {}) {
     eventBus: bus,
     remoteClient,
     hostRegistry,
-    now: nowFn,
+    clock: clockFrom(nowFn),
   });
 
   const observer = new CrossHostContinuationObserver({
     continuationService: service,
     remoteClient,
     hostRegistry,
-    now: nowFn,
+    clock: clockFrom(nowFn),
     config: opts.observerConfig,
   });
 
@@ -546,7 +547,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     }
 
     // Simulate restart: construct a brand-new CrossHostContinuationObserver over the same DB/service
-    const restartedObserver = new CrossHostContinuationObserver({ now: () => instantOf(new Date()),
+    const restartedObserver = new CrossHostContinuationObserver({ clock: clockFrom(() => instantOf(new Date())),
       continuationService: hStorm.service,
       remoteClient: slowClient,
       hostRegistry: okRegistry(FAR_HOST_A, FAR_HOST_B),

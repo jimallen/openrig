@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -420,7 +421,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
           queueWakes: ports.wakes,
           watchdogJobs: stubOf<Parameters<typeof buildExecutionView>[0]["watchdogJobs"]>({ scheduleOf: () => null }),
           sessions: new SqliteExecutionViewSessions(db),
-          specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
+          specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())),
           workflowInstances: new SqliteWorkflowInstances(db),
           files: nodeExecutionViewFiles,
           slicesRoot: () => missionsRoot,

@@ -35,3 +35,21 @@ describe("C7 files read no ambient clock, pid or stdio", () => {
     expect(ambientReads(readFileSync(join(DOMAIN, file), "utf8"))).toEqual([]);
   });
 });
+
+// R90 F1: a time that escapes (stored, logged, returned, sent, compared) comes through the shared Clock port, never a raw
+// () => Date or () => Instant callback.
+const RAW_TIME_CALLBACK = /\(\)\s*(?::\s*(?:Date|Instant)\s*)?=>\s*(?:Date|Instant)\b|\(\)\s*:\s*(?:Date|Instant)\s*=>/g;
+function rawTimeCallbacks(text: string): string[] {
+  return [...text.matchAll(RAW_TIME_CALLBACK)].map((m) => m[0]);
+}
+
+describe("C7 files take wall-clock time through the shared Clock port (R90 F1)", () => {
+  it("the detector finds each raw callback shape (positive control)", () => {
+    const planted = "now: () => Date; now?: () => Instant; const f = (): Date => d; clock: Clock; at: (x: number) => Date;";
+    expect(rawTimeCallbacks(planted)).toEqual(["() => Date", "() => Instant", "(): Date =>"]);
+  });
+
+  it.each(C7_FILES)("%s declares no raw time callback", (file) => {
+    expect(rawTimeCallbacks(readFileSync(join(DOMAIN, file), "utf8"))).toEqual([]);
+  });
+});

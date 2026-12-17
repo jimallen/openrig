@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // A seat swap stops the watchdog jobs the retiring occupant registered, so a stale wake doesn't reach the successor.
 // A blocked row's current park timer is different: it wakes the seat that still owns the row, and the successor
 // inherits that row. It survives the swap; every other job the retiring generation registered still stops.
@@ -172,7 +173,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   async function fireAllActive() {
     const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
+    const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()),
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       resolvePreDeliveryTerminalReason: ({ jobId }: { jobId: string }) => queue.resolveWatchdogPreDeliveryTerminalReason(jobId),

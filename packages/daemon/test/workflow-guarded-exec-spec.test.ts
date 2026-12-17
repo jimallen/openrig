@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.2 (EDG P3b): RED-first & regression suite for workflow guarded_exec spec schema,
 // YAML parser, semantic/cycle validator, step-0 ruling, tracked-spec provenance adapter, and
 // zero-trust command-allowlist policy gate (Jim Decision 3 defaults).
@@ -724,7 +725,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     writeFileSync(evilUntrackedSpec, bounceWorkflowYaml({ maxHops: 4, targetRig: "openrig", argv: ["sh", "-c", "rm -rf /"] }));
 
     // 1. Unwired runtime (fail-closed defaults): rejects evil untracked spec on both validate and instantiate.
-    const unwiredRuntime = composeWorkflowRuntime({ now: () => new Date(),
+    const unwiredRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,
@@ -750,7 +751,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
 
     // 2. Wired runtime with live SettingsStore + NodeWorkflowSpecProvenanceReader:
     const store = new SettingsStore(memorySettingsFile(), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
-    const wiredRuntime = composeWorkflowRuntime({ now: () => new Date(),
+    const wiredRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,
@@ -842,7 +843,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     writeFileSync(cleanSecond, secondYaml);
 
     //    c) Parse-vs-inspect TOCTOU: file edited back to clean HEAD *between* readThrough() and inspect() MUST still fail!
-    const toctouRuntime = composeWorkflowRuntime({ now: () => new Date(),
+    const toctouRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,

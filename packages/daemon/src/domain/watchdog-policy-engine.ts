@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { instantOf, timeTextOf } from "./time-values.js";
+import { instantOf, timeTextOf, type Clock } from "./time-values.js";
 import { deliveryRetryDelay, isQueueWait } from "./watchdog-due.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
@@ -111,7 +111,7 @@ interface WatchdogPolicyEngineDeps {
   /** The pump serves this seat, so a wake is durable once `deliver` commits its row. Absent: none is. */
   pumpCarries?: (session: string) => boolean;
   parseSpec?: PolicyContextParser;
-  now: () => Date;
+  clock: Clock;
   /**
    * PL-004 Phase D extension point (orch-ratified per slice IMPL):
    * additional policies to register alongside the Phase C built-in
@@ -234,7 +234,7 @@ export class WatchdogPolicyEngine {
   private readonly deliver: DeliveryFn;
   private readonly pumpCarries: ((session: string) => boolean) | undefined;
   private readonly parseSpec: PolicyContextParser;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly policies: Map<string, Policy>;
   private readonly resolveTargetGeneration: ((sessionName: string) => string | null) | undefined;
   private readonly resolvePreDeliveryTerminalReason: ((input: { jobId: string }) => string | null) | undefined;
@@ -257,7 +257,7 @@ export class WatchdogPolicyEngine {
     this.resolveQueueWait = deps.resolveQueueWait;
     this.isParkGeneratedTimer = deps.isParkGeneratedTimer;
     this.parseSpec = deps.parseSpec ?? parseWatchdogSpec;
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.policies = new Map();
     for (const p of phaseCBuiltinPolicies(deps.policySources ?? UNWIRED_POLICY_SOURCES)) this.policies.set(p.name, p);
     if (deps.additionalPolicies) {
@@ -274,7 +274,7 @@ export class WatchdogPolicyEngine {
       return { job, outcome: { action: "skip", reason: "stored_numeric_unavailable" }, history: null, delivery: null, meaningful: false };
     }
     const policy = this.resolvePolicy(job.policy);
-    const evaluatedAt = instantOf(this.now());
+    const evaluatedAt = this.clock.now();
     const receiptCutoffAt = evaluationPassStartedAt ?? evaluatedAt;
 
     if (!policy) {

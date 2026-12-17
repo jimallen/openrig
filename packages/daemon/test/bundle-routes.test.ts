@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 import { requirePresent } from "./helpers/require-present.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
@@ -2783,7 +2784,7 @@ describe("Bundle API routes", () => {
         const { nodeWorkflowFolderScannerFiles } = await import("../src/adapters/node-workflow-scanner-files.js");
         const scanDb = createDb();
         migrate(scanDb, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb), nodeLifecycleFiles, () => new Date());
+        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb), nodeLifecycleFiles, clockFrom(() => new Date()));
         try {
           const scanResult = scanWorkflowSpecFolder({
             specs: new SqliteWorkflowSpecs(scanDb),

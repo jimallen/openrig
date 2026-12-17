@@ -31,7 +31,7 @@ import {
   type WorkingDirectory,
 } from "../edg/ports.js";
 import type { QitemId } from "../qitem-id.js";
-import { timeTextOf, type Instant } from "../time-values.js";
+import { timeTextOf, type Instant, type Clock } from "../time-values.js";
 import {
   DAEMON_EDG_ACTOR,
   GUARDED_EXEC_LIMITS,
@@ -91,7 +91,7 @@ export interface EdgWorkflowExecutorOpts {
   /** The seat guard (workspaces-q0ygw.7): a step's resolved argv must also pass it, not only the operator's allowed_commands. */
   readonly seatGuard: SeatGuard;
   readonly completeStep: (completion: GuardedExecStepCompletion) => Promise<void>;
-  readonly now: () => Instant;
+  readonly clock: Clock;
   readonly onError?: (err: unknown, req: GuardedExecDispatchRequest) => void;
 }
 
@@ -353,7 +353,7 @@ interface QueuedDispatch {
  */
 export class EdgWorkflowExecutor {
   private readonly opts: EdgWorkflowExecutorOpts;
-  private readonly now: () => Instant;
+  private readonly clock: Clock;
   private readonly inFlightPackets: Set<string> = new Set();
   private readonly activeByRig: Map<string, number> = new Map();
   private readonly pendingByRig: Map<string, QueuedDispatch[]> = new Map();
@@ -362,7 +362,7 @@ export class EdgWorkflowExecutor {
 
   constructor(opts: EdgWorkflowExecutorOpts) {
     this.opts = opts;
-    this.now = opts.now;
+    this.clock = opts.clock;
   }
 
   /** Enqueue one post-commit `guarded_exec` packet for bounded async execution (idempotent per packetId). */
@@ -478,7 +478,7 @@ export class EdgWorkflowExecutor {
       if (this.isStopped()) return;
       this.opts.onError?.(err, req);
       const detail = err instanceof Error ? err.message : String(err);
-      const at = this.now();
+      const at = this.clock.now();
       await this.opts.completeStep({
         instanceId: req.instanceId,
         packetId: req.packetId,
@@ -508,7 +508,7 @@ export class EdgWorkflowExecutor {
     }
 
     if (!specRow || !step || !ge) {
-      const at = this.now();
+      const at = this.clock.now();
       const denialReason = `workflow spec ${req.workflowName}@${req.workflowVersion} step "${req.stepId}" is missing or not guarded_exec`;
       await this.opts.completeStep({
         instanceId: req.instanceId,
@@ -532,7 +532,7 @@ export class EdgWorkflowExecutor {
     }
 
     const denyAndProject = async (code: string, reason: string): Promise<void> => {
-      const at = this.now();
+      const at = this.clock.now();
       await this.opts.completeStep({
         instanceId: req.instanceId,
         packetId: req.packetId,

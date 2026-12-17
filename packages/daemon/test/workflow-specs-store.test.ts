@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-pocg.9 U9b: SqliteWorkflowSpecs answers the WorkflowSpecs port against real SQLite: the full schema (migrations 033, 040, 050) and the legacy schema
 // older fixtures build (033 only: no status, error_message or spec_json). Also: the runtime refuses a spec store on another connection, and the two domain
 // files that used to hold the SQL hold none.
@@ -200,8 +201,8 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
     const bus = new EventBus(new SqliteRigEventLog(a));
     const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { ...workflowStores(a), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo };
-    expect(() => composeWorkflowRuntime({ now: () => new Date(), ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
-    expect(() => composeWorkflowRuntime({ now: () => new Date(), ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
+    expect(() => composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
+    expect(() => composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
     a.close(); b.close();
   });
 

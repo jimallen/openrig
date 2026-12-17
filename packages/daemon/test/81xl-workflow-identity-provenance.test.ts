@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-81xl: End-to-end tests for workflow identity provenance (build-arch ruling Y1–Y5).
 // Covers all 7 workflow mutation routes in label & enforcing mode, pre-148 migration & legacy NULL,
 // damaged provenance enum handling, Y3 daemon-initiated NULL provenance, Y4 replay stamp preservation,
@@ -141,7 +142,7 @@ function setupWorld(options?: { migrations?: typeof ALL_MIGRATIONS; now?: () => 
       hostDefault: () => "orchestrator",
       humanFallbackSeat: "human@kernel",
     },
-    now: options?.now ?? (() => new Date()),
+    clock: clockFrom(options?.now ?? (() => new Date())),
   });
 
   const auth: AuthState = {
@@ -293,7 +294,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
       { "X-OpenRig-Session": "unproven@rig" },
     );
     expect(refused.status).toBe(403);
-    const allInsts = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), () => new Date()).listAll();
+    const allInsts = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), clockFrom(() => new Date())).listAll();
     expect(allInsts).toHaveLength(1);
   });
 
@@ -404,7 +405,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
 
     // Advance clock past overdue threshold (30h > default stuck threshold) and trigger daemon-initiated overdue escalation.
     clockMs += 30 * 60 * 60 * 1000;
-    const storedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), () => new Date()).getByIdOrThrow(created.instance.instanceId);
+    const storedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), clockFrom(() => new Date())).getByIdOrThrow(created.instance.instanceId);
     const verdict = evaluateStepDeadline(storedInst, [must(w.queue.getById(qitemId(created.entryQitemId)))], new Date(clockMs));
     expect(verdict.state).toBe("overdue-unclaimed");
     const ensureStuck = makeEnsureStuckExceptionItem({
@@ -579,7 +580,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
     // Apply migration 148 forward onto the populated DB.
     migrate(w.db, ALL_MIGRATIONS);
 
-    const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), () => new Date());
+    const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), clockFrom(() => new Date()));
     const legacyInstance = store.getByIdOrThrow(legacy.instance.instanceId);
     expect(readProvenanceField(legacyInstance, "createdByProvenance")).toBeNull();
     const legacyTrails = w.trailsFor(legacy.instance.instanceId);
@@ -705,7 +706,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
     // Queue transition, trail, and instance status all rolled back cleanly.
     expect(w.transitionsFor(created.entryQitemId)).toHaveLength(beforeTransitions);
     expect(w.trailsFor(created.instance.instanceId)).toHaveLength(0);
-    const afterInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), () => new Date()).getByIdOrThrow(created.instance.instanceId);
+    const afterInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db), clockFrom(() => new Date())).getByIdOrThrow(created.instance.instanceId);
     expect(afterInst.status).toBe("active");
     expect(afterInst.createdByProvenance).toBe("transport:v1");
   });

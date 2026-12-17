@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-pocg.9.66 (S20, U9 Slice 3): WorkflowRuntime boundary and commit-port tests.
 // Pins:
 //   1. AST boundary: domain/workflow/workflow-runtime.ts invokes zero EventBus.withNotifyEnvelope,
@@ -117,7 +118,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
   });
 
   it("refuses mutations when buildRuntimeCommitter is not wired", async () => {
-    const unwired = new WorkflowRuntime({ now: () => new Date(),
+    const unwired = new WorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -144,7 +145,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
       notified.push(ev);
       origNotify(ev);
     };
-    const runtime = composeWorkflowRuntime({ now: () => new Date(),
+    const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -214,7 +215,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
   it("SQLite atomicity: rolls back all writes and emits zero notifications on event insert failure for instantiate, route, abort, and resume", async () => {
     const seen: string[] = [];
     bus.subscribe((ev) => { seen.push(ev.type); });
-    const runtime = composeWorkflowRuntime({ now: () => new Date(),
+    const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -278,7 +279,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
     const inv = inventoryOver(db);
     const subscriberTypes: string[] = [];
     bus.subscribe((ev) => { subscriberTypes.push(ev.type); });
-    const runtime = composeWorkflowRuntime({ now: () => new Date(),
+    const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -430,7 +431,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
 
   it("never notifies subscribers when a custom WorkflowRuntimeCommitter throws across instantiate, route, abort, linear/DAG resume, and reconcileStuckExceptions", async () => {
     // Seed live, failed-linear, and failed-DAG instances with real runtime first.
-    const realRuntime = composeWorkflowRuntime({ now: () => new Date(),
+    const realRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -475,7 +476,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
       commitResume: () => { throw new Error("synthetic-resume-boom"); },
       commitRoute: () => { throw new Error("synthetic-route-boom"); },
     };
-    const throwingRuntime = composeWorkflowRuntime({ now: () => new Date(),
+    const throwingRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -514,7 +515,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
   it("P34 F1 pin: commitRoute rejects with terminal_close_without_wake_intent, rolls back DB byte-identically, and notifies zero subscribers when staged wake intent is missing; commitResume stages wake intent atomically", async () => {
     const seen: string[] = [];
     bus.subscribe((ev) => { seen.push(ev.type); });
-    const runtime = composeWorkflowRuntime({ now: () => new Date(),
+    const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,

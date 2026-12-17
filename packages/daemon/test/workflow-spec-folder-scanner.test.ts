@@ -1,3 +1,4 @@
+import { clockFrom } from "./helpers/clock-from.js";
 // Slice 11 (release-0.3.1 workflow-spec-folder-discovery) — TDD for
 // scanWorkflowSpecFolder. Walks workspace.specs_root/workflows/, parses
 // + validates each YAML, populates the cache. Invalid YAML produces a
@@ -88,7 +89,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date()));
     folder = mkdtempSync(join(tmpdir(), "wf-folder-"));
   });
   afterEach(() => {
@@ -379,7 +380,7 @@ describe("scanWorkflowSpecFolder: parse error and repair with several cached ver
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date((base + tick + 1) * 1000));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date((base + tick + 1) * 1000)));
     folder = mkdtempSync(join(tmpdir(), "wf-folder-versions-"));
     file = join(folder, "wf.yaml");
     tick = 0;
@@ -462,7 +463,7 @@ describe("scanWorkflowSpecFolder: an older version damaged by the previous diagn
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     tick = 0;
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date((base + tick + 1) * 1000));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date((base + tick + 1) * 1000)));
     folder = mkdtempSync(join(tmpdir(), "wf-folder-legacy-"));
     file = join(folder, "wf.yaml");
   });
