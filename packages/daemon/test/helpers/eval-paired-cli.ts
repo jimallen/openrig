@@ -412,7 +412,7 @@ export async function runPairedEvalCli(
   const hasErroredArm = report.pairs.some((p) => p.edgOff.error !== null || p.edgOn.error !== null);
   const showCodeModeLabel =
     includedCodeModes !== undefined
-    || report.cells.some((c) => c.codeMode === true)
+    || report.cells.some((c) => c.codeMode)
     || (report.excludedCodeModes?.length ?? 0) > 0;
   const summaryLines = [
     `paired[${driver.name}] ${String(report.pairs.length)} pairs across ${String(report.cells.length)} cells`,

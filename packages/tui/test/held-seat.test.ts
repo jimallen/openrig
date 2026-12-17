@@ -98,7 +98,7 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
     expect(rows.length, "positive control: every seat hydrated").toBe(SEATS.length);
     // one seat is not in this agreement: a seat stopped on purpose (the graph has no intentionallyStopped and draws it ◐ from its
     // reason). A stopped session is in it since workspaces-m1gh: ○ on both.
-    for (const node of NODES.filter((n) => n.intentionallyStopped !== true)) {
+    for (const node of NODES.filter((n) => !n.intentionallyStopped)) {
       const data: GraphNodeData = { logicalId: node.logicalId, runtime: node.runtime, model: null, status: node.sessionStatus, nodeKind: "agent",
         startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason,
         ...("storedStartupStatus" in node ? { storedStartupStatus: node.storedStartupStatus as GraphNodeData["storedStartupStatus"] } : {}) };

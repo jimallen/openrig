@@ -4673,6 +4673,21 @@ export const NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES = [
   "packages/daemon/test/rig-archive.test.ts",
   "packages/daemon/test/spec-library-service.test.ts",
   "packages/daemon/test/terminal-service.test.ts",
+  // workspaces-oi4t.23.224
+  "packages/daemon/test/helpers/eval-paired-cli.ts",
+  "packages/daemon/test/helpers/eval-paired-report.ts",
+  "packages/daemon/test/provider-service-impl.test.ts",
+  "packages/daemon/test/q0ygw-8-code-mode-phase2-part-a.test.ts",
+  "packages/daemon/test/reread-skill-reconcile.test.ts",
+  "packages/daemon/test/restore-check-service.test.ts",
+  "packages/daemon/test/rigspec-routes.test.ts",
+  "packages/daemon/test/seat-handover-planner.test.ts",
+  "packages/daemon/test/seat-skill-drift.test.ts",
+  "packages/daemon/test/session-source-rebuild.test.ts",
+  "packages/daemon/test/settings-browser.test.ts",
+  "packages/daemon/test/shrink-exited-session.test.ts",
+  "packages/tui/test/held-seat.test.ts",
+  "packages/tui/test/slack-print-link.test.ts",
 ];
 export default defineConfig(
   {

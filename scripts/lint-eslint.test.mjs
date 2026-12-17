@@ -1979,7 +1979,7 @@ test("oi4t.23.94+: no-unnecessary-boolean-literal-compare is enabled at error on
   const ruleName = "@typescript-eslint/no-unnecessary-boolean-literal-compare";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.length >= 30);
+  assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.length >= 44);
   const slice_workspaces_oi4t_23_94_files = [
     "packages/cli/src/commands/ps.ts",
     "packages/cli/src/commands/seat.ts",
@@ -2014,6 +2014,25 @@ test("oi4t.23.94+: no-unnecessary-boolean-literal-compare is enabled at error on
   ];
   for (const relPath of slice_workspaces_oi4t_23_94_files) {
     assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.includes(relPath), `workspaces-oi4t.23.94 file missing from NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_224_files = [
+    "packages/daemon/test/helpers/eval-paired-cli.ts",
+    "packages/daemon/test/helpers/eval-paired-report.ts",
+    "packages/daemon/test/provider-service-impl.test.ts",
+    "packages/daemon/test/q0ygw-8-code-mode-phase2-part-a.test.ts",
+    "packages/daemon/test/reread-skill-reconcile.test.ts",
+    "packages/daemon/test/restore-check-service.test.ts",
+    "packages/daemon/test/rigspec-routes.test.ts",
+    "packages/daemon/test/seat-handover-planner.test.ts",
+    "packages/daemon/test/seat-skill-drift.test.ts",
+    "packages/daemon/test/session-source-rebuild.test.ts",
+    "packages/daemon/test/settings-browser.test.ts",
+    "packages/daemon/test/shrink-exited-session.test.ts",
+    "packages/tui/test/held-seat.test.ts",
+    "packages/tui/test/slack-print-link.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_224_files) {
+    assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.includes(relPath), `workspaces-oi4t.23.224 file missing from NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

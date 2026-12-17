@@ -80,7 +80,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       unreachable.deliveryGuard = hc.deliveryGuard;
       const outcome = await unreachable.killSession(sibling.name);
       expect(outcome.ok).toBe(false);
-      expect(outcome.ok === false && outcome.code).toBe("transport_unavailable");
+      expect(!outcome.ok && outcome.code).toBe("transport_unavailable");
       expect((await hc.probeSession(sibling.name)).state).toBe("present");
     } finally { db.close(); }
   }, 60_000);

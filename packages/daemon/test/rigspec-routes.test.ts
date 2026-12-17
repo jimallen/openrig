@@ -606,7 +606,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
     const headers = { "Content-Type": "text/plain" };
     const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers, body: flatProjectRig });
     const preBody = (await pre.json()) as RigSpecJson;
-    expect(preBody.ready === false || pre.status === 400).toBe(true);
+    expect(!preBody.ready || pre.status === 400).toBe(true);
     const preErrors = preBody.errors;
     expect(preErrors.join("\n")).toMatch(/project_rig.*pod/);
     const imp = await app.request("/api/rigs/import", { method: "POST", headers, body: flatProjectRig });

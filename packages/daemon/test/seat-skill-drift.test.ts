@@ -265,7 +265,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     if (!result.ok) throw new Error(JSON.stringify(result));
     return result.status;
   };
-  const appliedReconciles = () => reconciler.mock.calls.filter(([input]) => input.apply === true).length;
+  const appliedReconciles = () => reconciler.mock.calls.filter(([input]) => input.apply).length;
 
   async function launchRig() {
     const realSpec = fs.realpathSync(linkSpec);
