@@ -9,6 +9,7 @@ import * as client from "../src/adapters/hc-client.js";
 import * as placement from "../src/adapters/hc-placement.js";
 import * as seat from "../src/adapters/hc-seat.js";
 import * as version from "../src/adapters/hc-version.js";
+import { must } from "./helpers/must.js";
 
 // `@openrig/daemon/hc` is what the CLI uses instead of restating the hc pin, protocol generation, socket path, seat label,
 // terminal name and placement labels. A change here reaches `rig destroy`, `rig whoami`, `rig doctor` and `rig setup`.
@@ -60,7 +61,7 @@ describe("the hc surface pulls in nothing heavy", () => {
       seen.add(file);
       const text = readFileSync(file, "utf8");
       for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^;]*?\bfrom\s+"([^"]+)"|(?:^|\n)\s*import\s+"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)/g)) {
-        const spec = m[1] ?? m[2] ?? m[3]!;
+        const spec = m[1] ?? m[2] ?? must(m[3]);
         if (spec.startsWith(".")) walk(resolve(dirname(file), spec.replace(/\.js$/, ".ts")));
         else external.add(spec);
       }

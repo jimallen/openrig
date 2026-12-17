@@ -14,6 +14,7 @@ import type { OutboxEntry } from "../src/domain/outbox-handler.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 /** A program on a pty. It echoes what it is typed (so a token is on the screen), logs every chunk of stdin as hex, and
  *  with `turns` reports idle, then working and done for each Enter, so the core's turn counter moves. Bracketed paste on.
@@ -503,7 +504,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     const pane = await hcPanePid(core.client, "native@rig");
     expect(pane).not.toBeNull();
     const table = () => processTable(["-axo", "pid=,ppid=,args="]).split("\n").map((l) => /^(\d+)\s+(\d+)\s+(.*)$/.exec(l.trim())).filter((m): m is RegExpExecArray => m !== null)
-      .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3]! }));
+      .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: must(m[3]) }));
     const child = await until(() => table().find((p) => p.args === standIn && p.pid !== pane), (p) => p !== undefined, "the agent stand-in");
     const byPid = new Map(table().map((p) => [p.pid, p]));
     // The walk the native inbox makes (claude-native-inbox.ts eligibility): from the agent up the ppid chain to the pane pid.

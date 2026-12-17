@@ -22,6 +22,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const DIST_PROXY_PATH = nodePath.join(PACKAGE_DIR, "dist", "adapters", "mcp-tool-filter-proxy.js");
@@ -336,7 +337,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     fs.writeFileSync(sessionFile, '{"type":"session","id":"p1"}\n', "utf8");
     const tmux = mockTmuxAdapter();
     tmux.sendShellCommand = vi.fn(() => {
-      const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+      const pending = must(parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8")));
       fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
         ready: true, busy: false, launchId: pending.launchId, sessionFile, sessionId: "p1",
         updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(),

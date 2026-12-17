@@ -56,6 +56,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function buildPiRestoreOrchestrator(opts: {
   paneCommand: string;
   piIdentityReader?: PiSeatIdentityReader | undefined;
@@ -288,7 +289,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
     const adapter = new PiRuntimeAdapter({
       tmux: mockTmuxAdapter(),
       fsOps: {
-        readFile: (p) => { if (!(p in files)) throw new Error("ENOENT"); return files[p]!; },
+        readFile: (p) => { if (!(p in files)) throw new Error("ENOENT"); return must(files[p]); },
         writeFile: () => undefined,
         exists: (p) => p in files,
         mkdirp: () => undefined,

@@ -12,6 +12,7 @@ import {
 } from "../../../test/hc-scratch-tripwire.js";
 import { teardown as globalTeardown } from "../../../test/hermetic-env.global.js";
 import { mkHcTestRoot, startHcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 /** A program that exits non-zero: `false` lives in /usr/bin on macOS (no /bin/false there) and in both on Linux. */
 const FALSE_BIN = ["/usr/bin/false", "/bin/false"].find((p) => existsSync(p)) ?? "/usr/bin/false";
@@ -187,7 +188,7 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
     const entries = readdirSync(registry);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatch(/^hcs-/);
-    expect((JSON.parse(readFileSync(join(registry, entries[0]!), "utf8")) as { test?: string }).test, "the entry names the test file that asked").toMatch(/hc-hermetic-harness\.test\.ts$/);
+    expect((JSON.parse(readFileSync(join(registry, must(entries[0])), "utf8")) as { test?: string }).test, "the entry names the test file that asked").toMatch(/hc-hermetic-harness\.test\.ts$/);
     expect(readdirSync(base)).toEqual([]);
     expect(findLeakedHcScratch(registry)).toEqual([]);
   });

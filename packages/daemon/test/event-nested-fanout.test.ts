@@ -8,6 +8,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { eventsRoute } from "../src/routes/events.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("subscriber-generated events", () => {
   let db: Database.Database;
@@ -49,7 +50,7 @@ describe("subscriber-generated events", () => {
     app.use("*", async (c, next) => { setContextValue(c, "eventBus", bus); await next(); });
     app.route("/events", eventsRoute);
     const response = await app.request("/events");
-    const reader = response.body!.getReader();
+    const reader = must(response.body).getReader();
     const received: number[] = [];
     let pending = "";
     try {

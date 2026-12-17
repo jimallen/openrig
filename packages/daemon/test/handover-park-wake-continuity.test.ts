@@ -29,6 +29,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -75,7 +76,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     });
     return { qitemId: row.qitemId, wakeRef: (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref };
   }
-  const swap = () => { invalidator.invalidateRetiringOccupant({ retiringSessionName: mintSessionName(SEAT), successorSessionName: mintSessionName(SEAT), retiringGeneration: gen(SEAT)! }); };
+  const swap = () => { invalidator.invalidateRetiringOccupant({ retiringSessionName: mintSessionName(SEAT), successorSessionName: mintSessionName(SEAT), retiringGeneration: must(gen(SEAT)) }); };
   const jobState = (jobId: string) => (db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(jobId) as { state: string }).state;
   const activeJobsFor = (session: string) => (db.prepare("SELECT COUNT(*) AS n FROM watchdog_jobs WHERE state = 'active' AND target_session = ?").get(session) as { n: number }).n;
   const wakeLive = (qitemId: string) => (queue.getParkWakeStatus(mintQitemId(qitemId)) as { live: boolean }).live;

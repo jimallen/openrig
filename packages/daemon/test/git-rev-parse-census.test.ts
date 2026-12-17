@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { REV_PARSE_GIT_DIRECTORIES, REV_PARSE_HEAD, REV_PARSE_SHOW_TOPLEVEL } from "../src/adapters/git-rev-parse.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-xv0z: the three `git rev-parse` questions both node git adapters ask (the workspace adapter and the catalog adapter) are defined once, in src/adapters/git-rev-parse.ts. A census over
@@ -53,7 +54,7 @@ describe("the three duplicated git rev-parse vectors are defined once", () => {
   });
 
   it.each(["adapters/node-workspace-repository.ts", "adapters/skill-catalog-git-reads.ts"])("%s uses all three constants", (rel) => {
-    const { source } = files.find((f) => f.rel === rel)!;
+    const { source } = must(files.find((f) => f.rel === rel));
     const used: Set<string> = new Set();
     const visit = (n: ts.Node): void => { if (ts.isIdentifier(n) && n.text.startsWith("REV_PARSE_")) used.add(n.text); ts.forEachChild(n, visit); };
     // the import statement names them too; count only uses outside imports

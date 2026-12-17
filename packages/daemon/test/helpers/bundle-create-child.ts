@@ -8,8 +8,9 @@ import path from "node:path";
 import { Hono } from "hono";
 import { bundleRoutes } from "../../src/routes/bundles.js";
 import { bundleIo } from "./bundle-io.js";
+import { must } from "./must.js";
 
-const tmpDir = process.argv[2]!;
+const tmpDir = must(process.argv[2]);
 // The real route, mounted bare (no database): a refusal never reaches the parts of the handler that need one.
 const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
 app.use("*", async (c, next) => { c.set("bundleIo", bundleIo); await next(); });

@@ -6,6 +6,7 @@ import { EventLoopMonitor, HEALTHZ_RESPONSIVENESS_BUDGET_MS } from "../src/domai
 import { createNodeEventLoopProbe } from "../src/adapters/node-event-loop-probe.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { RouteTimingRecorder } from "../src/domain/route-timing-recorder.js";
+import { must } from "./helpers/must.js";
 
 function seedRigWithNodes(db: Database.Database, name: string, nodeCount: number): string {
   const rigId = `rig-${name}`;
@@ -105,7 +106,7 @@ describe("OPR.0.4.3.21 — backend stress proof (the gate)", () => {
       expect(labels).toContain("GET /api/rigs/summary");
       expect(labels).toContain("GET /api/rigs/:id/graph");
       expect(labels).toContain("GET /api/rigs/:id/nodes");
-      expect(body.routeTimings["GET /api/ps"]!.count).toBeGreaterThan(0);
+      expect(must(body.routeTimings["GET /api/ps"]).count).toBeGreaterThan(0);
 
       monitor.stop();
       db.close();
