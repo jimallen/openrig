@@ -44,7 +44,7 @@ function fixture() {
   const ids: Record<string, string> = { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: "seat@rig", OPENRIG_RUNTIME: "codex", OPENRIG_OCCUPANT_GENERATION: "generation" };
   const tmux = stubOf<TmuxAdapter>({ getPaneCommand: vi.fn(() => Promise.resolve("bash")), getSessionEnv: vi.fn((_s: string, k: string) => Promise.resolve(ids[k])), sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })) });
   const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
-  const launch = (explicit: boolean) => new SeatLaunchEnvironment(nodeMonotonicClock, tmux, env, root, nodeSeatLaunchEnvironmentFiles, cli, explicit ? selected : undefined);
+  const launch = (explicit: boolean) => new SeatLaunchEnvironment(tmux, env, nodeMonotonicClock, root, nodeSeatLaunchEnvironmentFiles, cli, explicit ? selected : undefined);
   const rc = path.join(root, 'pane.rc'); fs.writeFileSync(rc, `export CODEX_HOME=${shellQuote(path.join(home, '.codex'))}\n`);
   const run = (cmd: string) => exec('/bin/bash', ['--noprofile', '--norc', '-c', `. ${shellQuote(rc)}; ${cmd}`], { cwd, env, timeout: 5000 });
   return { root, home, selected, cwd, bin, env, tmux, fsOps, launch, run, firstConfig };

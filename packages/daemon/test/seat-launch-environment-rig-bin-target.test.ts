@@ -44,9 +44,7 @@ describe("SeatLaunchEnvironment rigBin wrong-target refusal (39r49 L506 M12)", (
 
     const tmux = new TmuxAdapter(() => Promise.reject(new Error("unexpected tmux call")));
     const env = new SeatLaunchEnvironment(
-      nodeMonotonicClock,
-      tmux,
-      { OPENRIG_HOME: openrigHome },
+      tmux, { OPENRIG_HOME: openrigHome }, nodeMonotonicClock,
       root,
       nodeSeatLaunchEnvironmentFiles,
       expectedCli,

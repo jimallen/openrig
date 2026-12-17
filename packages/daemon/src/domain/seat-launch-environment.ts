@@ -145,9 +145,9 @@ export class SeatLaunchEnvironment {
   private readonly codexHome: string | undefined;
   /** How long to wait for a fresh pane's foreground process to be known (see foreground()). */
   private readonly foregroundWait: { timeoutMs: number; pollMs: number };
-  constructor(monotonicClock: MonotonicClock,
-    tmux: SeatTerminal,
+  constructor(tmux: SeatTerminal,
     sessionEnv: Readonly<Record<string, string | undefined>>,
+    monotonicClock: MonotonicClock,
     daemonCwd: string,
     files: SeatLaunchEnvironmentFiles,
     cliPath?: string,

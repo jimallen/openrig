@@ -993,7 +993,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   }));
   const { nodeSeatLaunchEnvironmentFiles } = await import("./adapters/node-seat-launch-environment-files.js");
-  const seatLaunchEnvironment = new SeatLaunchEnvironment(nodeMonotonicClock, tmuxAdapter, launchSessionEnv, process.cwd(), nodeSeatLaunchEnvironmentFiles, undefined, configuredCodexHome);
+  const seatLaunchEnvironment = new SeatLaunchEnvironment(tmuxAdapter, launchSessionEnv, nodeMonotonicClock, process.cwd(), nodeSeatLaunchEnvironmentFiles, undefined, configuredCodexHome);
   // OF-183: only the host's installed daemon may change the shared ~/.codex/config.toml (see codex-config-write-policy.ts).
   const { startupCodexConfigWritePolicy } = await import("./adapters/node-codex-config-write-policy-files.js");
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
@@ -2381,10 +2381,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
   const deps: AppDeps = {
-    daemonStartedAt,
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
+    daemonStartedAt,
     seatWriter,
     attentionBoard: new SqliteAttentionBoard(db),
     reviewFiles: nodeReviewFiles,

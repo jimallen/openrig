@@ -162,7 +162,7 @@ describe("the seat's rig link: the launch environment reads the link answer, nev
     const cli = path.join(root, "cli", "rig");
     mkdirSync(path.dirname(cli));
     writeFileSync(cli, "#!/bin/sh\n", { mode: 0o700 });
-    const launch = new SeatLaunchEnvironment(nodeMonotonicClock, stubOf<TmuxAdapter>({}), { PATH: "/usr/bin:/bin", OPENRIG_HOME: path.join(root, "instance") }, root, files, cli);
+    const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>({}), { PATH: "/usr/bin:/bin", OPENRIG_HOME: path.join(root, "instance") }, nodeMonotonicClock, root, files, cli);
     return { launch, cli, cleanup };
   }
   it("a link already there is checked, not remade", () => {

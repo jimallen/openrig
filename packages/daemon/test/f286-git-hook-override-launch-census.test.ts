@@ -82,7 +82,7 @@ describe("workspaces-f286 F2: the override appends to the git config a seat inhe
     const cli = path.join(f.root, "installed-cli"); writeFileSync(cli, "#!/bin/sh\n", { mode: 0o700 });
     const identity: Record<string, string> = { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: "seat@rig" };
     const tmux = { getSessionEnv: vi.fn((_s: string, key: string) => Promise.resolve(identity[key])), getPaneCommand: vi.fn(() => Promise.resolve("bash")) };
-    const launch = new SeatLaunchEnvironment(nodeMonotonicClock, stubOf<TmuxAdapter>(tmux), launchSessionEnv, f.root, nodeSeatLaunchEnvironmentFiles, cli, undefined, { timeoutMs: 300, pollMs: 20 });
+    const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(tmux), launchSessionEnv, nodeMonotonicClock, f.root, nodeSeatLaunchEnvironmentFiles, cli, undefined, { timeoutMs: 300, pollMs: 20 });
     const line = await launch.command("seat@rig", `/bin/sh ${shellQuote(script)}`, { runtime });
     expect(line, "the corrected path").toContain('"$PATH"');
     const pane = seatEnvironment({}, daemonEnv).env;
@@ -114,7 +114,7 @@ describe("workspaces-f286 F2: the override appends to the git config a seat inhe
 
 describe("workspaces-f286: a runner launch refused as too long keeps the override when its line fits", () => {
   const cli = path.join(tmpdir(), "f286-no-cli");
-  const launch = new SeatLaunchEnvironment(nodeMonotonicClock, stubOf<TmuxAdapter>({}), { PATH: "/usr/bin:/bin", ...daemonGit }, tmpdir(), nodeSeatLaunchEnvironmentFiles, cli);
+  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>({}), { PATH: "/usr/bin:/bin", ...daemonGit }, nodeMonotonicClock, tmpdir(), nodeSeatLaunchEnvironmentFiles, cli);
   const override = `/usr/bin/env ${shellQuote("GIT_CONFIG_COUNT=2")} ${shellQuote("GIT_CONFIG_KEY_1=core.hooksPath")} ${shellQuote("GIT_CONFIG_VALUE_1=/dev/null")} node runner.js`;
 
   it("the override line goes first; if it fits, the bare command is never sent", async () => {
