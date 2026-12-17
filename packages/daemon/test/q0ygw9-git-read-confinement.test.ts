@@ -265,7 +265,6 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: static layouts (R6, R7, R8, 
       try {
         listed = ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100);
         expect(listed).toEqual(["main"]);
-        const repoWithHook = ConfinedRepositoryFiles.open(rootReal);
         const files = ConfinedRepositoryFiles.open(rootReal, {
           onHeldHook: () => {
             if (swaps === 0) {
@@ -276,7 +275,6 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: static layouts (R6, R7, R8, 
           },
         });
         // Note: open() invokes onHeldHook once on root/.git; reset swaps before listGitDir.
-        void repoWithHook;
         restoreParkedObjects(headsDir, parked);
         swaps = 0;
         listed = files.listGitDir("refs/heads", 100);

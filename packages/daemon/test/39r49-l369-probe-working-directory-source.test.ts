@@ -33,8 +33,8 @@ function records(): SessionRecords {
 /** A tmux whose probe pane never starts (ok: false), recording the directory each creation path was asked to use. */
 function recordingTmux(guarded: boolean) {
   const refused = { ok: false as const, code: "unavailable", message: "no pane in this test" };
-  const createProbeSession = vi.fn((...args: [name: string, cwd?: string]) => { void args; return Promise.resolve(refused); });
-  const createSession = vi.fn((...args: [name: string, cwd?: string]) => { void args; return Promise.resolve(refused); });
+  const createProbeSession = vi.fn<(...args: [name: string, cwd?: string]) => Promise<typeof refused>>(() => Promise.resolve(refused));
+  const createSession = vi.fn<(...args: [name: string, cwd?: string]) => Promise<typeof refused>>(() => Promise.resolve(refused));
   const tmux = stubOf<TmuxAdapter>({
     createProbeSession,
     createSession,

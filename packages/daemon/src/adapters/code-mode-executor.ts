@@ -91,7 +91,9 @@ export function buildWorkerPermissionArgs(workerScriptReal: string): readonly st
     grant.workerThreads,
     grant.nativeAddons,
   ];
-  void deniedCapabilities;
+  if (!deniedCapabilities.every((capability: string) => capability === "deny")) {
+    throw new Error("Worker sandbox grant must deny fsWrite, childProcess, workerThreads, and nativeAddons");
+  }
   return [
     `--max-old-space-size=${String(grant.heapLimitMb)}`,
     WORKER_CODEGEN_FLAG[grant.codeGenerationFromStrings],

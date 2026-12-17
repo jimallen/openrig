@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -1497,118 +1497,36 @@ test("oi4t.23.456: no-empty-function is enabled at error across all TypeScript f
   assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on empty function body`);
 });
 
-test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+test("oi4t.23.459: no-meaningless-void-operator is enabled at error across all typed files, off on JS, and detects a meaningless void", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-meaningless-void-operator";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 75);
-  const slice_workspaces_oi4t_23_93_files = [
-    "packages/cli/src/daemon-lifecycle.ts",
-    "packages/cli/src/host-registry.ts",
-    "packages/cli/test/bootstrap-http-errors.test.ts",
-    "packages/cli/test/client-body-timeout.test.ts",
-    "packages/cli/test/context-work-install.test.ts",
-    "packages/cli/test/create-grow.test.ts",
-    "packages/cli/test/http-fetch.test.ts",
-    "packages/cli/test/remote-http-ops.test.ts",
-    "packages/daemon/src/adapters/hc-adapter.ts",
-    "packages/daemon/src/adapters/hc-viewer.ts",
-    "packages/daemon/src/adapters/pi-runner.ts",
-    "packages/daemon/src/adapters/terminal-adapter.ts",
-    "packages/daemon/src/domain/claude-compaction-enforcer.ts",
-    "packages/daemon/src/domain/continuity-policy-materializer.ts",
-    "packages/daemon/src/domain/edg/edg-guards.ts",
-    "packages/daemon/src/domain/edg/edg-run.ts",
-    "packages/daemon/src/domain/restore-orchestrator.ts",
-    "packages/daemon/test/codex-daemon-optout.test.ts",
-    "packages/daemon/test/codex-resume.test.ts",
-    "packages/daemon/test/helpers/edg-fakes.ts",
-    "packages/daemon/test/helpers/usage-hosts-harness.ts",
-    "packages/daemon/test/plugin-discovery-openrig-home-wiring.test.ts",
-    "packages/daemon/test/queue-delivered-update-port.test.ts",
-    "packages/daemon/test/resolve-guard-target.test.ts",
-    "packages/daemon/test/rig-mode-store.test.ts",
-    "packages/daemon/test/seat-apply-spec.test.ts",
-    "packages/daemon/test/workflow-route.test.ts",
-    "packages/daemon/test/z4-createapp-session-registry.test.ts",
-    "packages/tui/src/render.ts",
-    "packages/ui/src/components/LiveNodeDetails.tsx",
+  const typedSamples = [
+    "packages/daemon/src/server.ts",
+    "packages/daemon/test/example.test.ts",
+    "packages/cli/src/index.ts",
+    "packages/cli/test/example.test.ts",
+    "packages/ui/src/App.tsx",
+    "packages/ui/test/example.test.tsx",
+    "packages/ui/twin/example.ts",
+    "packages/tui/src/index.ts",
+    "packages/tui/test/example.test.ts",
+    "scripts/example.mts",
   ];
-  for (const relPath of slice_workspaces_oi4t_23_93_files) {
-    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.93 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
+  for (const rel of typedSamples) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
   }
-  const slice_workspaces_oi4t_23_222_files = [
-    "packages/cli/test/import-running-name-render.test.ts",
-    "packages/cli/test/provider-usage-across-hosts.test.ts",
-    "packages/cli/test/send.test.ts",
-    "packages/daemon/src/adapters/hc-capture.ts",
-    "packages/daemon/src/adapters/sqlite-classifier-leases.ts",
-    "packages/daemon/src/adapters/sqlite-project-classifications.ts",
-    "packages/daemon/src/adapters/stub-runtime-adapter.ts",
-    "packages/daemon/src/adapters/tmux.ts",
-    "packages/daemon/src/domain/codex-thread-id.ts",
-    "packages/daemon/src/domain/event-bus.ts",
-    "packages/daemon/src/domain/gateway/operator-delivery-engine.ts",
-    "packages/daemon/src/domain/gateway/slack/config.ts",
-    "packages/daemon/src/domain/health/health-passive-ceremony.ts",
-    "packages/daemon/src/domain/queue-wake-ladder.ts",
-    "packages/daemon/src/domain/rigspec-codec.ts",
-    "packages/daemon/src/domain/workflow/workflow-projector.ts",
-    "packages/daemon/src/startup.ts",
-    "packages/daemon/test/a3-createapp-handle-siblings.test.ts",
-    "packages/daemon/test/claude-compaction-enforcer.test.ts",
-    "packages/daemon/test/codex-update-input.test.ts",
-    "packages/daemon/test/failed-launch-token-shadow.test.ts",
-    "packages/daemon/test/hc-delivery-outbox.test.ts",
-    "packages/daemon/test/kernel-role-orientation.test.ts",
-    "packages/daemon/test/parked-query.test.ts",
-    "packages/daemon/test/permission-policy-bootstrap-provenance.test.ts",
-    "packages/daemon/test/permission-policy-lifecycle.test.ts",
-    "packages/daemon/test/process-census.test.ts",
-    "packages/daemon/test/provider-usage-across-hosts.test.ts",
-    "packages/daemon/test/queue-whoami-recent-port.test.ts",
-    "packages/daemon/test/relaunch-checks.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_222_files) {
-    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.222 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_223_files = [
-    "packages/daemon/test/restore-check-own-row-agreement.test.ts",
-    "packages/daemon/test/restore-honesty-d1-consumers.test.ts",
-    "packages/daemon/test/rig-mode-validator.test.ts",
-    "packages/daemon/test/runner-pane-frame.test.ts",
-    "packages/daemon/test/seat-fresh-launch-preflight.test.ts",
-    "packages/daemon/test/seat-handover-service.test.ts",
-    "packages/daemon/test/session-reconciler-resume-capture.test.ts",
-    "packages/daemon/test/session-records-bindings.test.ts",
-    "packages/daemon/test/simulator-lifecycle.test.ts",
-    "packages/daemon/test/stub-runner-liveness-hold.test.ts",
-    "packages/daemon/test/user-settings-store.test.ts",
-    "packages/daemon/test/workflow-instances-port.test.ts",
-    "packages/tui/src/execution/execution-model.ts",
-    "packages/tui/src/input.ts",
-    "packages/tui/test/navigator-reskin.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_223_files) {
-    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.223 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
-  }
-  for (const rel of NO_MEANINGLESS_VOID_OPERATOR_FILES) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
-  }
-  const probeFile = join(ROOT, NO_MEANINGLESS_VOID_OPERATOR_FILES[0]);
+  const probeFile = join(ROOT, "packages/daemon/src/adapters/code-mode-executor.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
-    `${original}\nfunction oi4tVoidFn(): void {}
-export function oi4tMvoProbe(): void { void oi4tVoidFn(); }\n`,
+    `${original}\nexport function oi4tVoidOpProbe(fn: () => void): void { void fn(); }\n`,
     { filePath: probeFile },
   );
-  assert.ok(
-    result.messages.some((m) => m.ruleId === ruleName),
-    `${ruleName} control must fire on void operator on void-returning call`,
-  );
+  assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on void of void expression`);
 });
+
 test("oi4t.23.94+: no-unnecessary-boolean-literal-compare is enabled at error on cohort files, off on JS, and detects a violation", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-unnecessary-boolean-literal-compare";
