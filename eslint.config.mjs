@@ -2599,10 +2599,6 @@ export const NO_UNNECESSARY_TYPE_PARAMETERS_FILES = [
   "packages/tui/test/helpers/served-seat-status.ts",
 ];
 
-export const UNIFIED_SIGNATURES_FILES = [
-  "packages/daemon/src/adapters/node-websocket.ts",
-];
-
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -2672,6 +2668,7 @@ export default defineConfig(
       "@typescript-eslint/no-useless-constructor": "error",
       "@typescript-eslint/prefer-literal-enum-member": "error",
       "@typescript-eslint/no-empty-function": "error",
+      "@typescript-eslint/unified-signatures": "error",
     },
   },
   {
@@ -2767,13 +2764,6 @@ export default defineConfig(
     files: NO_UNNECESSARY_TYPE_PARAMETERS_FILES,
     rules: {
       "@typescript-eslint/no-unnecessary-type-parameters": "error",
-    },
-  },
-  {
-    name: "openrig/unified-signatures",
-    files: UNIFIED_SIGNATURES_FILES,
-    rules: {
-      "@typescript-eslint/unified-signatures": "error",
     },
   },
 );

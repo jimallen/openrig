@@ -15,7 +15,7 @@ import tseslint from "typescript-eslint";
 import config, {
   NO_NON_NULL_ASSERTION_FILES,
   NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES, NO_UNNECESSARY_TYPE_ARGUMENTS_FILES, NO_UNNECESSARY_TYPE_CONVERSION_FILES,
-  NO_UNNECESSARY_TYPE_PARAMETERS_FILES, TYPED_FILES, UNIFIED_SIGNATURES_FILES,
+  NO_UNNECESSARY_TYPE_PARAMETERS_FILES, TYPED_FILES,
 } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
@@ -294,6 +294,19 @@ test("oi4t.23.456: no-empty-function is enabled at error across all TypeScript f
   assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on empty function body`);
 });
 
+test("oi4t.23.467: unified-signatures is enabled at error across all TypeScript files, off on JS, and detects combinable overloads", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/unified-signatures";
+  await assertFullTsPatternRulePinned(eslint, ruleName);
+  const probeFile = join(ROOT, "packages/daemon/src/server.ts");
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tUnifiedProbe(x: string): boolean;\nexport function oi4tUnifiedProbe(x: number): boolean;\nexport function oi4tUnifiedProbe(x: string | number): boolean { return typeof x === "string"; }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on combinable overloads`);
+});
+
 test("oi4t.23.459: no-meaningless-void-operator is enabled at error across all typed files, off on JS, and detects a meaningless void", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-meaningless-void-operator";
@@ -444,26 +457,6 @@ test("oi4t.23.98+: no-unnecessary-type-parameters is enabled at error on cohort 
   const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
   assert.equal(severity(cfgForSample.rules[ruleName]), 2);
   const [res] = await eslint.lintText("export function _probeTypeParam<T>(x: T): void { void x; }", { filePath: join(ROOT, sample) });
-  assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
-});
-
-
-test("oi4t.23.103: unified-signatures is enabled at error on cohort files, off on JS, and detects a violation", async () => {
-  const eslint = new ESLint({ cwd: ROOT });
-  const ruleName = "@typescript-eslint/unified-signatures";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(UNIFIED_SIGNATURES_FILES.length >= 1);
-  const slice_workspaces_oi4t_23_103_files = [
-    "packages/daemon/src/adapters/node-websocket.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_103_files) {
-    assert.ok(UNIFIED_SIGNATURES_FILES.includes(relPath), `workspaces-oi4t.23.103 file missing from UNIFIED_SIGNATURES_FILES: ${relPath}`);
-  }
-  const sample = UNIFIED_SIGNATURES_FILES[0];
-  const cfgForSample = await eslint.calculateConfigForFile(join(ROOT, sample));
-  assert.equal(severity(cfgForSample.rules[ruleName]), 2);
-  const [res] = await eslint.lintText("function _probeUnified(a: string): void; function _probeUnified(a: number): void; function _probeUnified(_a: string | number): void {}", { filePath: join(ROOT, sample) });
   assert.ok(res.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} on ${sample}`);
 });
 
