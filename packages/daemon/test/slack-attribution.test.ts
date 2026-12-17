@@ -10,12 +10,13 @@ import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-st
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -53,7 +54,7 @@ describe("buildOutboundMessage — attribution header + loudness rule", () => {
     expect((m.blocks[0] as { type: string }).type).toBe("section");
     const first = m.blocks.at(-1) as { type: string; elements: { text: string }[] };
     expect(first.type).toBe("context");
-    const line = first.elements[0]!.text;
+    const line = must(first.elements[0]).text;
     expect(line).toContain("dev-driver@v-openrig-build");
     expect(line).toBe("from dev-driver@v-openrig-build@host-84c37990");
     expect(m.text).toContain("from dev-driver@v-openrig-build@host-84c37990"); // notification fallback carries it too
@@ -109,7 +110,7 @@ describe("customize ABSENCE — posted bytes carry the app identity ONLY", () =>
       tier: "human-gate",
     }));
     expect(out.ok).toBe(true);
-    const body = bodies[0]!;
+    const body = must(bodies[0]);
     // …the identity stays the app's own: the customize keys are structurally absent.
     expect(Object.keys(body)).not.toContain("username");
     expect(Object.keys(body)).not.toContain("icon_url");

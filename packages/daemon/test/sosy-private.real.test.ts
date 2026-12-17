@@ -4,12 +4,13 @@ import { HC } from "./hc-private-core.js";
 import { createDeliveryReviewHarness } from "./helpers/delivery-review-harness.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { classifyDestination, terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
+import { must } from "./helpers/must.js";
 
 describe.skipIf(!HC)("multi-dot names through the private daemon", () => {
   const { HOME, fixture, daemon, hopSaw, http } = createDeliveryReviewHarness("sosy");
   it("uses the recorded name, then the unique derived name, and names a collision", async () => {
     const s = fixture();
-    const rig = s.name.split("@")[1]!;
+    const rig = must(s.name.split("@")[1]);
     s.withDb((db) => {
       db.prepare("UPDATE nodes SET logical_id = ? WHERE id = ?").run("bound.x.y", s.nodeId);
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run("sosy-unbound", s.rigId, "a.b.c", "codex");
@@ -26,7 +27,7 @@ describe.skipIf(!HC)("multi-dot names through the private daemon", () => {
   }, 120_000);
   it("reports a colliding all-dot name as ambiguous through the private daemon", async () => {
     const s = fixture();
-    const rig = s.name.split("@")[1]!;
+    const rig = must(s.name.split("@")[1]);
     s.withDb((db) => {
       const insert = db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)");
       insert.run("sosy-first", s.rigId, "a.b.c", "codex");
@@ -42,7 +43,7 @@ describe.skipIf(!HC)("multi-dot names through the private daemon", () => {
 
   it("keeps a bound collision on the pane path and refuses queue admission", async () => {
     const s = fixture();
-    const rig = s.name.split("@")[1]!;
+    const rig = must(s.name.split("@")[1]);
     const name = `a-b-c@${rig}`;
     s.withDb((db) => {
       const insert = db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)");

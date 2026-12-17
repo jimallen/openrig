@@ -11,6 +11,7 @@ import {
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fakeTree } from "./helpers/catalog-tree-fake.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const skill = (name: string) => `---\nname: ${name}\ndescription: Use when testing the tree reader.\n---\n\n# ${name}\n`;
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -129,13 +130,13 @@ describe("the catalog is scanned through both ports, and no disk (workspaces-je6
     const tree = fakeTree({ [ROOT]: { kind: "link", to: "/elsewhere" }, "/elsewhere": { kind: "dir" }, [`${ROOT}/catalog.yaml`]: { kind: "file", text: "schema: openrig.skill-catalog/v1\nsystem: [alpha]\n" } });
     const result = resolve(tree);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors[0]!.message).toBe(`managed skill catalog root must be a real directory, not a symlink: ${ROOT}`);
+    if (!result.ok) expect(must(result.errors[0]).message).toBe(`managed skill catalog root must be a real directory, not a symlink: ${ROOT}`);
   });
 
   it("a skill folder swapped for a link after the listing is refused, naming it; a folder without a SKILL.md is not a skill", () => {
     const linked = resolve(catalogTree({ [`${ROOT}/ln`]: { kind: "link", to: `${ROOT}/alpha`, listedAsFolder: true } }));
     expect(linked.ok).toBe(false);
-    if (!linked.ok) expect(linked.errors[0]!.message).toBe(`symlinked skill directories are not allowed: ${ROOT}/ln`);
+    if (!linked.ok) expect(must(linked.errors[0]).message).toBe(`symlinked skill directories are not allowed: ${ROOT}/ln`);
     const bare = resolve(catalogTree({ [`${ROOT}/empty`]: { kind: "dir" } }));
     expect(bare.ok && bare.loadout.entries.map((e) => e.id)).toEqual(["alpha"]);
   });
@@ -155,6 +156,6 @@ describe("the catalog is scanned through both ports, and no disk (workspaces-je6
   it("two folders that declare one skill name are refused, naming both", () => {
     const result = resolve(catalogTree({ [`${ROOT}/alpha2`]: { kind: "dir" }, [`${ROOT}/alpha2/SKILL.md`]: { kind: "file", text: skill("alpha") } }));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors[0]!.message).toContain("duplicate managed skill identity 'alpha'");
+    if (!result.ok) expect(must(result.errors[0]).message).toContain("duplicate managed skill identity 'alpha'");
   });
 });

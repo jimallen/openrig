@@ -9,6 +9,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
 import { registerTerminalWs } from "../src/routes/terminal-ws.js";
+import { must } from "./helpers/must.js";
 
 // Every server here listens on a port the kernel assigns. The fixed ports (19876-19881) were shared by
 // concurrent runs of this file on one host, and 19879 was used by two describes of this very file, the
@@ -376,7 +377,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
   let brokerServer: ServerType;
   const startPipePaneCalls: string[] = [];
   const resizeWindowCalls: { cols: number; rows: number }[] = [];
-  let capturedOutputPath: string | null = null;
+  const capturedOutputs: string[] = [];
 
   beforeAll(async () => {
     const app = new Hono();
@@ -390,7 +391,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
         },
         startPipePane: (name: string, outputPath: string) => {
           startPipePaneCalls.push(name);
-          capturedOutputPath = outputPath;
+          capturedOutputs.push(outputPath);
           return Promise.resolve({ ok: true });
         },
         stopPipePane: () => Promise.resolve({ ok: true }),
@@ -420,7 +421,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
 
   it("two subscribers of one session share ONE pipe-pane and both receive fanned-out output", async () => {
     startPipePaneCalls.length = 0;
-    capturedOutputPath = null;
+    capturedOutputs.length = 0;
     const aRecv: string[] = [];
     const bRecv: string[] = [];
 
@@ -432,9 +433,10 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
     // Give the second attach a beat to register on the existing broker.
     await new Promise<void>((r) => setTimeout(r, 80));
     expect(startPipePaneCalls.filter((n) => n === "fanout-session")).toHaveLength(1);
-    expect(capturedOutputPath).toBeTruthy();
+    const fanoutPath = capturedOutputs.at(-1);
+    expect(fanoutPath).toBeTruthy();
 
-    fs.appendFileSync(capturedOutputPath!, "FANOUT-BYTES");
+    fs.appendFileSync(must(fanoutPath), "FANOUT-BYTES");
     await vi.waitFor(() => {
       expect(aRecv.join("")).toContain("FANOUT-BYTES");
       expect(bRecv.join("")).toContain("FANOUT-BYTES");
@@ -469,7 +471,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
   let RACE_PORT = 0; // assigned by the kernel once the server listens
   let raceServer: ServerType;
   const stopPipePaneCalls: string[] = [];
-  let capturedOutputPath: string | null = null;
+  const capturedOutputs: string[] = [];
 
   beforeAll(async () => {
     const app = new Hono();
@@ -481,7 +483,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
         // Slow pipe-start widens the attach window so the client close lands
         // while attach is still pending.
         startPipePane: async (_name: string, outputPath: string) => {
-          capturedOutputPath = outputPath;
+          capturedOutputs.push(outputPath);
           await new Promise((r) => setTimeout(r, 120));
           return { ok: true };
         },
@@ -504,7 +506,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
 
   it("closing the WS mid-attach still tears the broker down (stops pipe, deletes temp - no leak)", async () => {
     stopPipePaneCalls.length = 0;
-    capturedOutputPath = null;
+    capturedOutputs.length = 0;
 
     const ws = new WebSocket(`ws://127.0.0.1:${String(RACE_PORT)}/api/terminal/race-session`);
     // Close immediately on open - while the server's attach is still awaiting the
@@ -516,8 +518,9 @@ describe("terminal WebSocket detach-during-attach race", () => {
     // (being the last/only one) tears the broker down: stop pipe + unlink temp.
     await vi.waitFor(() => {
       expect(stopPipePaneCalls).toContain("race-session");
-      expect(capturedOutputPath).toBeTruthy();
-      expect(fs.existsSync(capturedOutputPath!)).toBe(false);
+      const racePath = capturedOutputs.at(-1);
+      expect(racePath).toBeTruthy();
+      expect(fs.existsSync(must(racePath))).toBe(false);
     }, { timeout: WS_EVENT_CEILING_MS });
   }, 2 * WS_EVENT_CEILING_MS);
 });
@@ -599,7 +602,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
       expect(earlyStopped).toContain("early-overflow");
       const file = earlyOutputPaths.get("early-overflow");
       expect(file).toBeTruthy();
-      expect(fs.existsSync(path.dirname(file!))).toBe(false);
+      expect(fs.existsSync(path.dirname(must(file)))).toBe(false);
     }, { timeout: WS_EVENT_CEILING_MS });
   }, 2 * WS_EVENT_CEILING_MS);
 });

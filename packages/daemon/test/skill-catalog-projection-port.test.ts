@@ -15,6 +15,7 @@ import { projectionFileOpsFrom } from "../src/adapters/skill-catalog-tree-reads.
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { must } from "./helpers/must.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -103,7 +104,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
       // While the source file is read, the staged folder it is about to be copied into is swapped for a link to an outside folder.
       openNoFollow: (p: string) => {
         if (p === skillSource && swapped === 0) {
-          const stagedDir = fs.readdirSync(path.dirname(f.skillsDir)).find((n) => n.startsWith(".openrig-skill-stage-"))!;
+          const stagedDir = must(fs.readdirSync(path.dirname(f.skillsDir)).find((n) => n.startsWith(".openrig-skill-stage-")));
           const target = path.join(path.dirname(f.skillsDir), stagedDir, "new", "managed");
           fs.renameSync(target, `${target}.moved`);
           fs.symlinkSync(f.outside, target);
@@ -255,7 +256,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
     expect(fs.lstatSync(manifest).isSymbolicLink()).toBe(true); // what the refused swap left at the name
     const next = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
     expect(next).toMatchObject({ ok: false, applied: false, errors: [{ code: "ownership_manifest_invalid", path: manifest }] });
-    expect(next.errors[0]!.message).toContain(`${manifest} is a symbolic link`);
+    expect(must(next.errors[0]).message).toContain(`${manifest} is a symbolic link`);
     expect(fs.readFileSync(victim, "utf8")).toBe(victimText);
   });
 
@@ -276,7 +277,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         arrange(manifest, f);
         const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
         expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "ownership_manifest_invalid", path: manifest }] });
-        expect(result.errors[0]!.message).toContain(`the skill ownership manifest ${manifest} ${says}`);
+        expect(must(result.errors[0]).message).toContain(`the skill ownership manifest ${manifest} ${says}`);
       });
     }
     it("positive control: no manifest at all is an empty one, and a plain manifest of this user's is read", () => {

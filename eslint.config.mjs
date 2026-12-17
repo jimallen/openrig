@@ -3105,6 +3105,17 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/session-records-bindings.test.ts",
   "packages/daemon/test/session-records-status.test.ts",
   "packages/daemon/test/session-status-census.test.ts",
+  // workspaces-oi4t.23.124
+  "packages/daemon/test/skill-catalog-projection-port.test.ts",
+  "packages/daemon/test/skill-catalog-repository-reads.test.ts",
+  "packages/daemon/test/skill-catalog-tree-reads.test.ts",
+  "packages/daemon/test/skill-refs-membership-chain.test.ts",
+  "packages/daemon/test/slack-attribution.test.ts",
+  "packages/daemon/test/slack-durability.test.ts",
+  "packages/daemon/test/sosy-private.real.test.ts",
+  "packages/daemon/test/terminal-ws-route.test.ts",
+  "packages/daemon/test/test-listen-loopback-census.test.ts",
+  "packages/daemon/test/typed-line-charset.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23). */
