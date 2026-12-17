@@ -4623,6 +4623,22 @@ export const NO_MEANINGLESS_VOID_OPERATOR_FILES = [
   "packages/daemon/test/provider-usage-across-hosts.test.ts",
   "packages/daemon/test/queue-whoami-recent-port.test.ts",
   "packages/daemon/test/relaunch-checks.test.ts",
+  // workspaces-oi4t.23.223
+  "packages/daemon/test/restore-check-own-row-agreement.test.ts",
+  "packages/daemon/test/restore-honesty-d1-consumers.test.ts",
+  "packages/daemon/test/rig-mode-validator.test.ts",
+  "packages/daemon/test/runner-pane-frame.test.ts",
+  "packages/daemon/test/seat-fresh-launch-preflight.test.ts",
+  "packages/daemon/test/seat-handover-service.test.ts",
+  "packages/daemon/test/session-reconciler-resume-capture.test.ts",
+  "packages/daemon/test/session-records-bindings.test.ts",
+  "packages/daemon/test/simulator-lifecycle.test.ts",
+  "packages/daemon/test/stub-runner-liveness-hold.test.ts",
+  "packages/daemon/test/user-settings-store.test.ts",
+  "packages/daemon/test/workflow-instances-port.test.ts",
+  "packages/tui/src/execution/execution-model.ts",
+  "packages/tui/src/input.ts",
+  "packages/tui/test/navigator-reskin.test.ts",
 ];
 export default defineConfig(
   {

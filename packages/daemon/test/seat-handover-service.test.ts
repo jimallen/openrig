@@ -1422,8 +1422,8 @@ describe("SeatHandoverService", () => {
     ).get(node.id, "successor-session") as Record<string, string | null>;
     expect(newSession["resume_token"]).toBe(expected.resume_token);
     const event = db.prepare("SELECT payload FROM events WHERE type = 'session.resume_token_captured' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    const { resume_token: _token, ...payload } = expected;
-    void _token;
+    const payload = { ...expected };
+    Reflect.deleteProperty(payload, "resume_token");
     expect(JSON.parse(event.payload)).toMatchObject(payload);
     expect(startedAt).toHaveBeenCalledWith("successor-session");
   });

@@ -154,8 +154,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     ["explicit-null", { mode: "explicit-null" }],
     ["missing-node-key", { mode: "missing-node-key" }],
     ["dangling-id", { mode: "dangling-id", id: ULID_GONE }],
-  ])("R-B (%s): a broken authoritative relation renders awaiting-decision, freshRequired=false, reason names the relation — and --fresh cannot override it", (_label, relation) => {
-    void _label;
+  ])("R-B (%s): a broken authoritative relation renders awaiting-decision, freshRequired=false, reason names the relation — and --fresh cannot override it", (...[, relation]) => {
     const { rigId, nodeId, rigW } = seedRig();
     const data = snapshotData(nodeId, [
       { id: ULID_OLD, status: "running", token: "tok-live" },

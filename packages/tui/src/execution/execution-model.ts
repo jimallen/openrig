@@ -323,8 +323,7 @@ function waveOf(slice: SliceFacts): string {
 
 // ---- rows ----------------------------------------------------------------------
 
-function sliceAction(execution: ExecutionViewSnap, slice: SliceFacts): Action {
-  void execution;
+function sliceAction(slice: SliceFacts): Action {
   return open(`slice:${slice.id}`);
 }
 
@@ -370,7 +369,7 @@ function graphNode(slice: SliceFacts, width: number): ContentLine[] {
   ];
 }
 
-function graphChunk(execution: ExecutionViewSnap, members: SliceFacts[], width: number): ContentLine[] {
+function graphChunk(members: SliceFacts[], width: number): ContentLine[] {
   const gap = 2;
   const perRow = width >= 108 ? 3 : width >= 70 ? 2 : 1;
   const nodeWidth = Math.floor((width - gap * (Math.min(perRow, members.length) - 1)) / Math.min(perRow, members.length));
@@ -378,7 +377,7 @@ function graphChunk(execution: ExecutionViewSnap, members: SliceFacts[], width: 
   for (let start = 0; start < members.length; start += perRow) {
     const chunk = members.slice(start, start + perRow);
     const boxes = chunk.map(slice => graphNode(slice, nodeWidth));
-    const zones = chunk.map((slice, index) => ({ start: index * (nodeWidth + gap), end: index * (nodeWidth + gap) + nodeWidth, action: sliceAction(execution, slice) }));
+    const zones = chunk.map((slice, index) => ({ start: index * (nodeWidth + gap), end: index * (nodeWidth + gap) + nodeWidth, action: sliceAction(slice) }));
     for (let line = 0; line < 6; line++) {
       const segs = boxes.flatMap((box, index) => {
         const rowLine = box[line];
@@ -440,7 +439,7 @@ function waveRows(execution: ExecutionViewSnap, wave: string, members: SliceFact
     { text: ` ${"━".repeat(width)}`, token: "chrome" },
   ], width);
   return [
-    { text: "" }, { ...header, zones: [{ start: 0, end: width, action: open(`group:wave:${wave}`) }] }, ...graphChunk(execution, members, width),
+    { text: "" }, { ...header, zones: [{ start: 0, end: width, action: open(`group:wave:${wave}`) }] }, ...graphChunk(members, width),
     ...(expanded ? planningLines(execution, width, wave, true) : []),
   ];
 }
@@ -545,7 +544,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   const [firstActive] = active;
   if (firstActive) {
     const detail = problemText(firstActive) ?? str(firstActive.work[0]?.["summary"], "Open the slice for queue and activity evidence");
-    lines.push(semanticAction([{ text: "  " + detail, token: problemText(firstActive) ? "warn" : "bright" }], sliceAction(execution, firstActive), width));
+    lines.push(semanticAction([{ text: "  " + detail, token: problemText(firstActive) ? "warn" : "bright" }], sliceAction(firstActive), width));
   }
   lines.push(fact("NEXT", nextValue, next ? "accentBright" : "dim"));
   lines.push(fact("PROGRESS", progress, "bright"));
@@ -556,7 +555,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
     lines.push(semanticAction([
       { text: "  ⚑ NEEDS HUMAN ", token: "warn", bold: true },
       { text: `${needsHuman.map((slice) => slice.id).join(", ")} · ${humanProblem}`, token: "bright" },
-    ], sliceAction(execution, firstNeedingHuman), width));
+    ], sliceAction(firstNeedingHuman), width));
   }
   const waves: Map<string, SliceFacts[]> = new Map();
   for (const slice of slices) waves.set(waveOf(slice), [...(waves.get(waveOf(slice)) ?? []), slice]);

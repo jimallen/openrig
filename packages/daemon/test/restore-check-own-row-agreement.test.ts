@@ -241,7 +241,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     h = createRestoreHarness();
     const seat = await h.launchRig({ record: true });
     policyFresh(seat.nodeId); // the seat starts fresh (so it would replay its startup files) unless a gate skips it
-    const snapshotId = await h.down(seat.rigId);
+    await h.down(seat.rigId);
     const podId = (h.db.prepare("SELECT pod_id AS p FROM nodes WHERE id = ?").get(seat.nodeId) as { p: string }).p;
     h.db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, 'restoring')").run(podId, seat.nodeId);
     removeStartupFile();
@@ -252,7 +252,6 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     expect(restore.outcome).toBe("ok");
     expect(check.evidence).not.toContain("required_startup_file_missing");
     expectAgreement("skipped seat", check, restore);
-    void snapshotId;
   });
 
   it("control: the same missing file of a seat restore starts fresh is red in the check and refuses the restore", async () => {

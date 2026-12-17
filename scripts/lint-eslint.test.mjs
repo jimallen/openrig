@@ -1867,7 +1867,7 @@ test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort fi
   const ruleName = "@typescript-eslint/no-meaningless-void-operator";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 60);
+  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 75);
   const slice_workspaces_oi4t_23_93_files = [
     "packages/cli/src/daemon-lifecycle.ts",
     "packages/cli/src/host-registry.ts",
@@ -1937,6 +1937,26 @@ test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort fi
   ];
   for (const relPath of slice_workspaces_oi4t_23_222_files) {
     assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.222 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_223_files = [
+    "packages/daemon/test/restore-check-own-row-agreement.test.ts",
+    "packages/daemon/test/restore-honesty-d1-consumers.test.ts",
+    "packages/daemon/test/rig-mode-validator.test.ts",
+    "packages/daemon/test/runner-pane-frame.test.ts",
+    "packages/daemon/test/seat-fresh-launch-preflight.test.ts",
+    "packages/daemon/test/seat-handover-service.test.ts",
+    "packages/daemon/test/session-reconciler-resume-capture.test.ts",
+    "packages/daemon/test/session-records-bindings.test.ts",
+    "packages/daemon/test/simulator-lifecycle.test.ts",
+    "packages/daemon/test/stub-runner-liveness-hold.test.ts",
+    "packages/daemon/test/user-settings-store.test.ts",
+    "packages/daemon/test/workflow-instances-port.test.ts",
+    "packages/tui/src/execution/execution-model.ts",
+    "packages/tui/src/input.ts",
+    "packages/tui/test/navigator-reskin.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_223_files) {
+    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.223 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
   }
   for (const rel of NO_MEANINGLESS_VOID_OPERATOR_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
