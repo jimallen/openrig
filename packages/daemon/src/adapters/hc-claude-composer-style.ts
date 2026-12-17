@@ -11,7 +11,7 @@
 // the hop then keeps the draft, as it would without this read.
 
 import type { ClaudeComposerStyle, ClaudeStyledComposer } from "../domain/seat-messaging/claude-last-hop.js";
-import { promptTextIsFaint, styledPaneText } from "../domain/session-transport.js";
+import { promptContentIsAllFaint, styledPaneText } from "../domain/session-transport.js";
 import { readClaudeComposer } from "./seat-hops.js";
 
 /** What this adapter needs of the viewer: an observer's first paint, by seat or by an already resolved terminal address. */
@@ -49,8 +49,9 @@ export function styledComposerOfPaint(paint: string): ClaudeStyledComposer {
   if (screen === null) return { kind: "unavailable" };
   const composer = readClaudeComposer(styledPaneText(screen));
   if (composer === null) return { kind: "unavailable" };
-  // One line only: promptTextIsFaint reads the prompt line, and a body below it would go unread.
-  const suggestion = composer !== "" && !composer.includes("\n") && promptTextIsFaint(screen);
+  // One line only: promptContentIsAllFaint reads the prompt line, and a body below it would go unread. Every content cell, whitespace
+  // included, must be faint (R61 F1): only the separator after the glyph is exempt.
+  const suggestion = composer !== "" && !composer.includes("\n") && promptContentIsAllFaint(screen);
   return { kind: "read", composer, suggestion };
 }
 

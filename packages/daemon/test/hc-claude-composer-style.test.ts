@@ -37,6 +37,21 @@ describe("the paint's composer and whether it is all Claude's faint suggestion",
     expect(styledComposerOfPaint(INVERSE_FIRST)).toEqual({ kind: "read", composer: 'Try \\"fix lint errors\\"', suggestion: false });
     expect(styledComposerOfPaint(stub(`❯ my \x1b[2mdraft\x1b[0m`))).toMatchObject({ suggestion: false });
   });
+  it("a plain whitespace cell inside the composer keeps it a draft; only the one measured separator after the glyph is exempt (R61 F1)", () => {
+    // R61 F1: faint "Try", one PLAIN interior space, faint "this" was read as all faint, because the faint check dropped every
+    // whitespace cell. Only the separator cell right after the glyph is not composer content; every other cell must be faint.
+    expect(styledComposerOfPaint(stub("❯ \x1b[2mTry\x1b[0m \x1b[2mthis\x1b[0m"))).toEqual({ kind: "read", composer: "Try this", suggestion: false });
+  });
+  it("a plain trailing whitespace cell keeps it a draft (R61 F1)", () => {
+    expect(styledComposerOfPaint(stub("❯ \x1b[2mTry this\x1b[0m "))).toEqual({ kind: "read", composer: "Try this", suggestion: false });
+  });
+  it("a plain leading whitespace cell after the separator keeps it a draft (R61 F1)", () => {
+    expect(styledComposerOfPaint(stub("❯  \x1b[2mTry this\x1b[0m"))).toEqual({ kind: "read", composer: "Try this", suggestion: false });
+  });
+  it("the measured startup placeholder (private Claude 2.1.351, N1): a plain separator, then every cell faint, spaces included", () => {
+    expect(styledComposerOfPaint(stub('\x1b[39m❯ \x1b[2mTry "write a test for <filepath>"\x1b[0m')))
+      .toEqual({ kind: "read", composer: 'Try "write a test for <filepath>"', suggestion: true });
+  });
   it("an empty composer is no suggestion", () => {
     expect(styledComposerOfPaint(stub("❯ "))).toEqual({ kind: "read", composer: "", suggestion: false });
   });

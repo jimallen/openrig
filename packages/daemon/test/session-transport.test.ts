@@ -8,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspectStartupStagedText, probeSessionActivity, promptTextIsFaint, SessionTransport } from "../src/domain/session-transport.js";
+import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspectStartupStagedText, probeSessionActivity, promptContentIsAllFaint, promptTextIsFaint, SessionTransport } from "../src/domain/session-transport.js";
 import { DeliveryGuardError, SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import SqliteDatabase from "better-sqlite3";
 import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
@@ -3128,6 +3128,16 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     expect(promptTextIsFaint(framedLayout(`❯\u00a0\x1b[38;2;2;2;2m${SUGGESTION}\x1b[39m`))).toBe(false); // an RGB colour of 2;2;2
     expect(promptTextIsFaint(framedLayout("❯\u00a0"))).toBe(false); // an empty composer
     expect(promptTextIsFaint(framedLayout("❯\u00a0", faintPrompt))).toBe(false); // an empty composer below an older faint prompt
+  });
+
+  it("promptContentIsAllFaint: every content cell faint, spaces included; only the separator after the glyph is exempt (6lw1, R61 F1)", () => {
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2mTry this\x1b[22m"))).toBe(true);
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2mTry\x1b[22m \x1b[2mthis\x1b[22m"))).toBe(false); // a plain interior space
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2mTry this\x1b[22m "))).toBe(false); // a plain trailing space
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0 \x1b[2mTry this\x1b[22m"))).toBe(false); // a plain space after the separator
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2m   \x1b[22m"))).toBe(false); // faint spaces only: no content
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0"))).toBe(false); // an empty composer
+    expect(promptContentIsAllFaint(framedLayout(plainPrompt))).toBe(false); // no styling never proves faint
   });
 
   it("classifyStyledFrame finds a suggestion only in its own frame's current composer", () => {

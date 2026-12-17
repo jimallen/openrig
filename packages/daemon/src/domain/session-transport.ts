@@ -395,6 +395,22 @@ export function promptTextIsFaint(styledPane: string): boolean {
   return text.length > 0 && text.every((cell) => cell.faint);
 }
 
+/** True only when every cell of the last prompt line's composer content is faint, whitespace included (workspaces-6lw1, R61 F1).
+ *  The one cell right after the glyph is the prompt separator (a plain space or no-break space, measured on a private Claude 2.1.351
+ *  and on a live seat) and is not content; any other cell, a space between words or after them included, must be faint. A plain cell
+ *  anywhere in the content means the text cannot be told from a person's draft, so it is not a suggestion. */
+export function promptContentIsAllFaint(styledPane: string): boolean {
+  const lines = styledLines(styledPane);
+  const last = lastPromptLine(lines.map((cells) => cells.map((cell) => cell.ch).join("")));
+  const lastLine = last >= 0 ? lines[last] : undefined;
+  if (!lastLine) return false;
+  const glyph = lastLine.findIndex((cell) => cell.ch === "❯" || cell.ch === "›");
+  const afterGlyph = lastLine.slice(glyph + 1);
+  const separator = afterGlyph[0];
+  const content = separator !== undefined && /\s/.test(separator.ch) ? afterGlyph.slice(1) : afterGlyph;
+  return content.some((cell) => !/\s/.test(cell.ch)) && content.every((cell) => cell.faint);
+}
+
 /** Classifies one Claude capture taken with escape sequences, as a single frame. `suggestion` is set
  *  only when that frame's own draft is its last prompt line and all of that text is faint: it's then
  *  the frame classified as an empty composer. */
