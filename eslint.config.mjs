@@ -2617,18 +2617,12 @@ export default defineConfig(
       "@typescript-eslint/no-extraneous-class": "error",
       "@typescript-eslint/class-literal-property-style": "error",
       "@typescript-eslint/no-confusing-non-null-assertion": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
       "@typescript-eslint/no-useless-constructor": "error",
       "@typescript-eslint/prefer-literal-enum-member": "error",
       "@typescript-eslint/no-empty-function": "error",
       "@typescript-eslint/unified-signatures": "error",
-    },
-  },
-  {
-    name: "openrig/no-non-null-assertion-cohort",
-    files: NO_NON_NULL_ASSERTION_FILES,
-    rules: {
-      "@typescript-eslint/no-non-null-assertion": "error",
     },
   },
   {

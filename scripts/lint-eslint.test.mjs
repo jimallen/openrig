@@ -279,6 +279,11 @@ test("oi4t.23.457: no-unnecessary-condition is enabled at error across all typed
   assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on unnecessary optional chain`);
 });
 
+test("oi4t.23.454: no-non-null-assertion covers every TypeScript file", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  await assertFullTsPatternRulePinned(eslint, "@typescript-eslint/no-non-null-assertion");
+});
+
 test("oi4t.23.456: no-empty-function is enabled at error across all TypeScript files, off on JS, and detects an empty function", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-empty-function";
