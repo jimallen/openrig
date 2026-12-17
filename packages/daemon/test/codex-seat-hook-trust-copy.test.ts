@@ -9,6 +9,7 @@ import { ensureCodexSeatHome, mirrorWriteIsAccepted } from "../src/domain/provid
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 // OF-42. A user-authored hook (bash-guard) in the shared ~/.codex/config.toml is trusted by
 // Jim only under the shared path's key. A seat loads the same file through its own symlink,
@@ -69,7 +70,7 @@ const blockAt = (content: string, key: string): string | undefined => {
   const i = lines.findIndex((l) => l.trim() === `[hooks.state.${JSON.stringify(key)}]`);
   if (i < 0) return undefined;
   const body: string[] = [];
-  for (let j = i + 1; j < lines.length && !lines[j]!.trim().startsWith("["); j++) body.push(lines[j]!);
+  for (let j = i + 1; j < lines.length && !must(lines[j]).trim().startsWith("["); j++) body.push(must(lines[j]));
   return body.join("\n");
 };
 const hashAt = (content: string, key: string) => /trusted_hash = "([^"]+)"/.exec(blockAt(content, key) ?? "")?.[1];

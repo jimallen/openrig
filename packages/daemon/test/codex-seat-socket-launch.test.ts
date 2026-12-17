@@ -9,6 +9,7 @@ import { codexCommandResumeToken } from "../src/domain/native-process-lineage.js
 import {
   CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSeatProfileHolds, codexServerWritableRoots, codexSocketPathFits,
 } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
+import { must } from "./helpers/must.js";
 
 const FULL = { sandbox_mode: "danger-full-access", approval_policy: "never" };
 
@@ -86,7 +87,7 @@ describe("codexSeatProfile: the seat profile file and the server's -c keys", () 
     const root = '/a "b"\\c';
     const out = codexSeatProfile({ decision: { profile: null, sandbox: "workspace-write", approval: null }, namedProfileText: null, writableRoots: [root], networkAccess: false });
     if (!out.ok) throw new Error(out.reason);
-    const value = out.serverArgs[out.serverArgs.indexOf("-c", 2) + 1]!.split("=").slice(1).join("=");
+    const value = must(out.serverArgs[out.serverArgs.indexOf("-c", 2) + 1]).split("=").slice(1).join("=");
     expect(parseToml(`v = ${value}`)).toEqual({ v: [root] });
   });
 });
@@ -96,7 +97,7 @@ describe("hfdb.3 review N1: the server's writable roots are the roots, byte for 
     writableRoots: roots, networkAccess: false });
   const serverRoots = (out: ReturnType<typeof floor>): unknown => {
     if (!out.ok) throw new Error(out.reason);
-    const word = out.serverArgs.find((w) => w.startsWith("sandbox_workspace_write.writable_roots="))!;
+    const word = must(out.serverArgs.find((w) => w.startsWith("sandbox_workspace_write.writable_roots=")));
     return parseToml(`v = ${word.slice("sandbox_workspace_write.writable_roots=".length)}`)["v"];
   };
   it.each(["/a/[ b", "/c/ ]d", '/e/", "f', "/g/[ x ]", "/h/, "])("%s", (root) => {

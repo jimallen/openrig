@@ -11,6 +11,7 @@ import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusa
 import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { createDaemon } from "../src/startup.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock shows up.
 const T0 = new Date("2031-03-04T05:00:00.000Z");
@@ -73,7 +74,7 @@ class ScriptedCore {
         }
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(this.socketPath, resolve));
+    await new Promise<void>((resolve) => must(this.server).listen(this.socketPath, resolve));
   }
   dropConnections(): void { for (const s of this.sockets.splice(0)) s.destroy(); }
   async close(): Promise<void> {
@@ -142,7 +143,7 @@ describe("the daemon's `rig health` carries it", () => {
     process.env["OPENRIG_HC_NO_START_CORE"] = "1";
     const daemon = await createDaemon({ dbPath: join(dir, "openrig.sqlite") });
     try {
-      const rows = () => (daemon.deps.healthProjection!.list().coverage ?? []).filter((c) => c.source === "hc-core-refused");
+      const rows = () => (must(daemon.deps.healthProjection).list().coverage ?? []).filter((c) => c.source === "hc-core-refused");
       expect(rows()).toEqual([]);  // control: the pinned core shows nothing
       core.helloReply = hello({ version: "9.9.9" });
       core.dropConnections();

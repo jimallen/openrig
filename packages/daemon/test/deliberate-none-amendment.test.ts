@@ -20,6 +20,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const AGENT_YAML = `name: impl
 version: "1.0.0"
@@ -125,8 +126,8 @@ describe("P2 POSTURE-IDENTITY — absent and none differ ONLY in the record", ()
     const none = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml("permission_policy: none\n"), rigRoot: existingRigRoot("probe-root"), fsOps: fsOps() });
     expect(absent.ready).toBe(true);
     expect(none.ready).toBe(true);
-    const a = absent.warnings.find((w) => w.startsWith("dev.impl: permission_policy"))!;
-    const n = none.warnings.find((w) => w.startsWith("dev.impl: permission_policy"))!;
+    const a = must(absent.warnings.find((w) => w.startsWith("dev.impl: permission_policy")));
+    const n = must(none.warnings.find((w) => w.startsWith("dev.impl: permission_policy")));
     expect(a).toMatch(/launch_posture=floor$/);
     expect(n).toMatch(/launch_posture=floor$/); // BYTE-IDENTICAL posture claim
     expect(n).toContain("deliberate choice — recorded"); // the record is the ONLY difference

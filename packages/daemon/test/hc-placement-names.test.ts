@@ -3,6 +3,7 @@ import { HerdrAppCommandError, HerdrAppUnavailableError } from "../src/domain/te
 import { createPlacementNameRestorer, restorePlacementNames } from "../src/adapters/hc-placement-names.js";
 import { isAppOwnedLabel, placementNamesOf, reconcileCarriedTab, withoutAppOwnedLabels } from "../src/adapters/hc-placement-carry.js";
 import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
+import { must } from "./helpers/must.js";
 
 /**
  * OF-281. A seat alone in its Herdr tab loses the tab, and with it the space's and the tab's NAMES, when its terminal ends: the app removes the tab from its
@@ -35,7 +36,7 @@ class FakeApp implements AppPort {
   layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
     if (this.lsError) return Promise.reject(this.lsError);
-    const spaces = this.answers.length > 1 ? this.answers.shift()! : this.answers[0]!;
+    const spaces = this.answers.length > 1 ? must(this.answers.shift()) : must(this.answers[0]);
     return Promise.resolve({ spaces: spaces.map((s) => ({ id: s.id, name: s.name, tabs: s.tabs.map((t) => ({ id: t.id, name: t.name, terminals: t.terminals.map((terminal) => ({ terminal, pane: `p-${terminal}` })) })) })) });
   }
   private act(call: string, args: Record<string, unknown>): Promise<void> {

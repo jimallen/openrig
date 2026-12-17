@@ -10,6 +10,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import type {
   ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead, RootPlace,
 } from "../src/domain/context-packs/context-pack-ports.js";
+import { must } from "./helpers/must.js";
 
 /** In-memory shelf: absolute path -> content, directories implied by their files and `dirs`. */
 class FakeShelf implements ContextPackShelf {
@@ -26,7 +27,7 @@ class FakeShelf implements ContextPackShelf {
     for (const p of [...this.dirs, ...this.files.keys()]) {
       if (!p.startsWith(`${dir}/`)) continue;
       const rest = p.slice(dir.length + 1);
-      const head = rest.split("/")[0]!;
+      const head = must(rest.split("/")[0]);
       if (rest.includes("/") || this.dirs.has(p)) names.add(head);
     }
     return [...names].filter((n) => !this.links.has(`${dir}/${n}`));
@@ -122,7 +123,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     shelf.files.set("/lib/packs/alpha/a.md", "BODY");
     const lib = new ContextPackLibraryService({ roots, shelf });
     lib.scan();
-    const bundle = assembleBundle({ packEntry: lib.getByRef("packs/alpha")!, readFile: (p) => shelf.readFileText(p) });
+    const bundle = assembleBundle({ packEntry: must(lib.getByRef("packs/alpha")), readFile: (p) => shelf.readFileText(p) });
     expect(bundle.text).toContain("BODY");
   });
 });

@@ -17,10 +17,11 @@ import { stringify as stringifyYaml } from "yaml";
 import { prepareHermeticEnv } from "../helpers/hermetic-env.js";
 import { runRig, spawnScenarioDaemon } from "../helpers/scenario-daemon.js";
 import { stageTopologyRoot } from "../helpers/scenario-stage.js";
+import { must } from "../helpers/must.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const opt = (name: string, fallback: string) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] ? args[i + 1]! : fallback; };
+const opt = (name: string, fallback: string) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] ? must(args[i + 1]) : fallback; };
 const seats = Number(opt("seats", "12")), zombies = Number(opt("zombies", "0")), measureS = Number(opt("measure", "60"));
 const trials = Number(opt("trials", "5")), tmuxDir = opt("tmux-dir", ""), settleS = Number(opt("settle", "25"));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -93,7 +94,7 @@ try {
   result["shapesPerMin"] = Object.fromEntries(Object.entries(shapes).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, perMin(v)]));
 
   // Latency: an idle live seat gets a keystroke (echoed into its pane); how soon does the daemon report it?
-  const live = sessions[0]!;
+  const live = must(sessions[0]);
   const latencies: { lastActivityMs: number | null }[] = [];
   for (let t = 0; t < trials; t++) {
     await sleep(6_000); // let the seat go idle

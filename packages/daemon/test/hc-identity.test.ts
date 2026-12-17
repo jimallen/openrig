@@ -7,6 +7,7 @@ import {
 } from "../src/adapters/hc-identity.js";
 import { FakeHc, notFound, terminal } from "./helpers/hc-fake-client.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // A seat's terminal as the host makes it (hc-host.ts createSession): named for the seat and labelled with it.
 const seat = (name: string, extra: Parameters<typeof terminal>[0] = {}) =>
@@ -188,8 +189,8 @@ describe("HcIdentity window snapshot and activity", () => {
   it("names the seats, and the terminal each resolves to", async () => {
     const snapshot = await new HcIdentity(new FakeHc(seats()), { now: () => 5000 }).readSessionWindowSnapshot();
     expect(snapshot?.at).toBe(5000);
-    expect([...snapshot!.sessions]).toEqual(["a@r", "b@r"]);
-    expect([...snapshot!.targets]).toEqual([["a@r", "t1"], ["b@r", "t3"]]);
+    expect([...must(snapshot).sessions]).toEqual(["a@r", "b@r"]);
+    expect([...must(snapshot).targets]).toEqual([["a@r", "t1"], ["b@r", "t3"]]);
   });
   it("has no activity until a clock is given, so a consumer sees no signal and not idle", async () => {
     const snapshot = await new HcIdentity(new FakeHc(seats())).readSessionWindowSnapshot();

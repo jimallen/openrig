@@ -17,6 +17,7 @@ import { HcInput } from "../src/adapters/hc-input.js";
 import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const TUI = fileURLToPath(new URL("./helpers/stub-codex-tui.cjs", import.meta.url));
 const RELAY = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
@@ -91,7 +92,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     await waitUntil(() => screen(s.name), (t) => t.includes(marker("a")), "staged");
     await expect(attempt(s.name, "a", body)).resolves.toEqual({ kind: "sent" });
     await count(s.prompts, 1);
-    expect((JSON.parse(s.prompts()[0]!) as { payload: { content: { text: string }[] } }).payload.content[0]!.text).toBe(body);
+    expect(must((JSON.parse(must(s.prompts()[0])) as { payload: { content: { text: string }[] } }).payload.content[0]).text).toBe(body);
   }, 40_000 * MAX_LOAD_SCALE);
 
   it("a staged long paste, collapsed with its marker hidden, is a draft: its length could be a person's", async () => {

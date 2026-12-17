@@ -4,6 +4,7 @@ import nodePath from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { rigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 function createRealFsTestApp() {
   return createTestApp(createFullTestDb(), {
@@ -140,7 +141,7 @@ presets:
       expect(applyRes.configurationId).toBe(planRes.configurationId);
 
       // U4: real created nodes match planned runtimes exactly
-      const rig = ctx.rigRepo.getRig(rigId(applyRes.rigId))!;
+      const rig = must(ctx.rigRepo.getRig(rigId(applyRes.rigId)));
       expect(rig.nodes.map((n) => [n.logicalId, n.runtime])).toEqual([
         ["dev.build", "codex"],
         ["dev.review", "codex"],
@@ -153,7 +154,7 @@ presets:
       // F2: recorded spec_source_path in SQLite is the REAL rig.yaml path (still exists on disk, never a temp copy)
       const row = ctx.db.prepare("SELECT spec_source_path FROM rigs WHERE id = ?").get(applyRes.rigId) as { spec_source_path: string | null };
       expect(row.spec_source_path).toBe(rigPath);
-      expect(fs.existsSync(row.spec_source_path!)).toBe(true);
+      expect(fs.existsSync(must(row.spec_source_path))).toBe(true);
     } finally {
       ctx.db.close();
     }

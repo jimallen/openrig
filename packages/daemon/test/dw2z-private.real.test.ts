@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HC, PrivateCore } from "./hc-private-core.js";
 import { runLifecycleOp } from "./helpers/lifecycle-ops-run.js";
+import { must } from "./helpers/must.js";
 
 describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
   const core = new PrivateCore("dw2z");
@@ -14,8 +15,8 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
   it("reports the delivered persona after fresh launch and fresh-source handover", async () => {
     const r = await runLifecycleOp(core, "persona", { LOD_POLLS: "0" });
     expect(r.events.filter(e => e.kind === "child-error")).toEqual([]);
-    const fresh = r.events.find(e => e.kind === "persona-fresh")!;
-    const handover = r.events.find(e => e.kind === "persona-handover")!;
+    const fresh = must(r.events.find(e => e.kind === "persona-fresh"));
+    const handover = must(r.events.find(e => e.kind === "persona-handover"));
     expect(fresh, JSON.stringify(fresh)).toMatchObject({ fresh: { status: 200 }, nodes: [{ personaRelease: { state: "current" } }] });
     expect(handover, JSON.stringify(handover)).toMatchObject({ handover: { status: 200 }, nodes: [{ personaRelease: { state: "current" } }], provenanceRows: { n: 2 } });
     expect(r.events.filter(e => e.kind === "persona-role-delivered")).toHaveLength(2);

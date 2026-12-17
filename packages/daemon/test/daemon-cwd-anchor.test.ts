@@ -8,6 +8,7 @@ import { anchorDaemonCwd } from "../src/daemon-cwd-anchor.js";
 import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
+import { must } from "./helpers/must.js";
 
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
@@ -35,7 +36,7 @@ function run(mode: "direct" | "imported") {
   expect(child.status, child.stderr).toBe(0);
   expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "daemon cwd probe leaves the shared cache alone").toEqual([]);
   return {
-    out: JSON.parse(child.stdout.trim().split("\n").pop()!) as {
+    out: JSON.parse(must(child.stdout.trim().split("\n").pop())) as {
       result: { ok: boolean; profile?: string; error?: string };
       cwd: string | null;
     },
@@ -47,7 +48,7 @@ describe("daemon cwd anchor (OF-31)", () => {
   it("the Codex profile preflight still loads after the launch directory is deleted, when started as the daemon entry", () => {
     const { out, home } = run("direct");
     expect(out.result).toEqual({ ok: true, profile: "rig-yolo" });
-    expect(fs.realpathSync(out.cwd!)).toBe(fs.realpathSync(home));
+    expect(fs.realpathSync(must(out.cwd))).toBe(fs.realpathSync(home));
   });
 
   it("control: importing the module from anything but the daemon entry leaves the cwd alone (the fixture bites)", () => {

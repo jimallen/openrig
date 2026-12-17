@@ -25,6 +25,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
+import { must } from "./helpers/must.js";
 
 const RIG_ID = "rig-eb33";
 const RIG_NAME = "eztrack";
@@ -91,7 +92,7 @@ function buildHarness(db: Database.Database, opts: HarnessOptions) {
     eventBus,
     now: () => new Date(nowMs),
     ...(opts.resolveGeneration ? {
-      resolveOccupantGeneration: (nid) => opts.resolveGeneration!(nid),
+      resolveOccupantGeneration: (nid) => must(opts.resolveGeneration)(nid),
       isRegisteredOccupantGeneration: (_nid, gen) => opts.registeredGenerations?.has(gen) ?? true,
     } : {}),
   });
@@ -295,7 +296,7 @@ describe("workspaces-eb33: Pi runner self-report activity in attachAgentActivity
     ];
 
     for (let i = 0; i < cases.length; i++) {
-      const c = cases[i]!;
+      const c = must(cases[i]);
       const nodeId = `node-pi-fc-${String(i)}`;
       const sessionName = `build-fc${String(i)}@eztrack`;
       const h = buildHarness(db, {

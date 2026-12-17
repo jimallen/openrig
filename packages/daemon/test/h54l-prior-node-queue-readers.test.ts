@@ -48,6 +48,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2026-12-08T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -221,7 +222,7 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
       resolveOccupantGeneration: (nodeId) => sessions.currentOccupantTenure(nodeId)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (nodeId, gen) => sessions.isOccupantGenerationRegistered(nodeId, gen),
     });
-    const gen = sessions.currentOccupantTenure(newNode.id)!.generationUuid;
+    const gen = must(sessions.currentOccupantTenure(newNode.id)).generationUuid;
     expect(
       activityStore.recordHookEvent({
         runtime: "pi",
@@ -258,7 +259,7 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
       .prepare("SELECT qitem_id, destination_session, body FROM queue_items WHERE tags LIKE ?")
       .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as { qitem_id: string; destination_session: string; body: string }[];
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]!.destination_session).toBe("exec-cos@openrig");
+    expect(must(alerts[0]).destination_session).toBe("exec-cos@openrig");
 
     // Once legacy + current-node rows arrive, both count.
     insertQueueRow(db, { id: "q-legacy", destination: "build-impl@openrig", state: "blocked", destinationNodeId: null, destinationNodeRecorded: 0 });

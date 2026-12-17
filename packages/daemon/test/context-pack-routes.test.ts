@@ -10,6 +10,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 interface FakeSendResult {
   ok: boolean;
@@ -88,7 +89,7 @@ files:
     expect(res.status).toBe(200);
     const body = await res.json() as { name: string }[];
     expect(body).toHaveLength(1);
-    expect(body[0]!.name).toBe("smoke");
+    expect(must(body[0]).name).toBe("smoke");
   });
 
   it("POST /library/sync re-indexes and returns the count + entries", async () => {
@@ -105,7 +106,7 @@ files:
     expect(res.status).toBe(200);
     const body = await res.json() as { count: number; entries: { name: string }[] };
     expect(body.count).toBe(1);
-    expect(body.entries[0]!.name).toBe("p1");
+    expect(must(body.entries[0]).name).toBe("p1");
   });
 
   it("POST /library/compose writes an ordered durable ref without requiring or calling transport", async () => {

@@ -29,6 +29,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const OLD_BUILD = "72f894b1f0f5b0b80ffec3a60b847ca5b6ade741";
 const here = dirname(fileURLToPath(import.meta.url));
 const DAEMON_PACKAGE = resolve(here, "..");
@@ -455,8 +456,8 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await state(near, "m7", "undeliverable", 30_000);
     const items = near.withDb((c) => c.prepare("SELECT destination_session AS d, body FROM queue_items").all() as { d: string; body: string }[]);
     expect(items.length).toBe(1);
-    expect(items[0]!.d).toBe(lead);
-    expect(items[0]!.body).toContain("never arrives");
+    expect(must(items[0]).d).toBe(lead);
+    expect(must(items[0]).body).toContain("never arrives");
     expect(far.read(farId)?.["ack_detail"]).toBe(`origin-polls:laptop`);
     expect(near.read("m7")?.["ack_detail"]).toMatch(/^qitem-returned-/);
   }, 120_000 * MAX_LOAD_SCALE);

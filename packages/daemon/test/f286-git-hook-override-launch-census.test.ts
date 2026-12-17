@@ -22,6 +22,7 @@ import { inheritedGitConfig, SeatLaunchEnvironment } from "../src/domain/seat-la
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const GIT = "/usr/bin/git";
 /** A daemon whose own env carries one git config entry, as a seat's pane inherits it. */
@@ -105,7 +106,7 @@ describe("workspaces-f286 F2: the override appends to the git config a seat inhe
     };
     visit(source);
     expect(literal, "positive control: launchSessionEnv was found").toBeDefined();
-    const spreads = literal!.properties.filter(ts.isSpreadAssignment).map((p) => p.expression.getText(source));
+    const spreads = must(literal).properties.filter(ts.isSpreadAssignment).map((p) => p.expression.getText(source));
     expect(spreads).toContain("inheritedGitConfig(process.env)");
   });
 });
@@ -131,7 +132,7 @@ describe("workspaces-f286: a runner launch refused as too long keeps the overrid
     });
     expect(result).toEqual({ ok: true });
     expect(sent).toEqual([override, "node runner.js"]);
-    expect(String(warn.mock.calls[0]![0])).toBe("[seat launch] The launch line for seat@rig is too long to carry the git hook override; git hooks are not switched off for this launch.");
+    expect(String(must(warn.mock.calls[0])[0])).toBe("[seat launch] The launch line for seat@rig is too long to carry the git hook override; git hooks are not switched off for this launch.");
     warn.mockRestore();
   });
 

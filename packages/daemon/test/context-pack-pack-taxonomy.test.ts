@@ -18,6 +18,7 @@ import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { ATOM_TAXONOMIES, ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { must } from "./helpers/must.js";
 
 const manifestWith = (taxonomyLine: string) => `
 name: probe-pack
@@ -132,7 +133,7 @@ files:
       const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }] });
       const result = lib.scan();
       expect(result.errors).toEqual([]);
-      expect(lib.list()[0]!.taxonomy).toBe("lore");
+      expect(must(lib.list()[0]).taxonomy).toBe("lore");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -168,7 +169,7 @@ files:
       const result = lib.scan();
       expect(result.count).toBe(0);
       expect(result.errors).toHaveLength(1);
-      expect(result.errors[0]!.error).toContain("taxonomy");
+      expect(must(result.errors[0]).error).toContain("taxonomy");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

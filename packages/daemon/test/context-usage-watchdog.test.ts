@@ -30,6 +30,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
+import { must } from "./helpers/must.js";
 
 describe("context-usage-threshold watchdog", () => {
   let db: Database.Database;
@@ -421,7 +422,7 @@ describe("context-usage-threshold watchdog", () => {
     const evalRes = await extEngine.evaluate(job);
     expect(evalRes.delivery).toMatchObject({ status: "ok", continuityActionCompleted: true });
     expect(createdIds).toHaveLength(1);
-    const qitem = queue.getById(createdIds[0]!)!;
+    const qitem = must(queue.getById(must(createdIds[0])));
     expect(qitem.destinationSession).toBe("founder@external");
     expect(qitem.summary).toBe("Continuity cutover for target@rig: Manual continuity handoff for external operator.");
     expect(qitem.evidenceRef).toBe(`watchdog:${job.jobId}`);

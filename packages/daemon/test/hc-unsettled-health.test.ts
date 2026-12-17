@@ -13,6 +13,7 @@ import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { HcUnsettledHealthSource, outboxHcUnsettledRows } from "../src/domain/terminal/hc-unsettled-health.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";
+import { must } from "./helpers/must.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock would see every row as long past or future.
 const T0 = Date.parse("2031-03-04T05:00:00.000Z");
@@ -178,7 +179,7 @@ describe("the daemon's `rig health` carries it", () => {
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     try {
-      const row = (daemon.deps.healthProjection!.list().coverage ?? []).find((c) => c.source === "hc-unsettled-sends");
+      const row = (must(daemon.deps.healthProjection).list().coverage ?? []).find((c) => c.source === "hc-unsettled-sends");
       expect(row).toMatchObject({ status: "notice", partial: false });
       expect(JSON.stringify(row)).toContain("1 message(s)");
       expect(JSON.stringify(row)).toContain("oldest hc-old");
@@ -204,7 +205,7 @@ describe("the daemon's `rig health` carries it", () => {
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     try {
-      const row = (daemon.deps.healthProjection!.list().coverage ?? []).find((c) => c.source === "hc-unsettled-sends");
+      const row = (must(daemon.deps.healthProjection).list().coverage ?? []).find((c) => c.source === "hc-unsettled-sends");
       expect(row).toMatchObject({ status: "notice", partial: false });
       expect(JSON.stringify(row)).toContain("1 message(s)");
       expect(JSON.stringify(row)).toContain("oldest wake-intent-crashed to reviewer@rig");
