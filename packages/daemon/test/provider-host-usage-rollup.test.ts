@@ -17,6 +17,7 @@ import {
   type HostUsageRow,
 } from "../src/domain/provider/host-usage-rollup.js";
 import { collectFourBlockReadModel } from "../src/domain/provider/provider-collect.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { ProviderSignal } from "../src/domain/provider/provider-types.js";
 import { must } from "./helpers/must.js";
 
@@ -230,7 +231,7 @@ describe("S-A composition — hostUsage rides the read model (additive block)", 
       readCodexAuth: () => ({ profiles: ["p1"], seats: [] }),
       listSeats: () => [],
       collectSignals: () => [codexEventRow()],
-      now: () => NOW,
+      asOf: parseInstant(NOW),
     });
     expect(model.hostUsage).toBeDefined();
     const codex = must(model.hostUsage).find((r) => r.provider === "codex");

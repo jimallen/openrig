@@ -2,16 +2,17 @@
 import { describe, it, expect } from "vitest";
 import { collectFourBlockReadModel, type ProviderCollectDeps } from "../src/domain/provider/provider-collect.js";
 import type { CodexAuthMetadata } from "../src/domain/provider/codex-auth-reader.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
-const ASOF = "2026-08-04T00:00:00.000Z";
+const ASOF = parseInstant("2026-08-04T00:00:00.000Z");
 
 function deps(over: Partial<ProviderCollectDeps> & { auth?: CodexAuthMetadata }): ProviderCollectDeps {
   return {
     readCodexAuth: () => over.auth ?? { profiles: [], seats: [] },
     listSeats: over.listSeats ?? (() => []),
     collectSignals: over.collectSignals,
-    now: over.now ?? (() => ASOF),
+    asOf: over.asOf ?? ASOF,
   };
 }
 
