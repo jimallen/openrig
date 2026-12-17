@@ -91,7 +91,7 @@ describe("claudeAgentsListing (a real child process)", () => {
   }
 
   it("runs `claude agents --json` (no --all), reads the measured row, and the child sees only the scrubbed environment", async () => {
-    const { dir, env } = fake(`echo "$@" > "${"$"}HOME/args"; env > "${"$"}HOME/env"; cat <<'EOF'\n${JSON.stringify([MEASURED_SLASH])}\nEOF`);
+    const { dir, env } = fake(`echo "$@" > "$HOME/args"; env > "$HOME/env"; cat <<'EOF'\n${JSON.stringify([MEASURED_SLASH])}\nEOF`);
     const listed = await claudeAgentsListing({ binary: "claude", env, cwd: dir }).list("/home/jima/.claude-b");
     expect(listed).toEqual({ status: "ok", sessions: [{ id: "a54906a3", sessionId: "a54906a3-bcf7-4d25-838a-b10fb53a8395", cwd: "/tmp/b9bg2/work", home: "/home/jima/.claude-b" }] });
     expect(fs.readFileSync(path.join(dir, "args"), "utf8").trim()).toBe("agents --json");

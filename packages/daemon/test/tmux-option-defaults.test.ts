@@ -153,3 +153,27 @@ describe("resolveCopyCommand (pure per-platform table)", () => {
     expect(resolveCopyCommand("win32", () => true)).toBeNull();
   });
 });
+
+describe("TmuxAdapter guardedInput error message coercion parity (R49)", () => {
+  it("preserves String(error.message) for non-Error thrown objects carrying message", async () => {
+    const adapter = new TmuxAdapter(() => Promise.reject(new Error("unexpected exec")));
+    const rejectRaw = (raw: unknown): Promise<never> => new Promise((_res, rej) => {
+      const rejectFn: (reason: unknown) => void = rej;
+      rejectFn(raw);
+    });
+    const fakeGuard = stubOf<NonNullable<TmuxAdapter["deliveryGuard"]>>({
+      maybeTarget: () => null,
+      input: () => rejectRaw({ code: "guard_denied", message: "bad pane" }),
+    });
+    adapter.deliveryGuard = fakeGuard;
+    const strRes = await adapter.sendKeys("dev@rig", ["Enter"]);
+    expect(strRes).toEqual({ ok: false, code: "guard_denied", message: "bad pane" });
+
+    adapter.deliveryGuard = stubOf<NonNullable<TmuxAdapter["deliveryGuard"]>>({
+      maybeTarget: () => null,
+      input: () => rejectRaw({ code: "guard_numeric", message: 404 }),
+    });
+    const numRes = await adapter.sendKeys("dev@rig", ["Enter"]);
+    expect(numRes).toEqual({ ok: false, code: "guard_numeric", message: "404" });
+  });
+});

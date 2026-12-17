@@ -577,7 +577,7 @@ Examples:
         }
       } else {
         // TTY interactive: offer fast default + picker
-        const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+        const interactive = (process.stdin.isTTY && process.stdout.isTTY);
         if (!interactive) {
           console.error("No TTY available. Use --last, --all, or --rigs <names> for headless mode.");
           if (opts.json) {
@@ -739,7 +739,7 @@ Examples:
           let freshSeatOutcomes: FreshSeatOutcome[] | undefined;
           const awaiting = nodes.filter((n) => n.status === "awaiting-decision");
           if (awaiting.length > 0) {
-            const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) || Boolean(depsOverride?.promptYesNo);
+            const interactive = (process.stdin.isTTY && process.stdout.isTTY) || Boolean(depsOverride?.promptYesNo);
             if (interactive) {
               const ask = depsOverride?.promptYesNo ?? defaultPromptYesNo;
               const accepted: string[] = [];

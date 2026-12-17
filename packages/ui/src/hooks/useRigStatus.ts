@@ -47,7 +47,7 @@ async function fetchRigStatus(rigId: string): Promise<RigStatusObject> {
   return (await res.json()) as RigStatusObject;
 }
 
-export function useRigStatus(rigId: string | undefined): UseQueryResult<RigStatusObject, Error> {
+export function useRigStatus(rigId: string | undefined): UseQueryResult<RigStatusObject> {
   return useQuery({
     queryKey: ["rig", rigId, "status"],
     queryFn: () => {

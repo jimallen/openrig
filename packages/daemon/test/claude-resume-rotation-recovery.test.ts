@@ -223,7 +223,7 @@ describe("managed Claude full down/up", () => {
       expect(cleared.status).toBe(proved ? 409 : 422);
       expect(clearBody).toMatchObject({ ok: false, ...(proved ? { code: "not_in_attention" } : {}) });
       expect(sent.ok).toBe(true);
-      expect(String((sent as { warning?: string }).warning ?? "").includes("without verified native identity")).toBe(!proved);
+      expect(((sent as { warning?: string }).warning ?? "").includes("without verified native identity")).toBe(!proved);
     },
   );
 });

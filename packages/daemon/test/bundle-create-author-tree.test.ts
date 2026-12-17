@@ -171,7 +171,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     execFileSync("mkfifo", [fifo]);
     const r = spawnSync(process.execPath, ["--import", "tsx", path.join(import.meta.dirname, "helpers", "author-bundle-swap-child.ts"), root, staging, fifo],
       { encoding: "utf-8", timeout: 25000, killSignal: "SIGKILL", cwd: path.join(import.meta.dirname, "..") });
-    expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${String(r.stderr)}`).toBeUndefined();
+    expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${r.stderr}`).toBeUndefined();
     expect(r.status, r.stderr).toBe(0);
     const out = JSON.parse(must(r.stdout.trim().split("\n").pop())) as { helper: string; fired: boolean; linked: boolean };
     expect(out.fired, "the swap hook ran in the child").toBe(true);

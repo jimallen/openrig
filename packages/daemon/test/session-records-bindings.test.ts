@@ -111,7 +111,7 @@ describe("bind", () => {
     f.records.bind(seat, first());
     const bound = f.records.bind(seat, { [key]: replacement });
     const expected: Record<string, unknown> = { ...first(), [key]: replacement };
-    for (const [k] of SIX) expect(bound[k], `${String(k)} after giving only ${String(key)}`).toBe(expected[k]);
+    for (const [k] of SIX) expect(bound[k], `${k} after giving only ${key}`).toBe(expected[k]);
   });
 
   it("an update that gives nothing changes no column", () => {

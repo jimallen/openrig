@@ -52,7 +52,7 @@ async function fetchKernelStatus(): Promise<KernelStatusResult> {
   return (await res.json()) as KernelStatus;
 }
 
-export function useKernelStatus(): UseQueryResult<KernelStatusResult, Error> {
+export function useKernelStatus(): UseQueryResult<KernelStatusResult> {
   return useQuery({
     queryKey: ["kernel", "status"],
     queryFn: fetchKernelStatus,

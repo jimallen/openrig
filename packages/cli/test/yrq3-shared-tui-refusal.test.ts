@@ -12,12 +12,12 @@ type Site = "rigs" | "nodes";
 function fixture(site: Site, body: unknown = refusal) {
   const calls: string[] = [];
   const client = {
-    get: <T>(path: string): Promise<{ status: number; data: T }> => {
+    get: (path: string): Promise<{ status: number; data: unknown }> => {
       calls.push(path);
       if ((site === "rigs" && path === "/api/ps") || (site === "nodes" && path.endsWith("/nodes"))) {
-        return Promise.resolve({ status: 403, data: body as T });
+        return Promise.resolve({ status: 403, data: body });
       }
-      return Promise.resolve({ status: 200, data: (path === "/api/ps" ? kernel : terminal) as T });
+      return Promise.resolve({ status: 200, data: path === "/api/ps" ? kernel : terminal });
     },
   };
   return { client, calls };

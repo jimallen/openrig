@@ -44,7 +44,7 @@ describe("buildStubTranscript (the stub authors its OWN session transcript)", ()
     const jsonl = buildStubTranscript(script, { sessionName: SEAT, cwd: "/managed/cwd", sessionId: "stub-e2e" });
     const records = jsonl.trim().split("\n").map((l) => JSON.parse(l) as { message?: { content?: string }; cwd?: string });
     // At least one record per say step, each a real transcript-shaped line.
-    const texts = records.map((r) => String(r.message?.content ?? ""));
+    const texts = records.map((r) => (r.message?.content ?? ""));
     expect(texts.some((t) => t.includes("first line"))).toBe(true);
     expect(texts.some((t) => t.includes("second line"))).toBe(true);
     for (const r of records) expect(r.cwd).toBe("/managed/cwd");

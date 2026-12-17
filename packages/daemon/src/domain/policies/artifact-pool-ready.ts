@@ -17,7 +17,7 @@ import type { ArtifactPoolSource } from "./policy-ports.js";
 interface ArtifactPoolReadyContext {
   pools?: ArtifactPoolSpec | ArtifactPoolSpec[];
   label?: string;
-  max_items?: number;
+  max_items?: unknown;
 }
 
 const POC_POOL_READY_TRAILER =

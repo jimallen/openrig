@@ -22,12 +22,12 @@ export function readStoredJson<T = unknown>(text: string | null | undefined): T 
 
 /** A stored JSON column that must be an object: anything else (damaged text, an array, a scalar, null) is `null`. */
 export function readStoredJsonObject<T extends Record<string, unknown> = Record<string, unknown>>(text: string | null | undefined): T | null {
-  const value = readStoredJson<unknown>(text);
+  const value = readStoredJson(text);
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as T : null;
 }
 
 /** A stored JSON column that must be a list of strings (tags, key artifacts): anything else is `null`. */
 export function readStoredJsonStrings(text: string | null | undefined): string[] | null {
-  const value = readStoredJson<unknown>(text);
+  const value = readStoredJson(text);
   return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : null;
 }

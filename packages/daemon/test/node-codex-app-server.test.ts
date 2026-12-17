@@ -48,7 +48,7 @@ describe("createNodeCodexAppServer", () => {
     stubCodex(`printf '{"id":1,"result":{"value":"%s/%s"}}\n' "$ILU0_PARENT" "$ILU0_OVERRIDE"; exec sleep 5`);
     const read = async (inheritEnvironment: boolean) => createNodeCodexAppServer().converse<string>(request({ env: { PATH: `${scratch}:/usr/bin:/bin`, ILU0_OVERRIDE: "child" }, inheritEnvironment }), {
       start: () => undefined,
-      onResponse: (response) => String((response.result as { value: string }).value),
+      onResponse: (response) => (response.result as { value: string }).value,
       onEnd: (end) => `ended:${end.kind}`,
     });
     vi.stubEnv("ILU0_PARENT", "first"); vi.stubEnv("ILU0_OVERRIDE", "parent");

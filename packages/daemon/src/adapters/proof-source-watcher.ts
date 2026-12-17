@@ -165,9 +165,8 @@ function linuxTreeWatch(root: string, onChange: (filename: string | null) => voi
     let w: fs.FSWatcher;
     try {
       w = fs.watch(path, { persistent: false }, (_event, filename) => {
-        const name = filename === null ? null : filename.toString();
-        if (name === null) { reconcileTree(path); onChange(null); return; }
-        const child = nodePath.join(path, name);
+        if (filename === null) { reconcileTree(path); onChange(null); return; }
+        const child = nodePath.join(path, filename);
         reconcile(child);
         onChange(nodePath.relative(root, child));
       });
@@ -443,7 +442,7 @@ export function nodeSourceTreeWatcher(platform: NodeJS.Platform = process.platfo
       if (platform === "linux" && options.recursive) return linuxTreeWatch(dir, onChange);
       if (platform === "darwin") return darwinTreeWatch(dir, options.recursive, onChange, onError);
       const watcher = fs.watch(dir, { recursive: options.recursive, persistent: false }, (_event, filename) => {
-        onChange(filename === null ? null : filename.toString());
+        onChange(filename);
       });
       watcher.on("error", onError);
       return { close: () => { watcher.close(); } };

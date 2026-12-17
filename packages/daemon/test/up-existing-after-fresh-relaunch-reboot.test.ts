@@ -71,7 +71,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   }
 
   /** Every text restore typed into a seat: the resume commands it launched. */
-  const sentTexts = () => sendTextSpy.mock.calls.map((call) => String(call[1]));
+  const sentTexts = () => sendTextSpy.mock.calls.map((call) => call[1]);
 
   async function post(path: string, body: unknown) {
     return app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

@@ -119,7 +119,7 @@ describe("EventBus committed-before-heard, watermark drain, and poison isolation
     expect(status.lastPoison).toMatchObject({ seq: malformedSeq });
     expect(status.lastPoison?.payloadSha).toMatch(/^[a-f0-9]{64}$/);
     expect(status.lastPoison?.error).toBe("invalid event payload JSON");
-    expect(received.some((event) => String(event.type) === "malformed.fixture")).toBe(false);
+    expect(received.map((event) => event.type)).not.toContain("malformed.fixture");
     expect(received.filter((event) => event.type === "event.delivery_poisoned")).toHaveLength(1);
 
     const poison = db.prepare<[], { payload: string }>("SELECT payload FROM events WHERE type = 'event.delivery_poisoned'").get();

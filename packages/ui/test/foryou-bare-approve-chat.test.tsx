@@ -48,8 +48,8 @@ function stubActionFetch() {
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
-      if (String(url).includes("/api/mission-control/action")) {
-        raw.push({ url: String(url), method: String(init?.method ?? "GET"), body: typeof init?.body === "string" ? init.body : "" });
+      if (url.includes("/api/mission-control/action")) {
+        raw.push({ url: url, method: (init?.method ?? "GET"), body: typeof init?.body === "string" ? init.body : "" });
         return Promise.resolve(new Response(
           JSON.stringify({ actionId: "a-1", verb: "approve", qitemId: "q-1", closedQitem: null, createdQitemId: null, notifyAttempted: false, notifyResult: null, auditedAt: "t" }),
           { status: 200, headers: { "Content-Type": "application/json" } },

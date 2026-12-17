@@ -19,7 +19,7 @@ async function fetchDaemonVersion(): Promise<DaemonVersionPayload> {
   return (await res.json()) as DaemonVersionPayload;
 }
 
-export function useDaemonVersion(): UseQueryResult<DaemonVersionPayload, Error> {
+export function useDaemonVersion(): UseQueryResult<DaemonVersionPayload> {
   return useQuery({
     queryKey: ["health-summary", "version"],
     queryFn: fetchDaemonVersion,

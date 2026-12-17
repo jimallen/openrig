@@ -154,8 +154,9 @@ export function makeInboundFilePort(opts: {
       const failed: FailedInboundFile[] = [];
       mkdirp(opts.mediaDir);
       for (let i = 0; i < files.length; i++) {
-        const meta = (files[i] ?? {}) as { id?: string; name?: string; mimetype?: string; url_private?: string };
-        const name = String(meta.name ?? meta.id ?? `file-${String(i + 1)}`);
+        const meta = (files[i] ?? {}) as { id?: unknown; name?: unknown; mimetype?: string; url_private?: string };
+        const rawName: unknown = meta.name ?? meta.id ?? `file-${String(i + 1)}`;
+        const name = String(rawName);
         const url = meta.url_private;
         // R1 F1: ANCHORED host check — URL-parsed hostname, exact `slack.com`
         // or a dot-suffix subdomain. A substring/regex match admits lookalike
@@ -209,7 +210,7 @@ function deadLetterBacklogFields(
   if (!dead || !deadActions) return {};
   let records = 0;
   let reason: string | undefined;
-  for (const store of [dead, deadActions] as DeadLetterStore<unknown>[]) {
+  for (const store of [dead, deadActions] as DeadLetterStore[]) {
     const result = store.readResult();
     if (result.ok) records += result.entries.length;
     else reason = reason ?? result.reason;

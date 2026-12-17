@@ -82,8 +82,8 @@ afterAll(() => {
 });
 
 /** Reach a private field for a WIRING assertion (presence, never behavior). */
-function priv<T>(obj: unknown, key: string): T {
-  return (obj as Record<string, T>)[key] as T;
+function priv(obj: unknown, key: string): unknown {
+  return (obj as Record<string, unknown>)[key];
 }
 
 describe("P16 — AppDeps members with safety semantics are composed (definedness pins)", () => {
@@ -120,8 +120,8 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
     "classifierLeaseManager", "classificationAttemptLedger", "viewProjector", "tmuxOptionDefaults",
   ];
   for (const member of MEMBERS) {
-    it(`deps.${String(member)} is constructed by production startup`, () => {
-      expect(deps[member], `AppDeps.${String(member)} must be composed by createDaemon`).toBeDefined();
+    it(`deps.${member} is constructed by production startup`, () => {
+      expect(deps[member], `AppDeps.${member} must be composed by createDaemon`).toBeDefined();
     });
   }
 });
@@ -215,7 +215,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
   it("51-08 GRADUATED: ContextMonitor carries the usage-samples store and the provider-window sampler (the telemetry it appends each poll)", () => {
     // Both are optional constructor deps: without them runPoll appends no context sample and drainProviderWindowSamples returns at once.
     expect(priv(contextMonitor, "usageSamples"), "startup passes the SqliteUsageSamples").toBeInstanceOf(SqliteUsageSamples);
-    const sampler = priv<(() => unknown) | null>(contextMonitor, "providerWindowSampler");
+    const sampler = priv(contextMonitor, "providerWindowSampler") as (() => unknown) | null;
     expect(sampler, "startup passes the provider-window sampler").toBeTypeOf("function");
     // It reads this daemon's provider-usage directory (none in the fixture home yet): a list, not a throw.
     expect(Array.isArray(must(sampler)())).toBe(true);
@@ -237,7 +237,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
 // sender"); A4 (seatLivenessCheck) is WorkflowRuntime's own default probe (latest-row-live-first.test.ts).
 describe("P16 — UNINJECTED-SERVICE findings ledger (graduated pins)", () => {
   it("A5 GRADUATED (P19): AskService's PsProjectionService carries seatActivity — one terminalActive truth across both paths", () => {
-    const ps = priv<unknown>(deps.askService, "deps") as { psProjectionService: unknown };
+    const ps = priv(deps.askService, "deps") as { psProjectionService: unknown };
     expect(priv(ps.psProjectionService, "seatActivity"), "the ask path must inject seatActivity like the attention path does").toBeTruthy();
   });
 
@@ -292,7 +292,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
   it("the queue's waiting-activity reader reads the live node's seat state", () => {
     const { liveNodeId } = seedLiveAndArchived();
     const spy = vi.spyOn(must(deps.seatActivityService), "getSeatState");
-    const reader = priv<((session: string) => unknown) | undefined>(deps.queueRepo, "activityReader");
+    const reader = priv(deps.queueRepo, "activityReader") as ((session: string) => unknown) | undefined;
     expect(reader, "startup must attach the queue activity reader").toBeDefined();
     must(reader)(NAME);
     expect(spy).toHaveBeenCalledWith(liveNodeId);
@@ -304,10 +304,10 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     const latest = vi.spyOn(SqliteSessionNameLookup.prototype, "latest");
     const running = vi.spyOn(SqliteSessionNameLookup.prototype, "running");
     try {
-      const rolloutOf = priv<(name: string) => string | null>(deps.codexOpenCalls, "rolloutOf");
+      const rolloutOf = priv(deps.codexOpenCalls, "rolloutOf") as (name: string) => string | null;
       rolloutOf(NAME);
       expect(latest).toHaveBeenCalledWith(NAME);
-      const isAlive = priv<(name: string) => boolean>(deps.classifierLeaseManager, "isAlive");
+      const isAlive = priv(deps.classifierLeaseManager, "isAlive") as (name: string) => boolean;
       isAlive(NAME);
       expect(running).toHaveBeenCalledWith(NAME);
     } finally {
@@ -323,7 +323,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "codex", model: "gpt" });
     const record = registry.registerSession(node.id, mintSessionName("orch-lead@divergence-wire"));
     db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("running", record.id);
-    const monitorDeps = priv<{ listPinnedSeats: () => { nodeId: string; sessionName: string }[]; resolveOrchSeats: (name: string) => string[]; populationSnapshot: () => { pinnedSeats(): { nodeId: string; sessionName: string }[]; orchestratorSeats(name: string): string[] } }>(deps.modelDivergenceMonitor, "deps");
+    const monitorDeps = priv(deps.modelDivergenceMonitor, "deps") as { listPinnedSeats: () => { nodeId: string; sessionName: string }[]; resolveOrchSeats: (name: string) => string[]; populationSnapshot: () => { pinnedSeats(): { nodeId: string; sessionName: string }[]; orchestratorSeats(name: string): string[] } };
     const generation = vi.spyOn(SqliteSessionRecords.prototype, "currentGenerationOfSessionName").mockReturnValue("wired-generation");
     try {
       const snapshot = monitorDeps.populationSnapshot();
@@ -340,7 +340,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
   // 43k2.65 F428 (battery M5 survivor): the monitor's operator channel is the seat workspace.operator_seat_name names, under the one
   // domain rule (configuredOperatorSeat: trimmed, blank is none), read from the composed settings store.
   it("routes the divergence monitor's operator seat through the configured setting", () => {
-    const monitorDeps = priv<{ resolveOperatorSeat: () => string | null }>(deps.modelDivergenceMonitor, "deps");
+    const monitorDeps = priv(deps.modelDivergenceMonitor, "deps") as { resolveOperatorSeat: () => string | null };
     const operatorSetting = (value: string) => vi.spyOn(SettingsStore.prototype, "resolveOne").mockImplementation(
       (key) => ({ value: key === "workspace.operator_seat_name" ? value : "", source: "file", defaultValue: "" }));
     let spy = operatorSetting(" op-wired@kernel ");
@@ -353,7 +353,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     expect(deps.modelDivergenceMonitor).toBeDefined();
     const runningSeat = vi.spyOn(SqliteSessionNameLookup.prototype, "runningSeat");
     try {
-      const monitorDeps = priv<{ resolveOversightSeat: () => string | null }>(deps.modelDivergenceMonitor, "deps");
+      const monitorDeps = priv(deps.modelDivergenceMonitor, "deps") as { resolveOversightSeat: () => string | null };
       expect(monitorDeps.resolveOversightSeat()).toBeNull();
       expect(runningSeat).toHaveBeenCalledWith("watch-lead@oversight");
     } finally {
@@ -364,7 +364,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
   it("the classifier lease's liveness probe judges the live seat, not a stale running archived row", () => {
     const { liveSessionId } = seedLiveAndArchived();
     db.prepare("UPDATE sessions SET status = 'running' WHERE session_name = ?").run(NAME);
-    const isAlive = priv<(session: string) => boolean>(deps.classifierLeaseManager, "isAlive");
+    const isAlive = priv(deps.classifierLeaseManager, "isAlive") as (session: string) => boolean;
     expect(isAlive(NAME)).toBe(true);
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(liveSessionId);
     expect(isAlive(NAME)).toBe(false);
@@ -373,11 +373,11 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
 
 describe("OF-235 — the identity reconciler is wired to the delivery guard's lifecycle leases (composed createDaemon)", () => {
   it("the reconciler excuses a seat exactly while the guard the lifecycle services use holds it", async () => {
-    const guard = priv<{ lifecycle: (ids: string[], fn: () => Promise<void>) => Promise<void> }>(priv(deps.rigLifecycleService, "tmuxAdapter"), "deliveryGuard");
+    const guard = priv(priv(deps.rigLifecycleService, "tmuxAdapter"), "deliveryGuard") as { lifecycle: (ids: string[], fn: () => Promise<void>) => Promise<void> };
     expect(guard, "the services' adapter carries the daemon's delivery guard").toBeTruthy();
     db.prepare("INSERT INTO rigs (id, name) VALUES ('of235-rig', 'of235-rig')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('of235-node', 'of235-rig', 'dev.a')").run();
-    const held = priv<(nodeId: string) => boolean>(deps.seatIdentityReconciler, "lifecycleHeld");
+    const held = priv(deps.seatIdentityReconciler, "lifecycleHeld") as (nodeId: string) => boolean;
     expect(held, "SeatIdentityReconciler.lifecycleHeld is injected by startup").toBeTypeOf("function");
     expect(held("of235-node")).toBe(false);
     let release!: () => void;
@@ -387,7 +387,7 @@ describe("OF-235 — the identity reconciler is wired to the delivery guard's li
     expect(held("of235-node"), "while the lease is held").toBe(true);
     release(); await op;
     expect(held("of235-node"), "after it is released").toBe(false);
-    const count = priv<() => number>(deps.seatIdentityReconciler, "lifecycleHeldCount");
+    const count = priv(deps.seatIdentityReconciler, "lifecycleHeldCount") as () => number;
     expect(count, "SeatIdentityReconciler.lifecycleHeldCount is injected by startup").toBeTypeOf("function");
     let during = -1;
     await guard.lifecycle(["of235-node"], () => { during = count();  return Promise.resolve(); });
@@ -409,8 +409,8 @@ describe("OF-270 — a Pi seat's stored model_overrides reach BOTH launch adapte
     const bare = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     registry.registerSession(bare.id, mintSessionName("verify-sec@of270wire"));
 
-    const launch = priv<(s: string) => unknown>(must(deps.runtimeAdapters)["pi"], "modelOverridesFor");
-    const resume = priv<(s: string) => unknown>(priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options"), "modelOverridesFor");
+    const launch = priv(must(deps.runtimeAdapters)["pi"], "modelOverridesFor") as (s: string) => unknown;
+    const resume = priv(priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options"), "modelOverridesFor") as (s: string) => unknown;
     expect(launch, "PiRuntimeAdapter carries a lookup (startup hands it over)").toBeTypeOf("function");
     expect(resume, "PiResumeAdapter carries a lookup (startup hands it over)").toBeTypeOf("function");
     for (const [name, lookup] of [["launch adapter", launch], ["resume adapter", resume]] as const) {
@@ -435,8 +435,8 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
 
     const launchOptions = must(deps.runtimeAdapters)["pi"];
     const resumeOptions = priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options");
-    const dirs = [["launch adapter", priv<() => unknown>(launchOptions, "operatorLoginDirFor")], ["resume adapter", priv<() => unknown>(resumeOptions, "operatorLoginDirFor")]] as const;
-    const links = [["launch adapter", priv<(s: string) => unknown>(launchOptions, "linkOperatorModelsFor")], ["resume adapter", priv<(s: string) => unknown>(resumeOptions, "linkOperatorModelsFor")]] as const;
+    const dirs = [["launch adapter", priv(launchOptions, "operatorLoginDirFor") as () => unknown], ["resume adapter", priv(resumeOptions, "operatorLoginDirFor") as () => unknown]] as const;
+    const links = [["launch adapter", priv(launchOptions, "linkOperatorModelsFor") as (s: string) => unknown], ["resume adapter", priv(resumeOptions, "linkOperatorModelsFor") as (s: string) => unknown]] as const;
     const saved = process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"];
     try {
       for (const [name, lookup] of dirs) {

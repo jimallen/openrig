@@ -12,7 +12,7 @@ describe("TUI terminal open carries the terminal bearer", () => {
       baseUrl: "http://fixture",
       headers: () => ({ Authorization: `Bearer ${token}` }),
       fetchImpl: ((url: string, init?: RequestInit) => {
-        seen.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") });
+        seen.push({ url: url, auth: new Headers(init?.headers).get("authorization") });
         return Promise.resolve(new Response(JSON.stringify({ provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 }), { status: 200, headers: { "content-type": "application/json" } }));
       }) as typeof fetch,
     });

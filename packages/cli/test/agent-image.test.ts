@@ -353,4 +353,54 @@ describe("rig agent-image preview — an id that becomes shared after the lookup
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("agent-image list coerces numeric version from daemon JSON without crashing (R49)", async () => {
+    const logs: string[] = [];
+    const errors: string[] = [];
+    const origLog = console.log;
+    const origError = console.error;
+    const origExit = process.exitCode;
+    console.log = (...x: unknown[]) => { logs.push(x.map(String).join(" ")); };
+    console.error = (...x: unknown[]) => { errors.push(x.map(String).join(" ")); };
+    process.exitCode = 0;
+    try {
+      const client = {
+        get: () => Promise.resolve({
+          status: 200,
+          data: [{
+            id: "img-1",
+            kind: "agent-image",
+            name: "starter",
+            version: 2,
+            runtime: "codex",
+            sourceSeat: "dev@r",
+            sourceSessionId: "s1",
+            notes: null,
+            createdAt: "2026-05-04T00:00:00Z",
+            sourceType: "builtin",
+            sourcePath: "/tmp/img",
+            libraryRoot: "/tmp",
+            relativePath: "starter",
+            updatedAt: "2026-05-04T00:00:00Z",
+            manifestEstimatedTokens: null,
+            derivedEstimatedTokens: 100,
+            files: [],
+            pinned: false,
+            stats: { forkCount: 1 },
+          }],
+        }),
+      };
+      const program = new Command();
+      program.exitOverride();
+      program.addCommand(agentImageCommand({ lifecycleDeps: runningLifecycleDeps(0), clientFactory: () => asDaemonClient(client) }));
+      await program.parseAsync(["node", "rig", "agent-image", "list"]);
+      expect(process.exitCode).toBe(0);
+      expect(errors).toEqual([]);
+      expect(logs.join("\n")).toContain("v2");
+    } finally {
+      console.log = origLog;
+      console.error = origError;
+      process.exitCode = origExit;
+    }
+  });
 });

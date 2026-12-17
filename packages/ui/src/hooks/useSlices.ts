@@ -96,7 +96,7 @@ async function fetchSlicesList(
   return (await res.json()) as SliceListResponse;
 }
 
-export function useSlices(filter: SliceFilter, boundToWorkflow: BoundToWorkflowFilter | null = null): UseQueryResult<SliceListResponse | SlicesUnavailable, Error> {
+export function useSlices(filter: SliceFilter, boundToWorkflow: BoundToWorkflowFilter | null = null): UseQueryResult<SliceListResponse | SlicesUnavailable> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: [
@@ -135,7 +135,7 @@ export interface RefreshSlicesResult {
   ok: boolean;
 }
 
-export function useRefreshSlices(): UseMutationResult<RefreshSlicesResult, Error, void, unknown> {
+export function useRefreshSlices(): UseMutationResult<RefreshSlicesResult, Error, void> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
@@ -313,7 +313,7 @@ async function fetchSliceDetail(name: string, hostId: string): Promise<SliceDeta
   return (await res.json()) as SliceDetail;
 }
 
-export function useSliceDetail(name: string | null): UseQueryResult<SliceDetail, Error> {
+export function useSliceDetail(name: string | null): UseQueryResult<SliceDetail> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["slices", "detail", name, hostId],
@@ -382,7 +382,7 @@ async function fetchSliceDoc(name: string, relPath: string, hostId: string): Pro
   return (await res.json()) as SliceDocResponse;
 }
 
-export function useSliceDoc(name: string | null, relPath: string | null): UseQueryResult<SliceDocResponse, Error> {
+export function useSliceDoc(name: string | null, relPath: string | null): UseQueryResult<SliceDocResponse> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["slices", "doc", name, relPath, hostId],

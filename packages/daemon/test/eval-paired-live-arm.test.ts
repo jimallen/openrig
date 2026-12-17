@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
-import type { DaemonClient } from "../../cli/src/client.js";
+import { DaemonClient } from "../../cli/src/client.js";
 import { psCommand, type PsDeps } from "../../cli/src/commands/ps.js";
 import { sendCommand, type SendDeps } from "../../cli/src/commands/send.js";
 import { NodeSettingsFile, STDERR_DIAGNOSTIC_SINK } from "../src/adapters/node-settings-file.js";
@@ -123,38 +123,33 @@ async function invokeRealPsCommand(
   const prevExit = process.exitCode;
   process.exitCode = undefined;
   vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
-  const client = {
-    baseUrl: "http://127.0.0.1:1",
-    get: <T = unknown>(reqPath: string): Promise<{ status: number; data: T }> => {
+  const client = new DaemonClient("http://127.0.0.1:1", {
+    fetchImpl: (input) => {
+      const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      const reqPath = `${reqUrl.pathname}${reqUrl.search}`;
       if (reqPath === "/api/ps" || reqPath.startsWith("/api/ps?")) {
-        return Promise.resolve({
-          status: 200,
-          data: backing.rigs.map((r) => ({
-            rigId: r.rigId,
-            name: r.name,
-            rigName: r.rigName,
-            nodeCount: backing.nodesByRigId[r.rigId]?.length ?? 0,
-            runningCount: backing.nodesByRigId[r.rigId]?.length ?? 0,
-            status: "running",
-            lifecycleState: "running",
-            uptime: "1s",
-            latestSnapshot: null,
-          })) as T,
-        });
+        return Promise.resolve(new Response(JSON.stringify(backing.rigs.map((r) => ({
+          rigId: r.rigId,
+          name: r.name,
+          rigName: r.rigName,
+          nodeCount: backing.nodesByRigId[r.rigId]?.length ?? 0,
+          runningCount: backing.nodesByRigId[r.rigId]?.length ?? 0,
+          status: "running",
+          lifecycleState: "running",
+          uptime: "1s",
+          latestSnapshot: null,
+        }))), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
       const match = /^\/api\/rigs\/([^/]+)\/nodes/.exec(reqPath);
       if (match?.[1]) {
         const rid = decodeURIComponent(match[1]);
-        return Promise.resolve({
-          status: 200,
-          data: (backing.nodesByRigId[rid] ?? []) as T,
-        });
+        return Promise.resolve(new Response(JSON.stringify(backing.nodesByRigId[rid] ?? []), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
-      return Promise.resolve({ status: 404, data: { error: `unexpected path: ${reqPath}` } as T });
+      return Promise.resolve(new Response(JSON.stringify({ error: `unexpected path: ${reqPath}` }), { status: 404, headers: { "Content-Type": "application/json" } }));
     },
-  };
+  });
   const deps = stubOf<PsDeps>({
-    clientFactory: () => stubOf<DaemonClient>(client),
+    clientFactory: () => client,
     hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
     lifecycleDeps: stubOf<NonNullable<PsDeps["lifecycleDeps"]>>({
       fetch: () => Promise.resolve(stubOf<Response>({ ok: true, json: () => Promise.resolve({ status: "ok", selfHostId: "test-host" }) })),
@@ -188,16 +183,17 @@ async function invokeRealSendCommand(
   const prevExit = process.exitCode;
   process.exitCode = undefined;
   vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
-  const client = {
-    baseUrl: "http://127.0.0.1:1",
-    post: <T = unknown>(reqPath: string, body: unknown): Promise<{ status: number; data: T }> => {
-      const rec = (body ?? {}) as Record<string, unknown>;
+  const client = new DaemonClient("http://127.0.0.1:1", {
+    fetchImpl: (input, init) => {
+      const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      const reqPath = `${reqUrl.pathname}${reqUrl.search}`;
+      const rec = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
       calls.push({ path: reqPath, body: rec });
-      return Promise.resolve({ status: 200, data: { ok: true, sent: true, outcome: "sent" } as T });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, sent: true, outcome: "sent" }), { status: 200, headers: { "Content-Type": "application/json" } }));
     },
-  };
+  });
   const deps = stubOf<SendDeps>({
-    clientFactory: () => stubOf<DaemonClient>(client),
+    clientFactory: () => client,
     hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
     lifecycleDeps: stubOf<NonNullable<SendDeps["lifecycleDeps"]>>({
       fetch: () => Promise.resolve(stubOf<Response>({ ok: true, json: () => Promise.resolve({ selfHostId: "test-host" }) })),

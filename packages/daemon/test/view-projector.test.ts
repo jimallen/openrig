@@ -1,4 +1,4 @@
-import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector, SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import { viewsRoutes } from "../src/routes/views.js";
@@ -13,10 +13,12 @@ import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import {
-  type ViewProjector,
+  ViewProjector,
   ViewProjectorError,
   BUILT_IN_VIEW_NAMES,
 } from "../src/domain/view-projector.js";
+import type { ExecutionViewDeps } from "../src/domain/execution-view.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -403,5 +405,36 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
       viewName: "recently-active",
       cause: "queue.created",
     });
+  });
+
+  it("R49c: pickup view coerces non-string destinationSession before querying seatActivity", () => {
+    const seenSessions: unknown[] = [];
+    const customItems = sqliteQueuePorts(db).items;
+    const rawValues: unknown[] = [123, true, { x: 1 }, null, undefined, "dev@rig"];
+    const fakeItems = {
+      ...customItems,
+      pickupQueueItemsForView: () => rawValues.map((val, i) => ({
+        qitemId: mintQitemId(`qitem-r49c-${String(i)}`),
+        sourceSession: "exec@rig",
+        destinationSession: val as string,
+        state: "in-progress",
+        claimedAt: storedTimeOf("2026-05-03T08:00:00.000Z"),
+        lastHeartbeat: null,
+        updatedAt: storedTimeOf("2026-05-03T08:00:00.000Z"),
+      })),
+    };
+    const p = new ViewProjector(
+      new SqliteCustomViews(db),
+      sqliteQueuePorts(db).transitions,
+      fakeItems,
+      { persistViewChanged: () => { return; } },
+    );
+    p.setExecutionDeps(stubOf<ExecutionViewDeps>({
+      seatActivity: {
+        getSeatStateBySession: (session: string) => { seenSessions.push(session); return null; },
+      },
+    }));
+    p.show("pickup");
+    expect(seenSessions).toEqual(["123", "true", "[object Object]", "null", "undefined", "dev@rig"]);
   });
 });

@@ -42,7 +42,7 @@ function fixture() {
   fs.writeFileSync(mission,"---\nid: FIX.1.0\n---\nAuthored scope\n");
   fs.writeFileSync(path.join(root,"missions/not-the-id/slices/not-the-slice-id/SPEC.md"),"---\nid: FIX.1.0.1\n---\nSlice\n");
   const input: Map<string,string> = new Map([["taxonomy", `version: fixture-v1\nfields:\n${["kind","urgency","maturity","area"].map(k=>`  ${k}:\n    question: "Which ${k}?"\n    values: { chosen: meaning }`).join("\n")}\n`]]);
-  const items = [1,2].map(n=>({streamItemId:`item-${String(n)}`,body:`text-${String(n)}`,sortKey:`${String(n)}`,streamSortKey:`${String(n)}`,tsEmitted:"2026-01-01T00:00:00Z",sourceSession:"author@fixture"}));
+  const items = [1,2].map(n=>({streamItemId:`item-${String(n)}`,body:`text-${String(n)}`,sortKey:String(n),streamSortKey:String(n),tsEmitted:"2026-01-01T00:00:00Z",sourceSession:"author@fixture"}));
   let generation = "g1", lease: ClassifierLease | null = null;
   let oldHeartbeat = false;
   const writes: Record<string,unknown>[] = [], attempts: Map<string,ClassificationAttempt> = new Map(), done: Set<string> = new Set();
@@ -331,7 +331,7 @@ describe("supported occupant wake entry",()=>{
     const f=fixture();
     const baseTaxonomy = f.input.get("taxonomy");
     if (baseTaxonomy === undefined) throw new Error("expected taxonomy fixture");
-    f.input.set("taxonomy", `${baseTaxonomy}${'  destination:\n    question: "Which destination?"\n    values: { pool: "Retain in the pool" }\n'}`);
+    f.input.set("taxonomy", `${baseTaxonomy}  destination:\n    question: "Which destination?"\n    values: { pool: "Retain in the pool" }\n`);
     const prepared=await f.decisions({classificationType:"chosen",classificationDestination:destination});
     const result=await f.command("wake",["--decisions","decisions"]);
     if(destination==="unavailable@fixture") {

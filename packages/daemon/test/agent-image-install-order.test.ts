@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 const writes: string[] = [];
 vi.mock("node:fs", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs")>();
-  return { ...real, writeFileSync: (path: string, ...rest: unknown[]) => { writes.push(String(path)); ;(real.writeFileSync as (...a: unknown[]) => void)(path, ...rest); } };
+  return { ...real, writeFileSync: (path: string, ...rest: unknown[]) => { writes.push(path); ;(real.writeFileSync as (...a: unknown[]) => void)(path, ...rest); } };
 });
 
 const { createNodeAgentImageShelf } = await import("../src/adapters/node-agent-image-shelf.js");

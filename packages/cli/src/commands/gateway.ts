@@ -145,7 +145,7 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
     // window is an honest completeness refusal, never a silently-shortened orphan list.
     let limit = 1000;
     for (let attempt = 0; attempt < 6; attempt++) {
-      const res = await client.get<{ qitemId?: string; state?: string; summary?: string | null }[]>(
+      const res = await client.get<{ qitemId?: unknown; state?: unknown; summary?: unknown }[]>(
         `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${String(limit)}&compact=1`,
       );
       if (isGuidedRedirect(res) || isDaemonRefusal(res)) {
@@ -162,11 +162,16 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
       if (data.length < limit) {
         return {
           ok: true,
-          rows: data.map((r) => ({
-            id: String(r.qitemId ?? "(unknown-id)"),
-            state: String(r.state ?? "(unknown-state)"),
-            ...(r.summary ? { summary: String(r.summary) } : {}),
-          })),
+          rows: data.map((r) => {
+            const rawId: unknown = r.qitemId ?? "(unknown-id)";
+            const rawState: unknown = r.state ?? "(unknown-state)";
+            const rawSummary: unknown = r.summary;
+            return {
+              id: String(rawId),
+              state: String(rawState),
+              ...(r.summary ? { summary: String(rawSummary) } : {}),
+            };
+          }),
         };
       }
       limit *= 4;

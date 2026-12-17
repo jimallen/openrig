@@ -161,7 +161,7 @@ async function runCliAlone(args: string[], inventory?: WorktreeSeatInventory): P
     await program.parseAsync(["node", "rig", "worktree", "gc", ...args]);
     exitCode = Number(readExitCode() ?? 0);
   } catch (err) {
-    exitCode = Number((err as { exitCode?: number }).exitCode ?? process.exitCode ?? 1);
+    exitCode = ((err as { exitCode?: number }).exitCode ?? process.exitCode ?? 1);
   } finally {
     console.log = origLog;
     console.error = origErr;

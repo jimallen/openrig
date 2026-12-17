@@ -45,7 +45,7 @@ async function fixture() {
 
 it("serves running-seat/load measurements without changing the ordinary bare-array projection", async () => {
   const { client } = await fixture();
-  const normal = await client.get<unknown>("/api/ps");
+  const normal = await client.get("/api/ps");
   expect(Array.isArray(normal.data)).toBe(true);
   expect(normal.data).toHaveLength(1);
   const response = await client.get<{ cpuCount: number; runningSeats: number; capture: { rotatingSeats: number; maxIdleIntervalMs: number | null } }>("/api/ps/resources");

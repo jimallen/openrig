@@ -247,7 +247,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     });
     // The delivered priming packet names the artifacts (delivered via the same
     // shipped tmux delivery seam as the fresh restore packet).
-    const delivered = sendText.mock.calls.map((call) => String(call[1])).join("\n");
+    const delivered = sendText.mock.calls.map((call) => call[1]).join("\n");
     expect(delivered).toContain("/seats/dev-impl/RECAP.md");
     expect(delivered).toContain("/seats/dev-impl/LEARNED.md");
     // Rebuild is a fresh runtime conversation — never a fork/resume launch.
@@ -258,7 +258,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   it("rebuild: a declared artifact missing on disk is recorded as a GAP, not silently dropped and not fatal", async () => {
     seedSeat();
-    artifactExists.mockImplementation((path: string) => !String(path).includes("LEARNED"));
+    artifactExists.mockImplementation((path: string) => !path.includes("LEARNED"));
 
     const result = await service.handover({
       seatRef: "dev-impl@seat-rig",
@@ -292,7 +292,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       gaps: [],
       emptyChainReason: "no recap chain, no LEARNED, no restore packet for this seat",
     });
-    const delivered = sendText.mock.calls.map((call) => String(call[1])).join("\n");
+    const delivered = sendText.mock.calls.map((call) => call[1]).join("\n");
     expect(delivered).toContain("no recap chain, no LEARNED, no restore packet for this seat");
   });
 
@@ -307,10 +307,10 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
         { address: `/seats/dev-impl/LEARNED${evil}.md`, label: "seat lineage lessons" },
       ],
     }));
-    artifactExists.mockImplementation((path: string) => !String(path).includes("LEARNED"));
+    artifactExists.mockImplementation((path: string) => !path.includes("LEARNED"));
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: `degraded${evil}`, source: "rebuild" });
     expect(result).toMatchObject({ ok: true });
-    const delivered = String(must(sendText.mock.calls[0])[1]);
+    const delivered = must(sendText.mock.calls[0])[1];
     expect(delivered).toContain("Seat rebuild handover");
     expect(delivered).not.toMatch(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(8)}${String.fromCharCode(0x0b)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`));
     expect(delivered).toContain("(reason: degraded[201~touch /tmp/owned201~");
@@ -377,7 +377,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   it("B2: a rebuild's exact primed set and gaps persist on the seat.handover_completed EVENT, not just the transient response", async () => {
     seedSeat();
-    artifactExists.mockImplementation((path: string) => !String(path).includes("LEARNED"));
+    artifactExists.mockImplementation((path: string) => !path.includes("LEARNED"));
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "degraded-incumbent", source: "rebuild" });
 

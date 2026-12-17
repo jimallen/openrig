@@ -16,7 +16,7 @@ async function fetchSnapshots(rigId: string): Promise<Snapshot[]> {
   return (await res.json()) as Snapshot[];
 }
 
-export function useSnapshots(rigId: string): UseQueryResult<Snapshot[], Error> {
+export function useSnapshots(rigId: string): UseQueryResult<Snapshot[]> {
   return useQuery({
     queryKey: ["rig", rigId, "snapshots"],
     queryFn: () => fetchSnapshots(rigId),

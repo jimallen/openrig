@@ -70,7 +70,7 @@ function readSettingsMap(
   return response?.settings;
 }
 
-export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
+export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable> {
   const { data: settings } = useSettings();
   const settingsMap = readSettingsMap(settings);
   const intervalSeconds = settingsMap?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
@@ -124,7 +124,7 @@ export function useSessionPreview(opts: {
   sessionName: string | null;
   lines?: number | undefined;
   paused?: boolean | undefined;
-}): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
+}): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable> {
   const { data: settings } = useSettings();
   const settingsMap = readSettingsMap(settings);
   const intervalSeconds = settingsMap?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;

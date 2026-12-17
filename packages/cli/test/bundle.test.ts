@@ -82,14 +82,14 @@ describe("Bundle CLI", () => {
       if (req.url === "/api/bundles/create" && req.method === "POST") {
         const parsed = JSON.parse(body || "{}") as { specPath?: string; allowDrift?: boolean; bundleName?: string; bundleVersion?: string; [key: string]: unknown };
         capturedCreateBodies.push(parsed);
-        if (String(parsed.specPath ?? "").includes("missing")) {
+        if ((parsed.specPath ?? "").includes("missing")) {
           res.writeHead(400, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Missing package" }));
           return;
         }
         // Drift fixtures: the daemon refuses a spec that would drop live topology, unless the
         // operator passed --allow-drift, in which case it succeeds and returns the warning.
-        if (String(parsed.specPath ?? "").includes("drifted") && parsed.allowDrift !== true) {
+        if ((parsed.specPath ?? "").includes("drifted") && parsed.allowDrift !== true) {
           res.writeHead(409, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Refusing to bundle: spec declares 1 pods/1 seats; live rig has 2/3" }));
           return;
@@ -100,14 +100,14 @@ describe("Bundle CLI", () => {
           bundleVersion: parsed.bundleVersion ?? "0.1.0",
           archiveHash: "abc123",
           packages: 1,
-          ...(String(parsed.specPath ?? "").includes("drifted")
+          ...((parsed.specPath ?? "").includes("drifted")
             ? { warning: "WARNING: this bundle describes the SPEC, not the live rig — spec declares 1 pods/1 seats; live rig has 2/3" }
             : {}),
         }));
       } else if (req.url === "/api/bundles/inspect" && req.method === "POST") {
         const parsed = JSON.parse(body || "{}") as { bundlePath?: string; [key: string]: unknown };
         capturedInspectBodies.push(parsed);
-        if (String(parsed.bundlePath ?? "").includes("bad")) {
+        if ((parsed.bundlePath ?? "").includes("bad")) {
           res.writeHead(500, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Inspect failed" }));
           return;
@@ -117,7 +117,7 @@ describe("Bundle CLI", () => {
       } else if (req.url === "/api/bundles/install" && req.method === "POST") {
         const parsed = JSON.parse(body) as { bundlePath?: string; plan?: boolean; [key: string]: unknown };
         capturedInstallBodies.push(parsed);
-        if (String(parsed.bundlePath ?? "").includes("reinstall")) {
+        if ((parsed.bundlePath ?? "").includes("reinstall")) {
           res.writeHead(400, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "Bundle install conflict check failed", status: "not_attempted",
             detail: "Installed team workshop (rig-old): running; offered version 99.0.0.",
@@ -126,7 +126,7 @@ describe("Bundle CLI", () => {
           }));
           return;
         }
-        if (String(parsed.bundlePath ?? "").includes("blocked")) {
+        if ((parsed.bundlePath ?? "").includes("blocked")) {
           res.writeHead(409, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "blocked" }));
           return;
@@ -134,7 +134,7 @@ describe("Bundle CLI", () => {
         if (parsed.plan) {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ status: "planned", runId: "run-1", stages: [] }));
-        } else if (String(parsed.bundlePath ?? "").includes("routed")) {
+        } else if ((parsed.bundlePath ?? "").includes("routed")) {
           res.writeHead(201, { "Content-Type": "application/json" });
           res.end(JSON.stringify({
             status: "completed", runId: "run-3", rigId: "rig-3",

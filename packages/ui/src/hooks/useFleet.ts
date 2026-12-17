@@ -99,7 +99,7 @@ async function fetchFleet(): Promise<ComposedFleet> {
  *  a single-host operator's /agents page issues ZERO new fleet reads (the
  *  FS-1 amplifier discipline); the /fleet route always reads (explicit
  *  zoom intent). */
-export function useFleet(opts: { enabled?: boolean } = {}): UseQueryResult<ComposedFleet, Error> {
+export function useFleet(opts: { enabled?: boolean } = {}): UseQueryResult<ComposedFleet> {
   return useQuery<ComposedFleet>({
     queryKey: FLEET_QUERY_KEY,
     queryFn: fetchFleet,

@@ -19,8 +19,8 @@ export interface WakeSessionRow {
 
 export interface WakeResolveInput {
   seat: string;
-  /** 1 = newest tenure (default), 2 = next-older, … */
-  generation?: number | undefined;
+  /** 1 = newest tenure (default), 2 = next-older, …; accepts raw JSON inputs coerced via Number() */
+  generation?: unknown;
 }
 
 export interface KnownTenure {

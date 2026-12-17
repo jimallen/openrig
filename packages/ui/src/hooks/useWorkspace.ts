@@ -56,7 +56,7 @@ async function fetchWorkspace(): Promise<WhoamiWorkspaceUI | null> {
   return ws;
 }
 
-export function useWorkspace(): UseQueryResult<WhoamiWorkspaceUI | null, Error> {
+export function useWorkspace(): UseQueryResult<WhoamiWorkspaceUI | null> {
   return useQuery({
     queryKey: ["workspace", "whoami"],
     queryFn: fetchWorkspace,

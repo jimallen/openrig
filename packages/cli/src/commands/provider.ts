@@ -153,7 +153,7 @@ interface UsageRow {
   seats?: number | string | null;
   latestFromSource?: boolean;
   identityNote?: string | null;
-  unresolved?: { keptReads?: number; droppedReads?: number };
+  unresolved?: { keptReads?: number; droppedReads?: unknown };
   windows?: UsageWindowRow[];
   limitEvidence?: string | null;
   lastRefresh?: RefreshLeg | null;

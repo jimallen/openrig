@@ -11,6 +11,7 @@ import { WorkflowInstanceStore } from "../src/domain/workflow/workflow-instance-
 import { WorkflowStepTrailLog } from "../src/domain/workflow/workflow-step-trail-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { instanceStoreOf, trailLogOf } from "./helpers/workflow-stores.js";
+import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 
 describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
   let db: Database.Database;
@@ -126,5 +127,21 @@ describe("WorkflowStepTrailLog (PL-004 Phase D; append-only)", () => {
     expect(log.countForInstance(instanceId)).toBe(0);
     log.record({ instanceId, stepId: "x", stepRole: "r", closedAt: parseInstant("2026-05-03T08:00:00.000Z"), closureReason: "done", actorSession: "a@r", priorQitemId: mintQitemId("q-prior") });
     expect(log.countForInstance(instanceId)).toBe(1);
+  });
+
+  it("R49c: rowToEntry coerces non-string SQLite trail_id (NULL and BLOB) to string in UnreadableRowError.rowId", () => {
+    db.prepare(
+      `INSERT INTO workflow_step_trails (trail_id, instance_id, step_id, step_role, closed_at, closure_reason, closure_evidence_json, actor_session, prior_qitem_id)
+       VALUES (NULL, ?, 'bad', 'r', '2026-05-03T08:00:00.000Z', 'done', '{bad', 'a@r', 'q-prior')`,
+    ).run(instanceId);
+    let caught: unknown;
+    try {
+      log.listForInstance(instanceId);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(UnreadableRowError);
+    expect((caught as UnreadableRowError).rowId).toBe("null");
+    expect(typeof (caught as UnreadableRowError).rowId).toBe("string");
   });
 });

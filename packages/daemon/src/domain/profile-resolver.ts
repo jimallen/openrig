@@ -656,7 +656,7 @@ function resolveContinuityMechanic(
     if (value === undefined) continue;
     const canonical = canonicalContinuityMechanic(value);
     if (canonical === null) {
-      return { ok: false, error: `Invalid mechanic in ${level}: "${String(value)}"` };
+      return { ok: false, error: `Invalid mechanic in ${level}: "${value}"` };
     }
     current = canonical;
   }

@@ -3,6 +3,7 @@
 // archived included (an id wins, as resolveRigHandle matches it); names count among unarchived rigs only.
 import { describe, expect, it } from "vitest";
 import { rigAdviceHandle, fetchAdviceRigs } from "../src/rig-handle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { DaemonClient } from "../src/client.js";
 
 describe("cli rigAdviceHandle", () => {
@@ -28,9 +29,8 @@ describe("cli rigAdviceHandle", () => {
   });
 
   describe("fetchAdviceRigs", () => {
-    const client = (get: (url: string) => Promise<{ status: number; data: unknown }>): Pick<DaemonClient, "get"> => ({
-      get: <T,>(url: string) => get(url) as Promise<{ status: number; data: T }>,
-    });
+    const client = (get: (url: string) => Promise<{ status: number; data: unknown }>): Pick<DaemonClient, "get"> =>
+      asDaemonClient({ get });
     it("reads every rig, archived included, and marks the archived ones", async () => {
       const urls: string[] = [];
       const rigsRead = await fetchAdviceRigs(client((url) => {

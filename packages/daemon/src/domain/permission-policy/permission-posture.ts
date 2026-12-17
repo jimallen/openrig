@@ -70,7 +70,7 @@ export interface PermissionPostureInput {
 
 export type HarnessPosture =
   | { readonly runtime: "claude-code"; readonly flag: string }
-  | { readonly runtime: "codex"; readonly decision: CodexPostureDecision<string> }
+  | { readonly runtime: "codex"; readonly decision: CodexPostureDecision }
   | { readonly runtime: "agy"; readonly posture: AgyPermissionPosture }
   | { readonly runtime: "pi"; readonly trust: "approve" | "no-approve" }
   | { readonly runtime: "other" };

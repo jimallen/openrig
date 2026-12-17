@@ -106,7 +106,7 @@ describe("authored bundle setup preconditions", () => {
       const fixture = createFixture(rigSpec, { preconditions });
       const created = await fixture.create();
       expect(created.status, await created.clone().text()).toBe(201);
-      expect(((await created.json()) as { warning?: string }).warning).toContain(`${reason}`);
+      expect(((await created.json()) as { warning?: string }).warning).toContain(reason);
       const response = await fixture.inspect();
       expect(response.status, await response.clone().text()).toBe(200);
       const inspected = (await response.json()) as { manifest: Record<string, unknown>; integrityResult: { passed: boolean } };

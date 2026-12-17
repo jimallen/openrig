@@ -826,7 +826,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       activity: arbitrated?.activity, needsInput: arbitrated?.needsInput.count,
       claimedAt: r.claimedAt,
       lastHeartbeat: r.lastHeartbeat,
-      postClaimMotionCount: Number(r.postClaimMotion ?? 0),
+      postClaimMotionCount: (r.postClaimMotion ?? 0),
       now: now(),
     }, deps.settings);
     lanes.push({
@@ -1143,7 +1143,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         state: r.state,
         claimedAt: r.claimedAt,
         lastHeartbeat: r.lastHeartbeat,
-        postClaimMotionCount: Number(r.postClaimMotion ?? 0),
+        postClaimMotionCount: (r.postClaimMotion ?? 0),
         now: now(),
       }, deps.settings);
       const wake = armedWake(r.qitemId);

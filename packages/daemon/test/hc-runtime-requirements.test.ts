@@ -196,7 +196,7 @@ describe("Codex's update check is off on every launch OpenRig builds", () => {
     [["codex", "-c", `${key}=maybe`], false],
     [["codex", "-c", `${key}=False`], false],
     [["codex", "-c", `${key}=`], false],
-    [["codex", "-c", `${key}`], false],
+    [["codex", "-c", key], false],
     [["codex", "-c", `${key}=false`, "-c", `${key}=true`], false],
     [["codex", "-c", `${key}=true`, "-c", `${key}=false`], true],
     [["codex", "-c", "model=x"], false],

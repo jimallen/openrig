@@ -449,13 +449,13 @@ async function startLoopbackDaemonHttp(
   return { url: `http://127.0.0.1:${String(addr.port)}`, close };
 }
 
-async function httpJson<T>(
+async function httpJson(
   app: Hono<TestAppEnv>,
   method: "GET" | "POST",
   url: string,
   body?: unknown,
   session?: string,
-): Promise<{ status: number; data: T }> {
+): Promise<{ status: number; data: unknown }> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (session) headers["x-openrig-session"] = session;
@@ -464,7 +464,7 @@ async function httpJson<T>(
     headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const data = (await res.json()) as T;
+  const data: unknown = await res.json();
   return { status: res.status, data };
 }
 
@@ -505,27 +505,27 @@ exit 0
     });
     d.runtime.attachGuardedExecExecutor(d.executor);
 
-    const instRes = await httpJson<{ instance: { instanceId: string }; entryQitemId: string }>(
+    const instRes = (await httpJson(
       d.app, "POST", "/api/workflow/instantiate",
       { specPath: ws.specPath, rootObjective: "RFC 6.3 S1", createdBySession: "cos@openrig", targetRig: "openrig" },
       "cos@openrig",
-    );
+    )) as { status: number; data: { instance: { instanceId: string }; entryQitemId: string } };
     expect(instRes.status).toBe(201);
     const instanceId = instRes.data.instance.instanceId;
     d.sentWakes.length = 0;
 
     // Attempt 1: implement -> verify_gate (fails exit 1) -> bounces back to implement
-    const p1 = await httpJson<{ nextQitemId: string }>(
+    const p1 = (await httpJson(
       d.app, "POST", "/api/workflow/project",
       { instanceId, currentPacketId: instRes.data.entryQitemId, exit: "handoff", actorSession: "impl@openrig", resultNote: "try 1" },
       "impl@openrig",
-    );
+    )) as { status: number; data: { nextQitemId: string } };
     expect(p1.status).toBe(200);
     await d.executor.waitForIdle();
 
-    const show1 = await httpJson<{ status: string; currentStepId: string; currentFrontier: string[] }>(
+    const show1 = (await httpJson(
       d.app, "GET", `/api/workflow/${instanceId}`,
-    );
+    )) as { status: number; data: { status: string; currentStepId: string; currentFrontier: string[] } };
     expect(show1.status).toBe(200);
     expect(show1.data.status).toBe("active");
     expect(show1.data.currentStepId).toBe("implement");
@@ -534,15 +534,15 @@ exit 0
     expect(d.sentWakes.some((w) => w.destination === "impl@openrig")).toBe(true);
 
     // Attempt 2: implement -> verify_gate (passes exit 0) -> routes to review (qa@openrig)
-    const p2 = await httpJson<{ nextQitemId: string }>(
+    const p2 = (await httpJson(
       d.app, "POST", "/api/workflow/project",
       { instanceId, currentPacketId: must(show1.data.currentFrontier[0]), exit: "handoff", actorSession: "impl@openrig", resultNote: "try 2" },
       "impl@openrig",
-    );
+    )) as { status: number; data: { nextQitemId: string } };
     expect(p2.status).toBe(200);
     await d.executor.waitForIdle();
 
-    const show2 = await httpJson<{ status: string; currentStepId: string }>(d.app, "GET", `/api/workflow/${instanceId}`);
+    const show2 = (await httpJson(d.app, "GET", `/api/workflow/${instanceId}`)) as { status: number; data: { status: string; currentStepId: string } };
     expect(show2.data.currentStepId).toBe("review");
     expect(Number(readFileSync(counterFile, "utf8").trim())).toBe(2);
     expect(d.sentWakes.filter((w) => w.destination === "cos@openrig")).toHaveLength(0);
@@ -550,13 +550,13 @@ exit 0
     expect(d.sentWakes.some((w) => w.destination === "qa@openrig")).toBe(true);
 
     // Factual /api/graphs/summary + /api/graphs/:id CCS verification (no synthetic "tokens saved")
-    const summary = await httpJson<{
+    const summary = (await httpJson(d.app, "GET", "/api/graphs/summary")) as { status: number; data: {
       graphs: number;
       executions: number;
       certificates: number;
       fallbackGraphs: number;
       bypassesByBoundary: Record<string, number>;
-    }>(d.app, "GET", "/api/graphs/summary");
+    } };
     expect(summary.status).toBe(200);
     // N2: matchObject stays forward-compatible with additive summary keys from workspaces-aw5h9.
     expect(summary.data).toMatchObject({
@@ -569,10 +569,10 @@ exit 0
     const storedGraphs = d.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === instanceId);
     expect(storedGraphs).toHaveLength(2);
     for (const g of storedGraphs) {
-      const snap = await httpJson<{
+      const snap = (await httpJson(d.app, "GET", `/api/graphs/${g.graphId}`)) as { status: number; data: {
         graph: { status: string };
         certificates: { bypassedBoundary: string; selectorKind: string; selectorTokens: number }[];
-      }>(d.app, "GET", `/api/graphs/${g.graphId}`);
+      } };
       expect(snap.status).toBe(200);
       expect(snap.data.graph.status).toBe("completed");
       expect(snap.data.certificates).toHaveLength(1);
@@ -618,15 +618,15 @@ exit 0
       body: "root 2a",
       nudge: false,
     });
-    const hA = await httpJson<{ created: { qitemId: string }; continuation: { graphId: string } }>(
+    const hA = (await httpJson(
       d.app, "POST", `/api/queue/${rootA.qitemId}/handoff`,
       { toSession: "impl@openrig", body: "impl 2a", onReceipt: onReceiptGraph },
       "cos@openrig",
-    );
+    )) as { status: number; data: { created: { qitemId: string }; continuation: { graphId: string } } };
     expect(hA.status).toBe(201);
     d.sentWakes.length = 0;
 
-    const uA = await httpJson<unknown>(
+    const uA = await httpJson(
       d.app, "POST", `/api/queue/${hA.data.created.qitemId}/update`,
       { state: "done", closureReason: "no-follow-on", transitionNote: "done without verdict" },
       "impl@openrig",
@@ -634,9 +634,9 @@ exit 0
     expect(uA.status).toBe(200);
     await waitUntil(() => d.edgGraphStore.getGraph(hA.data.continuation.graphId)?.status.kind !== "active", "S2a continuation settled");
 
-    const gA = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
+    const gA = (await httpJson(
       d.app, "GET", `/api/graphs/${hA.data.continuation.graphId}`,
-    );
+    )) as { status: number; data: { graph: { status: string }; certificates: unknown[] } };
     expect(gA.data.graph.status).toBe("aborted_fallback");
     expect(gA.data.certificates).toHaveLength(0);
     expect(d.sentWakes.some((w) => w.destination === "cos@openrig" && w.text.includes(hA.data.continuation.graphId))).toBe(true);
@@ -649,15 +649,15 @@ exit 0
       body: "root 2b",
       nudge: false,
     });
-    const hB = await httpJson<{ created: { qitemId: string }; continuation: { graphId: string } }>(
+    const hB = (await httpJson(
       d.app, "POST", `/api/queue/${rootB.qitemId}/handoff`,
       { toSession: "impl@openrig", body: "impl 2b", onReceipt: onReceiptGraph },
       "cos@openrig",
-    );
+    )) as { status: number; data: { created: { qitemId: string }; continuation: { graphId: string } } };
     expect(hB.status).toBe(201);
     d.sentWakes.length = 0;
 
-    const uB = await httpJson<unknown>(
+    const uB = await httpJson(
       d.app, "POST", `/api/queue/${hB.data.created.qitemId}/update`,
       { state: "failed", transitionNote: "tests crashed" },
       "impl@openrig",
@@ -665,14 +665,14 @@ exit 0
     expect(uB.status).toBe(200);
     await waitUntil(() => d.edgGraphStore.getGraph(hB.data.continuation.graphId)?.status.kind !== "active", "S2b continuation settled");
 
-    const gB = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
+    const gB = (await httpJson(
       d.app, "GET", `/api/graphs/${hB.data.continuation.graphId}`,
-    );
+    )) as { status: number; data: { graph: { status: string }; certificates: unknown[] } };
     expect(gB.data.graph.status).toBe("aborted_fallback");
     expect(gB.data.certificates).toHaveLength(0);
     expect(d.sentWakes.some((w) => w.destination === "cos@openrig" && w.text.includes(hB.data.continuation.graphId))).toBe(true);
 
-    const summary = await httpJson<{ fallbackGraphs: number; certificates: number }>(d.app, "GET", "/api/graphs/summary");
+    const summary = (await httpJson(d.app, "GET", "/api/graphs/summary")) as { status: number; data: { fallbackGraphs: number; certificates: number } };
     expect(summary.data.fallbackGraphs).toBe(2);
     expect(summary.data.certificates).toBe(0);
   });
@@ -706,19 +706,19 @@ exit 0
     });
     boot1.runtime.attachGuardedExecExecutor(boot1.executor);
 
-    const instRes = await httpJson<{ instance: { instanceId: string }; entryQitemId: string }>(
+    const instRes = (await httpJson(
       boot1.app, "POST", "/api/workflow/instantiate",
       { specPath: ws.specPath, rootObjective: "RFC 6.3 S3 restart", createdBySession: "cos@openrig", targetRig: "openrig" },
       "cos@openrig",
-    );
+    )) as { status: number; data: { instance: { instanceId: string }; entryQitemId: string } };
     expect(instRes.status).toBe(201);
     const instanceId = instRes.data.instance.instanceId;
 
-    const projRes = await httpJson<{ nextQitemId: QitemId }>(
+    const projRes = (await httpJson(
       boot1.app, "POST", "/api/workflow/project",
       { instanceId, currentPacketId: instRes.data.entryQitemId, exit: "handoff", actorSession: "impl@openrig" },
       "impl@openrig",
-    );
+    )) as { status: number; data: { nextQitemId: QitemId } };
     expect(projRes.status).toBe(200);
     const gatePacketId = projRes.data.nextQitemId;
 
@@ -755,11 +755,11 @@ exit 0
     expect(readFileSync(sentinel, "utf8").trim().split("\n")).toHaveLength(1);
     expect(boot2.sentWakes.filter((w) => w.destination === DAEMON_EDG_ACTOR)).toHaveLength(0);
 
-    const showAfter = await httpJson<{ status: string }>(boot2.app, "GET", `/api/workflow/${instanceId}`);
+    const showAfter = (await httpJson(boot2.app, "GET", `/api/workflow/${instanceId}`)) as { status: number; data: { status: string } };
     expect(showAfter.data.status).toBe("waiting");
-    const traceAfter = await httpJson<{ trail: { closureEvidence?: Record<string, unknown> | null }[] }>(
+    const traceAfter = (await httpJson(
       boot2.app, "GET", `/api/workflow/${instanceId}/trace`,
-    );
+    )) as { status: number; data: { trail: { closureEvidence?: Record<string, unknown> | null }[] } };
     expect(traceAfter.data.trail.some((t) => t.closureEvidence?.["recovery_reason"] === "daemon_restarted_mid_guarded_exec")).toBe(true);
   });
 
@@ -785,11 +785,11 @@ exit 1
     });
     d.runtime.attachGuardedExecExecutor(d.executor);
 
-    const instRes = await httpJson<{ instance: { instanceId: string }; entryQitemId: string }>(
+    const instRes = (await httpJson(
       d.app, "POST", "/api/workflow/instantiate",
       { specPath: ws.specPath, rootObjective: "RFC 6.3 S4 max_hops", createdBySession: "cos@openrig", targetRig: "openrig" },
       "cos@openrig",
-    );
+    )) as { status: number; data: { instance: { instanceId: string }; entryQitemId: string } };
     const instanceId = instRes.data.instance.instanceId;
 
     // Hop 1: implement -> verify_gate (hop 2, fails -> bounces to implement)
@@ -799,7 +799,7 @@ exit 1
       "impl@openrig",
     );
     await d.executor.waitForIdle();
-    const mid = await httpJson<{ status: string; currentFrontier: string[] }>(d.app, "GET", `/api/workflow/${instanceId}`);
+    const mid = (await httpJson(d.app, "GET", `/api/workflow/${instanceId}`)) as { status: number; data: { status: string; currentFrontier: string[] } };
     expect(mid.data.status).toBe("active");
 
     // Hop 3: implement -> verify_gate (hop 4 > max_hops 3 -> terminates honestly as failed with max_hops_guard!)
@@ -810,13 +810,13 @@ exit 1
     );
     await d.executor.waitForIdle();
 
-    const finalShow = await httpJson<{ status: string }>(d.app, "GET", `/api/workflow/${instanceId}`);
+    const finalShow = (await httpJson(d.app, "GET", `/api/workflow/${instanceId}`)) as { status: number; data: { status: string } };
     expect(finalShow.data.status).toBe("failed");
     expect(readFileSync(counterFile, "utf8").trim().split("\n")).toHaveLength(2);
 
-    const trace = await httpJson<{ trail: { closureReason?: string | null; closureEvidence?: Record<string, unknown> | null }[] }>(
+    const trace = (await httpJson(
       d.app, "GET", `/api/workflow/${instanceId}/trace`,
-    );
+    )) as { status: number; data: { trail: { closureReason?: string | null; closureEvidence?: Record<string, unknown> | null }[] } };
     expect(
       trace.data.trail.some((t) => {
         const guard = t.closureEvidence?.["max_hops_guard"];
@@ -866,18 +866,18 @@ exit 1
       ],
     };
 
-    const handoffRes = await httpJson<{ created: { qitemId: string }; continuation: { graphId: string } }>(
+    const handoffRes = (await httpJson(
       d.app, "POST", `/api/queue/${rootItem.qitemId}/handoff`,
       { toSession: "impl@openrig", body: "implement deliverable", onReceipt: contGraph },
       "cos@openrig",
-    );
+    )) as { status: number; data: { created: { qitemId: string }; continuation: { graphId: string } } };
     expect(handoffRes.status).toBe(201);
     const watchedId = handoffRes.data.created.qitemId;
     const graphId = handoffRes.data.continuation.graphId;
     d.sentWakes.length = 0;
 
     // impl closes watched item done -> continuation fires deterministically to qa@openrig
-    const closeRes = await httpJson<unknown>(
+    const closeRes = await httpJson(
       d.app, "POST", `/api/queue/${watchedId}/update`,
       { state: "done", closureReason: "no-follow-on", transitionNote: "implemented" },
       "impl@openrig",
@@ -891,10 +891,10 @@ exit 1
     // Author seat (cos@openrig) received ZERO wakes — seat wakeup was bypassed deterministically!
     expect(d.sentWakes.filter((w) => w.destination === "cos@openrig")).toHaveLength(0);
 
-    const graphSnap = await httpJson<{
+    const graphSnap = (await httpJson(d.app, "GET", `/api/graphs/${graphId}`)) as { status: number; data: {
       graph: { status: string };
       certificates: { bypassedBoundary: string; selectorKind: string; selectorTokens: number }[];
-    }>(d.app, "GET", `/api/graphs/${graphId}`);
+    } };
     expect(graphSnap.status).toBe(200);
     expect(graphSnap.data.graph.status).toBe("completed");
     expect(graphSnap.data.certificates).toHaveLength(1);
@@ -902,9 +902,9 @@ exit 1
     expect(must(graphSnap.data.certificates[0]).selectorKind).toBe("deterministic");
     expect(must(graphSnap.data.certificates[0]).selectorTokens).toBe(0);
 
-    const summary = await httpJson<{ bypassesByBoundary: Record<string, number>; fallbackGraphs: number }>(
+    const summary = (await httpJson(
       d.app, "GET", "/api/graphs/summary",
-    );
+    )) as { status: number; data: { bypassesByBoundary: Record<string, number>; fallbackGraphs: number } };
     expect(summary.data.bypassesByBoundary["seat_wakeup"]).toBe(1);
     expect(summary.data.fallbackGraphs).toBe(0);
   });
@@ -975,10 +975,7 @@ exit 1
     };
 
     // 1. Origin hands off across real HTTP to far-host with --on-receipt continuation
-    const handoffRes = await httpJson<{
-      closed: { state: string; closureTarget: string };
-      continuation: { graphId: string; status: string };
-    }>(
+    const handoffRes = (await httpJson(
       originDaemon.app,
       "POST",
       `/api/queue/${rootItem.qitemId}/handoff`,
@@ -990,7 +987,10 @@ exit 1
         onReceipt: contGraph,
       },
       "cos@openrig",
-    );
+    )) as { status: number; data: {
+      closed: { state: string; closureTarget: string };
+      continuation: { graphId: string; status: string };
+    } };
     expect(handoffRes.status).toBe(201);
     expect(handoffRes.data.closed.state).toBe("handed-off");
     expect(handoffRes.data.closed.closureTarget).toBe(`${expectedFarQitemId}@far-host`);
@@ -1011,7 +1011,7 @@ exit 1
     expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
 
     // 3. Far-host seat closes farItem as "done" on farDaemon
-    const farUpdate = await httpJson<unknown>(
+    const farUpdate = await httpJson(
       farDaemon.app,
       "POST",
       `/api/queue/${expectedFarQitemId}/update`,
@@ -1032,10 +1032,10 @@ exit 1
     expect(originDaemon.queueRepo.list({ destinationSession: "cos@openrig", tag: "edg:continuation-fallback" })).toHaveLength(0);
 
     // Origin /api/graphs/:id & /api/graphs/summary record deterministic seat_wakeup CCS
-    const graphSnap = await httpJson<{
+    const graphSnap = (await httpJson(originDaemon.app, "GET", `/api/graphs/${graphId}`)) as { status: number; data: {
       graph: { status: string };
       certificates: { bypassedBoundary: string; selectorKind: string; selectorTokens: number }[];
-    }>(originDaemon.app, "GET", `/api/graphs/${graphId}`);
+    } };
     expect(graphSnap.status).toBe(200);
     expect(graphSnap.data.graph.status).toBe("completed");
     expect(graphSnap.data.certificates).toHaveLength(1);
@@ -1043,11 +1043,11 @@ exit 1
     expect(must(graphSnap.data.certificates[0]).selectorKind).toBe("deterministic");
     expect(must(graphSnap.data.certificates[0]).selectorTokens).toBe(0);
 
-    const summary = await httpJson<{ bypassesByBoundary: Record<string, number>; fallbackGraphs: number }>(
+    const summary = (await httpJson(
       originDaemon.app,
       "GET",
       "/api/graphs/summary",
-    );
+    )) as { status: number; data: { bypassesByBoundary: Record<string, number>; fallbackGraphs: number } };
     expect(summary.data.bypassesByBoundary["seat_wakeup"]).toBe(1);
     expect(summary.data.fallbackGraphs).toBe(0);
 
@@ -1121,13 +1121,13 @@ exit 1
       nudge: false,
     });
     const expectedFarTimeoutId = deriveCrossHostSuccessorId(rootTimeout.qitemId, "impl@openrig", "far-host");
-    const hTimeout = await httpJson<{ continuation: { graphId: string } }>(
+    const hTimeout = (await httpJson(
       originDaemon.app,
       "POST",
       `/api/queue/${rootTimeout.qitemId}/handoff`,
       { toSession: "impl@openrig", hostId: "far-host", nudge: false, body: "far task A", onReceipt: contGraph },
       "cos@openrig",
-    );
+    )) as { status: number; data: { continuation: { graphId: string } } };
     expect(hTimeout.status).toBe(201);
     const timeoutGraphId = hTimeout.data.continuation.graphId;
     originDaemon.sentWakes.length = 0;
@@ -1136,11 +1136,11 @@ exit 1
     await must(originDaemon.observer).pollOnce();
     hangReads = false;
 
-    const gTimeout = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
+    const gTimeout = (await httpJson(
       originDaemon.app,
       "GET",
       `/api/graphs/${timeoutGraphId}`,
-    );
+    )) as { status: number; data: { graph: { status: string }; certificates: unknown[] } };
     expect(gTimeout.data.graph.status).toBe("aborted_fallback");
     expect(gTimeout.data.certificates).toHaveLength(0);
     expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
@@ -1161,13 +1161,13 @@ exit 1
       nudge: false,
     });
     const expectedFarUnreachId = deriveCrossHostSuccessorId(rootUnreach.qitemId, "impl@openrig", "far-host");
-    const hUnreach = await httpJson<{ continuation: { graphId: string } }>(
+    const hUnreach = (await httpJson(
       originDaemon.app,
       "POST",
       `/api/queue/${rootUnreach.qitemId}/handoff`,
       { toSession: "impl@openrig", hostId: "far-host", nudge: false, body: "far task B", onReceipt: contGraph },
       "cos@openrig",
-    );
+    )) as { status: number; data: { continuation: { graphId: string } } };
     expect(hUnreach.status).toBe(201);
     const unreachGraphId = hUnreach.data.continuation.graphId;
     originDaemon.sentWakes.length = 0;
@@ -1176,11 +1176,11 @@ exit 1
     await farHttp.close();
     await must(originDaemon.observer).pollOnce();
 
-    const gUnreach = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
+    const gUnreach = (await httpJson(
       originDaemon.app,
       "GET",
       `/api/graphs/${unreachGraphId}`,
-    );
+    )) as { status: number; data: { graph: { status: string }; certificates: unknown[] } };
     expect(gUnreach.data.graph.status).toBe("aborted_fallback");
     expect(gUnreach.data.certificates).toHaveLength(0);
     expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
@@ -1196,11 +1196,11 @@ exit 1
     ).toBe(true);
     expect(originDaemon.sentWakes.some((w) => w.destination === "cos@openrig")).toBe(true);
 
-    const summary = await httpJson<{ fallbackGraphs: number; certificates: number }>(
+    const summary = (await httpJson(
       originDaemon.app,
       "GET",
       "/api/graphs/summary",
-    );
+    )) as { status: number; data: { fallbackGraphs: number; certificates: number } };
     expect(summary.data.fallbackGraphs).toBe(2);
     expect(summary.data.certificates).toBe(0);
   });

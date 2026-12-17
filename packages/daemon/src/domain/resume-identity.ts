@@ -133,7 +133,7 @@ export function planClaudeLaunch(armedLaunch: string | null, token: string, evid
   const rotation = consumeLaunch && rotationCandidateLaunch(evidence, () => armedLaunch) !== null && launchedProcess && armedLaunch !== token.trim()
     ? { from: armedLaunch, process: { pid: launchedProcess.pid, startedAt: launchedProcess.startedAt } }
     : null;
-  return { consumeLaunch: Boolean(consumeLaunch), rotation };
+  return { consumeLaunch: consumeLaunch, rotation };
 }
 
 /** The resume-identity DECISION: values in, a plan out. Calls nothing. `refuse` only under the runner policy; otherwise the identity is accepted and the plan says what to do with it. */

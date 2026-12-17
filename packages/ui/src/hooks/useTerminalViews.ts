@@ -34,7 +34,7 @@ async function fetchTerminalViews(hostId: string): Promise<TerminalViewsResponse
   return (await res.json()) as TerminalViewsResponse;
 }
 
-export function useTerminalViews(): UseQueryResult<TerminalViewsResponse, Error> {
+export function useTerminalViews(): UseQueryResult<TerminalViewsResponse> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["terminal", "views", hostId],

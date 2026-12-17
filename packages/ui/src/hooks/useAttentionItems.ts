@@ -99,7 +99,7 @@ async function fetchAggregatedAttention(limit?: number): Promise<AttentionData> 
  * instead of the single-host list. Callers pass true ONLY when a remote
  * host subscription is enabled — zero-config stays on the legacy wire.
  */
-export function useAttentionItems(limit: number = 50, aggregated: boolean = false): UseQueryResult<AttentionData, Error> {
+export function useAttentionItems(limit: number = 50, aggregated: boolean = false): UseQueryResult<AttentionData> {
   return useQuery<AttentionData>({
     queryKey: ["attention-items", limit, aggregated],
     queryFn: aggregated

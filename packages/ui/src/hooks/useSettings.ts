@@ -74,7 +74,7 @@ async function fetchSettings(): Promise<SettingsResponse> {
   return (await res.json()) as SettingsResponse;
 }
 
-export function useSettings(): UseQueryResult<SettingsResponse, Error> {
+export function useSettings(): UseQueryResult<SettingsResponse> {
   return useQuery({
     queryKey: ["settings", "all"],
     queryFn: fetchSettings,
@@ -101,7 +101,7 @@ export interface InitWorkspaceRequest {
   dryRun?: boolean;
 }
 
-export function useSetSetting(): UseMutationResult<SettingChangeResult, Error, SetSettingRequest, unknown> {
+export function useSetSetting(): UseMutationResult<SettingChangeResult, Error, SetSettingRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: SetSettingRequest) => {
@@ -122,7 +122,7 @@ export function useSetSetting(): UseMutationResult<SettingChangeResult, Error, S
   });
 }
 
-export function useResetSetting(): UseMutationResult<SettingChangeResult, Error, SettingsKey, unknown> {
+export function useResetSetting(): UseMutationResult<SettingChangeResult, Error, SettingsKey> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (key: SettingsKey) => {
@@ -147,7 +147,7 @@ export interface InitWorkspaceResponse {
   dryRun: boolean;
 }
 
-export function useInitWorkspace(): UseMutationResult<InitWorkspaceResponse, Error, InitWorkspaceRequest, unknown> {
+export function useInitWorkspace(): UseMutationResult<InitWorkspaceResponse, Error, InitWorkspaceRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: InitWorkspaceRequest) => {

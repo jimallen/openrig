@@ -155,7 +155,7 @@ describe("every Codex launch path renders the seat's switched-on server once, an
 describe("quoting and argv fidelity", () => {
   it("a hostile argument reaches the program byte for byte through a real shell, and nothing is executed", async () => {
     const pwned = join(scratch, "PWNED");
-    const hostile = [`it's`, `"q"`, `$(touch${"${IFS}"}${pwned})`, "`touch${IFS}" + pwned + "`", "back\\slash", "$HOME", "ü-ñ", "a=b,c]{}"];
+    const hostile = [`it's`, `"q"`, `$(touch\${IFS}${pwned})`, "`touch${IFS}" + pwned + "`", "back\\slash", "$HOME", "ü-ñ", "a=b,c]{}"];
     const on = fixture("fresh", { ok: true, servers: [pilot({ args: hostile })] });
     expect((await on.run()).ok).toBe(true);
     const argv = shellArgv(must(on.commands()[0]));

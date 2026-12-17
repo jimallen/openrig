@@ -60,7 +60,7 @@ async function fetchView(
 export function useMissionControlView(
   viewName: MissionControlViewName,
   opts?: { operatorSession?: string; refetchInterval?: number },
-): UseQueryResult<MissionControlViewResult, Error> {
+): UseQueryResult<MissionControlViewResult> {
   return useQuery({
     queryKey: ["mission-control", "view", viewName, opts?.operatorSession ?? null],
     queryFn: () => fetchView(viewName, opts?.operatorSession),

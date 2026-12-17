@@ -5,6 +5,7 @@
 import type Database from "better-sqlite3";
 import type { RigModeBindingStore } from "../domain/rig-mode/rig-mode-store.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
+import { decodeRecord } from "../domain/rig-mode/rig-mode-validator.js";
 import type {
   OperatorContextMode,
   OperatorContextModeBinding,
@@ -27,7 +28,7 @@ function rowToBinding(row: BindingRow): OperatorContextModeBinding {
   // OF-117: a damaged record is a binding nobody can read, not "no binding" (callers read a missing one as `unknown_posture`,
   // and a mode's authority rides on its record): refuse by name (UnreadableRowError, HTTP 422), never a bare SyntaxError.
   const columns = new RowColumnReader("operator_context_mode_bindings", row.id);
-  const record = columns.required<OperatorContextModeRecord>("record_json", row.record_json);
+  const record = columns.requiredDecoded("record_json", row.record_json, decodeRecord);
   columns.refuseIfDamaged();
   if (record === null) throw new Error("Required mode record was not marked damaged");
   return {

@@ -72,7 +72,7 @@ async function fetchAgentImages(): Promise<AgentImageEntry[]> {
   return Array.isArray(body) ? (body as AgentImageEntry[]) : [];
 }
 
-export function useAgentImageLibrary(): UseQueryResult<AgentImageEntry[], Error> {
+export function useAgentImageLibrary(): UseQueryResult<AgentImageEntry[]> {
   return useQuery({
     queryKey: ["agent-images", "library"],
     queryFn: fetchAgentImages,
@@ -86,7 +86,7 @@ async function fetchAgentImagePreview(id: string): Promise<AgentImagePreview> {
   return (await res.json()) as AgentImagePreview;
 }
 
-export function useAgentImagePreview(id: string | null): UseQueryResult<AgentImagePreview, Error> {
+export function useAgentImagePreview(id: string | null): UseQueryResult<AgentImagePreview> {
   return useQuery({
     queryKey: ["agent-images", "preview", id],
     queryFn: () => {
@@ -110,7 +110,7 @@ export interface AgentImagePinResult {
   pinned: boolean;
 }
 
-export function useAgentImagePin(): UseMutationResult<AgentImagePinResult, Error, AgentImagePinRequest, unknown> {
+export function useAgentImagePin(): UseMutationResult<AgentImagePinResult, Error, AgentImagePinRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: AgentImagePinRequest) => {

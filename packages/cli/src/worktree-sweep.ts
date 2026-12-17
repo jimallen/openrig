@@ -115,7 +115,7 @@ async function dirSizeKiB(dir: string): Promise<number | null> {
   return new Promise((resolve) => {
     execFile("du", ["-sk", dir], (err, stdout) => {
       if (err && !stdout) { resolve(null); return; }
-      const n = Number(String(stdout).split(/\s+/)[0]);
+      const n = Number(stdout.split(/\s+/)[0]);
       resolve(Number.isFinite(n) ? n : null);
     });
   });

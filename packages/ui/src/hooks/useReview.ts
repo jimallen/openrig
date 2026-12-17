@@ -239,7 +239,7 @@ export interface ReviewFreshness {
   basisInvalidated: boolean;
 }
 
-export function useSliceReview(name: string | null): UseQueryResult<ComposedSliceReview, Error> & ReviewFreshness {
+export function useSliceReview(name: string | null): UseQueryResult<ComposedSliceReview> & ReviewFreshness {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["review", "slice", name],
@@ -256,7 +256,7 @@ export function useSliceReview(name: string | null): UseQueryResult<ComposedSlic
   return { ...query, updatesUnavailable: query.data?.sourceObservation?.state === "unavailable", basisInvalidated: client.getQueryState(["review", "slice", name])?.isInvalidated === true };
 }
 
-export function useMissionReview(name: string | null): UseQueryResult<ComposedMissionReview, Error> & ReviewFreshness {
+export function useMissionReview(name: string | null): UseQueryResult<ComposedMissionReview> & ReviewFreshness {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["review", "mission", name],
@@ -271,7 +271,7 @@ export function useMissionReview(name: string | null): UseQueryResult<ComposedMi
   return { ...query, updatesUnavailable: query.data?.sourceObservation?.state === "unavailable", basisInvalidated: client.getQueryState(["review", "mission", name])?.isInvalidated === true };
 }
 
-export function useReviewAgents(scope: AgentsScope | null): UseQueryResult<AgentsBand, Error> {
+export function useReviewAgents(scope: AgentsScope | null): UseQueryResult<AgentsBand> {
   return useQuery({
     queryKey: ["review", "agents", scope],
     queryFn: () => {
@@ -286,7 +286,7 @@ export function useReviewAgents(scope: AgentsScope | null): UseQueryResult<Agent
 /** OPR.0.4.4.22 — the composed rig-agents root (FR-1..FR-4). Standing cost
  *  is queue+ps only; transcript drill-in fetches ride separate on-demand
  *  requests, never this query. */
-export function useRigAgents(): UseQueryResult<ComposedRigAgents, Error> {
+export function useRigAgents(): UseQueryResult<ComposedRigAgents> {
   return useQuery({
     queryKey: ["review", "rig-agents"],
     queryFn: () => fetchJson<ComposedRigAgents>("/api/review/rig"),

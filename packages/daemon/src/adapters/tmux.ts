@@ -513,7 +513,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         return guard.input(identity, () => write(pane, () => { guard.checkInput(identity); }));
       });
     } catch (error) {
-      return { ok: false, code: (error as { code?: string }).code ?? "guard_target_unknown", message: String((error as Error).message) };
+      const rawMessage = (error as { message?: unknown }).message;
+      return { ok: false, code: (error as { code?: string }).code ?? "guard_target_unknown", message: String(rawMessage) };
     }
   }
 

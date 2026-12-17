@@ -172,7 +172,7 @@ export class ModelDivergenceMonitor {
         this.warn(
           `[model-divergence] check for ${seat.sessionName} (pin ${seat.pinnedModel}) THREW and was ` +
           `skipped this pass — the remaining pinned seats are still checked: ` +
-          `${err instanceof Error ? err.message : String(err)}`,
+          (err instanceof Error ? err.message : String(err)),
         );
       }
     }

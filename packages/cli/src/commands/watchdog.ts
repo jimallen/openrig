@@ -196,7 +196,7 @@ export function watchdogCommand(depsOverride?: WatchdogDeps): Command {
         ].join("\n");
       }
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.post<unknown>("/api/watchdog/register", {
+        const res = await client.post("/api/watchdog/register", {
           policy: opts.policy,
           specYaml,
           targetSession: opts.targetSession,
@@ -230,7 +230,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .action(async (opts: { all?: boolean; full?: boolean; limit?: number; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>("/api/watchdog/list");
+        const res = await client.get("/api/watchdog/list");
         if (isDaemonResponseError(res) || !Array.isArray(res.data)) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
@@ -267,7 +267,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .action(async (jobId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}`);
+        const res = await client.get(`/api/watchdog/${encodeURIComponent(jobId)}`);
         printResult(opts.json ?? false, res.data, res.status);
       });
     });
@@ -279,7 +279,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .action(async (jobId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}/status`);
+        const res = await client.get(`/api/watchdog/${encodeURIComponent(jobId)}/status`);
         if (printResult(opts.json ?? false, res.data, res.status)) return;
         // OF-136: history entries whose saved notes are damaged are served flagged; name them (stderr).
         if (isDaemonResponseOk(res)) warnDamagedRows("watchdog history entry", damagedRowsIn((res.data as { recentHistory?: unknown } | null | undefined)?.recentHistory));
@@ -295,7 +295,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .action(async (jobId: string, opts: { reason?: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.post<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}/stop`, {
+        const res = await client.post(`/api/watchdog/${encodeURIComponent(jobId)}/stop`, {
           reason: opts.reason,
         });
         printResult(opts.json ?? false, res.data, res.status);

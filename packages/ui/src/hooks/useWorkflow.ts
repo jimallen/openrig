@@ -101,7 +101,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 /** GET /api/workflow/list[?status=] — every instance carries the derived WF-1
  *  FR-2 deadline verdict (recomputed per read, never stored). */
-export function useWorkflowInstances(status?: WorkflowInstanceStatus): UseQueryResult<WorkflowInstanceWithDeadline[], Error> {
+export function useWorkflowInstances(status?: WorkflowInstanceStatus): UseQueryResult<WorkflowInstanceWithDeadline[]> {
   const qs = status ? `?status=${status}` : "";
   return useQuery({
     queryKey: ["workflow", "instances", status ?? "all"],
@@ -111,7 +111,7 @@ export function useWorkflowInstances(status?: WorkflowInstanceStatus): UseQueryR
 }
 
 /** GET /api/workflow/:id — a single instance (show), deadline-enriched. */
-export function useWorkflowInstance(instanceId: string | null): UseQueryResult<WorkflowInstanceWithDeadline, Error> {
+export function useWorkflowInstance(instanceId: string | null): UseQueryResult<WorkflowInstanceWithDeadline> {
   return useQuery({
     queryKey: ["workflow", "instance", instanceId],
     queryFn: () => {
@@ -129,7 +129,7 @@ export interface WorkflowSpecsResponse {
   specs: WorkflowSpecSummary[];
 }
 
-export function useWorkflowSpecs(): UseQueryResult<WorkflowSpecsResponse, Error> {
+export function useWorkflowSpecs(): UseQueryResult<WorkflowSpecsResponse> {
   return useQuery({
     queryKey: ["workflow", "specs"],
     queryFn: () => fetchJson<WorkflowSpecsResponse>("/api/workflow/specs"),
@@ -139,7 +139,7 @@ export function useWorkflowSpecs(): UseQueryResult<WorkflowSpecsResponse, Error>
 
 /** GET /api/workflow/:id/trace — instance + full routing trail (the same read
  *  `rig workflow trace` projects; the daemon's read-only continue(), no write). */
-export function useWorkflowTrace(instanceId: string | null): UseQueryResult<WorkflowTrace, Error> {
+export function useWorkflowTrace(instanceId: string | null): UseQueryResult<WorkflowTrace> {
   return useQuery({
     queryKey: ["workflow", "trace", instanceId],
     queryFn: () => {

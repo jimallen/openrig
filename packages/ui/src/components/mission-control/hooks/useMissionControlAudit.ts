@@ -49,7 +49,7 @@ async function fetchAudit(filters: AuditQueryFilters): Promise<AuditQueryResult>
   return (await res.json()) as AuditQueryResult;
 }
 
-export function useMissionControlAudit(filters: AuditQueryFilters): UseQueryResult<AuditQueryResult, Error> {
+export function useMissionControlAudit(filters: AuditQueryFilters): UseQueryResult<AuditQueryResult> {
   return useQuery({
     queryKey: ["mission-control", "audit", filters],
     queryFn: () => fetchAudit(filters),

@@ -33,6 +33,10 @@ export function isUnreadableRowError(error: unknown): error is UnreadableRowErro
   return error instanceof UnreadableRowError;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** Collects the damaged columns of ONE row while it is read, then either refuses (throws) or hands the names to the caller. */
 export class RowColumnReader {
   private readonly table: string;
@@ -44,10 +48,10 @@ export class RowColumnReader {
   }
 
   /** Parses `text` (null/empty -> `null`). A damaged column is recorded and reads as `null`. */
-  json<T>(column: string, text: string | null | undefined): T | null {
+  json(column: string, text: string | null | undefined): unknown {
     if (text === null || text === undefined || text === "") return null;
     try {
-      return JSON.parse(text) as T;
+      return JSON.parse(text);
     } catch {
       this.damaged.push(column);
       return null;
@@ -55,15 +59,44 @@ export class RowColumnReader {
   }
 
   /** For a column the row cannot exist without: missing, empty and a literal JSON `null` are damage too. */
-  required<T>(column: string, text: string | null | undefined): T | null {
-    const value = this.json<T>(column, text);
+  required(column: string, text: string | null | undefined): unknown {
+    const value = this.json(column, text);
     if (value === null && !this.damaged.includes(column)) this.damaged.push(column);
     return value;
   }
 
+  /** Like `json`, but the parsed value must be a plain JSON object; anything else is damage. */
+  object(column: string, text: string | null | undefined): Record<string, unknown> | null {
+    const value = this.json(column, text);
+    if (value === null) return null;
+    if (isPlainObject(value)) return value;
+    if (!this.damaged.includes(column)) this.damaged.push(column);
+    return null;
+  }
+
+  /** Like `json`, but the parsed value must satisfy `decode`; a shape mismatch is recorded as damage and reads as `null`. */
+  decoded<T>(column: string, text: string | null | undefined, decode: (value: unknown) => T | null): T | null {
+    const value = this.json(column, text);
+    if (value === null) return null;
+    const parsed = decode(value);
+    if (parsed !== null) return parsed;
+    if (!this.damaged.includes(column)) this.damaged.push(column);
+    return null;
+  }
+
+  /** Like `required`, but the parsed value must also satisfy `decode`; missing, empty, null, unparsable, or shape mismatch are damage. */
+  requiredDecoded<T>(column: string, text: string | null | undefined, decode: (value: unknown) => T | null): T | null {
+    const value = this.required(column, text);
+    if (value === null) return null;
+    const parsed = decode(value);
+    if (parsed !== null) return parsed;
+    if (!this.damaged.includes(column)) this.damaged.push(column);
+    return null;
+  }
+
   /** Like `json`, but the parsed value must be a list of strings (tags); anything else is damage. */
   strings(column: string, text: string | null | undefined): string[] | null {
-    const value = this.json<unknown>(column, text);
+    const value = this.json(column, text);
     if (value === null) return null;
     if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
     this.damaged.push(column);

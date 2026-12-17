@@ -49,7 +49,7 @@ async function fetchRead(pluginId: string, path: string): Promise<PluginFilesRea
   return (await res.json()) as PluginFilesReadResponse;
 }
 
-export function usePluginFilesList(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesListResponse, Error> {
+export function usePluginFilesList(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesListResponse> {
   return useQuery({
     queryKey: ["plugin-files", "list", pluginId, path],
     queryFn: () => {
@@ -61,7 +61,7 @@ export function usePluginFilesList(pluginId: string | null, path: string | null)
   });
 }
 
-export function usePluginFilesRead(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesReadResponse, Error> {
+export function usePluginFilesRead(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesReadResponse> {
   return useQuery({
     queryKey: ["plugin-files", "read", pluginId, path],
     queryFn: () => {

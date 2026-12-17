@@ -48,7 +48,7 @@ const clock = () => new Date("2026-08-30T01:40:00Z");
 function stubFetch(routes: Record<string, Uint8Array | { status: number } | { html: true }>) {
   const seenAuth: string[] = [];
   const transport = slackTransportFromFetch((url: string, init?: RequestInit): Promise<Response> => {
-    seenAuth.push(String((init?.headers as Record<string, string> | undefined)?.["authorization"] ?? ""));
+    seenAuth.push(((init?.headers as Record<string, string> | undefined)?.["authorization"] ?? ""));
     const hit = routes[url];
     if (hit === undefined) return Promise.resolve(new Response("not found", { status: 404 }));
     if (hit instanceof Uint8Array) return Promise.resolve(new Response(hit.slice().buffer, { status: 200, headers: { "content-type": "application/octet-stream" } }));
@@ -339,5 +339,103 @@ describe("inbound files: unmapped threads reuse the slice-10 unrouted-signal pat
     expect(row.tags ?? [], "slice 10's unrouted-signal tag, no file special-case").toContain("unrouted-signal");
     expect([...h.media.keys()]).toHaveLength(1);
     expect(row.body).toContain(must([...h.media.keys()][0]));
+  });
+});
+
+describe("inbound Slack boundary coercion parity (R49 F1)", () => {
+  it("InboundRouter.route preserves String(name ?? id ?? fallback) on non-string file names/ids when file port is absent or crashes", async () => {
+    const fsMem = memFs();
+    const rows: Landed[] = [];
+    const router = new InboundRouter({
+      seen: new SeenStore("/seen.json", fsMem),
+      deadLetter: new DeadLetterStore("/dl.json", fsMem),
+      queue: {
+        createQitem: (i) => {
+          rows.push({ source: i.source, destination: i.destination, tags: i.tags ?? [], summary: i.summary, body: i.body });
+          return Promise.resolve(i.qitemId ?? mintQitemId("qitem-r49-1"));
+        },
+      },
+      destination: "exec-cos@openrig",
+      resolveSender: () => ({ admitted: true, source: "human:jim" }),
+    });
+    const r = await router.route({
+      type: "message",
+      subtype: "file_share",
+      user: "U1",
+      channel: "C1",
+      ts: "1700.1",
+      text: "attached",
+      files: [
+        { name: 123, id: "F1" },
+        { name: null, id: 456 },
+        { name: false, id: "F2" },
+        { name: "plain.txt", id: "F3" },
+      ],
+    });
+    expect(r.disposition).toBe("accepted");
+    expect(rows).toHaveLength(1);
+    const body = must(rows[0]).body;
+    expect(body).toContain("FILE TRANSFER FAILED: 123 —");
+    expect(body).toContain("FILE TRANSFER FAILED: 456 —");
+    expect(body).toContain("FILE TRANSFER FAILED: false —");
+    expect(body).toContain("FILE TRANSFER FAILED: plain.txt —");
+  });
+
+  it("InboundRouter.route preserves String(ev.text ?? '') for non-string inbound text and reply decisions", async () => {
+    const fsMem = memFs();
+    const rows: Landed[] = [];
+    const decisions: string[] = [];
+    const router = new InboundRouter({
+      seen: new SeenStore("/seen.json", fsMem),
+      deadLetter: new DeadLetterStore("/dl.json", fsMem),
+      queue: {
+        createQitem: (i) => {
+          rows.push({ source: i.source, destination: i.destination, tags: i.tags ?? [], summary: i.summary, body: i.body });
+          return Promise.resolve(i.qitemId ?? mintQitemId("qitem-r49-1"));
+        },
+      },
+      destination: "exec-cos@openrig",
+      resolveSender: () => ({ admitted: true, source: "human:jim" }),
+      resolveRoute: () => ({ destination: "exec-cos@openrig", correlationQitemId: mintQitemId("qitem-corr-1") }),
+      resolveHumanReply: (input) => {
+        decisions.push(input.decision);
+        return Promise.resolve("resolved");
+      },
+    });
+    const rawEvent = JSON.parse(JSON.stringify({
+      type: "message",
+      user: "U1",
+      channel: "C1",
+      ts: "1700.2",
+      text: 123,
+    })) as SlackEvent;
+    const r = await router.route(rawEvent);
+    expect(r.disposition).toBe("accepted");
+    expect(rows).toHaveLength(1);
+    expect(must(rows[0]).body).toContain("123");
+    expect(decisions).toEqual(["123"]);
+  });
+
+  it("makeInboundFilePort.transfer preserves String(name ?? id ?? fallback) on non-string file names/ids", async () => {
+    const { transport } = stubFetch({});
+    const port = makeInboundFilePort({
+      token: "xox" + "b-test-token",
+      mediaDir: MEDIA_DIR,
+      transport,
+      mkdirp: () => { return; },
+      writeFile: () => { return; },
+    });
+    const res = await port.transfer(
+      [
+        { name: 123, id: "F1" },
+        { name: null, id: 456 },
+        { name: false, id: "F2" },
+        { name: undefined, id: undefined },
+        { name: "plain.txt", id: "F3" },
+      ],
+      "1700.3",
+      "C1",
+    );
+    expect(res.failed.map((f) => f.name)).toEqual(["123", "456", "false", "file-4", "plain.txt"]);
   });
 });

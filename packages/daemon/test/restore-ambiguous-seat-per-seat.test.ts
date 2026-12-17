@@ -63,7 +63,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
     return { rig, node, made };
   }
 
-  const sentTexts = () => sendTextSpy.mock.calls.map((call) => String(call[1]));
+  const sentTexts = () => sendTextSpy.mock.calls.map((call) => call[1]);
 
   // [label, the seat's rows, the fresh-launch record, candidates the capture records]
   const ambiguous: [string, Row[], Shape, number][] = [

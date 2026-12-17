@@ -87,4 +87,21 @@ describe("launchAcceptedFreshSeats", () => {
     try { printFreshSeatNotes(must(outcome, "outcome"), "  "); } finally { console.error = original; }
     expect(printed).toEqual([`  a.one pane: ${tail}`]);
   });
+
+  it("R49c: launchAcceptedFreshSeats coerces non-string Error.message to string across all input classes", async () => {
+    const cases: { value: unknown; expected: string }[] = [
+      { value: 123, expected: "123" },
+      { value: true, expected: "true" },
+      { value: { x: 1 }, expected: "[object Object]" },
+      { value: null, expected: "null" },
+      { value: undefined, expected: "undefined" },
+      { value: "plain failure", expected: "plain failure" },
+    ];
+    for (const c of cases) {
+      const err = Object.assign(new Error("base"), { message: c.value });
+      const client = asDaemonClient({ post: () => Promise.reject(err) });
+      const [outcome] = await launchAcceptedFreshSeats(client, ["a.one"], "r", "why", 1000);
+      expect(must(outcome).message).toBe(c.expected);
+    }
+  });
 });

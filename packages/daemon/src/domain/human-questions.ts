@@ -21,7 +21,7 @@ export interface TypedHumanReply {
   text: string;
   placement: "first-unanswered";
   /** Other question slots still empty immediately after this reply's placement. */
-  unansweredCount: number;
+  unansweredCount?: number | undefined;
 }
 
 /** questionId → chosen optionId (string) or explicitly tagged whole typed reply. */
@@ -80,6 +80,41 @@ export function parseHumanQuestions(value: unknown): HumanQuestionsParse {
     questions.push({ id: q["id"], question: q["question"], options });
   }
   return { ok: true, questions };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Decode a stored `human_questions` JSON value; returns `null` when shape does not match `HumanQuestion[]`. */
+export function decodeStoredHumanQuestions(value: unknown): HumanQuestion[] | null {
+  const parsed = parseHumanQuestions(value);
+  return parsed.ok ? parsed.questions : null;
+}
+
+/** Decode a stored `human_answers` JSON value; returns `null` on non-object or malformed entry values. */
+export function decodeHumanAnswers(value: unknown): HumanAnswers | null {
+  if (!isPlainRecord(value)) return null;
+  const answers: HumanAnswers = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === "string") {
+      answers[key] = entry;
+      continue;
+    }
+    if (
+      isPlainRecord(entry)
+      && entry["kind"] === "typed-reply"
+      && typeof entry["text"] === "string"
+      && entry["placement"] === "first-unanswered"
+    ) {
+      answers[key] = typeof entry["unansweredCount"] === "number"
+        ? { kind: "typed-reply", text: entry["text"], placement: "first-unanswered", unansweredCount: entry["unansweredCount"] }
+        : { kind: "typed-reply", text: entry["text"], placement: "first-unanswered" };
+      continue;
+    }
+    return null;
+  }
+  return answers;
 }
 
 /** The recorded answer for a question. Own keys only: a question id like "constructor" must

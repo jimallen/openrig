@@ -27,7 +27,7 @@ async function fetchSummary(hostId: string, signal?: AbortSignal): Promise<RigSu
   return (await res.json()) as RigSummary[];
 }
 
-export function useRigSummary(): UseQueryResult<RigSummary[], Error> {
+export function useRigSummary(): UseQueryResult<RigSummary[]> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rigs", "summary", hostId],

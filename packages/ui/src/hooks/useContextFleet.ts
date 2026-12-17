@@ -102,7 +102,7 @@ async function fetchFleet(): Promise<FleetData> {
   };
 }
 
-export function useContextFleet(): UseQueryResult<FleetData, Error> {
+export function useContextFleet(): UseQueryResult<FleetData> {
   return useQuery({
     queryKey: ["context-fleet"],
     queryFn: fetchFleet,

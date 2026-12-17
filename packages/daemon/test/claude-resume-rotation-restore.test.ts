@@ -197,7 +197,7 @@ describe("managed Claude full down/up", () => {
       expect(cleared.status).toBe(resumed ? 409 : 422);
       expect(clearBody).toMatchObject({ code: resumed ? "not_in_attention" : "not_demonstrably_responsive" });
       expect(sent.ok).toBe(true);
-      expect(String((sent as { warning?: string }).warning ?? "").includes("current conversation is unverified")).toBe(!resumed);
+      expect(((sent as { warning?: string }).warning ?? "").includes("current conversation is unverified")).toBe(!resumed);
     },
   );
 });

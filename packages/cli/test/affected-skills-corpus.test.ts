@@ -16,8 +16,8 @@ import { must } from "./helpers/must.js";
 function repoPath(rel: string): string {
   return fileURLToPath(new URL(`../${rel}`, import.meta.url));
 }
-function readYaml<T>(rel: string): T {
-  return parseYaml(fs.readFileSync(repoPath(rel), "utf8")) as T;
+function readYaml(rel: string): unknown {
+  return parseYaml(fs.readFileSync(repoPath(rel), "utf8"));
 }
 
 interface AffectedFixture {
@@ -28,8 +28,8 @@ interface AffectedFixture {
 }
 
 describe("affected-skills AC-3b - v0.3.2 expected affected-skills fixture", () => {
-  const fixture = readYaml<AffectedFixture>("src/release-surface/v0.3.2-affected-skills.fixture.yaml");
-  const diff = readYaml<SurfaceDiff>("src/release-surface/release-surface-diff.v0.3.1-v0.3.2.yaml");
+  const fixture = readYaml("src/release-surface/v0.3.2-affected-skills.fixture.yaml") as AffectedFixture;
+  const diff = readYaml("src/release-surface/release-surface-diff.v0.3.1-v0.3.2.yaml") as SurfaceDiff;
   const skills: SkillIndexEntry[] = Object.entries(fixture.skills).map(
     ([name, cliSurfacesReferenced]) => ({ name, cliSurfacesReferenced }),
   );
