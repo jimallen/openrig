@@ -772,7 +772,9 @@ describe("startup prompt submission", () => {
     ]);
     expect(new Set(diagnostics.map(d => d.startupAttemptId)).size).toBe(1);
     expect(JSON.stringify(diagnostics)).not.toContain(secret);
-    expect(diagnostics.every(d => d.observations.every(o => o.windowsOmitted === "unclassified-startup-text"))).toBe(true);
+    for (const d of diagnostics) {
+      for (const o of d.observations) expect(o.windowsOmitted).toBe("unclassified-startup-text");
+    }
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(3);
   });
 

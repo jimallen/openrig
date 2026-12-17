@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 514);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 544);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1257,6 +1257,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_212_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.212 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_213_files = [
+    "packages/daemon/test/scope-view-projection.test.ts",
+    "packages/daemon/test/seat-contract.test.ts",
+    "packages/daemon/test/seat-gate-crash.real.test.ts",
+    "packages/daemon/test/seat-handover-planner.test.ts",
+    "packages/daemon/test/seat-handover-pump.real.test.ts",
+    "packages/daemon/test/seat-hc-status.real.test.ts",
+    "packages/daemon/test/seat-identity-lifecycle-ops.real.test.ts",
+    "packages/daemon/test/seat-inventory-binding-census.test.ts",
+    "packages/daemon/test/seat-lifecycle-route.test.ts",
+    "packages/daemon/test/seat-lifecycle-service.test.ts",
+    "packages/daemon/test/seat-lifecycle-set-model-resume-e2e.test.ts",
+    "packages/daemon/test/seat-message-compaction-restart.test.ts",
+    "packages/daemon/test/seat-skill-drift.test.ts",
+    "packages/daemon/test/seat-status.test.ts",
+    "packages/daemon/test/send-prompt-guard.test.ts",
+    "packages/daemon/test/session-transport-broadcast.real.test.ts",
+    "packages/daemon/test/session-transport-shell-verify.test.ts",
+    "packages/daemon/test/session-transport.test.ts",
+    "packages/daemon/test/shrink-exited-session.test.ts",
+    "packages/daemon/test/skill-refs-membership-chain.test.ts",
+    "packages/daemon/test/slack-channel-map-wire.test.ts",
+    "packages/daemon/test/slack-socket-inbound.test.ts",
+    "packages/daemon/test/startup-orchestrator.test.ts",
+    "packages/daemon/test/startup-pump.real.test.ts",
+    "packages/daemon/test/startup-submit-confirmation.test.ts",
+    "packages/daemon/test/startup-wiring-pins.test.ts",
+    "packages/daemon/test/stub-runner-activity-e2e.test.ts",
+    "packages/daemon/test/stub-runner-compaction-e2e.test.ts",
+    "packages/daemon/test/stub-runner-determinism.test.ts",
+    "packages/daemon/test/stub-runner-restore-e2e.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_213_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.213 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

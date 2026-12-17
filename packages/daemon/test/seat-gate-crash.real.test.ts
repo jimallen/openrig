@@ -83,6 +83,7 @@ const effectsOf = (file: string): string[] => fs.readFileSync(file, "utf8").spli
 
 describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   let launches = 0;
   const screen = async (name: string) => (await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
@@ -91,11 +92,12 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
   };
 
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "g-"));
   }, 60_000);
 
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   async function run(name: string, argv: string[], env: Record<string, string>): Promise<void> {
     const cacheRoot = path.join(temp, `cache-${name}`); fs.mkdirSync(cacheRoot);

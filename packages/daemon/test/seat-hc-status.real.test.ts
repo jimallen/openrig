@@ -47,15 +47,17 @@ it("keeps missing hc status timestamps distinct in diagnostics", () => {
 
 describe.skipIf(!findHc())("a Pi seat's hc status through a long silent tool call (private core)", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
   const screen = async (name: string) => (await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
 
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "of267-"));
   }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   /** A Pi whose prompt runs: agent_start, a bash tool start, `hold` ms of silence, a second tool start, the tool end, agent_end. */
   function fakePi(dir: string, hold: number): string {

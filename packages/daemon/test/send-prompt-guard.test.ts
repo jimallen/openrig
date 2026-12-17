@@ -910,7 +910,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
-    expect(r.activity === undefined || r.activity?.evidenceSource === "runtime_hook").toBe(true);
+    expect(r.activity === undefined || r.activity.evidenceSource === "runtime_hook").toBe(true);
     expect(sendText).toHaveBeenCalled();
   });
 

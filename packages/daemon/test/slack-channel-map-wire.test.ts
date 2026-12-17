@@ -48,23 +48,24 @@ describe("#192 channel map through the real Slack wire", () => {
   let historyChannels: string[];
   let sockets: WsLike[];
   let wire: ReturnType<typeof buildSlackGatewayWire>;
+  let activeWire: ReturnType<typeof buildSlackGatewayWire> | undefined;
   const stops: (() => void)[] = [];
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "channel-map-wire-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
-    posts = []; historyChannels = []; sockets = []; landed = []; nextPost = "ok";
+    posts = []; historyChannels = []; sockets = []; landed = []; nextPost = "ok"; activeWire = undefined;
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
   function rewire(channelMap: ChannelMapEntry[] | undefined, inbound = false, defaultChannel = "C0DEFAULT"): void {
-    wire?.stop();
+    activeWire?.stop();
     const secrets = join(home, "fake.env");
     writeFileSync(secrets, `SLACK_BOT_TOKEN=xox` + `b-EXAMPLE-fake\n${inbound ? "SLACK_APP_TOKEN=xapp-EXAMPLE-fake\n" : ""}`, { mode: 0o600 });
     const cfg: SlackConnectorConfig = { ...DEFAULT_CONFIG, enabled: true, channel: defaultChannel, secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE", ...(channelMap ? { channelMap } : {}) };
     saveConfig(cfg, home);
-    wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    activeWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
       inboundMaxConnects: 1,
@@ -87,6 +88,7 @@ describe("#192 channel map through the real Slack wire", () => {
         return Promise.resolve(reply({ ok: true, ts }));
       }),
     });
+    wire = activeWire;
     stops.push(() => { wire.stop(); }); wire.startServices?.();
   }
 

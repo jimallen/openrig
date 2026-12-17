@@ -741,7 +741,7 @@ describe("SeatLifecycleService", () => {
       // The unsafe routing r1 flagged: under a blip the refusal must not point
       // at the destructive verb.
       expect(res.guidance ?? "").not.toContain("clean");
-      expect(res.message ?? "").not.toContain("rig seat clean");
+      expect(res.message).not.toContain("rig seat clean");
       // Session untouched.
       expect((db.prepare("SELECT status FROM sessions WHERE id = ?").get(seat.session.id) as { status: string }).status).toBe("running");
     });

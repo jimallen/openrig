@@ -34,7 +34,7 @@ describe("compaction stages across a restart", () => {
     files: nodeCompactionEnforcerFiles,
     openrigHome: home, now: () => clock, sleep: () => Promise.resolve(), resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
   });
-  const ids = () => send.mock.calls.map((c) => (c[2] as { deliveryId?: string })?.deliveryId);
+  const ids = () => send.mock.calls.map((c) => (c[2] as { deliveryId?: string } | undefined)?.deliveryId);
   const stored = () => (new SqliteCompactionStageStore(db).loadAll());
 
   beforeEach(() => {

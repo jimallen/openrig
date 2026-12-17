@@ -62,8 +62,9 @@ class GapAdapter extends HcAdapter {
 
 describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operation holds the seat, on a private hc core", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   const POLLS = 4;
   let counter = 0;

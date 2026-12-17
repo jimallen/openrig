@@ -30,7 +30,7 @@ function census(source: string): PortCensus {
   const names = (node: ts.InterfaceDeclaration | undefined): string[] => node?.members.map((member) => member.name?.getText(sf) ?? "<unnamed>") ?? [];
   const columnFields: string[] = [];
   const visit = (node: ts.Node): void => {
-    if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && node.name) {
+    if (ts.isPropertySignature(node) || ts.isMethodSignature(node)) {
       const name = node.name.getText(sf).replace(/^['"]|['"]$/g, "");
       if (/^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name)) columnFields.push(name);
     }

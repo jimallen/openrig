@@ -36,7 +36,7 @@ interface RunResult { pane: string; events: Record<string, unknown>[]; markerCre
 
 async function waitFor(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
   const bound = waitBound(timeoutMs);
-  while (true) {
+  for (;;) {
     if (pred()) return;
     if (bound.expired()) throw waitTimedOut(`condition not met within ${String(timeoutMs)}ms`, bound);
     await new Promise((r) => setTimeout(r, 50));

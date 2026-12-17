@@ -24,8 +24,9 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Private core and in-memory registry: no agent runtime, credentials or live daemon.
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verification through bash on an hc seat", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; }, 60_000);
+  afterAll(() => { activeScratch?.cleanup(); });
 
   it("confirms a command at a glyph prompt before a later prompt appears", async () => {
     const sessionName = "infra-ui@term-rig";
