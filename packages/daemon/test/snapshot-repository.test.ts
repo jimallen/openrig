@@ -15,6 +15,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshotData } from "./helpers/usable-snapshot.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -53,8 +54,8 @@ describe("SnapshotRepository", () => {
     expect(snap.kind).toBe("manual");
     expect(snap.status).toBe("complete");
     expect(snap.createdAt).toBeDefined();
-    expect(snap.data.rig.name).toBe("r01");
-    expect(snap.data.checkpoints).toEqual({});
+    expect(usableSnapshotData(snap).rig.name).toBe("r01");
+    expect(usableSnapshotData(snap).checkpoints).toEqual({});
   });
 
   it("getSnapshot returns snapshot with parsed SnapshotData + status + createdAt", () => {
@@ -65,7 +66,7 @@ describe("SnapshotRepository", () => {
     expect(must(fetched).id).toBe(created.id);
     expect(must(fetched).status).toBe("complete");
     expect(must(fetched).createdAt).toBe(created.createdAt);
-    expect(must(fetched).data.rig.name).toBe("r01");
+    expect(usableSnapshotData(fetched).rig.name).toBe("r01");
   });
 
   it("getSnapshot nonexistent -> null", () => {

@@ -31,6 +31,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { usableSnapshotData } from "./helpers/usable-snapshot.js";
 
 /** A fake of the port that answers only what a row names; any other call is a defect of the reader under test. */
 function portOf(db: Database.Database, over: Partial<PodRepository>): PodRepository {
@@ -102,7 +103,7 @@ describe("SnapshotCapture reads pods through the port (workspaces-4p5j)", () => 
       { id: "pod-b", rigId: rig.id, namespace: "b", label: "B", summary: null, continuityPolicyJson: null, createdAt: "2031-03-04 05:06:07" },
     ];
     expect(JSON.stringify(snapshot.data.pods)).toBe(JSON.stringify(expected));
-    expect(JSON.stringify(new SqliteSnapshotRepository(db).getSnapshot(snapshot.id)?.data.pods)).toBe(JSON.stringify(expected));
+    expect(JSON.stringify(usableSnapshotData(new SqliteSnapshotRepository(db).getSnapshot(snapshot.id)).pods)).toBe(JSON.stringify(expected));
   });
 
   it("the pods a snapshot captures are the ones the port answers for the rig", () => {

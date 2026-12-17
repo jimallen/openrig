@@ -27,10 +27,11 @@ describe("restore source policy", () => {
       candidate("periodic-first", "auto-periodic", "2026-09-30 02:00:00", 2),
       candidate("periodic-last", "auto-periodic", "2026-09-30 02:00:00", 3),
     ];
-    expect(latestRestoreSource(sources)?.id).toBe("periodic-last");
-    const automatic = sources.find((source) => source.id === latestRestoreSource(sources)?.id);
+    const latest = latestRestoreSource(sources);
+    expect(latest?.id).toBe("periodic-last");
+    const automatic = sources.find((source) => source.id === latest?.id);
     const selection = selectRestoreSource(RIG, sources, undefined, undefined,
-      automatic?.snapshot ? { snapshot: automatic.snapshot, createdAtMs: automatic.createdAtMs } : null, NOW);
+      latest && automatic ? { snapshot: latest, createdAtMs: automatic.createdAtMs } : null, NOW);
     expect(selection.ok && selection.selection.newerUsableAlternative?.snapshotId).toBe("manual-new");
   });
 

@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 const closers: (() => void)[] = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
@@ -199,7 +200,7 @@ describe("OF-45 snapshot capture: a damaged saved column is never persisted as a
       packageRefs: [], packageRefsUnreadable: "package_refs is not a list of strings",
     });
     // The persisted copy carries the marker too, not only the returned object.
-    const stored = must(f.snapshotRepo.getSnapshot(snapshot.id));
+    const stored = usableSnapshot(f.snapshotRepo.getSnapshot(snapshot.id));
     expect(stored.data.nodes[0]).toMatchObject({ sessionSourceUnreadable: "session_source_json is not JSON" });
   });
 

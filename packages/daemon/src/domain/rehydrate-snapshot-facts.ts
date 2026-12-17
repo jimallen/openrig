@@ -2,7 +2,7 @@ import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
-import type { Snapshot } from "./snapshot-repository.js";
+import type { RestoreUsableSnapshot } from "./snapshot-repository.js";
 import type { RigWithRelations } from "./types.js";
 import type { SeatSessionHistory } from "./rehydrate-eligibility.js";
 import type { StoredTime } from "./time-values.js";
@@ -23,6 +23,6 @@ export interface RehydrateSnapshotFacts {
 /** Captures a snapshot for a single seat; this command persists a snapshot and an event. */
 export interface SeatRehydrateCapture {
   captureCurrentStateForSeat(events: RigEventLog, history: SeatSessionHistory, rig: RigWithRelations, node: RigWithRelations["nodes"][number], occupants: Pick<SessionRecords, "currentGenerationsOfRig">):
-    | { ok: true; snapshot: Snapshot; warnings: string[] }
+    | { ok: true; snapshot: RestoreUsableSnapshot; warnings: string[] }
     | { ok: false; code: "startup_source_unavailable"; message: string };
 }

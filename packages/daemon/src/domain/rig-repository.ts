@@ -9,7 +9,7 @@ import type { ServicesProjectUsers } from "./services-project-successor.js";
 import type { Rig, Node, Edge, RigWithRelations } from "./types.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 import type { RigRepositoryRecords } from "./rig-repository-records.js";
-import type { Snapshot } from "./snapshot-repository.js";
+import { hasSnapshotOccupantPayload, type Snapshot, type UsableOccupantSnapshot } from "./snapshot-repository.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./provider/ports.js";
 import type { LogicalId } from "./logical-id.js";
@@ -22,14 +22,12 @@ import type { RigRefLookup } from "./rig-ref.js";
 /** OPR.0.5.7.1: a snapshot is usable iff at least one node RESOLVES to an active occupant carrying a token (the same
  *  four-way ladder execution consumes). A present-null/missing-key/dangling relation never counts: a historical token on a
  *  non-occupant row must not read as recoverable. The single source of the rule for the single-rig and all-rigs reads. */
-export function usableSnapshotOrNull(snapshot: Snapshot | null): Snapshot | null {
-  if (!snapshot) return null;
-  const data = snapshot.data;
-  const fromSnapshot = <T>(value: T): T | undefined => value;
-  const sessions = fromSnapshot(data.sessions) ?? [];
+export function usableSnapshotOrNull(snapshot: Snapshot | null): UsableOccupantSnapshot | null {
+  if (!snapshot || !hasSnapshotOccupantPayload(snapshot)) return null;
+  const { sessions, activeSessionIdByNode } = snapshot.data;
   const nodeIds = [...new Set(sessions.map((s) => s.nodeId))];
   const hasResolvedOccupantToken = nodeIds.some((nodeId) => {
-    const resolution = resolveActiveOccupantRow(sessions, data.activeSessionIdByNode, nodeId);
+    const resolution = resolveActiveOccupantRow(sessions, activeSessionIdByNode, nodeId);
     return resolution.kind === "resolved"
       && typeof resolution.session.resumeToken === "string"
       && resolution.session.resumeToken.length > 0;
@@ -471,7 +469,7 @@ export class RigRepository {
    * or null if no usable snapshot exists. Used by the lifecycle projection to derive
    * `recoverable` state.
    */
-  findLatestUsableSnapshot(rigId: RigId): Snapshot | null {
+  findLatestUsableSnapshot(rigId: RigId): UsableOccupantSnapshot | null {
     return usableSnapshotOrNull(this.records.latestSnapshotOf(rigId));
   }
 

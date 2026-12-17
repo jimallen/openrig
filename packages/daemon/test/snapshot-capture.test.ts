@@ -31,6 +31,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshotData } from "./helpers/usable-snapshot.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -299,7 +300,7 @@ describe("SnapshotCapture", () => {
     const fetched = snapshotRepo.getSnapshot(snap.id);
     expect(fetched).not.toBeNull();
     expect(must(fetched).id).toBe(snap.id);
-    expect(must(fetched).data.rig.name).toBe("r01");
+    expect(usableSnapshotData(fetched).rig.name).toBe("r01");
   });
 
   // workspaces-pocg.15.2: continuity times are SQLite's own datetime text and hand-written ISO without milliseconds; a new snapshot

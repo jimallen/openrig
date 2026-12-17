@@ -561,12 +561,17 @@ export function readSnapshotStartupCopy(
   if (row.kind === "missing") return refuse(`Snapshot ${snapshotId} does not exist.`);
   if (row.rigId !== seat.rigId) return refuse(`Snapshot ${snapshotId} belongs to another rig, not this seat's.`);
   if (row.kind === "unreadable") return refuse(`Snapshot ${snapshotId} cannot be read (its data is not JSON).`);
-  const data = row.data as { nodes?: unknown; nodeStartupContext?: Record<string, unknown> };
-  const node = Array.isArray(data.nodes)
-    ? data.nodes.find((candidate) => !!candidate && typeof candidate === "object" && (candidate as { logicalId?: unknown }).logicalId === seat.logicalId) as { id?: unknown } | undefined
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!isRecord(row.data)) return refuse(`Snapshot ${snapshotId} does not hold seat ${seat.logicalId}.`);
+  const rawNodes = row.data["nodes"];
+  const node = Array.isArray(rawNodes)
+    ? rawNodes.find((candidate): candidate is Record<string, unknown> => isRecord(candidate) && candidate["logicalId"] === seat.logicalId)
     : undefined;
-  if (!node || typeof node.id !== "string") return refuse(`Snapshot ${snapshotId} does not hold seat ${seat.logicalId}.`);
-  const copy = data.nodeStartupContext?.[node.id];
+  const nodeId = node?.["id"];
+  if (typeof nodeId !== "string") return refuse(`Snapshot ${snapshotId} does not hold seat ${seat.logicalId}.`);
+  const contexts = row.data["nodeStartupContext"];
+  const copy = isRecord(contexts) && Object.prototype.hasOwnProperty.call(contexts, nodeId) ? contexts[nodeId] : undefined;
   if (copy === null || copy === undefined) return refuse(`Snapshot ${snapshotId} holds no copy of ${seat.logicalId}'s startup context.`);
   const why = startupContextUnusable(copy, seat.runtime);
   if (why) return refuse(`Snapshot ${snapshotId}'s copy of ${seat.logicalId}'s startup context cannot be used: ${why}.`);

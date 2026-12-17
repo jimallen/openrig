@@ -71,6 +71,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -318,7 +319,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   it("the plan names the same skill-conflict refusal on the listed seat", async () => {
     const { seat, snapshotId } = await conflicted();
     const rig = must(rigRepo.getRig(seat.rigId));
-    const snapshot = must(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
     const before = onDisk();
 
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
@@ -334,7 +335,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   it("without --fresh the same rig is not red and the plan names no refusal: restore would not re-read", async () => {
     const { seat, snapshotId } = await conflicted();
     const rig = must(rigRepo.getRig(seat.rigId));
-    const snapshot = must(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
 
     const pre = must((await checkOf([])).checks.find((c) => c.check.endsWith("restore-preconditions")));
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [], "spec");
@@ -354,7 +355,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const snapshotId = await down(seat.rigId);
     trustedRoots = [];
     const rig = must(rigRepo.getRig(seat.rigId));
-    const snapshot = must(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(new SqliteSnapshotRepository(db).getSnapshot(snapshotId));
 
     const pre = must((await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions")));
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");

@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 describe("restore, restore-check and --plan agree on a seat whose folder is gone (OF-69)", () => {
   let h: RestoreHarness;
@@ -35,7 +36,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
   }
   function plan(rigId: string, snapshotId: string | null) {
     const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
-    const snapshot = snapshotId ? must(h.snapshotRepo.getSnapshot(snapshotId)) : null;
+    const snapshot = snapshotId ? usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId)) : null;
     return must(buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig), undefined, undefined, nodeCwdFs)
       .nodes.find((n) => n.logicalId === SEAT));
   }
@@ -201,7 +202,7 @@ describe("restore recreates a project rig's own missing workspace, and only that
   }
   function plan(rigId: string, snapshotId: string) {
     const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId));
     return must(buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig), undefined, undefined, nodeCwdFs)
       .nodes.find((n) => n.logicalId === SEAT));
   }

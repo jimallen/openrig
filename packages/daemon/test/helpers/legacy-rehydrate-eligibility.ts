@@ -5,7 +5,7 @@ import { captureSkippingUnreadable, type SnapshotCapture } from "../../src/domai
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "../../src/domain/active-occupant.js";
 import { markDeliberateStops, readFreshOccupantRelations } from "../../src/domain/fresh-occupant-relation.js";
 import type { RigWithRelations } from "../../src/domain/types.js";
-import type { Snapshot } from "../../src/domain/snapshot-repository.js";
+import { isRestoreUsableSnapshot, type Snapshot } from "../../src/domain/snapshot-repository.js";
 import type { NodeId } from "../../src/domain/node-id.js";
 import type { RigEventLog } from "../../src/domain/rig-event-log.js";
 
@@ -31,6 +31,7 @@ export function snapshotMatchesCurrentOccupants(
   occupants: Pick<SessionRecords, "currentGenerationsOfRig">,
 ): boolean {
   if (rig.nodes.length === 0) return true;
+  if (!isRestoreUsableSnapshot(snapshot)) return false;
   const rows = db.prepare(
     `SELECT s.id, s.node_id AS nodeId, s.status,
             s.resume_type AS resumeType, s.resume_token AS resumeToken,

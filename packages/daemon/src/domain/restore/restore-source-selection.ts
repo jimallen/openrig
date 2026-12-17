@@ -2,7 +2,7 @@ import { assessRehydrateState, matchesSnapshotOccupants } from "../rehydrate-eli
 import type { RehydrateSnapshotFacts } from "../rehydrate-snapshot-facts.js";
 import type { RigEventLog } from "../rig-event-log.js";
 import type { SessionRecords } from "../session-records.js";
-import type { RestoreSnapshotSelectionOutcome, Snapshot } from "../snapshot-repository.js";
+import type { RestoreSnapshotSelectionOutcome, RestoreUsableSnapshot } from "../snapshot-repository.js";
 import type { RestoreSnapshotSelection } from "../restore-result.js";
 import type { RigWithRelations } from "../types.js";
 
@@ -16,7 +16,7 @@ export interface RehydrateSourceFacts {
 
 /** The outcome of selecting a restore source before any capture or restore effect. */
 export type RehydrateSource =
-  | { kind: "snapshot"; snapshot: Snapshot; selection: RestoreSnapshotSelection; stale: false }
+  | { kind: "snapshot"; snapshot: RestoreUsableSnapshot; selection: RestoreSnapshotSelection; stale: false }
   | { kind: "current"; stale: boolean }
   | { kind: "unavailable"; stale: boolean; blockers: string[] }
   | { kind: "wrong_rig"; message: string };

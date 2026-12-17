@@ -24,6 +24,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 describe("restore-check and --plan say restore refuses a damaged saved row", () => {
   let h: RestoreHarness;
@@ -47,7 +48,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
 
   function planWhole(rigId: string, snapshotId: string | null) {
     const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
-    const snapshot = snapshotId ? must(h.snapshotRepo.getSnapshot(snapshotId)) : null;
+    const snapshot = snapshotId ? usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId)) : null;
     return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
   }
   function plan(rigId: string, snapshotId: string | null) {

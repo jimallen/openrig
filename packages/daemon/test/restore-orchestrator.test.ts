@@ -53,7 +53,7 @@ import type { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import type { ResumeResult } from "../src/adapters/claude-resume.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
-import type { Snapshot } from "../src/domain/snapshot-repository.js";
+import type { RestoreUsableSnapshot, Snapshot, SnapshotData } from "../src/domain/snapshot-repository.js";
 import type { RestoreOutcome } from "../src/domain/restore-orchestrator.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { buildRestorePlanPreview } from "../src/domain/restore-plan-preview.js";
@@ -91,6 +91,7 @@ import { processStart } from "./helpers/process-start-stamp.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot, usableSnapshotData } from "./helpers/usable-snapshot.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -108,10 +109,10 @@ function mockOf<T extends object, K extends keyof T>(obj: T, key: K): T[K] {
   return obj[key];
 }
 
-type MutableSnapshotData = Omit<Snapshot["data"], "edges" | "nodeStartupContext" | "nodes" | "sessions"> & {
-  nodes: (Snapshot["data"]["nodes"][number] & { podId?: string | null })[];
-  sessions: (Snapshot["data"]["sessions"][number] & Record<string, unknown>)[];
-  edges?: Snapshot["data"]["edges"];
+type MutableSnapshotData = Omit<SnapshotData, "edges" | "nodeStartupContext" | "nodes" | "sessions"> & {
+  nodes: (SnapshotData["nodes"][number] & { podId?: string | null })[];
+  sessions: (SnapshotData["sessions"][number] & Record<string, unknown>)[];
+  edges?: SnapshotData["edges"];
   nodeStartupContext: Record<string, Record<string, unknown>>;
   topologyRoster?: unknown;
 };
@@ -269,7 +270,7 @@ describe("RestoreOrchestrator", () => {
     withBinding?: string; // node logicalId to add binding to
     /** workspaces-dnec: each seat gets its own token (seatToken), so no two seats share one. */
     tokenPerSeat?: boolean;
-  }): Snapshot {
+  }): RestoreUsableSnapshot {
     const nodes = opts?.nodes ?? [
       { logicalId: "orchestrator", role: "orchestrator", runtime: "claude-code" },
       { logicalId: "worker-a", role: "worker", runtime: "claude-code" },
@@ -416,12 +417,12 @@ describe("RestoreOrchestrator", () => {
         resumeToken: opts.resumeToken === null ? undefined : (opts.resumeToken ?? "earlier-thread"),
       });
       const node = must(snap.data.nodes[0]);
-      return updateSnapshotData(snap, (data) => {
+      return usableSnapshot(updateSnapshotData(snap, (data) => {
         data.sessions = data.sessions.map((session) => ({
           ...session, status: "exited", ...(opts.restorePolicy ? { restorePolicy: opts.restorePolicy } : {}),
         }));
         data.activeOccupantsByNode = { [node.id]: { kind: "absent" } };
-      });
+      }));
     }
 
     it("stops for a decision when an earlier occupant left a resume token", async () => {
@@ -447,7 +448,7 @@ describe("RestoreOrchestrator", () => {
       const node = must(original.data.nodes[0]);
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restoring-pod", original.rigId, "Dev");
       db.prepare("UPDATE nodes SET pod_id = ? WHERE id = ?").run("restoring-pod", node.id);
-      const snap = updateSnapshotData(original, (data) => { must(data.nodes[0]).podId = "restoring-pod"; });
+      const snap = usableSnapshot(updateSnapshotData(original, (data) => { must(data.nodes[0]).podId = "restoring-pod"; }));
       db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run("restoring-pod", node.id, "restoring");
       db.prepare("UPDATE sessions SET status = ? WHERE node_id = ?").run("exited", node.id);
       const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
@@ -531,9 +532,9 @@ describe("RestoreOrchestrator", () => {
       edges: [], resumeType, resumeToken: "saved-thread",
     });
     const node = must(original.data.nodes[0]);
-    const snap = updateSnapshotData(original, (data) => {
+    const snap = usableSnapshot(updateSnapshotData(original, (data) => {
       data.nodeStartupContext = { [node.id]: { runtime: startupRuntime, projectionEntries: [], resolvedStartupFiles: [], startupActions: [] } };
-    });
+    }));
     forceSessionStatus(sessionRegistry, must(snap.data.sessions[0]).id, "exited");
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(liveRuntime, node.id);
     const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
@@ -596,10 +597,10 @@ describe("RestoreOrchestrator", () => {
   it.each([[false, false], [true, false], [false, true], [true, true]])("preview agrees after removing/regrowing a seat, fresh=%s legacy=%s", async (fresh, legacy) => {
     const original = seedRigAndSnapshot({ nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }], edges: [], resumeType: "claude_id", resumeToken: "saved-thread" });
     const saved = must(original.data.nodes[0]);
-    const snap = updateSnapshotData(original, data => {
+    const snap = usableSnapshot(updateSnapshotData(original, data => {
       data.nodeStartupContext = { [saved.id]: { runtime: "claude-code", projectionEntries: [], resolvedStartupFiles: [], startupActions: [] } };
       if (legacy) { delete data.activeOccupantsByNode; delete data.activeSessionIdByNode; }
-    });
+    }));
     rigRepo.deleteNode(saved.id);
     const current = rigRepo.addNode(snap.rigId, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     expect(current.id).not.toBe(saved.id);
@@ -1282,7 +1283,7 @@ describe("RestoreOrchestrator", () => {
       // Verify the pre_restore snapshot captured original running state
       const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
       expect(preSnap).toBeDefined();
-      const preSnapSessions = must(preSnap).data.sessions;
+      const preSnapSessions = usableSnapshotData(preSnap).sessions;
       const workerSession = preSnapSessions.find((s: { sessionName: string }) => s.sessionName === "worker@snap-order-rig");
       expect(workerSession).toBeDefined();
       expect(must(workerSession).status).toBe("running"); // NOT detached
@@ -1630,16 +1631,17 @@ describe("RestoreOrchestrator", () => {
 
     if (result.ok) {
       // Pre-restore snapshot should contain original binding + session state
-      const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
-      expect(preSnap).not.toBeNull();
-      expect(must(preSnap).kind).toBe("pre_restore");
+      const rawPreSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
+      expect(rawPreSnap).not.toBeNull();
+      const preSnap = usableSnapshot(rawPreSnap);
+      expect(preSnap.kind).toBe("pre_restore");
 
-      const orchNode = must(preSnap).data.nodes.find((n) => n.logicalId === "orchestrator");
+      const orchNode = preSnap.data.nodes.find((n) => n.logicalId === "orchestrator");
       expect(must(orchNode).binding).not.toBeNull();
       expect(must(must(orchNode).binding).tmuxSession).toBe("r99-orchestrator");
 
       // Pre-restore sessions should show original status (not superseded)
-      const preSessions = must(preSnap).data.sessions;
+      const preSessions = preSnap.data.sessions;
       for (const s of preSessions) {
         expect(s.status).not.toBe("superseded");
       }
@@ -2222,7 +2224,7 @@ describe("RestoreOrchestrator", () => {
   // resume prompt (.rigged-checkpoint.md) must say "unreadable", not omit the section the way it does for "none recorded",
   // and the restore result must carry the warning (from the snapshot's flag and from restore's own pre-restore capture).
   describe("OF-117: a damaged key-artifact list reaches the resume prompt", () => {
-    function seedDamaged(tmpDir: string, keyArtifacts: string | null): Snapshot {
+    function seedDamaged(tmpDir: string, keyArtifacts: string | null): RestoreUsableSnapshot {
       const first = seedRigAndSnapshot({
         nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code", cwd: tmpDir }],
         resumeType: "none",
@@ -6562,9 +6564,10 @@ describe("RestoreOrchestrator", () => {
      *  copy, so a fixture that changes what was saved changes both. */
     const saveBoth = (snap: ReturnType<typeof seedPodAware>["snap"], patch: (context: { projectionEntries: unknown[]; resolvedStartupFiles: unknown[] }) => void) => {
       const fixed = updateSnapshotData(snap, (data) => { for (const context of Object.values(data.nodeStartupContext)) patch(context as { projectionEntries: unknown[]; resolvedStartupFiles: unknown[] }); });
-      for (const [nodeId, context] of Object.entries(fixed.data.nodeStartupContext as Record<string, unknown>)) {
+      for (const [nodeId, context] of Object.entries(usableSnapshotData(fixed).nodeStartupContext ?? {})) {
+        if (!context) continue;
         db.prepare("UPDATE node_startup_context SET projection_entries_json = ?, resolved_files_json = ? WHERE node_id = ?")
-          .run(JSON.stringify((context as { projectionEntries: unknown[] }).projectionEntries), JSON.stringify((context as { resolvedStartupFiles: unknown[] }).resolvedStartupFiles), nodeId);
+          .run(JSON.stringify(context.projectionEntries), JSON.stringify(context.resolvedStartupFiles), nodeId);
       }
       return fixed;
     };

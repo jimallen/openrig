@@ -1,5 +1,5 @@
 import type { RigId } from "./rig-id.js";
-import { isRestoreUsableSnapshotData, summarizeSnapshot, type RestoreSnapshotSelectionOutcome, type Snapshot } from "./snapshot-repository.js";
+import { isRestoreUsableSnapshot, summarizeSnapshot, type RestoreSnapshotSelectionOutcome, type RestoreUsableSnapshot, type Snapshot } from "./snapshot-repository.js";
 
 /** A stored capture and its validated time and insertion position, supplied by a repository. */
 export interface RestoreSourceCandidate {
@@ -12,17 +12,17 @@ export interface RestoreSourceCandidate {
 
 /** A source selected before a concurrent prune, retaining its adapter-validated time. */
 export interface AutomaticRestoreSource {
-  readonly snapshot: Snapshot;
+  readonly snapshot: RestoreUsableSnapshot;
   readonly createdAtMs: number | null;
 }
 
-function usable(candidate: RestoreSourceCandidate): candidate is RestoreSourceCandidate & { snapshot: Snapshot } {
-  return candidate.snapshot !== null && isRestoreUsableSnapshotData(candidate.snapshot.data);
+function usable(candidate: RestoreSourceCandidate): candidate is RestoreSourceCandidate & { snapshot: RestoreUsableSnapshot } {
+  return candidate.snapshot !== null && isRestoreUsableSnapshot(candidate.snapshot);
 }
 
 /** Preserve the repository port's stored-text ordering for valid captures. The
  * spelling is also what a restore selection displays; equal text uses insertion order. */
-function storedOrder(left: RestoreSourceCandidate & { snapshot: Snapshot }, right: RestoreSourceCandidate & { snapshot: Snapshot }): number {
+function storedOrder(left: RestoreSourceCandidate & { snapshot: RestoreUsableSnapshot }, right: RestoreSourceCandidate & { snapshot: RestoreUsableSnapshot }): number {
   if (left.snapshot.createdAt !== right.snapshot.createdAt) return left.snapshot.createdAt > right.snapshot.createdAt ? -1 : 1;
   return right.insertionOrder - left.insertionOrder;
 }
@@ -40,7 +40,7 @@ function readableTimeFirst(left: RestoreSourceCandidate, right: RestoreSourceCan
 }
 
 /** Prefer a readable usable crash-insurance capture, then other readable kinds; unreadable times are last resort. */
-export function latestRestoreSource(candidates: readonly RestoreSourceCandidate[]): Snapshot | null {
+export function latestRestoreSource(candidates: readonly RestoreSourceCandidate[]): RestoreUsableSnapshot | null {
   const ranked = candidates.filter(usable).sort((left, right) =>
     readableTimeFirst(left, right) || crashInsurance(right) - crashInsurance(left) || storedOrder(left, right));
   return ranked[0]?.snapshot ?? null;
@@ -55,7 +55,7 @@ export function selectRestoreSource(
   automaticSource: AutomaticRestoreSource | null,
   nowMs: number,
 ): RestoreSnapshotSelectionOutcome {
-  let snapshot: Snapshot;
+  let snapshot: RestoreUsableSnapshot;
   if (requestedId) {
     if (!requested) return { ok: false, code: "snapshot_not_found", message: `Snapshot ${requestedId} not found` };
     if (requested.rigId !== rigId) return { ok: false, code: "snapshot_wrong_rig", message: `Snapshot ${requestedId} belongs to rig ${requested.rigId}, not ${rigId}` };

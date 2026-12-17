@@ -26,6 +26,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 describe("rig up --plan and restore agree on the pre-launch gates", () => {
   let h: RestoreHarness;
@@ -92,7 +93,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
 
   function planFor(snapshotId: string, rigId: string, listed: boolean) {
     const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId));
     const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), listed ? [mintLogicalId(SEAT)] : undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
     return plan.nodes.filter((n) => n.logicalId === SEAT);
   }

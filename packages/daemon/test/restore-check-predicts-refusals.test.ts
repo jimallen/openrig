@@ -25,6 +25,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended";
@@ -265,7 +266,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId));
     const refusals = new Map([[SEAT, "boom"]]);
 
     const unlisted = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), [], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
@@ -282,7 +283,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     h.retarget("bbbbbbb");
     fs.rmSync(path.join(h.root, "releases", "bbbbbbb", "rigs", "team", "agents", "impl", "guidance", "role.md"));
     const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId));
 
     const refusals = await predictedPlanRefusals(
       { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
@@ -301,7 +302,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId));
 
     const refusals = await predictedPlanRefusals(
       { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
@@ -319,7 +320,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const snapshotId = await h.down(seat.rigId);
     fs.unlinkSync(path.join(h.root, "library", "team"));
     const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
+    const snapshot = usableSnapshot(h.snapshotRepo.getSnapshot(snapshotId));
 
     const refusals = await predictedPlanRefusals(
       { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
