@@ -195,3 +195,12 @@ describe("hc styled recheck", () => {
     expect(detached).toBe(1);
   });
 });
+
+describe("i7zx4: the structural poller keeps a mixed-style composer a draft", () => {
+  it("faint words split by a PLAIN space stay attention (a draft) in the structural poll", async () => {
+    const plain = "● Ready.\n\n❯\u00a0yes run\n  ⏵⏵ accept edits on (shift+tab to cycle)\n";
+    const styled = plain.replace("yes run", "\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m");
+    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) });
+    expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "attention" });
+  });
+});

@@ -393,6 +393,55 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     expect(sendText).not.toHaveBeenCalled();
   });
 
+  // workspaces-i7zx4: a Claude composer of faint words around a PLAIN space cannot be told from a person's draft. The plain read
+  // says "draft"; the styled recheck must keep it one (only the separator after the glyph is exempt), so no site sends onto it.
+  const claudeLayout = (prompt: string) => ["● Done.", "", "─".repeat(40), prompt, "─".repeat(40), "", "  ⏵⏵ accept edits on (shift+tab to cycle)", ""].join("\n");
+  const composerPane = (styledPrompt: string) => (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
+    Promise.resolve(opts?.escapeSequences ? claudeLayout(styledPrompt) : claudeLayout("❯\u00a0yes run"));
+  const FAINT_COMPOSER = "❯\u00a0\x1b[2myes run\x1b[0m";
+  const PLAIN_COMPOSER = "❯\u00a0yes run";
+  const MIXED_COMPOSER = "❯\u00a0\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m";
+
+  it("i7zx4: a send-stale IDLE hook is VETOED by a composer of faint words around a plain space (refused, nothing typed)", async () => {
+    const fixedNow = new Date("2026-06-27T12:00:00.000Z");
+    seedStaleIdleHook(fixedNow);
+    const run = async (styledPrompt: string) => {
+      const { sendText, sendKeys } = spies();
+      const t = makeTransport(mockTmux({ capturePaneContent: composerPane(styledPrompt), sendText, sendKeys }), { now: () => fixedNow });
+      const r = await t.send("dev-impl@my-rig", "hi");
+      return { r, typed: sendText.mock.calls.length + sendKeys.mock.calls.length };
+    };
+    expect((await run(FAINT_COMPOSER)).r.ok).toBe(true); // control: Claude's all-faint suggestion does not veto
+    const plain = await run(PLAIN_COMPOSER);
+    expect(plain.r.reason).toBe("target_needs_input"); // control: a plain draft vetoes
+    expect(plain.typed).toBe(0);
+    const mixed = await run(MIXED_COMPOSER);
+    expect(mixed.r.reason).toBe("target_needs_input");
+    expect(mixed.typed).toBe(0);
+  });
+
+  it("i7zx4: a nudge behind a FRESH idle hook refuses a composer of faint words around a plain space (the nudge guard)", async () => {
+    const fixedNow = new Date("2026-06-27T12:00:00.000Z");
+    // Fresh (1s, inside the 15s send window): readiness trusts the hook, so only the nudge guard's own pane read can refuse.
+    agentActivityStore.recordHookEvent({
+      runtime: "claude-code", sessionName: "dev-impl@my-rig", hookEvent: "Stop",
+      occurredAt: new Date(fixedNow.getTime() - 1_000).toISOString(),
+    });
+    const run = async (styledPrompt: string) => {
+      const { sendText, sendKeys } = spies();
+      const t = makeTransport(mockTmux({ capturePaneContent: composerPane(styledPrompt), sendText, sendKeys }), { now: () => fixedNow });
+      const r = await t.send("dev-impl@my-rig", "nudge", { messageClass: "nudge" });
+      return { r, typed: sendText.mock.calls.length };
+    };
+    expect((await run(FAINT_COMPOSER)).typed).toBe(1); // control: a nudge goes past Claude's all-faint suggestion
+    const plain = await run(PLAIN_COMPOSER);
+    expect(plain.r.reason).toBe("target_needs_input"); // control: a plain draft refuses the nudge
+    expect(plain.typed).toBe(0);
+    const mixed = await run(MIXED_COMPOSER);
+    expect(mixed.r.reason).toBe("target_needs_input");
+    expect(mixed.typed).toBe(0);
+  });
+
   // OPR.0.4.3.28 Part A — a stale NON-idle (running) hook is NOT trusted; it
   // falls through to the real-time pane probe (unchanged; only stale-idle is new).
   it("Part A: a stale NON-idle (running) hook falls through to the pane probe", async () => {

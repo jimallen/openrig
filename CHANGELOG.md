@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A send or nudge no longer types onto a Claude composer of faint words around a plain space (workspaces-i7zx4)
+
+The activity read that decides whether a Claude seat may take a message read faint words around a plain space (or with a plain
+space before or after them) as Claude's own suggestion, so it called the composer empty: the default send, `--wait-for-idle`, a
+send behind an older idle hook and a nudge then typed onto it. It now uses the paste route's rule: only the one separator cell after
+the prompt glyph is exempt, and any plain cell, a space included, keeps the composer a draft, so those sends are refused as for any
+draft. The seat's displayed activity follows the same read (needs input, not idle). A real Claude painting such a frame has not been
+observed; the rule fails closed either way.
+
 ### Claude's own faint suggestion no longer holds a message as a draft (workspaces-6lw1)
 
 The Claude paste route read Claude's grey suggestion in the composer (a startup `Try "..."` hint, or the post-turn suggestion) as a

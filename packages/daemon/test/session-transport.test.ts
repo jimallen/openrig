@@ -8,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspectStartupStagedText, probeSessionActivity, promptContentIsAllFaint, promptTextIsFaint, SessionTransport } from "../src/domain/session-transport.js";
+import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspectStartupStagedText, probeSessionActivity, promptContentIsAllFaint, SessionTransport } from "../src/domain/session-transport.js";
 import { DeliveryGuardError, SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import SqliteDatabase from "better-sqlite3";
 import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
@@ -618,6 +618,53 @@ describe("SessionTransport", () => {
     const result = await transport.send("dev-impl@my-rig", "hello");
     expect(result.ok).toBe(true);
     expect(callOrder).toEqual(["sendText", "sendKeys:Enter"]);
+  });
+
+  it("i7zx4: a Claude composer of faint words split by a PLAIN space is a draft; the default send refuses and pastes nothing", async () => {
+    seedCanonicalRig();
+    const layout = (prompt: string) => ["● Done.", "", "─".repeat(40), prompt, "─".repeat(40), "", "  ⏵⏵ accept edits on (shift+tab to cycle)", ""].join("\n");
+    const run = async (styledPrompt: string) => {
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = mockTmux({
+        capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
+          Promise.resolve(opts?.escapeSequences ? layout(styledPrompt) : layout("❯\u00a0yes run")),
+        sendText,
+      });
+      const result = await createTransport(tmux).send("dev-impl@my-rig", "hello");
+      return { result, pasted: sendText.mock.calls.length };
+    };
+    // Controls: an all-faint suggestion sends; an all-plain draft is refused.
+    expect((await run("❯\u00a0\x1b[2myes run\x1b[0m")).pasted).toBe(1);
+    const plain = await run("❯\u00a0yes run");
+    expect(plain.result.reason).toBe("target_needs_input");
+    expect(plain.pasted).toBe(0);
+    // The mixed frame: faint "yes", one plain space, faint "run". Must be refused like a draft.
+    const mixed = await run("❯\u00a0\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m");
+    expect(mixed.result.reason).toBe("target_needs_input");
+    expect(mixed.pasted).toBe(0);
+  });
+
+  it("i7zx4: send with wait-for-idle refuses a composer of faint words around a PLAIN space (the wait loop and its last recheck)", async () => {
+    seedCanonicalRig();
+    const layout = (prompt: string) => ["● Done.", "", "─".repeat(40), prompt, "─".repeat(40), "", "  ⏵⏵ accept edits on (shift+tab to cycle)", ""].join("\n");
+    const run = async (styledPrompt: string) => {
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = mockTmux({
+        capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
+          Promise.resolve(opts?.escapeSequences ? layout(styledPrompt) : layout("❯\u00a0yes run")),
+        sendText,
+      });
+      const transport = createTransport(tmux, { sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 1 });
+      const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
+      return { result, pasted: sendText.mock.calls.length };
+    };
+    expect((await run("❯\u00a0\x1b[2myes run\x1b[0m")).pasted).toBe(1); // control: an all-faint suggestion is idle
+    const plain = await run("❯\u00a0yes run");
+    expect(plain.result.reason).toBe("target_needs_input"); // control: a plain draft
+    expect(plain.pasted).toBe(0);
+    const mixed = await run("❯\u00a0\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m");
+    expect(mixed.result.reason).toBe("target_needs_input");
+    expect(mixed.pasted).toBe(0);
   });
 
   it("sends with a fixed delivery ID when the fixture has no outbox table", async () => {
@@ -3108,7 +3155,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
   });
 
   it.each(["\x1b[?4;2m", "\x1b[>4;2m", "\x1b[4;2 m"])("does not interpret private or intermediate CSI as faint", async (control) => {
-    expect(promptTextIsFaint(`● Ready.\n${control}❯\u00a0typed\n  ⏵⏵ accept edits on (shift+tab to cycle)`)).toBe(false);
+    expect(promptContentIsAllFaint(`● Ready.\n${control}❯\u00a0typed\n  ⏵⏵ accept edits on (shift+tab to cycle)`)).toBe(false);
     expect(await probe(framedLayout("❯\u00a0typed"), framedLayout(`${control}❯\u00a0typed`))).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
   });
 
@@ -3118,16 +3165,16 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     expect(classifyPaneActivity(unframedLayout(plainPrompt))).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
-  it("promptTextIsFaint is true only when the last prompt line has text and all of it is faint", () => {
-    expect(promptTextIsFaint(framedLayout(faintPrompt))).toBe(true);
-    expect(promptTextIsFaint(framedLayout(plainPrompt))).toBe(false); // no styling never proves faint
-    expect(promptTextIsFaint(framedLayout(PASTE))).toBe(false); // a pasted placeholder
-    expect(promptTextIsFaint(framedLayout("❯\u00a0owned\x1b[2m ghost suffix\x1b[22m"))).toBe(false); // typed text, then a suggestion
-    expect(promptTextIsFaint(framedLayout("❯\u00a0\x1b[2mghost\x1b[22m typed"))).toBe(false); // a reset mid-line
-    expect(promptTextIsFaint(framedLayout(`❯\u00a0\x1b[38;5;2m${SUGGESTION}\x1b[39m`))).toBe(false); // a 256-colour value of 2
-    expect(promptTextIsFaint(framedLayout(`❯\u00a0\x1b[38;2;2;2;2m${SUGGESTION}\x1b[39m`))).toBe(false); // an RGB colour of 2;2;2
-    expect(promptTextIsFaint(framedLayout("❯\u00a0"))).toBe(false); // an empty composer
-    expect(promptTextIsFaint(framedLayout("❯\u00a0", faintPrompt))).toBe(false); // an empty composer below an older faint prompt
+  it("promptContentIsAllFaint is true only when the last prompt line has text and all of it is faint", () => {
+    expect(promptContentIsAllFaint(framedLayout(faintPrompt))).toBe(true);
+    expect(promptContentIsAllFaint(framedLayout(plainPrompt))).toBe(false); // no styling never proves faint
+    expect(promptContentIsAllFaint(framedLayout(PASTE))).toBe(false); // a pasted placeholder
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0owned\x1b[2m ghost suffix\x1b[22m"))).toBe(false); // typed text, then a suggestion
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0\x1b[2mghost\x1b[22m typed"))).toBe(false); // a reset mid-line
+    expect(promptContentIsAllFaint(framedLayout(`❯\u00a0\x1b[38;5;2m${SUGGESTION}\x1b[39m`))).toBe(false); // a 256-colour value of 2
+    expect(promptContentIsAllFaint(framedLayout(`❯\u00a0\x1b[38;2;2;2;2m${SUGGESTION}\x1b[39m`))).toBe(false); // an RGB colour of 2;2;2
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0"))).toBe(false); // an empty composer
+    expect(promptContentIsAllFaint(framedLayout("❯\u00a0", faintPrompt))).toBe(false); // an empty composer below an older faint prompt
   });
 
   it("promptContentIsAllFaint: every content cell faint, spaces included; only the separator after the glyph is exempt (6lw1, R61 F1)", () => {
@@ -3189,5 +3236,11 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
         captures.push(opts?.escapeSequences === true); return Promise.resolve(unframedLayout(plainPrompt)); } }),
     });
     expect(captures).toEqual([false]);
+  });
+
+  it("i7zx4: faint words split by a PLAIN space stay a draft for the probe", async () => {
+    expect(await probe(framedLayout("❯\u00a0yes run"), framedLayout("❯\u00a0\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m")))
+      .toMatchObject({ state: "needs_input", reason: "prompt_draft" });
+    expect(classifyStyledFrame(framedLayout("❯\u00a0\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m")).suggestion).toBeNull();
   });
 });

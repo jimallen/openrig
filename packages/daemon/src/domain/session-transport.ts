@@ -369,7 +369,7 @@ function styledLines(styledPane: string): StyledCell[][] {
   });
 }
 
-/** A styled capture's text with its styling gone, line for line, from the same cells `promptTextIsFaint` reads (workspaces-6lw1). */
+/** A styled capture's text with its styling gone, line for line, from the same cells `promptContentIsAllFaint` reads (workspaces-6lw1). */
 export function styledPaneText(styledPane: string): string {
   return styledLines(styledPane).map((cells) => cells.map((cell) => cell.ch).join("")).join("\n");
 }
@@ -381,18 +381,6 @@ function lastPromptLine(lines: string[]): number {
     if (line !== undefined && /^\s*[❯›]/.test(line)) return i;
   }
   return -1;
-}
-
-/** True only when the last prompt line has text and all of it is faint, as Claude renders its
- *  suggestion. An empty last prompt, or a capture without escape sequences, never proves faint. */
-export function promptTextIsFaint(styledPane: string): boolean {
-  const lines = styledLines(styledPane);
-  const last = lastPromptLine(lines.map((cells) => cells.map((cell) => cell.ch).join("")));
-  const lastLine = last >= 0 ? lines[last] : undefined;
-  if (!lastLine) return false;
-  const glyph = lastLine.findIndex((cell) => cell.ch === "❯" || cell.ch === "›");
-  const text = lastLine.slice(glyph + 1).filter((cell) => !/\s/.test(cell.ch));
-  return text.length > 0 && text.every((cell) => cell.faint);
 }
 
 /** The prompt separators measured after the glyph: a plain space (private Claude 2.1.351, N1) and a no-break space (a live seat).
@@ -417,14 +405,16 @@ export function promptContentIsAllFaint(styledPane: string): boolean {
 }
 
 /** Classifies one Claude capture taken with escape sequences, as a single frame. `suggestion` is set
- *  only when that frame's own draft is its last prompt line and all of that text is faint: it's then
+ *  only when that frame's own draft is its last prompt line and every cell of it, spaces included, is faint (only the
+ *  separator after the glyph is exempt; workspaces-i7zx4): it's then
  *  the frame classified as an empty composer. */
 export function classifyStyledFrame(styledPane: string, options: ClassifyPaneOptions = {}): { frame: string; asIs: PaneActivityClassification; composer: string | null; suggestion: PaneActivityClassification | null } {
   const lines = styledLines(styledPane).map((cells) => cells.map((cell) => cell.ch).join(""));
   const frame = lines.join("\n");
   const asIs = classifyPaneActivity(frame, options);
   const composer = draftComposerLine(lines, asIs);
-  if (composer === null || !promptTextIsFaint(styledPane)) return { frame, asIs, composer, suggestion: null };
+  // The same rule as the paste route's styled read (workspaces-i7zx4): a plain cell anywhere in the composer, a space included, keeps the draft.
+  if (composer === null || !promptContentIsAllFaint(styledPane)) return { frame, asIs, composer, suggestion: null };
   const last = lastPromptLine(lines);
   const lastLine = last >= 0 ? lines[last] : undefined;
   const prefixMatch = lastLine !== undefined ? /^\s*[❯›]/.exec(lastLine) : null;
