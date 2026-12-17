@@ -37,7 +37,8 @@ const SEAT = "dev.impl";
 
 describe("restore-check and restore agree on whether the rig would run, over every DB-running row", () => {
   let h: RestoreHarness;
-  afterEach(() => { h?.cleanup(); });
+  let activeH: RestoreHarness | undefined;
+  afterEach(() => { activeH?.cleanup(); activeH = undefined; });
   const exists = (p: string) => fs.existsSync(p);
   const dropToken = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_token = NULL WHERE node_id = ?").run(nodeId);
   /** What tmux answers for each session name; anything not listed answers absent. */
@@ -212,7 +213,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
   ];
 
   it.each(ROWS.map((row) => [row.name, row] as const))("%s", async (_name, row) => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     row.pre?.(seat);
     const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
@@ -252,7 +253,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     const SHAPES = ROWS.filter((r) => /^(Q3|T6) /.test(r.name));
     it("the population: both shapes the bead names", () => { expect(SHAPES.map((r) => r.name.split(" ")[0])).toEqual(["Q3", "T6"]); });
     it.each(SHAPES.map((row) => [row.name, row] as const))("%s", async (_name, row) => {
-      h = createRestoreHarness();
+      activeH = createRestoreHarness(); h = activeH;
       const seat = await h.launchRig();
       row.pre?.(seat);
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
@@ -293,7 +294,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // OF-54: the real teardown used to act only on each seat's newest row, so for these shapes it ended nothing live and
     // restore kept refusing (this row pinned that). It now ends the older live row too.
     it.each(SHAPES.map((row) => [row.name, row] as const))("%s: rig down ends the older live row, so restore no longer refuses rig_not_stopped", async (_name, row) => {
-      h = createRestoreHarness();
+      activeH = createRestoreHarness(); h = activeH;
       const seat = await h.launchRig();
       row.pre?.(seat);
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
@@ -326,7 +327,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
   // and recovery is actionable; only what the check is told about restore's running-row rule changes.
   describe("recovery when restore's running-row rule is not answerable", () => {
     async function recoveryWith(classify: unknown, before?: () => void) {
-      h = createRestoreHarness();
+      activeH = createRestoreHarness(); h = activeH;
       const seat = await h.launchRig();
       before?.();
       h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down");

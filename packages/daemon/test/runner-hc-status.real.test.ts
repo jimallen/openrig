@@ -24,18 +24,20 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: str
 
 describe.skipIf(!findHc())("runner status through a private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
   const screen = async (name: string) => (await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
   const runnerSummary = (t: HcTerminal) => ({ reported: t.reported, status: t.status?.state ?? null, turn: t.turn });
 
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "w37-"));
   }, 60_000);
 
   afterAll(() => {
-    scratch?.cleanup();
+    activeScratch?.cleanup();
   });
 
   async function runRunner(name: string, argv: string[], env: Record<string, string>): Promise<void> {

@@ -121,7 +121,7 @@ function makeInMemoryEventLog(): {
       rows.push({
         seq: ev.seq,
         rigId: "rigId" in ev ? (ev.rigId ?? null) : null,
-        nodeId: "nodeId" in ev ? (ev.nodeId ?? null) : null,
+        nodeId: "nodeId" in ev ? ev.nodeId : null,
         type: ev.type,
         payload: JSON.stringify(ev),
         createdAt: storedTimeOf(ev.createdAt),

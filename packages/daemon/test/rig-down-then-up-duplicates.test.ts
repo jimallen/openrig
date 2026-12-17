@@ -54,12 +54,13 @@ const ADOPTED = "dev-adopted@team";
 
 describe("rig up --existing after rig down, for a seat with more than one live row (OF-116)", () => {
   let h: RestoreHarness;
-  afterEach(() => { h?.cleanup(); });
+  let activeH: RestoreHarness | undefined;
+  afterEach(() => { activeH?.cleanup(); activeH = undefined; });
   const exists = (p: string) => fs.existsSync(p);
 
   /** The seat's launched row (live in tmux) plus an OLDER row of the given origin, live in tmux under ADOPTED. */
   async function seatWithOlderRow(origin: "claimed" | "launched", newest: "running" | "exited") {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const launched = h.db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seat.nodeId) as { id: string };
     h.db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00', status = ? WHERE id = ?").run(newest, launched.id);
@@ -116,7 +117,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   // person still held. What is left is the same collision from any cause, such as a person's own tmux session that holds the
   // seat's name: restore must not kill it, and the failure must say what holds the name and what to do.
   it("R1: a session OpenRig did not start that holds the seat's name fails the seat with a message that says why, not a bare 'duplicate'", async () => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     await h.tmux.createSession(seat.sessionName); // the person's own session, started after rig down
@@ -143,7 +144,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   // reports ok and changes nothing that matters: the row stays `detached`, the tmux session stays, and the next `rig up --existing`
   // meets the same duplicate_session. The advice must therefore not offer it as the way to free the name.
   it("OF-133: rig unclaim on the adopted session that holds the seat's name leaves the name held, so restore still refuses", async () => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     const adopted = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), mintSessionName(seat.sessionName));

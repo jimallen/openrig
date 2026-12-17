@@ -64,8 +64,8 @@ const REFUSAL = (rigName: string, repos: string[], bad: string) => ({
 });
 
 describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () => {
-  let h: ReturnType<typeof harness>;
-  afterEach(() => h?.db.close());
+  let h: ReturnType<typeof harness> | undefined;
+  afterEach(() => { h?.db.close(); h = undefined; });
   const WS: Workspaces = { "rig-a": [{ id: "a1", repos: ["repo-ok", "repo-two"] }] };
 
   describe("the refusal, on each path that applies the rule", () => {

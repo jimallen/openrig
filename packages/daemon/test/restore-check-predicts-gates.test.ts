@@ -76,7 +76,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
       if (!out.ok) return { status: "restore-ended", error: null, warnings: [] };
       const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
       const stopped = node.status === "awaiting-decision" || node.status === "failed";
-      return { status: stopped ? (node.status as Status) : "ok", error: node.error ?? null, warnings: out.result.warnings ?? [] };
+      return { status: stopped ? (node.status as Status) : "ok", error: node.error ?? null, warnings: out.result.warnings };
     } catch {
       return { status: "restore-ended", error: null, warnings: [] };
     }

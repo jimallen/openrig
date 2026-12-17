@@ -190,7 +190,7 @@ describe("explicit first-start retry after projection failure", () => {
     expect(f.db.prepare("SELECT * FROM events WHERE node_id = ? AND type = 'node.startup_failed'").get(f.node.id)).toEqual(f.failure);
     expect(f.sessionRegistry.getSessionsForRig(f.rig.id).find(s => s.id === f.firstSession.id)?.startupStatus).toBe("failed");
     expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
-    expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0])[1]?.resumeToken).toBeUndefined();
+    expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0])[1].resumeToken).toBeUndefined();
     const projected = must(vi.mocked(mockOf(f.adapter, "project")).mock.calls.at(-1))[0].entries;
     expect(projected.filter(e => e.category === "skill").map(e => e.effectiveId).sort()).toEqual([...skillIds].sort());
     expect(must(vi.mocked(mockOf(f.adapter, "project")).mock.invocationCallOrder.at(-1))).toBeLessThan(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.invocationCallOrder[0]));

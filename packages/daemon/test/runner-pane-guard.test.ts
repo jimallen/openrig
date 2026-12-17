@@ -35,7 +35,7 @@ function introducersOpened(output: string): string[] {
       else state = "ground";
     } else if (state === "escInter") {
       if (c >= 0x30 && c <= 0x7e) state = "ground";
-    } else if (state === "csi") {
+    } else {
       if (c >= 0x40 && c <= 0x7e) state = "ground";
     }
   }

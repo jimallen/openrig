@@ -502,7 +502,6 @@ describe("Rig lifecycle routes", () => {
       logicalId: "external.helper",
     });
     expect(claimed.ok).toBe(true);
-    if (!claimed.ok) return;
 
     const unclaim = await setup.rigLifecycleService.unclaimSession(claimed.sessionId);
     expect(unclaim.ok).toBe(true);

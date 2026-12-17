@@ -50,7 +50,7 @@ async function runCheck(listed: boolean, startupFrom?: StartupFrom) {
 type RestoreFsOps = NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>;
 async function runRestore(snapshotId: string, listed: boolean) {
   const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }), ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
-  if (!out.ok) return { outcome: "refused", text: ((out.code === "pre_restore_validation_failed" ? out.result.blockers : undefined) ?? []).map((b) => `${b.message} || ${b.remediation}`).join("; ") || (out.message ?? ""), warnings: [] as string[], source: null as unknown };
+  if (!out.ok) return { outcome: "refused", text: ((out.code === "pre_restore_validation_failed" ? out.result.blockers : undefined) ?? []).map((b) => `${b.message} || ${b.remediation}`).join("; ") || out.message, warnings: [] as string[], source: null as unknown };
   const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
   return { outcome: node.status, text: node.error ?? "", warnings: out.result.warnings, source: node.startupSource ?? null };
 }

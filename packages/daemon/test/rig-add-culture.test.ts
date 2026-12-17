@@ -367,7 +367,7 @@ describe("POST /api/rigs/:rigId/pods/:pod/members carries cultureFile to the ins
     await post({ member, rigRoot: "/rr", cultureFile: "CULTURE.md" });
     expect(must(spy.mock.calls[0])[4]).toMatchObject({ cultureFile: "CULTURE.md" });
     await post({ member, rigRoot: "/rr" });
-    expect(must(spy.mock.calls[1])[4]?.cultureFile).toBeUndefined();
+    expect(must(spy.mock.calls[1])[4].cultureFile).toBeUndefined();
     db.close();
   });
 

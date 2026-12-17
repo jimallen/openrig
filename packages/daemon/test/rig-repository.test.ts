@@ -358,7 +358,7 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
     const result = repo.findLatestUsableSnapshot(rig.id);
     expect(result).not.toBeNull();
     expect(must(result).id).toBe("snap-1");
-    expect(must(result).data.sessions?.find((s) => s.nodeId === "node-a")?.resumeToken).toBe("tok-a");
+    expect(must(result).data.sessions.find((s) => s.nodeId === "node-a")?.resumeToken).toBe("tok-a");
   });
 
   it("returns the snapshot even when only some nodes have valid tokens (per-node lifecycleState handles individual recoverability)", () => {

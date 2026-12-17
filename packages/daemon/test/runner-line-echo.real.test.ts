@@ -29,6 +29,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe.skipIf(!findHc())("a message cannot rewrite a runner's pane through the line editor, private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   const client = () => scratch.client();
   const get = (name: string) => client().call<HcTerminal>("terminal.get", { terminal: name });
@@ -38,10 +39,11 @@ describe.skipIf(!findHc())("a message cannot rewrite a runner's pane through the
   const keys = (name: string, k: string[]) => client().call("terminal.keys", { terminal: name, keys: k }, { timeoutMs: 20_000 });
 
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "w47-"));
   }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   async function run(name: string, argv: string[], env: Record<string, string>): Promise<void> {
     const cacheRoot = path.join(temp, `cache-${name}`); fs.mkdirSync(cacheRoot);

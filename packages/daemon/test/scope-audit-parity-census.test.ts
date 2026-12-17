@@ -150,7 +150,7 @@ describe("scope-audit CLI/daemon parity (CI-FAILING)", () => {
   });
 
   describe("shared-fixture output parity", () => {
-    let cliClassifier: typeof daemonClassifier;
+    let cliClassifier: typeof daemonClassifier | undefined;
 
     it("loads CLI classifier", async () => {
       const mod = (await import(

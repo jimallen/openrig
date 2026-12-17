@@ -7,13 +7,15 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 
 describe("restore's fresh-start advice names the rig as advice should (OF-150)", () => {
   let h: RestoreHarness;
-  afterEach(() => { h?.cleanup(); });
+  let activeH: RestoreHarness | undefined;
+  afterEach(() => { activeH?.cleanup(); activeH = undefined; });
 
   it.each([
     ["a unique name", false],
     ["a name another unarchived rig shares", true],
   ] as const)("a seat restore cannot resume (no runtime adapter): the advised command for %s", async (_label, shared) => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness();
+    h = activeH;
     const seat = await h.launchRig();
     h.db.prepare("UPDATE sessions SET resume_type = 'claude_session_id', resume_token = 'seat-token' WHERE node_id = ?").run(seat.nodeId);
     const snapshotId = await h.down(seat.rigId);

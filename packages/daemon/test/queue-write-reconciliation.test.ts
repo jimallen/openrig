@@ -113,7 +113,9 @@ function harness() {
       out: (line) => stdout.push(line), err: (line) => stderr.push(line), exit: () => {},
     });
     if (json) expect(stdout).toHaveLength(1); // no pre-request receipt on machine stdout
-    return { code: process.exitCode ?? code, data: json ? (JSON.parse(must(stdout[0])) as CliQueueData) : undefined, stdout: [...stdout], stderr: [...stderr] };
+    const currentExitCode = (): NodeJS.Process["exitCode"] => process.exitCode;
+    const exitCode = currentExitCode();
+    return { code: typeof exitCode === "number" ? exitCode : code, data: json ? (JSON.parse(must(stdout[0])) as CliQueueData) : undefined, stdout: [...stdout], stderr: [...stderr] };
   }
   return {
     db, repo, requests, pending, run, app,

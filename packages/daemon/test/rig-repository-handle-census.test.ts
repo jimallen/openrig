@@ -111,7 +111,7 @@ function census(program: ts.Program, root: string): Census {
           const prop = parts(ct).map((x) => x.getProperty(name)).find(Boolean);
           if (prop) escapes(ts.isPropertyAssignment(el) ? el.initializer : el.name, checker.getTypeOfSymbolAtLocation(prop, el), el);
         }
-      } else if (ts.isExpression(n) && !(n.parent && (ts.isPropertyAssignment(n.parent) || ts.isShorthandPropertyAssignment(n.parent)))) {
+      } else if (ts.isExpression(n) && !(ts.isPropertyAssignment(n.parent) || ts.isShorthandPropertyAssignment(n.parent))) {
         const vt = checker.getTypeAtLocation(n);
         if (carriesRepository(vt, 3)) escapes(n, checker.getContextualType(n), n);
       }
