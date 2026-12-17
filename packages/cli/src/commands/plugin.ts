@@ -210,7 +210,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
           console.log(
             `${e.id.padEnd(28)} v${String(e.version).padEnd(8)} ` +
             `[${runtimesStr.padEnd(13)}] ${e.sourceLabel.padEnd(36)} ` +
-            `${e.path}`
+            e.path
           );
         }
       } catch (err) {

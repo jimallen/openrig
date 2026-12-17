@@ -559,7 +559,7 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
     const members = pod["members"] as Record<string, unknown>[];
     const memberIds: Set<string> = new Set();
     for (const [mi, member] of members.entries()) {
-      errors.push(...validateMember(member, mi, `${prefix}`, memberIds, advisories));
+      errors.push(...validateMember(member, mi, prefix, memberIds, advisories));
     }
 
     // Pod-local edges
@@ -568,7 +568,7 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
         errors.push(`${prefix}.edges: must be an array`);
       } else {
         for (const [ei, edge] of pod["edges"].entries()) {
-          errors.push(...validatePodLocalEdge(edge, ei, `${prefix}`, memberIds));
+          errors.push(...validatePodLocalEdge(edge, ei, prefix, memberIds));
         }
       }
     }

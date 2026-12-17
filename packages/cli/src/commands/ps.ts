@@ -1566,7 +1566,7 @@ function formatTerminalActive(t: boolean | null | undefined): string {
 function formatHasWork(has: boolean | undefined, count: number | undefined): string {
   if (has === undefined) return "—";
   if (!has) return "no";
-  if (typeof count === "number" && count > 1) return `${String(count)}`;
+  if (typeof count === "number" && count > 1) return String(count);
   return "yes";
 }
 

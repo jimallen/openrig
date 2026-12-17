@@ -36,7 +36,7 @@ const cpuMs = (): number => {
 };
 const onCpu = { clock: cpuMs };
 const NEST = (n: number): string => {
-  let s = `rig send a ${"\""}x ${T}y${T}${"\""}`;
+  let s = `rig send a "x ${T}y${T}"`;
   for (let i = 0; i < n; i++) s = `echo $(${s})`;
   return s;
 };
@@ -541,7 +541,7 @@ describe("OF-251 differential: the verdict against what a real bash does (fake r
     writeFileSync(join(bin, "rig"), `#!/bin/sh\nprintf 'ARGV:%s\\n' "$*" >> "${join(work, "rig.log")}"\n[ -t 0 ] || cat >> "${join(work, "rig.log")}"\n`, { mode: 0o755 });
     writeFileSync(join(bin, "ssh"), `#!/bin/sh\nshift\nexec sh -c "$*"\n`, { mode: 0o755 });
     // util-linux script: -c SCRIPT, -qc SCRIPT, -cSCRIPT, --command=SCRIPT, then a typescript file (ignored)
-    writeFileSync(join(bin, "script"), `#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in --command=*) exec sh -c "${"$"}{1#--command=}";; -*c) exec sh -c "$2";; -c?*) exec sh -c "${"$"}{1#-c}";; *) shift;; esac; done\n`, { mode: 0o755 });
+    writeFileSync(join(bin, "script"), `#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in --command=*) exec sh -c "\${1#--command=}";; -*c) exec sh -c "$2";; -c?*) exec sh -c "\${1#-c}";; *) shift;; esac; done\n`, { mode: 0o755 });
   });
   afterAll(() => { rmSync(work, { recursive: true, force: true }); });
 

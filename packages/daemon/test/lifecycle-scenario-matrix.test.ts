@@ -396,12 +396,13 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     // the restore.completed event. At d0303ca8 a secret-shaped token in that pane reached the events table verbatim.
     it("Claude resume attention evidence is redacted on the node result and in the persisted restore.completed event (workspaces-o9o.3)", async () => {
       const token = "sk-ant-api03-" + "0123456789abcdefXYZ";
+      const slackToken = "xoxb-" + "1234567890-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx";
       const ctx = setupClaudeAttentionRequiredScenario({
         claudeResult: {
           ok: false,
           code: "attention_required",
           message: "Claude is at a resume-selection prompt; an operator must choose the conversation to continue.",
-          evidence: `ANTHROPIC_API_KEY=${token}\nslack ${"xox"}b-1234567890-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx\nChoose a conversation to resume:\n  1. project-foo`,
+          evidence: `ANTHROPIC_API_KEY=${token}\nslack ${slackToken}\nChoose a conversation to resume:\n  1. project-foo`,
         },
       });
 

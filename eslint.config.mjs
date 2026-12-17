@@ -4948,6 +4948,39 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/test/zylv-socket-guard-races.test.ts",
 ];
 
+export const NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES = [
+  "packages/daemon/test/rig-body-guard-repl.test.ts",
+  "packages/daemon/test/rig-body-guard.test.ts",
+  "packages/cli/test/project-worker-entry.test.ts",
+  "packages/cli/test/refusal-hint-verbs-census.test.ts",
+  "packages/daemon/src/domain/rigspec-schema.ts",
+  "packages/daemon/test/claude-agents-listing.test.ts",
+  "packages/daemon/test/claude-launch-guard-census.test.ts",
+  "packages/daemon/test/up-route.test.ts",
+  "packages/cli/src/commands/plugin.ts",
+  "packages/cli/src/commands/ps.ts",
+  "packages/cli/src/fresh-seat-accept.ts",
+  "packages/daemon/src/adapters/codex-runtime-adapter.ts",
+  "packages/daemon/src/domain/model-divergence/model-divergence-monitor.ts",
+  "packages/daemon/src/domain/provider/codex/codex-hook-trust.ts",
+  "packages/daemon/src/domain/restore-check-service.ts",
+  "packages/daemon/test/bundle-ports-contract.test.ts",
+  "packages/daemon/test/bundle-preconditions.test.ts",
+  "packages/daemon/test/codex-mcp-servers-launch.test.ts",
+  "packages/daemon/test/hc-private-core-start-budget-census.test.ts",
+  "packages/daemon/test/hc-private-core.ts",
+  "packages/daemon/test/hc-runtime-requirements.test.ts",
+  "packages/daemon/test/helpers/pi-runner-pane.ts",
+  "packages/daemon/test/herdr-app-provider.real.test.ts",
+  "packages/daemon/test/lifecycle-scenario-matrix.test.ts",
+  "packages/daemon/test/node-launch-without-snapshot.test.ts",
+  "packages/daemon/test/runner-hc-status.real.test.ts",
+  "packages/daemon/test/runner-line-echo.real.test.ts",
+  "packages/daemon/test/runner-pane-guard.real.test.ts",
+  "packages/daemon/test/runner-title.real.test.ts",
+  "packages/daemon/test/seat-apply-spec.test.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -5088,6 +5121,13 @@ export default defineConfig(
     files: NO_EMPTY_FUNCTION_FILES,
     rules: {
       "@typescript-eslint/no-empty-function": "error",
+    },
+  },
+  {
+    name: "openrig/no-unnecessary-template-expression",
+    files: NO_UNNECESSARY_TEMPLATE_EXPRESSION_FILES,
+    rules: {
+      "@typescript-eslint/no-unnecessary-template-expression": "error",
     },
   },
 );

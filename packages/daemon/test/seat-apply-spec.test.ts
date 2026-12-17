@@ -350,7 +350,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = seat("eztrack");
       const other = join(root, "spec", "elsewhere-rig.yaml");
       writeSpec(envLines(NEW_ENV), "pi", other);
-      writeFileSync(other, `${(await import("node:fs")).readFileSync(other, "utf-8")}`.replace("name: jims-team", "name: some-other-rig"));
+      writeFileSync(other, (await import("node:fs")).readFileSync(other, "utf-8").replace("name: jims-team", "name: some-other-rig"));
       expect(await apply(s.ref, { specFile: other })).toMatchObject({ ok: false, code: "apply_spec_rig_mismatch" });
     });
 

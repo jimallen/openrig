@@ -17,7 +17,7 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: str
   for (;;) {
     const v = await read();
     if (ok(v)) return v;
-    if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, `${JSON.stringify(v)}`);
+    if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, JSON.stringify(v));
     await new Promise((r) => setTimeout(r, 100));
   }
 }

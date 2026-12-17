@@ -16,7 +16,7 @@ export async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, wh
     const v = await read();
     if (ok(v)) return v;
     bound.observe(v); // progress: a changed value re-arms the stall window (workspaces-w8uy)
-    if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, `${JSON.stringify(v)}`);
+    if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, JSON.stringify(v));
     await new Promise((r) => setTimeout(r, 100));
   }
 }

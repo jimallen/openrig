@@ -215,8 +215,8 @@ describe("Up API route", () => {
     const body = await res.json() as { code: string; error: string; archivedRigIds: string[] };
     expect(body.code).toBe("rig_archived");
     expect([...body.archivedRigIds].sort()).toEqual([a.id, b.id].sort());
-    expect(body.error).toContain(`${a.id}`);
-    expect(body.error).toContain(`${b.id}`);
+    expect(body.error).toContain(a.id);
+    expect(body.error).toContain(b.id);
     // placeholders are not pasteable as they are, but are still set off whole, with the full stop outside
     expect(body.error).toBe(`Rigs named "archived-pair" are all archived (${body.archivedRigIds.join(", ")}), and an archived rig runs nothing. Bring back the one you want first with 'rig unarchive <rig-id>'. Then run 'rig up <rig-id> --existing'.`);
   });
