@@ -44,7 +44,7 @@ describe.skipIf(!hasHostRuntime)("etuei E5: rig daemon start resolves runtime di
     vi.stubEnv("OPENRIG_HOME", openrigHome);
     vi.stubEnv("HOME", join(workDir, "home"));
     errors = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { return; });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.join(" ")); });
     vi.mocked(startDaemon).mockClear();
     preflightRun.mockClear();

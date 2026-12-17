@@ -286,7 +286,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
             const accepted = store.accept(freezeBody === undefined ? rest : { ...rest, freezeBody }, t ?? target);
             return { kind: "accepted", id: accepted.id, ...(accepted.supersession ? { supersession: accepted.supersession } : {}) };
           },
-          adoptClaimed: () => {},
+          adoptClaimed: () => { return; },
           awaitReceived: () => Promise.resolve("open"),
         }),
       }),
@@ -353,7 +353,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
             const accepted = store.accept(freezeBody === undefined ? rest : { ...rest, freezeBody }, t ?? target);
             return { kind: "accepted", id: accepted.id, ...(accepted.supersession ? { supersession: accepted.supersession } : {}) };
           },
-          adoptClaimed: () => {},
+          adoptClaimed: () => { return; },
           awaitReceived: () => Promise.resolve("open"),
         }),
       }),

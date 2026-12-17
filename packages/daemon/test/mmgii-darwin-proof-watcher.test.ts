@@ -83,7 +83,7 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     fs.writeFileSync(nested, "v: 1\n");
 
     const seen: (string | null)[] = [];
-    const w = nodeSourceTreeWatcher("darwin").watch(root, { recursive: false }, (f) => seen.push(f), () => {});
+    const w = nodeSourceTreeWatcher("darwin").watch(root, { recursive: false }, (f) => seen.push(f), () => { return; });
     open.push(w);
 
     // Negative control: nested file edit must not emit for recursive=false
@@ -108,8 +108,8 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     for (let cycle = 1; cycle <= 4; cycle++) {
       const topSeen: (string | null)[] = [];
       const innerSeen: (string | null)[] = [];
-      const w1 = nodeSourceTreeWatcher("darwin").watch(work, { recursive: true }, (f) => innerSeen.push(f), () => {});
-      const w2 = nodeSourceTreeWatcher("darwin").watch(root, { recursive: false }, (f) => topSeen.push(f), () => {});
+      const w1 = nodeSourceTreeWatcher("darwin").watch(work, { recursive: true }, (f) => innerSeen.push(f), () => { return; });
+      const w2 = nodeSourceTreeWatcher("darwin").watch(root, { recursive: false }, (f) => topSeen.push(f), () => { return; });
       try {
         fs.writeFileSync(top, `v: ${String(cycle)}\n`);
         fs.writeFileSync(inner, `v: ${String(cycle)}\n`);
@@ -135,7 +135,7 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     fs.symlinkSync(linkedDir, path.join(watched, "dir-link"));
 
     const seen: (string | null)[] = [];
-    const w = nodeSourceTreeWatcher("darwin").watch(watched, { recursive: true }, (f) => seen.push(f), () => {});
+    const w = nodeSourceTreeWatcher("darwin").watch(watched, { recursive: true }, (f) => seen.push(f), () => { return; });
     open.push(w);
 
     // Negative control: creating a file inside a symlinked directory is not descended
@@ -162,7 +162,7 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     const bus = stubOf<EventBus>({ emit: (e) => { events.push(e); return stubOf<PersistedEvent>({}); } });
 
     // Missing root fails closed at arm time
-    const dead = watchProofSources(missing, () => {}, bus, { watcher: nodeSourceTreeWatcher("darwin") });
+    const dead = watchProofSources(missing, () => { return; }, bus, { watcher: nodeSourceTreeWatcher("darwin") });
     open.push(dead);
     expect(dead.observation().state).toBe("unavailable");
     expect(dead.observation().cause).toMatch(/^the file watch could not be armed:/);
@@ -171,7 +171,7 @@ describe("workspaces-mmgii: darwin proof-source tree watcher", () => {
     const liveWorkspace = makeOwnedTemp(path.join(os.tmpdir(), "mmgii-live-ws-"));
     const liveMissions = path.join(liveWorkspace, "missions");
     fs.mkdirSync(liveMissions, { recursive: true });
-    const live = watchProofSources(liveMissions, () => {}, bus, { watcher: nodeSourceTreeWatcher("darwin") });
+    const live = watchProofSources(liveMissions, () => { return; }, bus, { watcher: nodeSourceTreeWatcher("darwin") });
     open.push(live);
     expect(live.observation()).toMatchObject({ state: "watching", verified: false });
     expect(live.observation().cause).toMatch(/^no kernel evidence of the watch/);

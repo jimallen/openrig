@@ -60,7 +60,7 @@ describe("the connections view reads it under the same rule (o9o.160)", () => {
       action: "verify", subject: "slack", at: "2026-12-16T00:00:00.000Z", actor: "operator",
       before: { digest }, effect: "observed", after: { ready: false },
     });
-    const audit: ConnectionAuditLog = { open: () => ({ tail: () => ({ text: failedVerifyLine, truncated: false }), close: () => {} }) };
+    const audit: ConnectionAuditLog = { open: () => ({ tail: () => ({ text: failedVerifyLine, truncated: false }), close: () => { return; } }) };
     const readyView = connectionsProjection(audit, stubOf({}), NO_CREDENTIAL_FILES, nodeSlackConfigFiles, {}, home,
       { state: "active", connector: { configurationDigest: digest, outboundReady: true } }, undefined, read);
     expect(readyView.running.outboundReady).toBe(true);

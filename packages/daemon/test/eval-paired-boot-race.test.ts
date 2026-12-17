@@ -112,7 +112,7 @@ function armContext(tmp: string, rigName: string): LiveArmRunContext {
 
 async function withTmp<T>(fn: (tmp: string) => Promise<T>): Promise<T> {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "q0ygw18-boot-"));
-  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => { return; });
   try {
     return await fn(tmp);
   } finally {

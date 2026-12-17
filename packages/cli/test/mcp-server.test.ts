@@ -31,7 +31,7 @@ function mockClient(overrides?: {
 describe("MCP Server", () => {
   let mcpClient: Client;
   let daemonClient: DaemonClient;
-  let cleanup: () => Promise<void> = async () => {};
+  let cleanup: () => Promise<void> = () => Promise.resolve();
 
   async function setup(clientOverrides?: Parameters<typeof mockClient>[0]) {
     daemonClient = mockClient(clientOverrides);

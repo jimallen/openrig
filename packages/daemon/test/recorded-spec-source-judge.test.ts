@@ -66,7 +66,7 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
         openNoFollow: () => 42,
         fstat: () => { throw new Error("unexpected open"); },
         read: () => 0,
-        close: () => {},
+        close: () => { return; },
         pathIdentity: () => ({ dev: 1, ino: 1 }),
       };
       expect(readSpecSourceWith((p) => ({ kind: "read", value: p }), ops, "/spec/rig.yaml"))

@@ -58,7 +58,7 @@ it("startup selects the tracker and representation sources from the current sett
 it("fails admission closed and names the invalid reason in representation and notifier on a misconfigured OPENRIG_SEAT_TASKS_COMMAND env override (workspaces-8yqsc)", async () => {
   vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "not-json");
   vi.stubEnv("OPENRIG_SEAT_TASKS_PROMPT_MINUTES", "1");
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
   const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
   try {
     const { deps } = daemon;
@@ -101,7 +101,7 @@ it("fails admission closed and names the invalid reason in representation and no
 
 it("fails admission closed and names the invalid reason in representation and notifier on a hand-edited invalid config.json seat_tasks.command (workspaces-8yqsc)", async () => {
   const previous = fs.existsSync(DEFAULT_CONFIG_PATH) ? fs.readFileSync(DEFAULT_CONFIG_PATH, "utf8") : null;
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
   let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
   try {
     fs.mkdirSync(path.dirname(DEFAULT_CONFIG_PATH), { recursive: true, mode: 0o700 });
@@ -151,7 +151,7 @@ it("fails admission closed and names the invalid reason in representation and no
 
 it("fails admission closed and names the error when reading config.json throws in seatTasksCommand (workspaces-8yqsc N1)", async () => {
   const previous = fs.existsSync(DEFAULT_CONFIG_PATH) ? fs.readFileSync(DEFAULT_CONFIG_PATH, "utf8") : null;
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
   let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
   try {
     vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "");

@@ -72,7 +72,7 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
   const memoryFiles: TranscriptFiles = {
     exists: (p) => filesMap.has(p),
     stat: (p) => ({ size: Buffer.byteLength(filesMap.get(p) ?? "", "utf8"), mtimeMs: 1_000 }),
-    makeFolder: () => {},
+    makeFolder: () => { return; },
     append: (p, text) => { filesMap.set(p, (filesMap.get(p) ?? "") + text); },
     readText: (p) => filesMap.get(p) ?? "",
     write: (p, text) => { filesMap.set(p, text); },
