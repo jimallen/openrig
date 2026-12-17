@@ -8,7 +8,6 @@ import { NodeDeliveryLeaseScope } from "./node-delivery-lease-scope.js";
 import {
   SeatDeliveryGuard,
   selectGuardTarget,
-  type DeliveryLease,
   type DeliveryLeaseScope,
   type GuardPreference,
   type GuardTarget,
@@ -81,7 +80,7 @@ export function composeSeatDeliveryGuard(
   resolve: (target: string) => GuardTarget | null,
   resolveNode?: (id: NodeId) => GuardTarget | null,
   uniqueTerminal?: (id: NodeId, address: string) => boolean,
-  leaseScope: DeliveryLeaseScope<DeliveryLease> = new NodeDeliveryLeaseScope(),
+  leaseScope: DeliveryLeaseScope = new NodeDeliveryLeaseScope(),
 ): SeatDeliveryGuard {
   return new SeatDeliveryGuard(
     new SqliteSeatDeliveryGuardStorage(db),
