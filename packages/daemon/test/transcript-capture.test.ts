@@ -21,7 +21,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rotation.js";
+import { clearAllTranscriptRotationsForTest, getLastCaptureAt } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -62,11 +62,16 @@ describe("transcript capture boot recovery", () => {
   it("asks the injected target port and captures each returned target", async () => {
     const targets = { runningTranscriptCaptures: vi.fn(() => [{ rigName: "chosen", sessionName: mintSessionName("seat@chosen") }]) };
     const capture = vi.fn(() => Promise.resolve("captured\n"));
-    const count = await resumeRunningTranscriptCaptures(targets, tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true }));
+    const files = nodeTranscriptFiles();
+    const write = vi.spyOn(files, "write");
+    const store = new TranscriptStore({ processId: 4321, now: () => 1000, loopYield: nodeLoopYield, files, transcriptsRoot: tmpDir, enabled: true });
+    const count = await resumeRunningTranscriptCaptures(targets, tmuxStub({ capturePaneContent: capture }), store);
     await new Promise((resolve) => setImmediate(resolve));
     expect(targets.runningTranscriptCaptures).toHaveBeenCalledOnce();
     expect(count).toBe(1);
     expect(capture).toHaveBeenCalledWith("seat@chosen", 1000, { joinWrappedLines: true });
+    expect(write).toHaveBeenCalledWith(`${store.getTranscriptPath("chosen", "seat@chosen")}.tmp.4321`, "captured\n", 0o600);
+    expect(getLastCaptureAt("seat@chosen")).toBe(1000);
   });
 
   it("does not ask for targets without a terminal or with capture disabled", async () => {

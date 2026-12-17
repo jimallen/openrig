@@ -907,7 +907,7 @@ describe("NodeLauncher", () => {
     });
 
     it("forwards transcriptStore.loopYield into batched transcript rotation on launch", async () => {
-      const { clearAllTranscriptRotationsForTest } = await import("../src/domain/transcript-rotation.js");
+      const { clearAllTranscriptRotationsForTest, getLastCaptureAt } = await import("../src/domain/transcript-rotation.js");
       clearAllTranscriptRotationsForTest();
       const { rig } = seedRigWithNode();
       rigRepo.addNode(rig.id, mintLogicalId("dev2-impl"), { runtime: "claude-code" });
@@ -923,14 +923,18 @@ describe("NodeLauncher", () => {
           return { ok: true as const };
         },
       });
+      const capturedNames: string[] = [];
       const batchedTmux = Object.assign(baseTmux, {
         readsInCaptureBatch: () => true,
         capturePaneContent: () => Promise.resolve("single\n"),
-        capturePanesContent: (targets: readonly string[]) =>
-          Promise.resolve(new Map(targets.map((name) => [name, { text: `${name} output\n`, missing: false }]))),
+        capturePanesContent: (targets: readonly string[]) => {
+          capturedNames.push(...targets);
+          return Promise.resolve(new Map(targets.map((name) => [name, { text: `${name} output\n`, missing: false }])));
+        },
       });
 
       let yieldCalls = 0;
+      const writtenPaths: string[] = [];
       const filesMap: Map<string, string> = new Map();
       const memoryFiles = {
         exists: (p: string) => filesMap.has(p),
@@ -938,12 +942,12 @@ describe("NodeLauncher", () => {
         makeFolder: () => { return; },
         append: (p: string, text: string) => { filesMap.set(p, (filesMap.get(p) ?? "") + text); },
         readText: (p: string) => filesMap.get(p) ?? "",
-        write: (p: string, text: string) => { filesMap.set(p, text); },
+        write: (p: string, text: string) => { writtenPaths.push(p); filesMap.set(p, text); },
         rename: (from: string, to: string) => { filesMap.set(to, filesMap.get(from) ?? ""); filesMap.delete(from); },
         openRead: () => { throw new Error("unused"); },
       };
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
-      const transcriptStore = new TranscriptStore({ processId: process.pid, now: () => Date.now(),
+      const transcriptStore = new TranscriptStore({ processId: 4321, now: () => 1000,
         files: memoryFiles,
         transcriptsRoot: "/mem-transcripts",
         enabled: true,
@@ -963,7 +967,10 @@ describe("NodeLauncher", () => {
       ]);
       expect(r1.ok).toBe(true);
       expect(r2.ok).toBe(true);
-      await vi.waitFor(() => { expect(yieldCalls).toBeGreaterThanOrEqual(2); });
+      await vi.waitFor(() => { expect(yieldCalls).toBeGreaterThanOrEqual(2); expect(writtenPaths).toHaveLength(2); });
+      expect(writtenPaths.every((path) => path.endsWith(".tmp.4321"))).toBe(true);
+      expect(capturedNames).toHaveLength(2);
+      expect(capturedNames.every((name) => getLastCaptureAt(name) === 1000)).toBe(true);
       clearAllTranscriptRotationsForTest();
     });
 
