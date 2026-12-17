@@ -19,6 +19,7 @@ import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import { sessionName as mintSessionName, type SessionName } from "./session-name.js";
 import { isRuntime, programOfNative, type Runtime } from "./runtime.js";
+import type { Clock } from "./time-values.js";
 
 /**
  * OPR.0.3.4.3 — outcome of the no-launch reconcile (adopt a hand-resumed
@@ -130,6 +131,8 @@ interface SessionReconcilerDeps {
   agyStateStore?: {
     readConversationId(sessionName: string): { ok: true; conversationId: string } | { ok: false; reason: string };
   };
+  /** Wall clock for unresolved-pane identity verdicts at reconcile commit. */
+  clock: Clock;
 }
 
 /**
@@ -152,6 +155,7 @@ export class SessionReconciler {
   private resumeTokenCapturer: SessionReconcilerDeps["resumeTokenCapturer"] | null;
   private piRunnerStateStore: SessionReconcilerDeps["piRunnerStateStore"] | null;
   private agyStateStore: SessionReconcilerDeps["agyStateStore"] | null;
+  private readonly clock: Clock;
 
   constructor(deps: SessionReconcilerDeps) {
     this.storage = deps.storage;
@@ -168,6 +172,7 @@ export class SessionReconciler {
     this.resumeTokenCapturer = deps.resumeTokenCapturer ?? null;
     this.piRunnerStateStore = deps.piRunnerStateStore ?? null;
     this.agyStateStore = deps.agyStateStore ?? null;
+    this.clock = deps.clock;
   }
 
   /** The storage port this reconciler commits through, exposed for adapter-edge composition (workspaces-pocg.30 P3a). */
@@ -447,6 +452,7 @@ export class SessionReconciler {
                 sessionId: assignedSessionId,
                 sessionName,
                 observation: paneObservation,
+                clock: this.clock,
               })),
             }),
       };

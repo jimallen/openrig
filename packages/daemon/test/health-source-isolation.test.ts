@@ -8,8 +8,10 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { setContextValue } from "./helpers/context.js";
 import { must } from "./helpers/must.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const at = "2026-10-03T12:00:00.000Z";
+const clock = { now: () => parseInstant(at) };
 const working: HealthObservationSource = {
   name: "context", detectors: ["context.pressure"],
   read: () => [{ kind: "context-pressure", scope: { type: "seat", rigId: mintRigId("rig"), seatId: "seat" },
@@ -21,7 +23,7 @@ const working: HealthObservationSource = {
 };
 it("serves the remaining sources over HTTP and names a failed source without invented counts", async () => {
   const broken = { name: "checkpoints", read: () => { throw new Error("broken checkpoint JSON"); } };
-  const service = new HealthProjectionService([broken, working]);
+  const service = new HealthProjectionService([broken, working], undefined, undefined, clock);
   const app = new Hono();
   app.use("*", async (c, next) => { setContextValue(c, "healthProjection", service); await next(); });
   app.route("/", healthRoutes());
@@ -38,7 +40,7 @@ it("names the missing scope id when a source's finding has none (OF-78)", () => 
   const [finding] = working.read();
   const scope = JSON.parse('{"type":"instance"}') as NonNullable<typeof finding>["scope"];
   const malformed = { ...working, name: "telemetry", read: () => [must(finding), { ...must(finding), scope }] };
-  const result = new HealthProjectionService([malformed, working]).list();
+  const result = new HealthProjectionService([malformed, working], undefined, undefined, clock).list();
   expect(result.records).toHaveLength(1);
   expect(result.coverage).toEqual([{ source: "telemetry", status: "unavailable", partial: true,
     evaluatedAt: expect.any(String) as unknown, reason: "scope.instanceId must be a non-empty string" }]);
@@ -51,7 +53,7 @@ it.each([
   const [finding] = working.read();
   const scope = JSON.parse(scopeJson) as NonNullable<typeof finding>["scope"];
   const malformed = { ...working, name: "telemetry", read: () => [must(finding), { ...must(finding), scope }] };
-  const service = new HealthProjectionService([malformed, working]);
+  const service = new HealthProjectionService([malformed, working], undefined, undefined, clock);
   for (const query of [{}, { scopeType: "seat" as const }, { scopeType: "seat" as const, scopeId: "seat" }]) {
     const result = service.list(query);
     expect(result.records).toHaveLength(1);
@@ -61,7 +63,7 @@ it.each([
   }
 });
 it("isolates a coverage-read error and discards the failed source's records", () => {
-  const service = new HealthProjectionService([{ ...working, name: "broken-coverage", coverage: () => { throw new Error("coverage unavailable"); } }, working]);
+  const service = new HealthProjectionService([{ ...working, name: "broken-coverage", coverage: () => { throw new Error("coverage unavailable"); } }, working], undefined, undefined, clock);
   const result = service.list();
   expect(result.records).toHaveLength(1);
   expect(result.coverage?.[0]).toMatchObject({ source: "broken-coverage", status: "unavailable", reason: "coverage unavailable" });
@@ -74,7 +76,7 @@ it("never executes disabled context or checkpoint readers and clears prior failu
     version: "test",
     policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors },
     contextPressure: { warningPercent: 75, criticalPercent: 90 },
-  }));
+  }), undefined, clock);
   expect(service.list().coverage).toHaveLength(2);
   read.mockClear();
   disabledDetectors = sources.map(s => s.name);
@@ -83,6 +85,6 @@ it("never executes disabled context or checkpoint readers and clears prior failu
   expect(read).not.toHaveBeenCalled();
 });
 it("does not hide a global policy error as a successful source read", () => {
-  const service = new HealthProjectionService(working, () => { throw new Error("policy corrupted"); });
+  const service = new HealthProjectionService(working, () => { throw new Error("policy corrupted"); }, undefined, clock);
   expect(() => service.list()).toThrow("policy corrupted");
 });

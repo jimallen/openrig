@@ -23,6 +23,7 @@ const { SqliteRigEventLog } = await import("../dist/adapters/sqlite-rig-event-lo
 const { composeQueueRepository } = await import("../dist/adapters/sqlite-queue-ports.js");
 const { SqliteSelfHostIdentityRecords } = await import("../dist/adapters/sqlite-self-host-identity-records.js");
 const { parseInstant } = await import("../dist/domain/time-values.js");
+const { systemClock } = await import("../dist/adapters/system-clock.js");
 const { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } = await import("../dist/adapters/node-health-files.js");
 const { HealthPolicyStore } = await import("../dist/domain/health/health-policy.js");
 const { HealthCheckpointSource } = await import("../dist/domain/health/health-checkpoints.js");
@@ -35,20 +36,20 @@ const db = createDb(process.env.OPENRIG_DB);
 migrate(db, ALL_MIGRATIONS);
 new SqliteSelfHostIdentityRecords(db).mint("fixture-host", parseInstant("2026-09-05T00:00:00.000Z"));
 const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), systemClock);
 const evidenceFiles = nodeHealthEvidenceFiles({ files: [], folders: [] });
-const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), evidenceFiles, home, queue, policy);
+const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), evidenceFiles, home, queue, policy, () => systemClock.now());
 const delegatedPosture = () => ({ posture: "delegated", source: "binding", context: { rigId: "fixture", phase: { value: "planning", source: "fixture" }, sources: ["fixture"] },
   binding: { id: "rig:fixture", scope: "rig", setAt: "2026-09-05T00:00:00Z", evidence: "explicit isolated journey fixture" },
   reason: "Explicit delegated journey fixture", grantsAuthority: false });
-const projection = new HealthProjectionService(checkpoints, () => policy.read(), delegatedPosture);
+const projection = new HealthProjectionService(checkpoints, () => policy.read(), delegatedPosture, systemClock);
 let wakes = 0;
 queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
 const workspace = join(home, "workspace"); mkdirSync(workspace);
 writeFileSync(join(home, "outside.yaml"), "outside-authority-marker");
 symlinkSync(join(home, "outside.yaml"), join(workspace, "project.yaml"));
 writeFileSync(join(workspace, "SPEC.md"), "# Intent\nBuild a useful outcome; reserve judgment for the agent.\n");
-const diagnosis = new HealthDiagnosisService({ queue, projection, policy, authority: (finding) => healthAuthority(evidenceFiles, workspace, checkpoints, finding) });
+const diagnosis = new HealthDiagnosisService({ queue, projection, policy, clock: systemClock, authority: (finding) => healthAuthority(evidenceFiles, workspace, checkpoints, finding) });
 const app = new Hono();
 app.get("/healthz", (c) => c.json({ status: "ok", selfHostId: "fixture-host" }));
 app.use("*", async (c, next) => {

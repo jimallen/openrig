@@ -14,6 +14,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { probeSessionActivity } from "../src/domain/session-transport.js";
 import { probePresence, classifySessionLiveness } from "../src/domain/session-liveness.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
@@ -85,7 +86,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
     seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
     return { rigId: rig.id, nodeId: node.id };
   }
-  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
+  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host), clock: systemClock })
     .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
   const rowCount = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 

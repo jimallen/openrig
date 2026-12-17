@@ -15,7 +15,7 @@ export class HcUntestedVersionHealthSource implements HealthObservationSource {
   /** `coreVersion` is the version of the core the watch last connected to (HcCoreWatch's `connected` notice): null while none. */
   constructor(
     coreVersion: () => string | null,
-    clock: () => Date = () => new Date(),
+    clock: () => Date,
   ) {
     this.coreVersion = coreVersion;
     this.clock = clock;

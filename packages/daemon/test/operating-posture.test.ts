@@ -38,6 +38,8 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { instantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import type { Instant } from "../src/domain/time-values.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -210,10 +212,11 @@ async function diagnosisSetup() {
     source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), ts: now as Instant, state: "in-progress", actorSession: "owner@demo", identityProvenance: null }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
   });
   const observations = [observation("alpha"), observation("beta"), observation("unlinked")];
-  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(t.home));
+  const clock = { now: () => instantOf(new Date(now)) };
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(t.home), clock);
   const p = policy.read().policy; policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@demo", cooldownSeconds: 60 } }, "isolated-operator");
-  const projection = new HealthProjectionService({ read: () => observations }, () => policy.read(), r => t.service.forHealth(r));
-  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy, now: () => now, authority: () => [] });
+  const projection = new HealthProjectionService({ read: () => observations }, () => policy.read(), r => t.service.forHealth(r), clock);
+  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy, clock, authority: () => [] });
   t.app.use("/api/health/*", async (c, next) => { c.set("healthProjection", projection); await next(); });
   t.app.route("/api/health", healthRoutes());
   return { ...t, observations, policy, projection, diagnosis, tick: () => { now = "2026-09-09T22:02:00Z"; } };
@@ -265,10 +268,11 @@ it("discovers simultaneous catalog projects through the automatic source and sup
   for (const id of ["alpha", "beta", "unlinked"]) for (let n = 0; n < 22; n++) {
     t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,'in-progress','owner@demo')").run(id, now);
   }
+  const clock = { now: () => instantOf(new Date(now)) };
   const source = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), () => now, undefined, { reader: t.service, instanceId: t.home });
-  const projection = new HealthProjectionService(source, () => t.policy.read(), r => t.service.forHealth(r));
-  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy);
-  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: r => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, checkpoints, r) });
+  const projection = new HealthProjectionService(source, () => t.policy.read(), r => t.service.forHealth(r), clock);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => now);
+  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock, authority: r => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, checkpoints, r) });
   expect(projection.list().records.map(r => r.operatingPosture?.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const result = await diagnosis.evaluate("system:health", true);
   expect(result.actions.filter(a => a.action === "create")).toHaveLength(1);
@@ -298,7 +302,7 @@ it("rechecks posture after notification readiness I/O and refuses an intervening
   const id = must((await t.diagnosis.evaluate("system:health", true)).actions.find(a => a.action === "create")).qitemId;
   t.diagnosis.dispose(id, "owner@demo", { verdict: "established pathology", causalStart: null, steering: "Inspect the scoped work", uncertainty: "Isolated fixture only", evidenceRefs: ["fixture"] });
   const readiness = vi.fn(async () => { await t.put("human-led", "project", "beta"); return { ready: true, reason: "isolated fixture" }; });
-  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, authority: () => [], humanReadiness: readiness });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, clock: systemClock, authority: () => [], humanReadiness: readiness });
   await expect(service.notify(id, "owner@demo")).rejects.toThrow("posture_changed_or_unknown");
   expect(readiness).toHaveBeenCalledOnce();
   expect(t.queue.list({ tag: "health-human", limit: 100 })).toEqual([]);

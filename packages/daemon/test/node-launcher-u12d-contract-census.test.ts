@@ -48,6 +48,7 @@ import type { Binding, Session } from "../src/domain/types.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { must } from "./helpers/must.js";
@@ -334,6 +335,7 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
       host: fixedHostEnvironment(),
       credentialFiles: TMP_CREDENTIAL_FILES,
       cwdFs: nodeCwdFs,
+      clock: systemClock,
     });
 
     return {
@@ -454,6 +456,7 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
           sessionId,
           sessionName: fx.sessionName,
           observation: { ok: false, code: "pane_missing", detail: "no panes observed" },
+          clock: systemClock,
         })),
       }),
     });
@@ -573,6 +576,7 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
           sessionId,
           sessionName: fx.sessionName,
           observation: { ok: false, code: "pane_missing", detail: "no panes observed" },
+          clock: systemClock,
         })),
       }),
     })).toThrow("abort_launch_event");

@@ -26,7 +26,7 @@ import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const NOW = new Date("2026-11-02T12:30:00.000Z");
@@ -68,7 +68,7 @@ let source: SeatLostHealthSource;
 /** The same source across reads, as the daemon holds it: an episode is remembered between them. */
 function records(options: { disabled?: string[] } = {}) {
   const policy = { version: "t", policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors: options.disabled ?? [] }, contextPressure: { warningPercent: 95, criticalPercent: 99 } };
-  return new HealthProjectionService([source], () => policy).records();
+  return new HealthProjectionService([source], () => policy, undefined, { now: () => instantOf(NOW) }).records();
 }
 
 beforeEach(() => {

@@ -3,6 +3,7 @@ import type { HealthProjectionService, HealthSourceCoverage } from "./health-det
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { HEALTH_RECORD_SCHEMA, type HealthRecord, type CeremonyProgressAssessment } from "./health-projection.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { Clock } from "../time-values.js";
 
 export const DIAGNOSIS_VERDICTS = ["false positive", "early real condition", "established pathology", "insufficient evidence", "resolved"] as const;
 export interface HealthDisposition {
@@ -44,7 +45,7 @@ const correctionGuidance = "Inspect current selected context and its provenance,
 export class HealthDiagnosisService {
   private readonly deps: {
     queue: QueueRepository; projection: HealthProjectionService; policy: HealthPolicyStore;
-    now?: () => string; authority: (record: HealthRecord) => AuthorityReference[];
+    clock: Clock; authority: (record: HealthRecord) => AuthorityReference[];
     resolveEvidence?: (path: string, finding: HealthRecord) => AuthorityReference;
     humanReadiness?: (address: string) => Promise<{ ready: boolean; reason: string }>;
   };
@@ -62,13 +63,13 @@ export class HealthDiagnosisService {
   async stop(): Promise<void> { clearInterval(this.timer); this.timer = undefined; await this.pending; }
   constructor(deps: {
     queue: QueueRepository; projection: HealthProjectionService; policy: HealthPolicyStore;
-    now?: () => string; authority: (record: HealthRecord) => AuthorityReference[];
+    clock: Clock; authority: (record: HealthRecord) => AuthorityReference[];
     resolveEvidence?: (path: string, finding: HealthRecord) => AuthorityReference;
     humanReadiness?: (address: string) => Promise<{ ready: boolean; reason: string }>;
   }) {
     this.deps = deps;
   }
-  private now(): string { return this.deps.now?.() ?? new Date().toISOString(); }
+  private now(): string { return this.deps.clock.now(); }
   private id(findingId: string): QitemId { return mintQitemId(`qitem-health-diagnosis-${findingId}`); }
   private humanId(findingId: string): QitemId { return mintQitemId(`qitem-health-human-${findingId}`); }
   private owns(row: QueueItem): boolean {

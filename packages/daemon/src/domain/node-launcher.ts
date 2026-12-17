@@ -26,6 +26,7 @@ import { getSeatCwdFault, seatCwdUnusableMessage, type CwdFs } from "./cwd-resol
 import { recreateProjectRigWorkspace, type ProjectRigFiles } from "./project-rig.js";
 
 import type { Session, Binding, BindingFields } from "./types.js";
+import type { Clock } from "./time-values.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
@@ -133,6 +134,8 @@ interface NodeLauncherDeps {
   /** workspaces-o9o.50: the git worktree shim's file port. Absent: the seat gets no shim on PATH and nothing is written
    *  (most unit tests). The daemon wires src/adapters/node-shim-files.ts at startup. */
   shimFiles?: ShimFiles | undefined;
+  /** Wall clock for unresolved-pane identity verdicts at launch commit. */
+  clock: Clock;
 }
 
 export class NodeLauncher {
@@ -157,9 +160,11 @@ export class NodeLauncher {
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
 
   private readonly workspaceRepository: WorkspaceRepository;
+  private readonly clock: Clock;
 
   constructor(deps: NodeLauncherDeps) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
+    this.clock = deps.clock;
     this.host = deps.host;
     this.storage = deps.storage;
     this.rigRepo = deps.rigRepo;
@@ -464,6 +469,7 @@ export class NodeLauncher {
                     sessionId,
                     sessionName,
                     observation: paneObservation,
+                    clock: this.clock,
                   })),
                 }),
               }

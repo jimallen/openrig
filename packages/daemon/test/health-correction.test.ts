@@ -30,6 +30,8 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { parseInstant } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(f => { f(); }); });
@@ -49,11 +51,11 @@ async function setup() {
   const now = new Date().toISOString(); db.prepare("UPDATE queue_transitions SET ts = ?").run(now);
   for (let i = 0; i < 23; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('plan',?,'in-progress',?)").run(now, i % 2 ? "system:watchdog" : "owner@rig");
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
-  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), { now: () => parseInstant(now) });
   const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now, home);
   const passive = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, new SqliteCeremonyEvidence(db), () => now, checkpoints, { reader: posture, instanceId: "fixture" });
-  const projection = new HealthProjectionService(passive, () => policy.read(), r => posture.forHealth(r));
-  const service = new HealthDiagnosisService({ queue, projection, policy, now: () => now,
+  const projection = new HealthProjectionService(passive, () => policy.read(), r => posture.forHealth(r), { now: () => parseInstant(now) });
+  const service = new HealthDiagnosisService({ queue, projection, policy, clock: { now: () => parseInstant(now) },
     authority: r => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, checkpoints, r), resolveEvidence: path => readHealthArtifact(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, path) });
   const admit = async () => {
     modes.setBinding("project", "demo", "delegated", { ...RECOMMENDED_MODE_DEFAULTS.delegated, scope: "project", expiry_or_stale_rule: "none", evidence_citation: "isolated explicit choice" });
@@ -70,7 +72,7 @@ it("reads selected project planning without inventing a mission or interrupting 
   expect(t.posture.resolve({ qitemId: "plan" }).context?.missionId).toBeUndefined();
   const finding = must(t.projection.records()[0]);
   expect(finding.ceremony?.context).toContainEqual(expect.objectContaining({ path: join(t.home, "PREFLIGHT.md") + "#current", state: "available", selectedBy: join(t.home, "project.yaml") + "#install.context" }));
-  expect(healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy), finding)).toContainEqual(expect.objectContaining({ content: "## Current\nNormal interactive planning is not pathology.\n" }));
+  expect(healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => systemClock.now()), finding)).toContainEqual(expect.objectContaining({ content: "## Current\nNormal interactive planning is not pathology.\n" }));
   expect((await t.service.evaluate("owner@rig", false)).actions).toEqual([]);
   expect(t.sends).toEqual([]); expect(t.db.prepare("SELECT total_changes() n").get()).toEqual(before);
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at,bound_rig,lifecycle_binding_json) VALUES('planning','fixture','1','owner@rig',?,'rig',?)")

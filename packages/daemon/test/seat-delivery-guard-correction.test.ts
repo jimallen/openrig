@@ -26,6 +26,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -49,7 +50,7 @@ function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (comm
   tmux.probeSession = () => Promise.resolve({ state: "present" });
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
-  const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, storage: new SqliteSessionReconcilerStorage(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
+  const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, storage: new SqliteSessionReconcilerStorage(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), clock: systemClock });
   const teardown = new RigTeardownOrchestrator({ platform: process.platform, ...deps, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, composedRigRepo), snapshotCapture: stubOf<SnapshotCapture>({ captureSnapshot: () => stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "private" }) }) });
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => { await Promise.resolve(); } });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };

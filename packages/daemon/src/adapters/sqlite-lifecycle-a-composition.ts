@@ -20,11 +20,12 @@ import { SqliteStartupContextWriter } from "./sqlite-startup-context.js";
 import { SqliteStartupFailureRecorder } from "./sqlite-startup-failure-recorder.js";
 import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { systemClock } from "./system-clock.js";
 
 type NodeLauncherDomainDeps = ConstructorParameters<typeof NodeLauncher>[0];
 type StartupOrchestratorDomainDeps = ConstructorParameters<typeof StartupOrchestrator>[0];
 
-type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "codexSeatHomeFs" | "cwdFs" | "projectRigFiles"> & {
+type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "codexSeatHomeFs" | "cwdFs" | "projectRigFiles" | "clock"> & {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
@@ -33,6 +34,7 @@ type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "co
   codexSeatHomeFs?: NodeLauncherDomainDeps["codexSeatHomeFs"];
   cwdFs?: NodeLauncherDomainDeps["cwdFs"];
   projectRigFiles?: NodeLauncherDomainDeps["projectRigFiles"];
+  clock?: NodeLauncherDomainDeps["clock"];
 };
 export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext" | "sessionTransport" | "startupFailureRecorder"> {
   db: Database.Database;
@@ -52,7 +54,7 @@ export type ComposedNodeLauncher = NodeLauncher & {
 
 /** Bind a launcher to the repository used by its SQLite transaction, enforcing all 5 same-connection guards in refusal order. */
 export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLauncherDeps): ComposedNodeLauncher {
-  const { db, sessionRegistry, sessionRecords, seatWriter, personaLaunchWriter, codexSeatHomeFs, cwdFs, projectRigFiles, ...domainDeps } = deps;
+  const { db, sessionRegistry, sessionRecords, seatWriter, personaLaunchWriter, codexSeatHomeFs, cwdFs, projectRigFiles, clock, ...domainDeps } = deps;
   if (personaLaunchWriter && !sqliteConnectionOf(personaLaunchWriter).sharesConnectionWith(db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("NodeLauncher: rigRepo must share the same db handle");
   if (!sqliteConnectionOf(sessionRegistry.sessionRecords).sharesConnectionWith(db)) throw new Error("NodeLauncher: sessionRegistry must share the same db handle");
@@ -65,7 +67,7 @@ export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLaunch
     personaLaunchWriter,
   });
   return Object.assign(
-    new NodeLauncher({ ...domainDeps, rigRepo: rig.repository, storage, codexSeatHomeFs: codexSeatHomeFs ?? nodeCodexSeatHomeFs, cwdFs: cwdFs ?? nodeCwdFs, projectRigFiles: projectRigFiles ?? nodeProjectRigFiles, host: deps.host, workspaceRepository: deps.workspaceRepository, codexConfigWritePolicy: deps.codexConfigWritePolicy, launchGenerations: deps.launchGenerations, claudeHomeRead: deps.claudeHomeRead }),
+    new NodeLauncher({ ...domainDeps, rigRepo: rig.repository, storage, codexSeatHomeFs: codexSeatHomeFs ?? nodeCodexSeatHomeFs, cwdFs: cwdFs ?? nodeCwdFs, projectRigFiles: projectRigFiles ?? nodeProjectRigFiles, host: deps.host, workspaceRepository: deps.workspaceRepository, codexConfigWritePolicy: deps.codexConfigWritePolicy, launchGenerations: deps.launchGenerations, claudeHomeRead: deps.claudeHomeRead, clock: clock ?? systemClock }),
     {
       sharesConnectionWith(handle: unknown): boolean {
         return handle === db;

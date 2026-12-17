@@ -32,7 +32,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import type { Instant } from "../src/domain/time-values.js";
+import { parseInstant, type Instant } from "../src/domain/time-values.js";
 import { healthDiagnosisRoutes } from "../src/routes/health-diagnosis.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { createStuckSweepStatus, runStuckSweep, STUCK_SWEEP_FINDING_TAG } from "../src/domain/queue/queue-stuck-sweep.js";
@@ -702,7 +702,8 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     tempDirs.push(home);
 
     let now = "2026-12-08T18:00:00.000Z";
-    const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+    const clock = { now: () => parseInstant(now) };
+    const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), clock);
     const currentPolicy = policy.read().policy;
     policy.apply(
       { ...currentPolicy, diagnosis: { ...currentPolicy.diagnosis, enabled: true, owner: "build-impl@openrig", cooldownSeconds: 60 } },
@@ -740,12 +741,12 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
       ),
     });
 
-    const projection = new HealthProjectionService({ read: () => [makeObservation(now)] }, () => policy.read(), delegatedPostureFixture);
+    const projection = new HealthProjectionService({ read: () => [makeObservation(now)] }, () => policy.read(), delegatedPostureFixture, clock);
     const service = new HealthDiagnosisService({
       queue,
       projection,
       policy,
-      now: () => now,
+      clock,
       authority: () => [{ path: "project/SPEC.md", state: "unavailable" as const }],
     });
 

@@ -20,6 +20,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "../src/adapters/tmux.js";
@@ -86,7 +87,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const rig = rigRepo.createRig("hc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
-    const reconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
+    const reconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: host, host: hostOfAdapter(host), clock: systemClock });
     const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     return { rigId: rig.id, nodeId: node.id };

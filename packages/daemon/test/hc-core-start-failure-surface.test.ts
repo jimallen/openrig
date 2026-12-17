@@ -118,6 +118,6 @@ describe("the daemon wires the failure into `rig health` (startup.ts is read: cr
     expect(startup).toMatch(/connectHcCore\(\{[^\n]*onCoreStartFailure: \(why\) => \{ hcCoreStartFailure = why; \}/);
   });
   it("hands the health source the stored cause as its third argument", () => {
-    expect(startup).toContain("new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, undefined, () => hcCoreStartFailure)");
+    expect(startup).toContain("new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, () => new Date(systemClock.now()), () => hcCoreStartFailure)");
   });
 });

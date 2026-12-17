@@ -25,7 +25,7 @@ import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAI
 import type { QitemId } from "../qitem-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
-import { timeTextOf } from "../time-values.js";
+import { timeTextOf, type Clock } from "../time-values.js";
 
 const CONTEXT_PRESSURE_PERCENT = 95;
 const CONTEXT_CRITICAL_PERCENT = 99;
@@ -209,13 +209,15 @@ export class HealthProjectionService {
   private readonly source: HealthObservationSource | readonly HealthObservationSource[];
   private readonly policy: (() => EffectiveHealthPolicy) | undefined;
   private readonly operatingPosture: ((record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>) | undefined;
+  private readonly clock: Clock;
   private lastCoverage: HealthSourceCoverage[] = [];
 
-  constructor(source: HealthObservationSource | readonly HealthObservationSource[], policy?: () => EffectiveHealthPolicy,
-    operatingPosture?: (record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>) {
+  constructor(source: HealthObservationSource | readonly HealthObservationSource[], policy: (() => EffectiveHealthPolicy) | undefined,
+    operatingPosture: ((record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>) | undefined, clock: Clock) {
     this.source = source;
     this.policy = policy;
     this.operatingPosture = operatingPosture;
+    this.clock = clock;
   }
 
   records(): HealthRecord[] {
@@ -240,7 +242,7 @@ export class HealthProjectionService {
       } catch (error) {
         // Discard this source's incomplete read and any earlier census. A limit or
         // genuine failure remains named; it is never fabricated as a zero count.
-        this.lastCoverage.push({ source: source.name ?? "health-source", evaluatedAt: new Date().toISOString(),
+        this.lastCoverage.push({ source: source.name ?? "health-source", evaluatedAt: this.clock.now(),
           status: "unavailable", partial: true, reason: error instanceof Error ? error.message : String(error) });
       }
     }
@@ -292,7 +294,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
     sessionRecords: SessionRecords;
     contextUsageStore: ContextUsageStore;
     resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
-    now?: () => Date;
+    now: () => Date;
   };
   readonly name = "live-context";
   readonly detectors: string[] = ["context.pressure"];
@@ -302,13 +304,13 @@ export class LiveContextHealthSource implements HealthObservationSource {
     sessionRecords: SessionRecords;
     contextUsageStore: ContextUsageStore;
     resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
-    now?: () => Date;
+    now: () => Date;
   }) {
     this.deps = deps;
   }
 
   read(): HealthDetectorObservation[] {
-    const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();
+    const evaluatedAt = this.deps.now().toISOString();
     const startedAt = new Date(Date.parse(evaluatedAt) - LIVE_CONTEXT_RETENTION_SECONDS * 1000).toISOString();
     const observations: HealthDetectorObservation[] = [];
     const contextPressurePolicy = this.deps.resolveContextPressurePolicy?.() ?? {

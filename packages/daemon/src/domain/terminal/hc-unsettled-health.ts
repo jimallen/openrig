@@ -27,7 +27,7 @@ export class HcUnsettledHealthSource implements HealthObservationSource {
   readonly name = "hc-unsettled-sends";
   constructor(
     listUnsettled: () => HcUnsettledRow[],
-    clock: () => Date = () => new Date(),
+    clock: () => Date,
   ) {
     this.listUnsettled = listUnsettled;
     this.clock = clock;

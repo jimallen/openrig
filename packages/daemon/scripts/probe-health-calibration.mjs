@@ -60,13 +60,14 @@ for (const test of replay.cases) {
   }
   mkdirSync(join(workspace, 'censuses')); writeFileSync(join(workspace, 'censuses', `${test.name}.json`), JSON.stringify(test.census));
   let now = test.checkpoint.observedAt;
-  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const clock = { now: () => now };
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), clock);
   const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'owner@fixture', cooldownSeconds: 60 } }, 'author@fixture');
   const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now);
-  const projection = new HealthProjectionService(checkpoints, () => policy.read());
+  const projection = new HealthProjectionService(checkpoints, () => policy.read(), undefined, clock);
   let wakes = 0; queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
-  const diagnosis = new HealthDiagnosisService({ queue, projection, policy, now: () => now, authority: (f) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, f) });
+  const diagnosis = new HealthDiagnosisService({ queue, projection, policy, clock, authority: (f) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, f) });
   const app = new Hono(); app.get('/healthz', (c) => c.json({ status: 'ok' }));
   app.use('*', async (c, next) => { c.set('healthProjection', projection); c.set('healthPolicy', policy); c.set('healthCheckpoints', checkpoints); c.set('healthDiagnosis', diagnosis); await next(); });
   app.route('/api/health', healthRoutes()); app.route('/api/health-diagnosis', healthDiagnosisRoutes());
