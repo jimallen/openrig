@@ -53,7 +53,6 @@ import { startupTextId, messageId, type MessageId } from "./seat-messaging/ports
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import { instantOf } from "./time-values.js";
 import { captureLaunchOutput } from "./terminal/ports.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
@@ -225,6 +224,7 @@ export type StartupResult = { warnings?: string[] } & (
 export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, "hasSession">;
 
 interface StartupOrchestratorDeps {
+  clock: import("./time-values.js").Clock;
   monotonicClock: import("./monotonic-clock.js").MonotonicClock;
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter | undefined;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence | undefined;
@@ -255,8 +255,6 @@ interface StartupOrchestratorDeps {
   readinessWarning?: ReadinessWarningSink | undefined;
   /** Process observation for a Claude resume launch's own record of its process (#1077). */
   listProcesses?: NativeProcessLister | undefined;
-  /** Wall clock for the guarded-send memo (R5); tests inject it. */
-  now?: () => number;
   /** workspaces-sgoa: whether a seat's launch line is still pending in its shell (the host implements it). Absent: never told. */
   launchLines?: LaunchLineObservation | undefined;
   /** How long one text may take to reach the seat's gate (tests shorten it). */
@@ -287,6 +285,7 @@ interface StartupOrchestratorDeps {
  */
 export class StartupOrchestrator {
   private readonly monotonicClock: import("./monotonic-clock.js").MonotonicClock;
+  private readonly clock: import("./time-values.js").Clock;
   private readonly personaLaunchWriter: StartupOrchestratorDeps["personaLaunchWriter"];
   private readonly personaDeliveryEvidence: StartupOrchestratorDeps["personaDeliveryEvidence"];
   private readonly startupContext: StartupContextWriter;
@@ -305,12 +304,12 @@ export class StartupOrchestrator {
   private readinessSettings: SettingsReader;
   private readinessWarning: ReadinessWarningSink | undefined;
   private listProcesses: NativeProcessLister | undefined;
-  private now: () => number;
   private readonly launchLines: LaunchLineObservation | undefined;
   private startupTextWaitMs: number;
   private readonly activityStore: SeatActivityReadPort | undefined;
 
   constructor(deps: StartupOrchestratorDeps) {
+    this.clock = deps.clock;
     this.monotonicClock = deps.monotonicClock;
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
@@ -328,7 +327,6 @@ export class StartupOrchestrator {
     this.readinessSettings = deps.readinessSettings ?? DEFAULT_SETTINGS;
     this.readinessWarning = deps.readinessWarning;
     this.listProcesses = deps.listProcesses;
-    this.now = deps.now ?? Date.now;
     this.launchLines = deps.launchLines;
     this.startupTextWaitMs = deps.startupTextWaitMs ?? STARTUP_TEXT_WAIT_MS;
     this.appliedLaunchStore = deps.launchObservations;
@@ -918,7 +916,7 @@ export class StartupOrchestrator {
     }
 
     // 8. Mark ready
-    const readyWritten = seatWriteAllowsEvent(this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()) }), "change");
+    const readyWritten = seatWriteAllowsEvent(this.seatWriter.markStartup(seat, "ready", { completedAt: this.clock.now() }), "change");
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
@@ -1012,7 +1010,7 @@ export class StartupOrchestrator {
   /** Is the resumed runtime still in this pane? See paneForegroundState. `memo` lives on one startup's deliveries (R5). */
   private foregroundState(binding: NodeBinding, runtime: NativeRuntime, memo?: PresentMemo): Promise<PaneForegroundState> {
     return paneForegroundState(runtime, { session: binding.tmuxSession, pane: registeredPaneOf(binding), tmux: this.tmuxAdapter,
-      listProcesses: this.listProcesses, ...(memo ? { memo, now: this.now } : {}) });
+      listProcesses: this.listProcesses, ...(memo ? { memo, now: () => this.monotonicClock.nowMs() } : {}) });
   }
 
   /** The last non-empty lines of the pane, for a failure that should quote what the runtime itself said. Redacted: the

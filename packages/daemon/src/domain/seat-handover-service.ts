@@ -6,7 +6,6 @@ import type { SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitionStartupFiles, type DeliveredRoleEvidence } from "./startup-role-delivery.js";
 import { adapterStartupContent, type ResolvedStartupFile, type StartupDeliveryResult } from "./runtime-adapter.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
-import { instantOf } from "./time-values.js";
 import { observeSolePane, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
 import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, type HandoverSeat, type HandoverSourceOutcome, type SeatHandoverFacts, type SeatHandoverTransitions, type SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
@@ -144,6 +143,7 @@ export type SeatHandoverResult =
 export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
 
 interface SeatHandoverServiceDeps {
+  clock: import("./time-values.js").Clock;
   statusService: Pick<SeatStatusService, "getStatus">;
   planner: Pick<SeatHandoverPlanner, "plan">;
   /** The seat inventory (U12d-3a): the seat status the planner and the service read. */
@@ -177,7 +177,6 @@ interface SeatHandoverServiceDeps {
   replacementChecks?: OccupantReplacementChecks;
   /** Passed to the default successor launcher: what is wrong with the seat folder it would hand tmux (tests inject a fake). */
   seatCwdFault?: (cwd: string) => import("./cwd-resolution.js").SeatCwdFault | null;
-  now?: () => Date;
   /** OpenRig identity/activity env stamped onto a created successor session,
    *  mirroring the launch identity env. Defaults to {} (the three core identity
    *  vars are always derived internally). */
@@ -297,7 +296,7 @@ export class SeatHandoverService {
   /** Injectable sleep (tests): also carries the shared paste-then-submit settle in deliverRestorePacket. */
   private sleep: (ms: number) => Promise<void>;
   private packetWaitMs: number;
-  private now: () => Date;
+  private readonly clock: import("./time-values.js").Clock;
   private runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
   private readonly startupRecords: SeatStartupRecords | undefined;
   private readonly rigNames: StartupRigNames | undefined;
@@ -307,6 +306,7 @@ export class SeatHandoverService {
   private readonly readStartupFile: ((file: ResolvedStartupFile) => string) | undefined;
 
   constructor(deps: SeatHandoverServiceDeps) {
+    this.clock = deps.clock;
     ({ facts: this.facts, transitions: this.transitions } = deps.persistence);
     this.rigRepo = deps.rigRepo;
     this.launchGenerations = deps.launchGenerations;
@@ -323,7 +323,6 @@ export class SeatHandoverService {
     this.rebuildArtifactExists = deps.rebuildArtifactExists ?? (() => false);
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.packetWaitMs = deps.packetWaitMs ?? HANDOVER_PACKET_WAIT_MS;
-    this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
     this.startupRecords = deps.startupRecords;
     this.rigNames = deps.rigNames;
@@ -352,7 +351,7 @@ export class SeatHandoverService {
       ...(deps.claudeHomeRead ? { claudeHomeRead: deps.claudeHomeRead } : {}),
       credentialFiles: deps.credentialFiles,
       ...(deps.codexSeatHomeFs ? { codexSeatHomeFs: deps.codexSeatHomeFs } : {}),
-      clock: { now: () => instantOf(this.now()) },
+      clock: this.clock,
       ...(deps.shimFiles ? { shimFiles: deps.shimFiles } : {}),
     });
     this.captureDeps = {
@@ -898,7 +897,7 @@ export class SeatHandoverService {
       const binding = decideFailedHandoverBinding({ hostKind: this.host.hostKind(), sessionName: seat.sessionName, observedPane: observed.ok ? observed.pane : null });
       const { event } = this.transitions.recordHandoverFailure({
         rigId: seat.status.rig_id, logicalId: seat.status.logical_id, nodeId: seat.node.id, sessionName: seat.sessionName,
-        code: failure.code, message: failure.message, reason: seat.reason, operator: seat.operator, binding, failedAt: instantOf(this.now()),
+        code: failure.code, message: failure.message, reason: seat.reason, operator: seat.operator, binding, failedAt: this.clock.now(),
       });
       this.eventBus.notifySubscribers(event);
       console.error(`[openrig] handover of ${where} failed after its process was replaced (${failure.code}): ${failure.message}. `
@@ -1163,7 +1162,7 @@ export class SeatHandoverService {
   ): Promise<{ ok: true } | { ok: false; message: string }> {
     const lines = [
       `# Seat rebuild handover — ${info.seatRef}`,
-      `You are a REBUILT successor for this seat (reason: ${info.reason}, at ${this.now().toISOString()}). Your predecessor session was ${info.departingSession}; its live context was deliberately NOT carried. Prime yourself from the durable artifacts below, highest trust first.`,
+      `You are a REBUILT successor for this seat (reason: ${info.reason}, at ${this.clock.now()}). Your predecessor session was ${info.departingSession}; its live context was deliberately NOT carried. Prime yourself from the durable artifacts below, highest trust first.`,
     ];
     if (info.primedArtifacts.length > 0) {
       lines.push("", "Priming artifacts (read each, in order):");
@@ -1199,7 +1198,7 @@ export class SeatHandoverService {
       authoredRecapAbsentReason?: string;
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> {
-    const packet = buildRestorePacket({ ...info, handoverAt: this.now().toISOString() });
+    const packet = buildRestorePacket({ ...info, handoverAt: this.clock.now() });
     return this.deliverPacket(successorSession, inertPacketText(packet), "restore", occupants);
   }
 
@@ -1521,7 +1520,7 @@ export class SeatHandoverService {
       sourceOutcome?: SeatHandoverMutationResult["sourceOutcome"];
     codeMode?: boolean;
   }): SeatHandoverResult {
-    const handoverAt = instantOf(this.now());
+    const handoverAt = this.clock.now();
     // The core decides the commit (binding, origin, continuity, token); the transition adapter only writes it. A refusal writes nothing.
     const decided = decideHandoverCommit({
       hostKind: this.host.hostKind(), discovered: input.discovered, sourceMode: input.reportedSource.mode,

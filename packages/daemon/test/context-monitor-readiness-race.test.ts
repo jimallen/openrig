@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -138,7 +139,7 @@ describe("ContextMonitor readiness ownership", () => {
       plan: { runtime: "claude-code", cwd: home, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [{ type: "send_text", value: "fixture role", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }],
     };
-    const orchestrator = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux, sleep: () => Promise.resolve() });
+    const orchestrator = composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux, sleep: () => Promise.resolve() });
     project.mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "projection unavailable" }] });
     expect((await orchestrator.startNode(input)).startupStatus).toBe("failed");
     expect(sendText).not.toHaveBeenCalled();

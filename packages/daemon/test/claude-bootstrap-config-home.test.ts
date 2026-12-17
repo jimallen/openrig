@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository, type ComposedRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -199,7 +200,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const registry = fakeSessionRegistry(f.db, statuses);
     const eventBus = fakeEventBus(f.db);
     f.adapter.checkReady = () => Promise.resolve({ ready: true });
-    const orchestrator = composeStartupOrchestrator(fakeRigRepo(f.db), { monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: fakeSeatWriter(f.db, registry, statuses), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: fakeSessionRecords(f.db, statuses), eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = composeStartupOrchestrator(fakeRigRepo(f.db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: fakeSeatWriter(f.db, registry, statuses), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: fakeSessionRecords(f.db, statuses), eventBus, tmuxAdapter: f.tmux });
     const binding = { ...f.binding };
     delete (binding as Partial<NodeBinding>).cwd;
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
@@ -241,7 +242,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const eventBus = fakeEventBus(f.db);
     f.adapter.checkReady = () => Promise.resolve({ ready: true });
     const launchSpy = vi.spyOn(f.adapter, "launchHarness");
-    const orchestrator = composeStartupOrchestrator(fakeRigRepo(f.db), { monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: fakeSeatWriter(f.db, registry, statuses), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: fakeSessionRecords(f.db, statuses), eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = composeStartupOrchestrator(fakeRigRepo(f.db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: fakeSeatWriter(f.db, registry, statuses), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: fakeSessionRecords(f.db, statuses), eventBus, tmuxAdapter: f.tmux });
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
       binding: f.binding, adapter: f.adapter,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },

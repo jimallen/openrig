@@ -1,5 +1,6 @@
 import { composeNodeLauncher } from "../../daemon/src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRestoreOrchestrator } from "../../daemon/src/adapters/sqlite-restore-composition.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { SqliteSeatReader } from "../../daemon/src/adapters/sqlite-seat-reader.js";
 import { SqliteAppliedLaunchObservations } from "../../daemon/src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "../../daemon/test/helpers/seat-history.js";
@@ -94,7 +95,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       sendText, sendKeys,
     });
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db), eventBus, tmuxAdapter: tmux, db });
-    const restore = composeRestoreOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+    const restore = composeRestoreOrchestrator({ clock: systemClock, launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { canResume: () => false, resume: () => { throw new Error("no launch"); } },
       codexResume: { canResume: () => false, resume: () => { throw new Error("no launch"); } }, listProcesses,

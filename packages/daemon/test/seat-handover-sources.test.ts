@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -134,7 +135,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       discoveryRepo,
       eventBus,
       tmuxAdapter: tmux(),
-      now: () => new Date("2026-04-24T18:30:00.000Z"),
+      clock: { now: () => instantOf(new Date("2026-04-24T18:30:00.000Z")) },
       newSuccessorId: () => "01SUCCID0",
       seatCwdFault: () => null, // the fixtures' seat folders are fake paths; the folder check has its own rows
       runtimeAdapters: { codex: codexAdapter() },

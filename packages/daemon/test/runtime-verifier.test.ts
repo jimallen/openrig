@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -31,7 +33,7 @@ const hello = (over: Partial<HcHello> = {}): HcHello => ({
 });
 /** A verifier whose core answers with `answer`; a function so a test can make it throw. */
 const withCore = (db: Database.Database, exec: ExecFn, answer: () => Promise<HcHello>) =>
-  new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello: answer });
+  new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db), hcHello: answer });
 
 describe("RuntimeVerifier", () => {
   let db: Database.Database;
@@ -43,6 +45,12 @@ describe("RuntimeVerifier", () => {
 
   afterEach(() => {
     db.close();
+  });
+
+  it("records verification time from the injected wall clock", async () => {
+    const at = instantOf(new Date("2001-02-03T04:05:06.000Z"));
+    const verifier = new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), clock: { now: () => at } });
+    expect((await verifier.verifyHc()).verifiedAt).toBe(at);
   });
 
   // T1: hc present at the pin, core on this generation -> verified
@@ -164,7 +172,7 @@ describe("RuntimeVerifier", () => {
   // T5: claude --version succeeds -> verified
   it("claude --version succeeds -> verified", async () => {
     const exec = createMockExec({ "claude --version": "claude 1.0.23" });
-    const verifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) });
 
     const result = await verifier.verifyClaude();
 
@@ -176,7 +184,7 @@ describe("RuntimeVerifier", () => {
   // T6: codex --version succeeds -> verified
   it("codex --version succeeds -> verified", async () => {
     const exec = createMockExec({ "codex --version": "codex 0.5.1" });
-    const verifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) });
 
     const result = await verifier.verifyCodex();
 
@@ -221,7 +229,7 @@ describe("RuntimeVerifier", () => {
       .run("old-a", "codex", "old-one", "{}", "2025-01-01T00:00:00.000Z", "error", "first");
     db.prepare("INSERT INTO runtime_verifications (id, runtime, version, capabilities_json, verified_at, status, error) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run("old-b", "codex", "old-two", null, "2025-02-01T00:00:00.000Z", "not_found", "second");
-    const result = await new RuntimeVerifier({ exec: createMockExec({ "codex --version": "codex 0.5.1" }), verifications: new SqliteRuntimeVerifications(db) }).verifyCodex();
+    const result = await new RuntimeVerifier({ clock: systemClock, exec: createMockExec({ "codex --version": "codex 0.5.1" }), verifications: new SqliteRuntimeVerifications(db) }).verifyCodex();
     const rows = db.prepare("SELECT id, runtime, version, capabilities_json, verified_at, status, error FROM runtime_verifications WHERE runtime = ? ORDER BY id").all("codex");
     expect(result.id).toBe("old-a");
     expect(rows).toEqual(["old-a", "old-b"].map((id) => ({ id, runtime: "codex", version: result.version, capabilities_json: result.capabilitiesJson, verified_at: result.verifiedAt, status: result.status, error: result.error })));
@@ -229,7 +237,7 @@ describe("RuntimeVerifier", () => {
 
   it("a persistence failure is reported rather than silently yielding a verification", async () => {
     db.exec("DROP TABLE runtime_verifications");
-    const verifier = new RuntimeVerifier({ exec: createMockExec({ "codex --version": "codex 0.5.1" }), verifications: new SqliteRuntimeVerifications(db) });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec: createMockExec({ "codex --version": "codex 0.5.1" }), verifications: new SqliteRuntimeVerifications(db) });
     await expect(verifier.verifyCodex()).rejects.toThrow();
   });
 
@@ -240,7 +248,7 @@ describe("RuntimeVerifier", () => {
       if (cmd === "claude --help") return Promise.resolve("Claude Code CLI\nUsage: claude [options]");
       return Promise.reject(new Error("unknown command"));
     });
-    const verifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) });
 
     const result = await verifier.verifyClaude();
 
@@ -252,7 +260,7 @@ describe("RuntimeVerifier", () => {
   // T10: Persisted runtime field is 'claude-code' (canonical name)
   it("persisted runtime field matches canonical name 'claude-code'", async () => {
     const exec = createMockExec({ "claude --version": "claude 1.0.0" });
-    const verifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) });
 
     await verifier.verifyClaude();
 
@@ -270,7 +278,7 @@ describe("RuntimeVerifier", () => {
       if (cmd === "codex --help") return Promise.resolve("Codex CLI\nUsage: codex [options]");
       return Promise.reject(new Error("unknown command"));
     });
-    const verifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) });
 
     const result = await verifier.verifyCodex();
 
@@ -294,7 +302,7 @@ describe("RuntimeVerifier", () => {
   // T13: cmux was removed -> it is an unknown runtime and nothing is run for it
   it('verifyAll(["cmux"]) -> not_found "unknown runtime", and no command is run', async () => {
     const exec = vi.fn(() => Promise.resolve("never"));
-    const results = await new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) }).verifyAll(["cmux"]);
+    const results = await new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) }).verifyAll(["cmux"]);
 
     expect(exec).not.toHaveBeenCalled();
     expect(results).toHaveLength(1);
@@ -338,7 +346,7 @@ describe("RuntimeVerifier", () => {
     const exec = vi.fn(() => Promise.reject(new Error("exec must not run the hc probe")));
     const hang = vi.fn(() => Promise.reject(new ProbeTimeoutError("hc --version", 30_000)));
     let asked = 0;
-    const verifier = new RuntimeVerifier({ exec, probeExec: hang, verifications: new SqliteRuntimeVerifications(db), hcHello: () => { asked++; return Promise.resolve(hello()); } });
+    const verifier = new RuntimeVerifier({ clock: systemClock, exec, probeExec: hang, verifications: new SqliteRuntimeVerifications(db), hcHello: () => { asked++; return Promise.resolve(hello()); } });
 
     const result = await verifier.verifyHc();
 

@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -19,7 +20,7 @@ describe("services teardown keeps a project a live successor generation still us
   function world() {
     const rigRepo = composeRigRepository(db).repository;
     const commands: string[] = [];
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() },
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       rigRepo,
       composeAdapter: new ComposeServicesAdapter((command) => { commands.push(command); return Promise.resolve(""); }),
     });

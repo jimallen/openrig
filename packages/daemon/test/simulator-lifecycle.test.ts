@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeSimulatorLifecycle, buildSimulatorLifecycle } from "../src/adapters/sqlite-simulator-lifecycle-composition.js";
 // OF-208 — iOS simulator lifecycle. Every simctl call goes to a fake (SimctlExec injected, the way the daemon injects its
 // other external tools); no test or kit runs the real simctl.
@@ -119,7 +120,7 @@ describe("OF-208 real simctl is fail-closed", () => {
       const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("eztrack");
       const node = repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
-      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => { return; } });
+      const sim = composeSimulatorLifecycle({ clock: systemClock, db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => { return; } });
       expect(sim.enabled).toBe(false);
       expect(await sim.sweepOverCap()).toEqual({ status: "disabled", outcomes: [] });
       const removed = sim.seatsForRemoval(rig.id, node.id);
@@ -140,7 +141,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     const savedPath = process.env["PATH"];
     process.env["PATH"] = `${stub.dir}:/usr/bin:/bin`;
     try {
-      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => { return; } });
+      const sim = composeSimulatorLifecycle({ clock: systemClock, db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => { return; } });
       sim.enableRealSimctl(nodeSimctlExec);
       expect(sim.enabled).toBe(true);
       expect((await sim.sweepOverCap()).status).toBe("ok");
@@ -193,7 +194,7 @@ describe("OF-208 SimulatorLifecycle", () => {
   afterEach(() => db.close());
 
   const make = (fake: ReturnType<typeof fakeSimctl>, capGb?: () => number, platform = "darwin", claimDirs?: () => string[]) =>
-    composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb, claimDirs, platform, log: (l) => log.push(l) });
+    composeSimulatorLifecycle({ clock: systemClock, db, eventBus, simctl: fake.exec, capGb, claimDirs, platform, log: (l) => log.push(l) });
 
   const events = () => (db.prepare("SELECT rig_id, node_id, payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as { rig_id: string; node_id: string; payload: string }[])
     .map((r) => ({ ...r, p: JSON.parse(r.payload) as Record<string, unknown> }));
@@ -566,7 +567,7 @@ describe("OF-208 SimulatorLifecycle", () => {
         const store = openSettingsStore(path.join(cfgDir, "config.json"));
         store.set("simulators.claim_dirs", ` ${claims} , ${queue},`);
         const fake = fakeSimctl([{ udid: UD(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 8 * GB }]);
-        const sim = buildSimulatorLifecycle({ db, eventBus, settings: () => store, simctl: fake.exec, log: (l) => log.push(l) });
+        const sim = buildSimulatorLifecycle({ clock: systemClock, db, eventBus, settings: () => store, simctl: fake.exec, log: (l) => log.push(l) });
         expect(sim.claimedUdids()).toEqual([UD(4), UD(5)].sort());
         // read fresh on every use: a claim added later is seen, and an emptied setting claims nothing
         fs.mkdirSync(path.join(claims, UD(6)));
@@ -602,7 +603,7 @@ describe("OF-208 SimulatorLifecycle", () => {
         store.set("simulators.size_cap_gb", "5");
         store.set("simulators.claim_dirs", claims);
         const fake = fakeSimctl([{ udid: UD(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 8 * GB }]);
-        const sim = buildSimulatorLifecycle({ db, eventBus, settings: () => store, simctl: fake.exec, log: (l) => log.push(l) });
+        const sim = buildSimulatorLifecycle({ clock: systemClock, db, eventBus, settings: () => store, simctl: fake.exec, log: (l) => log.push(l) });
         expect(sim.claimedUdids()).toEqual([UD(1)]);
 
         // Invalid hand-edited config.json must fail closed (claims_unreadable), never fall back to "" and erase the claimed device
@@ -630,7 +631,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("startup.ts builds the service through buildSimulatorLifecycle with the settings store, and nowhere constructs it bare", () => {
       const startup = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf8");
-      expect(startup).toContain("buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: ");  // OF-221 adds the notice port; the settings store is still what it reads
+      expect(startup).toContain("buildSimulatorLifecycle({ db, eventBus, clock: systemClock, settings: () => openSettingsStore(), notifyErased: ");  // OF-221 adds the notice port; the settings store is still what it reads
       expect(startup).not.toMatch(/new SimulatorLifecycle\(/);
       expect(startup).toMatch(/simulatorLifecycle,\n\s+rigExpansionService,/); // handed to the app deps
     });
@@ -841,7 +842,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("planOverCap on a disabled service, a zero cap or an unreadable cap does nothing", async () => {
       seedRig("eztrack", SEATS);
-      const noExec = composeSimulatorLifecycle({ db, eventBus, capGb: () => 20, log: () => { return; } });
+      const noExec = composeSimulatorLifecycle({ clock: systemClock, db, eventBus, capGb: () => 20, log: () => { return; } });
       expect(await noExec.planOverCap()).toEqual({ status: "disabled", rows: [] });
       const fake = fakeSimctl([]);
       expect(await make(fake, () => 0).planOverCap()).toEqual({ status: "disabled", rows: [] });
@@ -903,7 +904,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("unparseable list output does nothing", async () => {
       seedRig();
-      const sim = composeSimulatorLifecycle({ db, eventBus, simctl: () => Promise.resolve("not json"), capGb: () => 20, log: (l) => log.push(l) });
+      const sim = composeSimulatorLifecycle({ clock: systemClock, db, eventBus, simctl: () => Promise.resolve("not json"), capGb: () => 20, log: (l) => log.push(l) });
       expect(await sim.sweepOverCap()).toEqual({ status: "unavailable", outcomes: [] });
     });
 
@@ -914,7 +915,7 @@ describe("OF-208 SimulatorLifecycle", () => {
         { udid: U(2), name: "impl-duo-1", state: "Shutdown", dataPathSize: 30 * GB },
       ]);
       const realExec = fake.exec;
-      const sim = composeSimulatorLifecycle({
+      const sim = composeSimulatorLifecycle({ clock: systemClock,
         db, eventBus, capGb: () => 20, log: (l) => log.push(l),
         simctl: async (args) => { if (args[0] === "erase" && args[1] === U(1)) { fake.calls.push(args); throw new Error("busy"); } return realExec(args); },
       });
@@ -926,7 +927,7 @@ describe("OF-208 SimulatorLifecycle", () => {
     it("an event write failure after an erase does not throw", async () => {
       seedRig();
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 30 * GB }]);
-      const sim = composeSimulatorLifecycle({ db, eventBus: new ThrowingEventBus(new SqliteRigEventLog(db)), simctl: fake.exec, capGb: () => 20, log: (l) => log.push(l) });
+      const sim = composeSimulatorLifecycle({ clock: systemClock, db, eventBus: new ThrowingEventBus(new SqliteRigEventLog(db)), simctl: fake.exec, capGb: () => 20, log: (l) => log.push(l) });
       const res = await sim.sweepOverCap();
       expect(res.outcomes[0]).toMatchObject({ action: "erased" });
       expect(log.some((l) => l.includes("event could not be written"))).toBe(true);
@@ -962,7 +963,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   function wire(devices: FakeDevice[]) {
     const fake = fakeSimctl(devices);
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const simulatorLifecycle = composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => { return; } });
+    const simulatorLifecycle = composeSimulatorLifecycle({ clock: systemClock, db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => { return; } });
     const setup = createTestApp(db, { simulatorLifecycle });
     return { fake, setup, simulatorLifecycle };
   }

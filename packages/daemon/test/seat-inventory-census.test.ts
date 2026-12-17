@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { seatAttachCommand } from "../src/adapters/tmux-server.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -312,7 +313,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const eventBus = new EventBus(new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
     const nodeLauncher = composeNodeLauncher(composeRigRepository(a), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db: a });
-    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(a), { monotonicClock: { nowMs: () => Date.now() }, db: a, launchObservations: new SqliteAppliedLaunchObservations(a), seatHistory: testSeatHistory(a), seatInventoryFacts: testSeatInventoryFacts(a), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(a), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(a), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db: a, launchObservations: new SqliteAppliedLaunchObservations(a), seatHistory: testSeatHistory(a), seatInventoryFacts: testSeatInventoryFacts(a), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(a), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const build = (inventory: ReturnType<typeof inventoryOver>) => podRigInstantiatorOverSqlite(withSeatEffortReads({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: a, inventory, composedRigRepo, podRepo: new SqlitePodRepository(a), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,

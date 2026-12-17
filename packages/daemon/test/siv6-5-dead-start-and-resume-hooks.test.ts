@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-siv6.5: RED-first fake-runtime regression suite covering BOTH defects:
 //   Defect A: launch, seat status/ps, and in-place restart report a seat ready when its
 //             runtime exited at start (hc terminal finished with reason "exited").
@@ -222,7 +223,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
+    const orchestrator = composeStartupOrchestrator(composedRig, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -304,7 +305,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
+    const orchestrator = composeStartupOrchestrator(composedRig, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -386,7 +387,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 1, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
+    const orchestrator = composeStartupOrchestrator(composedRig, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -538,7 +539,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
+    const orchestrator = composeStartupOrchestrator(composedRig, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -777,7 +778,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       readRestartCause: vi.fn().mockReturnValue(null),
     };
 
-    const restartSvc = new CodexInPlaceRestart({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
+    const restartSvc = new CodexInPlaceRestart({ clock: systemClock, daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
       host: fixedHostEnvironment(),
       baseIo: io,
       tmux,
@@ -888,7 +889,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       readRestartCause: vi.fn().mockReturnValue(null),
     };
 
-    const restartSvc = new CodexInPlaceRestart({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
+    const restartSvc = new CodexInPlaceRestart({ clock: systemClock, daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
       host: fixedHostEnvironment(),
       baseIo: io,
       tmux,
@@ -1026,7 +1027,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
         readRestartCause: vi.fn().mockReturnValue(null),
       };
 
-      const restartSvc = new CodexInPlaceRestart({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
+      const restartSvc = new CodexInPlaceRestart({ clock: systemClock, daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
         host: fixedHostEnvironment(),
         baseIo: io,
         tmux,
@@ -1133,7 +1134,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
+    const orchestrator = composeStartupOrchestrator(composedRig, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -1350,7 +1351,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       sendResumeCommand: vi.fn().mockResolvedValue({ ok: true }),
     });
 
-    const svc = new SeatLifecycleService({ inPlaceRestartDaemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
+    const svc = new SeatLifecycleService({ clock: systemClock, inPlaceRestartDaemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
       startupStore: testSeatStartupPorts(db).startupStore,
       inventory: new SeatInventoryService({ facts: testSeatInventoryFacts(db), attachCommand: testAttachCommand }),
       host: fixedHostEnvironment(),

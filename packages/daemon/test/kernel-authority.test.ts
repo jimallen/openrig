@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -159,7 +160,7 @@ describe("kernel operational launch default", () => {
       const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "inert boundary" }));
       const adapter = stubOf<RuntimeAdapter>({ runtime, project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
         deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness });
-      const orchestrator = composeStartupOrchestrator(composeRigRepository(f.db), { monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
+      const orchestrator = composeStartupOrchestrator(composeRigRepository(f.db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
         binding: { ...f.binding, kernelAuthority: false }, adapter, plan: stubOf<ProjectionPlan>({ entries: [] }),
         resolvedStartupFiles: [], startupActions: [], isRestore: mode === "resume",

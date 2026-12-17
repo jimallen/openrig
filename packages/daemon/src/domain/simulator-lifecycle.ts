@@ -182,6 +182,7 @@ export interface SimulatorClaimFiles {
 }
 
 export interface SimulatorLifecycleDeps {
+  clock: import("./time-values.js").Clock;
   records: SimulatorRecords;
   claimFiles: SimulatorClaimFiles;
   eventBus: EventBus;
@@ -216,6 +217,7 @@ export interface SimulatorSettings {
 }
 
 export class SimulatorLifecycle {
+  private readonly clock: import("./time-values.js").Clock;
   private readonly records: SimulatorRecords;
   private readonly claimFiles: SimulatorClaimFiles;
   private readonly eventBus: EventBus;
@@ -229,6 +231,7 @@ export class SimulatorLifecycle {
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(deps: SimulatorLifecycleDeps) {
+    this.clock = deps.clock;
     this.records = deps.records;
     this.claimFiles = deps.claimFiles;
     this.eventBus = deps.eventBus;
@@ -497,7 +500,7 @@ export class SimulatorLifecycle {
       }
     }
     if (this.notifyErased) {
-      const at = new Date().toISOString();
+      const at = this.clock.now();
       for (const [rigId, devices] of erasedByRig) {
         try {
           await this.notifyErased({ rigId: mintRigId(rigId), reason, ...(trigger.kind === "cap" ? { capBytes: trigger.capBytes } : {}), at, devices });

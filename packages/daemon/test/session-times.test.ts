@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -98,7 +99,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
     try {
       storeSession(f, "r01-impl-a", { createdAt: later }, { startupStatus: "ready" });
       storeSession(f, "r01-impl-b", { createdAt: earlier }, { startupStatus: "failed" });
-      const tracker = new KernelBootTracker({ eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
+      const tracker = new KernelBootTracker({ clock: systemClock, eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
       const agents = tracker.getStatus().agents;
       expect(agents.map((a) => [a.sessionName, a.startupStatus])).toEqual([["r01-impl-a", "ready"]]);
       tracker.stop();
@@ -119,7 +120,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
         const stored = storeSession(f, must(names[i]), { createdAt: "2026-07-02 12:00:00" }, { startupStatus: id === "s-2" ? "ready" : "failed" });
         f.db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(id, stored);
       });
-      const tracker = new KernelBootTracker({ eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
+      const tracker = new KernelBootTracker({ clock: systemClock, eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
       const agents = tracker.getStatus().agents;
       expect(agents.map((a) => [a.sessionName, a.startupStatus])).toEqual([[names[ids.indexOf("s-2")], "ready"]]);
       tracker.stop();

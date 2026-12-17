@@ -1,3 +1,4 @@
+import { systemClock } from "../../src/adapters/system-clock.js";
 import { nodeRequirementsProbe } from "../../src/adapters/node-requirements-probe.js";
 import { nodeLoopYield } from "../../src/adapters/node-loop-yield.js";
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
@@ -174,7 +175,6 @@ import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../../src/adapte
 import { composeSessionReconciler } from "../../src/adapters/sqlite-session-reconciler-composition.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
-import { systemClock } from "../../src/adapters/system-clock.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
 import { SqliteWhoamiRecords } from "../../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
@@ -513,12 +513,12 @@ export function createTestApp(
 
   // Phase 5: Bootstrap services
   const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
-  const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
+  const runtimeVerifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db) });
   const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
   const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const adapters: Record<string, RuntimeAdapter> = {
     terminal: readyRuntimeAdapter("terminal"),
     "claude-code": readyRuntimeAdapter("claude-code"),

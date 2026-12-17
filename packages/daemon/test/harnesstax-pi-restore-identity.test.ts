@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import fs from "node:fs";
@@ -106,7 +107,7 @@ function buildPiRestoreOrchestrator(opts: {
   const claudeResume = new ClaudeResumeAdapter(tmuxAdapter);
   const codexResume = new CodexResumeAdapter(tmuxAdapter);
 
-  const orchestrator = composeRestoreOrchestrator({
+  const orchestrator = composeRestoreOrchestrator({ clock: systemClock,
     db,
     composedRigRepo,
     sessionRecords,

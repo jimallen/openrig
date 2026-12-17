@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeRequirementsProbe } from "../src/adapters/node-requirements-probe.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
@@ -17,7 +18,6 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 type PodInstantiatorArg = NonNullable<BootstrapDeps["podInstantiator"]>;
@@ -218,7 +218,7 @@ describe("BootstrapOrchestrator", () => {
     });
 
     const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
-    const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
+    const runtimeVerifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
     const installPlanner = new ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
@@ -912,7 +912,7 @@ requirements:
       "command -v": "/usr/bin/tool",
     });
     const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
-    const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
+    const runtimeVerifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "linux" });
     const installPlanner = new ExternalInstallPlanner({ platform: "linux" });
     const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
@@ -974,7 +974,7 @@ edges: []
       composeBootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles, composedRigRepo: composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
         db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
         ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db2))), // Wrong db
-        runtimeVerifier: new RuntimeVerifier({ exec: vi.fn<ExecFn>(), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+        runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: vi.fn<ExecFn>(), verifications: new SqliteRuntimeVerifications(db), hcHello }),
         probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(vi.fn<ExecFn>())),
         installPlanner: new ExternalInstallPlanner(),
         installExecutor: new ExternalInstallExecutor({ exec: vi.fn<ExecFn>(), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
@@ -1600,7 +1600,7 @@ exports:
       "claude --version": "claude 1.0.0",
     });
     const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(new SqliteBootstrapRecords(db));
-    const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
+    const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
@@ -1700,7 +1700,7 @@ exports:
 
       const exec = createMockExec({ "hc --version": HC_VERSION_OUTPUT, "claude --version": "claude 1.0.0" });
       const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(new SqliteBootstrapRecords(db));
-      const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
+      const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ clock: systemClock, exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
       const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
       const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
       const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
@@ -1841,7 +1841,7 @@ ${integrityYaml}
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
@@ -1918,7 +1918,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
@@ -1998,7 +1998,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
@@ -2073,7 +2073,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
@@ -2133,7 +2133,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),

@@ -26,6 +26,7 @@ import type { BootstrapResult } from "./bootstrap-orchestrator.js";
 import type { Session } from "./types.js";
 import type { RigId } from "./rig-id.js";
 import type { SessionName } from "./session-name.js";
+import type { Clock } from "./time-values.js";
 
 export type KernelState =
   | "skipped"           // OPENRIG_NO_KERNEL=1 / VITEST auto-skip / kernel already managed
@@ -65,6 +66,7 @@ export interface KernelBootStatus {
 }
 
 export interface KernelBootTrackerDeps {
+  clock: Clock;
   eventBus: EventBus;
   sessionRecords: SessionRecords;
   rigRepo: RigRepository;
@@ -132,7 +134,7 @@ export class KernelBootTracker {
     this.state = "booting";
     this.variant = variant;
     this.detail = null;
-    this.firstUnreadySince = new Date().toISOString();
+    this.firstUnreadySince = this.deps.clock.now();
     this.failedAt = null;
     this.expectedSeats = expectedSeats && expectedSeats.length > 0 ? [...expectedSeats] : null;
     this.degradedEmitted = false;
@@ -192,7 +194,7 @@ export class KernelBootTracker {
       this.cancelTimer();
       this.state = "bootstrap_failed";
       this.detail = result.errors.join("; ");
-      this.failedAt = new Date().toISOString();
+      this.failedAt = this.deps.clock.now();
       return;
     }
     // Bootstrap returned cleanly. State transitions to ready /
@@ -212,7 +214,7 @@ export class KernelBootTracker {
     this.cancelTimer();
     this.state = "bootstrap_failed";
     this.detail = err instanceof Error ? err.message : String(err);
-    this.failedAt = new Date().toISOString();
+    this.failedAt = this.deps.clock.now();
   }
 
   private aggregateReadinessFromAgents(
@@ -319,7 +321,7 @@ export class KernelBootTracker {
     if (this.degradedEmitted) return;
     this.degradedEmitted = true;
     this.state = "degraded";
-    this.failedAt = new Date().toISOString();
+    this.failedAt = this.deps.clock.now();
     try {
       this.deps.eventBus.emit({
         type: "kernel.agent.degraded",

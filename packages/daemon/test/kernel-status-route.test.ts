@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // V0.3.1 slice 05 kernel-rig-as-default — forward-fix #3 architectural.
 //
 // GET /api/kernel/status route tests. Verifies the route surfaces the
@@ -62,7 +63,7 @@ function makeTracker(opts: {
       } : null;
     },
   });
-  return new KernelBootTracker({ eventBus, sessionRecords, rigRepo, degradedTimeoutMs: 0 });
+  return new KernelBootTracker({ clock: systemClock, eventBus, sessionRecords, rigRepo, degradedTimeoutMs: 0 });
 }
 
 interface KernelStatusBody {

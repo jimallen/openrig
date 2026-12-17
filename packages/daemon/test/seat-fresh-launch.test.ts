@@ -1,4 +1,6 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf, type Clock } from "../src/domain/time-values.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -74,6 +76,7 @@ function startupEntry(category: "skill" | "guidance", id: string) {
 }
 
 describe("SeatLifecycleService.launchFresh", () => {
+  let wallClock: Clock;
   let db: Database.Database;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
@@ -130,6 +133,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   let listProcesses: NativeProcessLister;
 
   beforeEach(() => {
+    wallClock = systemClock;
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
@@ -164,7 +168,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       checkReady: () => Promise.resolve({ ready: true }),
     };
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
-    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(db),
       sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
@@ -175,7 +179,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     activitySwaps = [];
     listProcesses = () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242,
       executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }]);
-    const deps = testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+    const deps = testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), clock: { now: () => wallClock.now() }, seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       inventory: inventoryOver(db),
       rigRepo,
       eventBus,
@@ -192,6 +196,14 @@ describe("SeatLifecycleService.launchFresh", () => {
   });
 
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
+
+  it("reads the injected wall clock for a fresh launch", async () => {
+    const now = vi.fn(() => instantOf(new Date("2001-02-03T04:05:06.000Z")));
+    wallClock = { now };
+    const seat = seedSeat();
+    await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "clock proof" });
+    expect(now).toHaveBeenCalled();
+  });
 
   it.each([true, false])("#729: retains warnings independently of fresh identity (verified=%s)", async verified => {
     const seat = seedSeat();
@@ -1082,7 +1094,7 @@ describe("SeatLifecycleService.launchFresh", () => {
         ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
         sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db),
         rigRepo, eventBus, tmuxAdapter: tmux, listProcesses: () => listProcesses(), nodeLauncher: hookLauncher,
-        startupOrchestrator: composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() },
+        startupOrchestrator: composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
           db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db),
           seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
@@ -1120,7 +1132,7 @@ describe("SeatLifecycleService.launchFresh", () => {
         ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
         sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db),
         rigRepo, eventBus, tmuxAdapter: tmux, listProcesses: () => listProcesses(), nodeLauncher: noCredLauncher,
-        startupOrchestrator: composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() },
+        startupOrchestrator: composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
           db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db),
           seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),

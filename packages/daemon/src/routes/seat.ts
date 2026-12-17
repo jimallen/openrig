@@ -1,3 +1,4 @@
+import { systemClock } from "../adapters/system-clock.js";
 import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-evidence.js";
 import { DOMAIN_TERMINAL_PROBE_FAILED, seatWireResult } from "./seat-wire-code.js";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
@@ -234,6 +235,7 @@ export function seatHandoverService(c: { get(key: keyof import("hono").ContextVa
   const podInstantiator = (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? undefined;
   const seatLifecycleStore = c.get("seatLifecycleStore") as import("../domain/seat-lifecycle-ports.js").SeatLifecycleStore | undefined;
   return composeSeatHandoverService(c.get("composedRigRepo") as ComposedRigRepository, {
+    clock: systemClock,
     monotonicClock: nodeMonotonicClock,
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
@@ -463,6 +465,7 @@ export function seatLifecycleService(
   const daemonStartedAt = c.get("daemonStartedAt");
   if (!(daemonStartedAt instanceof Date)) throw new Error("SeatLifecycleService: daemonStartedAt is required");
   return new SeatLifecycleService({
+    clock: systemClock,
     inPlaceRestartDaemonStartedAt: daemonStartedAt,
     startupStore: c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts,
     inventory: seatInventoryOf(c),

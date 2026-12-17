@@ -1,5 +1,6 @@
 import { collectAllowlistedProviderAuthEnv } from "./domain/provider/provider-credential-forwarding.js";
 import { installedProcessStartClock } from "./domain/process-start-clock.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { resolveRigReference } from "./domain/rig-ref.js";
 import { nodeRequirementsProbe } from "./adapters/node-requirements-probe.js";
 import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
@@ -110,7 +111,6 @@ import { HealthPolicyStore } from "./domain/health/health-policy.js";
 import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
 import { PassiveCeremonySource } from "./domain/health/health-passive-ceremony.js";
 import { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
-import { systemClock } from "./adapters/system-clock.js";
 import { HostReadinessService } from "./domain/host-readiness.js";
 import { readHealthArtifact, healthAuthority, healthHumanReadiness } from "./domain/health/health-context.js";
 import type { Hono } from "hono";
@@ -1200,7 +1200,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { ComposeServicesAdapter } = await import("./adapters/compose-services-adapter.js");
   const { ServiceOrchestrator } = await import("./domain/service-orchestrator.js");
   const composeAdapter = new ComposeServicesAdapter(opts?.tmuxExec ?? execCommand);
-  const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter, monotonicClock: nodeMonotonicClock });
+  const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter, clock: systemClock, monotonicClock: nodeMonotonicClock });
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
@@ -1217,7 +1217,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           ? agySeatPaths(agyStateRoot, sessionName).agentsMdPath
           : null;
   const rigTopologyFacts = new SqliteRigTopologyFacts(db);
-  const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort,
+  const composedRestore = composeRestoreOrchestrator({ clock: systemClock, launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => { console.log(line); } }),
@@ -1334,7 +1334,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Runtime --version/--help probes are bounded and end their process group: startup awaits the Codex probe
   // before it listens (fresh DB), so a hung binary must not hold it. An injected test exec keeps probing as given.
   const runtimeVerifications = new SqliteRuntimeVerifications(db);
-  const runtimeVerifier = new RuntimeVerifier({ exec, verifications: runtimeVerifications, hcHello: () => new HcClient().hello(), ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
+  const runtimeVerifier = new RuntimeVerifier({ clock: systemClock, exec, verifications: runtimeVerifications, hcHello: () => new HcClient().hello(), ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
   const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: nodeMonotonicClock });
@@ -1386,7 +1386,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { AgyRuntimeAdapter } = await import("./adapters/agy-runtime-adapter.js");
 
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { monotonicClock: nodeMonotonicClock, launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: nodeMonotonicClock, launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
   const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
@@ -1682,6 +1682,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       ? parseInt(degradedRaw, 10)
       : undefined;
     kernelBootTracker = await bootKernelIfNeeded({
+      clock: systemClock,
       host: hostEnvironment,
       env: process.env,
       files: nodeLifecycleFiles,
@@ -1878,7 +1879,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-208: iOS simulator lifecycle. The cap is read fresh from the settings store on every sweep.
   // OF-221: the rig's Chief of Staff is told, once per rig per erase run, in its queue (no wake; the wake ladder escalates a long-pending item).
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
-  const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance }) });
+  const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, clock: systemClock, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance }) });
   const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
   const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { seatWorktreeWarnings } = await import("./domain/seat-worktree-processes.js");

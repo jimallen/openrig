@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -55,7 +56,6 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -233,7 +233,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop before native launch" }));
     const adapter = stubOf<RuntimeAdapter>({ runtime: "claude-code", project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
       deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness });
-    const orchestrator = composeStartupOrchestrator(composeRigRepository(f.db), { monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
+    const orchestrator = composeStartupOrchestrator(composeRigRepository(f.db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
     await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
       binding: { ...binding(f.node.id), launchPosture: "full_bypass" }, adapter, plan: stubOf<ProjectionPlan>({ entries: [] }),
       resolvedStartupFiles: [], startupActions: [], isRestore: path === "resume",

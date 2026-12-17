@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -9,6 +10,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import type { RigServicesSpec } from "../src/domain/rig-services-types.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
   return (cmd: string) => {
@@ -291,12 +293,14 @@ describe("ServiceOrchestrator", () => {
       "curl": "200",
     }));
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const capturedAt = instantOf(new Date("2001-02-03T04:05:06.000Z"));
+    const orchestrator = new ServiceOrchestrator({ clock: { now: () => capturedAt }, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.boot(rig.id, { waitTimeoutMs: 5000, waitPollIntervalMs: 100 });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.health).toBe("healthy");
+    expect(result.receipt.capturedAt).toBe(capturedAt);
     expect(result.receipt.services).toHaveLength(1);
     expect(result.receipt.waitFor).toHaveLength(1);
     expect(must(result.receipt.waitFor[0]).status).toBe("healthy");
@@ -321,7 +325,7 @@ describe("ServiceOrchestrator", () => {
     }));
 
     const monotonicClock = { nowMs: vi.fn().mockReturnValueOnce(10_000).mockReturnValue(11_000) };
-    const orchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter, monotonicClock });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, rigRepo, composeAdapter: adapter, monotonicClock });
     const result = await orchestrator.boot(rig.id, { waitTimeoutMs: 500, waitPollIntervalMs: 100 });
 
     expect(result.ok).toBe(false);
@@ -344,7 +348,7 @@ describe("ServiceOrchestrator", () => {
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const adapter = new ComposeServicesAdapter(exec);
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.teardown(rig.id);
 
     expect(result.ok).toBe(true);
@@ -368,7 +372,7 @@ describe("ServiceOrchestrator", () => {
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const adapter = new ComposeServicesAdapter(exec);
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.teardown(rig.id);
 
     expect(result.ok).toBe(true);
@@ -386,7 +390,7 @@ describe("ServiceOrchestrator", () => {
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const adapter = new ComposeServicesAdapter(exec);
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.teardown(rig.id, { policyOverride: "down_and_volumes" });
 
     expect(result.ok).toBe(true);
@@ -399,7 +403,7 @@ describe("ServiceOrchestrator", () => {
     const rig = rigRepo.createRig("bare-rig");
 
     const adapter = new ComposeServicesAdapter(mockExec());
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.boot(rig.id);
 
     expect(result.ok).toBe(false);
@@ -420,7 +424,7 @@ describe("ServiceOrchestrator", () => {
       "ps --format json": COMPOSE_PS_LINE,
     }));
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.boot(rig.id);
 
     expect(result.ok).toBe(true);
@@ -441,7 +445,7 @@ describe("ServiceOrchestrator", () => {
       "ps --format json": new Error("compose ps failed"),
     }));
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
     const result = await orchestrator.boot(rig.id);
 
     expect(result.ok).toBe(false);
@@ -461,7 +465,7 @@ describe("ServiceOrchestrator", () => {
       "ps --format json": new Error("compose ps failed"),
     }));
 
-    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+    const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
 
     await expect(orchestrator.captureReceipt(rig.id)).rejects.toThrow("compose ps failed");
   });

@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeRequirementsProbe } from "../src/adapters/node-requirements-probe.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
@@ -52,7 +53,6 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -184,7 +184,7 @@ describe("bundle contents are routed before any seat launches", () => {
     return new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(noExec)),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),

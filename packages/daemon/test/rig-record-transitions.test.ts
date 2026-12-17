@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeSimulatorLifecycle } from "../src/adapters/sqlite-simulator-lifecycle-composition.js";
 // workspaces-pocg.8 F3: the lifecycle transitions of a rig record, pinned through the three entry points that run them BEFORE they move into the
 // domain. The delete sequence (read the seats, persist rig.deleted + delete the rig in one transaction, notify subscribers, erase the removed seats'
@@ -28,7 +29,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
   beforeEach(() => {
     db = createFullTestDb();
     order = [];
-    sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)) });
+    sim = composeSimulatorLifecycle({ clock: systemClock, db, eventBus: new EventBus(new SqliteRigEventLog(db)) });
     setup = createTestApp(db, { simulatorLifecycle: sim });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });

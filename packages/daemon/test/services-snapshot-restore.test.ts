@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -80,7 +81,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
       vi.setSystemTime(new Date(at));
       const spec: RigServicesSpec = { kind: "compose", composeFile: "docker-compose.yml" };
       const rig = seedRigWithServices(spec);
-      const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter: new ComposeServicesAdapter(mockExec({ " ps ": COMPOSE_PS_HEALTHY })) });
+      const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter: new ComposeServicesAdapter(mockExec({ " ps ": COMPOSE_PS_HEALTHY })) });
 
       const receipt = await serviceOrch.captureReceipt(rig.id);
       expect(receipt?.capturedAt).toBe(at);
@@ -110,7 +111,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
 
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const composeAdapter = new ComposeServicesAdapter(exec);
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter });
 
     // Inject service orchestrator into teardown
     (Reflect.get(setup.teardownOrchestrator, "deps") as { serviceOrchestrator?: ServiceOrchestrator }).serviceOrchestrator = serviceOrch;
@@ -129,7 +130,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
 
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const composeAdapter = new ComposeServicesAdapter(exec);
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter });
 
     (Reflect.get(setup.teardownOrchestrator, "deps") as { serviceOrchestrator?: ServiceOrchestrator }).serviceOrchestrator = serviceOrch;
 
@@ -146,7 +147,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
 
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const composeAdapter = new ComposeServicesAdapter(exec);
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo: setup.rigRepo, composeAdapter });
 
     (Reflect.get(setup.teardownOrchestrator, "deps") as { serviceOrchestrator?: ServiceOrchestrator }).serviceOrchestrator = serviceOrch;
 

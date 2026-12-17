@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { bootstrapOrchestratorDeps } from "./helpers/bootstrap-orchestrator-deps.js";
 import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
@@ -42,12 +43,12 @@ describe("bootstrap Compose project identity", () => {
         if (scenario === "failure" && cmd.includes("up -d")) throw new Error("test boot failure");
         return "";
       }));
-      const serviceOrchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+      const serviceOrchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
       const orchestrator = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
         { bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)) },
         { specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
           inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({}),
-          runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({}), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({}),
+          runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({}), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({}),
         },
       ));
       const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
@@ -127,7 +128,7 @@ edges: []
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const commands: string[] = [];
       const adapter = new ComposeServicesAdapter(cmd => { commands.push(cmd); return Promise.resolve(""); });
-      const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
+      const orchestrator = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
       const first = rigRepo.createRig("first");
       if (scenario === "unarchived") rigRepo.archiveRig(first.id);
       const second = rigRepo.createRig(scenario === "unarchived" ? "first" : "second");
@@ -167,7 +168,7 @@ edges: []
         { bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)) },
         { specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
           inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({}),
-          runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({}), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({}),
+          runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({}), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({}),
         },
       ));
       const buildServicePrelaunchHook = getBuildServicePrelaunchHook(orchestrator);

@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -185,7 +186,7 @@ describe("SeatHandoverService", () => {
       discoveryRepo,
       eventBus,
       tmuxAdapter: adapter, host: launchHostOf(adapter),
-      now: () => new Date("2026-04-24T18:30:00.000Z"),
+      clock: { now: () => instantOf(new Date("2026-04-24T18:30:00.000Z")) },
       newSuccessorId: () => "01SUCCID0",
       seatCwdFault, // the fixtures' seat folders are fake paths; the folder check has its own rows (successor-session-launcher.test.ts)
       runtimeAdapters: { codex: fakeAdapter() },
@@ -1130,7 +1131,7 @@ describe("SeatHandoverService", () => {
       return new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
-        now: () => new Date("2026-04-24T18:30:00.000Z"),
+        clock: { now: () => instantOf(new Date("2026-04-24T18:30:00.000Z")) },
         newSuccessorId: () => "01SUCCID0",
         seatCwdFault: () => null,
         runtimeAdapters: { "claude-code": fakeAdapter("claude-code") },
@@ -1176,7 +1177,7 @@ describe("SeatHandoverService", () => {
       const service = new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
-        now: () => new Date("2026-04-24T18:30:00.000Z"),
+        clock: { now: () => instantOf(new Date("2026-04-24T18:30:00.000Z")) },
         newSuccessorId: () => "01SUCCID0",
         seatCwdFault: () => null,
         runtimeAdapters: { "claude-code": fakeAdapter("claude-code") },
@@ -1292,7 +1293,7 @@ describe("SeatHandoverService", () => {
     service = new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
-      now: () => new Date("2026-04-24T18:30:00.000Z"),
+      clock: { now: () => instantOf(new Date("2026-04-24T18:30:00.000Z")) },
       newSuccessorId: () => "01SUCCID0",
       seatCwdFault: () => null, // the fixtures' seat folders are fake paths; the folder check has its own rows (successor-session-launcher.test.ts)
       runtimeAdapters: { codex: fakeAdapter() },

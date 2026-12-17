@@ -121,6 +121,7 @@ export interface InPlaceRestartStore {
 }
 
 export interface InPlaceRestartDeps {
+  clock: import("./time-values.js").Clock;
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   /** The host, for the home the thread-id read falls back to. */
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
@@ -140,7 +141,6 @@ export interface InPlaceRestartDeps {
   resolveHomeDirByPid?: ResolveHomeDirByPid | undefined;
   io?: Partial<InPlaceRestartIo> | undefined;
   timing?: Partial<PaneCutoverTiming> | undefined;
-  now?: () => Date;
   /** When this daemon process started. A started restart older than this can't still be running. */
   daemonStartedAt: Date;
 }
@@ -305,7 +305,7 @@ export class CodexInPlaceRestart {
   private readonly listProcesses: NativeProcessLister;
   /** For observeCodex, which must tell an unreadable table from "no Codex" (workspaces-o9o.72). */
   private readonly listProcessesStrict: NativeProcessLister;
-  private readonly now: () => Date;
+  private readonly clock: import("./time-values.js").Clock;
   private readonly daemonStartedAt: Date;
 
   constructor(deps: InPlaceRestartDeps) {
@@ -323,7 +323,7 @@ export class CodexInPlaceRestart {
     // (pid reuse). Pinned by "the table unreadable after TERM is native_unknown, with no KILL and nothing thrown" (seat-restart-in-place.test.ts).
     this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
     this.listProcessesStrict = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.daemonStartedAt = deps.daemonStartedAt;
   }
 
@@ -380,7 +380,7 @@ export class CodexInPlaceRestart {
     this.persist({
       type: RESTART_FINISHED, rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId, sessionName,
       outcome: result.outcome, newPid: result.newProcess?.pid ?? null, newStartedAt: result.newProcess?.startedAt ?? null,
-      codexHome: result.codexHome, paneHeld: result.paneHeld ? true : false, accountLinesAtRestart, finishedAt: this.now().toISOString(),
+      codexHome: result.codexHome, paneHeld: result.paneHeld ? true : false, accountLinesAtRestart, finishedAt: this.clock.now(),
       cause: result.restartCause?.cause ?? null, causeDetail: result.restartCause?.detail ?? null,
     });
     return result;

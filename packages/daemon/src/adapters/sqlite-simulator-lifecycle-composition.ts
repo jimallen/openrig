@@ -73,8 +73,9 @@ export function composeSimulatorLifecycle(deps: SimulatorLifecycleCompositionDep
  * store on every use. startup.ts builds the service through this, so a test can build it from a store holding claim_dirs and
  * see the directories the sweep would read.
  */
-export function buildSimulatorLifecycle(deps: { db: Database.Database; eventBus: EventBus; settings: () => SimulatorSettings; simctl?: SimctlExec; platform?: string; log?: (line: string) => void; notifyErased?: SimulatorErasedNotifierPort }): SimulatorLifecycle {
+export function buildSimulatorLifecycle(deps: { db: Database.Database; eventBus: EventBus; clock: SimulatorLifecycleDeps["clock"]; settings: () => SimulatorSettings; simctl?: SimctlExec; platform?: string; log?: (line: string) => void; notifyErased?: SimulatorErasedNotifierPort }): SimulatorLifecycle {
   return composeSimulatorLifecycle({
+    clock: deps.clock,
     db: deps.db,
     eventBus: deps.eventBus,
     // test seams only: the daemon passes none, so the service starts disabled until the production entrypoint enables it

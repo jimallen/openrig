@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -125,7 +126,7 @@ describe("handover packets through the pump", () => {
     }
     const handovers = new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, ...(withRole ? { startupRecords: testSeatStartupPorts(db).startupRecords } : {}), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: adapter,
-      now: () => new Date("2026-04-24T18:30:00.000Z"), seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => { await Promise.resolve(); },
+      clock: { now: () => instantOf(new Date("2026-04-24T18:30:00.000Z")) }, seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => { await Promise.resolve(); },
       contextUsageStore: stubOf<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["contextUsageStore"]>>({ readSidecar: () => ({ ok: false as const, reason: "absent" }) }), resumeTokenCapturer: stubOf<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["resumeTokenCapturer"]>>({ captureCodexThreadId: () => Promise.resolve(undefined) }), packetWaitMs: waitMs,
     });
     return { run: () => handovers.handover({ seatRef: SEAT, reason: "s4f", source, operator: "orch-lead@seat-rig" }) };

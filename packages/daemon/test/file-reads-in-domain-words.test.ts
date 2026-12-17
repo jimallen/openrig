@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-ca02.3: every domain site below used to read a port that threw, and compared the platform's error code itself
 // (ENOENT, ENOTDIR) to tell "nothing is there" from "could not be read". The port now answers in the domain's words and the
 // node adapter does the mapping (adapters/node-file-io.ts). Each row drives a site through its public entry with a fake
@@ -24,7 +25,6 @@ import { readSpecSource, readSpecSourceWith } from "../src/domain/recorded-spec-
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { bootstrapOrchestratorDeps, refusingBundleInstallFacts } from "./helpers/bootstrap-orchestrator-deps.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 /** What a pre-ca02.3 port threw for a missing file in a fake: a message, and no errno code. */
 const codeless = (): never => { throw new Error("missing"); };
@@ -143,7 +143,7 @@ describe("the connections projection reads the audit log in the domain's words",
 
 describe("the simulator claim folders are read in the domain's words", () => {
   const UDID = "11111111-2222-3333-4444-555555555555";
-  const lifecycle = (claimFiles: SimulatorClaimFiles, log: string[] = []) => new SimulatorLifecycle(stubOf<SimulatorLifecycleDeps>({
+  const lifecycle = (claimFiles: SimulatorClaimFiles, log: string[] = []) => new SimulatorLifecycle(stubOf<SimulatorLifecycleDeps>({ clock: systemClock,
     records: stubOf<SimulatorLifecycleDeps["records"]>({}), eventBus: stubOf<SimulatorLifecycleDeps["eventBus"]>({}), claimFiles, claimDirs: () => ["/claims"], platform: "darwin", log: (line) => { log.push(line); },
   }));
   const files = (over: Partial<SimulatorClaimFiles>): SimulatorClaimFiles => ({
@@ -238,7 +238,7 @@ describe("a port that throws instead of answering is a refusal at every site, ne
   });
   it("simulator claims: unreadable", () => {
     const claimFiles: SimulatorClaimFiles = { readdir: boom, statFile: boom, readText: boom };
-    const lifecycle = new SimulatorLifecycle(stubOf<SimulatorLifecycleDeps>({
+    const lifecycle = new SimulatorLifecycle(stubOf<SimulatorLifecycleDeps>({ clock: systemClock,
       records: stubOf<SimulatorLifecycleDeps["records"]>({}), eventBus: stubOf<SimulatorLifecycleDeps["eventBus"]>({}), claimFiles,
       claimDirs: () => ["/claims"], platform: "darwin", log: () => { return; },
     }));

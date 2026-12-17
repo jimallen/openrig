@@ -1,5 +1,4 @@
 import type { RuntimeVerifications } from "./runtime-verifications.js";
-import { instantOf } from "./time-values.js";
 import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
 import { ProbeTimeoutError } from "./probe-timeout-error.js";
@@ -10,6 +9,7 @@ import { programOfNative } from "./runtime.js";
 // Which hc versions are accepted is one rule (adapters/hc-version.ts), shared with the core watch and the CLI.
 
 interface RuntimeVerifierDeps {
+  clock: import("./time-values.js").Clock;
   exec: ShellExec;
   verifications: RuntimeVerifications;
   /** Runs the `--version` / `--help` probes (default: exec). The daemon passes boundedProbeExec, so a hung
@@ -49,12 +49,14 @@ export function meetsPiNodeEngineFloor(version: string): boolean {
  * Persists results through the runtime verification port.
  */
 export class RuntimeVerifier {
+  private readonly clock: import("./time-values.js").Clock;
   private readonly verifications: RuntimeVerifications;
   private exec: ShellExec;
   private probeExec: ShellExec;
   private hcHello: () => Promise<HcHello>;
 
   constructor(deps: RuntimeVerifierDeps) {
+    this.clock = deps.clock;
     this.verifications = deps.verifications;
     this.exec = deps.exec;
     this.probeExec = deps.probeExec ?? deps.exec;
@@ -216,7 +218,7 @@ export class RuntimeVerifier {
       runtime,
       version,
       capabilitiesJson,
-      verifiedAt: instantOf(new Date()),
+      verifiedAt: this.clock.now(),
       status,
       error,
     };

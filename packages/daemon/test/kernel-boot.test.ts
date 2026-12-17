@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // V0.3.1 slice 05 kernel-rig-as-default — kernel auto-boot tests.
 //
 // Covers HG-2 (variant selection), HG-3 (auth-block 3-part error),
@@ -110,6 +111,7 @@ function makeBaseDeps(
   specsDir: string,
 ): KernelBootDeps {
   return {
+    clock: systemClock,
     host: fixedHostEnvironment(),
     env: {},
     files: nodeLifecycleFiles,

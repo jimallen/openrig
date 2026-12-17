@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
@@ -10,7 +11,7 @@ it("runtime verifier contains no SQLite or runtime verification table", () => {
 it("the domain verifier can record through an in-memory port", async () => {
   const { RuntimeVerifier } = await import("../src/domain/runtime-verifier.js");
   const recorded: string[] = [];
-  const verifier = new RuntimeVerifier({
+  const verifier = new RuntimeVerifier({ clock: systemClock,
     exec: () => Promise.resolve("codex 0.5.1"),
     verifications: {
       record: (v) => { recorded.push(v.runtime); return "stored-id"; },

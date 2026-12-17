@@ -18,6 +18,7 @@ import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js"
 
 type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext" | "restoreFiles";
 export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts | "rigRepo" | "nodeLauncher"> {
+  clock: import("../domain/time-values.js").Clock;
   db: Database.Database;
   composedRigRepo: ComposedRigRepository;
   nodeLauncher: ComposedNodeLauncher;
@@ -66,7 +67,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
     piIdentityReader: deps.piIdentityReader, seatHomeAgentsPath: deps.seatHomeAgentsPath, seatHomeFs: deps.seatHomeFs,
     host: deps.host,
     startupLaunch: { start: async (input) => {
-      const startup = composeStartupOrchestrator(deps.composedRigRepo, { monotonicClock: { nowMs: () => Date.now() }, launchObservations: deps.launchObservations, seatInventoryFacts: deps.seatInventoryFacts,
+      const startup = composeStartupOrchestrator(deps.composedRigRepo, { clock: deps.clock, monotonicClock: { nowMs: () => Date.now() }, launchObservations: deps.launchObservations, seatInventoryFacts: deps.seatInventoryFacts,
         seatWriter: deps.seatWriter, guardedRead: guardedReadOpsFrom(nodeFs), readinessSettings: deps.settings, db,
         nativePermissions: deps.nativePermissions, readinessWarning: (message) => { process.stderr.write(message); }, sessionRecords: deps.sessionRecords, eventBus: deps.eventBus,
         tmuxAdapter: deps.tmuxAdapter, host: deps.host, launchLines: deps.launchLines,

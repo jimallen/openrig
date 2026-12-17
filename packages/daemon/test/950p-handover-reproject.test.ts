@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -40,7 +41,6 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const tempDirs: string[] = [];
 
@@ -232,7 +232,7 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
     tmuxAdapter: tmux,
     db,
   });
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { monotonicClock: { nowMs: () => Date.now() },
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
     db,
     launchObservations: new SqliteAppliedLaunchObservations(db),
     seatHistory: testSeatHistory(db),

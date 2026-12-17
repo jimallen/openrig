@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -111,7 +112,7 @@ pods:
       "curl": "200",
     }));
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
 
     const setup = createTestApp(db);
     // Inject service deps into bootstrap orchestrator via reflection
@@ -158,7 +159,7 @@ pods:
     // Wire a ServiceOrchestrator that always fails boot
     const composeAdapter = new ComposeServicesAdapter(mockExec());
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
     // Mock boot() to return immediate failure
     vi.spyOn(serviceOrch, "boot").mockResolvedValue({
       ok: false,
@@ -234,7 +235,7 @@ pods:
 
     const composeAdapter = new ComposeServicesAdapter(mockExec());
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
 
     vi.spyOn(serviceOrch, "boot").mockResolvedValue({
       ok: false,
@@ -295,7 +296,7 @@ pods:
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const composeAdapter = new ComposeServicesAdapter(exec);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const serviceOrch = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
+    const serviceOrch = new ServiceOrchestrator({ clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter });
 
     const setup = createTestApp(db);
     const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;

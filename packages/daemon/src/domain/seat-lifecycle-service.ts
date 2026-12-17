@@ -25,7 +25,7 @@ import type { SessionRecords } from "./session-records.js";
 import type { LatestNodeSession } from "./session-registry.js";
 import type { SeatInPlaceRestart, SeatLifecycleStore, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { SeatReader } from "./seat/ports.js";
-import { instantOf } from "./time-values.js";
+import type { Clock } from "./time-values.js";
 import { planOlderSessionEnds } from "./seat-older-session-decisions.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { PersistedEvent } from "./rig-event-types.js";
@@ -94,6 +94,7 @@ type RetainedFieldName = RetainedFieldDiff["field"];
 type RetainedPiFields = Extract<ApplySeatSpecFacts, { kind: "pi" }>["retained"];
 
 export interface SeatLifecycleDeps {
+  clock: Clock;
   /** The seat inventory (U12d-3a): the seats of a rig with their derived state. */
   inventory: SeatInventory;
   /** What `set-claude-home` reads to say what a home lacks. Absent: no findings are reported. */
@@ -498,6 +499,7 @@ export class SeatLifecycleService {
   private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   private readonly inPlaceRestartTiming: Partial<PaneCutoverTiming> | undefined;
   private readonly inPlaceRestartDaemonStartedAt: Date;
+  private readonly clock: Clock;
   private readonly transcripts: SeatLifecycleDeps["transcripts"] | null;
   private readonly readTranscriptTail: TranscriptTailReader | null;
   private readonly seatStartupSource: SeatStartupSpecReader | null;
@@ -509,6 +511,7 @@ export class SeatLifecycleService {
   private readonly claudeHomeRead: ClaudeHomeRead | undefined;
   private readonly cwdFs: import("./cwd-resolution.js").CwdFs | undefined;
   constructor(deps: SeatLifecycleDeps) {
+    this.clock = deps.clock;
     this.startupRecords = deps.startupStore.startupRecords;
     this.rigNames = deps.startupStore.rigNames;
     // The composition adapter has already checked the store and its collaborators.
@@ -873,7 +876,7 @@ export class SeatLifecycleService {
         ...(mcpTrust.runningInstall ? { runningInstall: mcpTrust.runningInstall } : {}),
         ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
         node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agentRef, profile: node.profile, cwd: node.cwd },
-        now: () => instantOf(new Date()),
+        now: () => this.clock.now(),
       });
       if (!read.ok) return { ok: false, code: read.code, message: read.message };
       entry = read.entry;
@@ -1877,7 +1880,7 @@ export class SeatLifecycleService {
     /** workspaces-o9o.8: held relaunch checks the operator names to launch anyway ("lease", "children"). */
     despite?: readonly RelaunchCheckName[];
   }): Promise<LaunchFreshResult> {
-    return this.launchFreshFrom(input, new Date().toISOString());
+    return this.launchFreshFrom(input, this.clock.now());
   }
 
   private async launchFreshFrom(input: Parameters<SeatLifecycleService["launchFresh"]>[0], launchBeganAt: string): Promise<LaunchFreshResult> {
@@ -2241,7 +2244,7 @@ export class SeatLifecycleService {
     if (!identity.ok) this.seatWriter.markStartup(seatKeyId, "attention_required");
 
     // The launch moment is minted here, before the command's transaction opens (CoS 06:46Z), and stored as the base stored it (toISOString).
-    const launchedAt = instantOf(new Date());
+    const launchedAt = this.clock.now();
     const recorded = this.seatWriter.recordFreshLaunch(seatId(seat.rigId, seat.logicalId), {
       sessionId: launch.session.id,
       previousOccupant: retiringRows.at(-1)?.sessionName ?? null,
@@ -2503,7 +2506,7 @@ export class SeatLifecycleService {
       host: this.host,
       sessionRecords: this.sessionRecords, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
       codex: adapter, activity, ...(this.activityStore ? { activityStore: this.activityStore } : {}), listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
-      io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,
+      io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt, clock: this.clock,
     });
   }
 

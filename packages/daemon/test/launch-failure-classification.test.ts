@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-iefen: classify known runtime launch-failure lines into fixed codes + fixed operator guidance
 // without storing raw pane bytes, capture groups, or unverified patterns.
 import { readFileSync } from "node:fs";
@@ -160,7 +161,7 @@ async function runStartupScenario(opts: {
       };
     }
 
-    const orch = composeStartupOrchestrator(composedRigRepo, { monotonicClock: { nowMs: () => Date.now() },
+    const orch = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatHistory: testSeatHistory(db),

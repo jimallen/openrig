@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.15: StoredEvent.createdAt as StoredTime (minted via storedTimeOf at SqliteRigEventLog).
 // Compile-time type pins (no suppression comments) plus adapter round-trip and domain reader pins.
 import { afterEach, describe, expect, it } from "vitest";
@@ -210,7 +211,7 @@ describe("workspaces-pocg.15: StoredEvent.createdAt as StoredTime", () => {
     const codex = stubOf<InPlaceRestartDeps["codex"]>({});
 
     const makeRestart = (daemonStartedAt: Date) =>
-      new CodexInPlaceRestart({
+      new CodexInPlaceRestart({ clock: systemClock,
         host: fixedHostEnvironment(),
         store,
         baseIo,

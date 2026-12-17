@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeRequirementsProbe } from "../src/adapters/node-requirements-probe.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
@@ -52,7 +53,6 @@ import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 type BootstrapOrchestratorDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 
@@ -175,7 +175,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     return new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
-      runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
+      runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(noExec)),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),

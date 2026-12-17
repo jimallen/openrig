@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
@@ -194,7 +195,7 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
       const liveIds = Array.from({ length: live }, () => setup.rigRepo.createRig("kernel").id);
       for (let i = 0; i < archived; i++) setup.rigRepo.archiveRig(setup.rigRepo.createRig("kernel").id);
       const bootstrap = vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockResolvedValue({ runId: "r", status: "completed", stages: [], errors: [], warnings: [] });
-      await bootKernelIfNeeded({ host: fixedHostEnvironment(), env: {}, files: nodeLifecycleFiles, credentialFiles: nodeCredentialFileReader, authStatus: nodeAuthProbe, rigRepo: setup.rigRepo,
+      await bootKernelIfNeeded({ clock: systemClock, host: fixedHostEnvironment(), env: {}, files: nodeLifecycleFiles, credentialFiles: nodeCredentialFileReader, authStatus: nodeAuthProbe, rigRepo: setup.rigRepo,
         sessionRecords: setup.sessionRegistry.sessionRecords, eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
         specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => { return; }, degradedTimeoutMs: 0 });
       const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });

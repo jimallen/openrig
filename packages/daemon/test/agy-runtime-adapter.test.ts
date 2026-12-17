@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -2140,7 +2141,7 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
   });
 
   it("verifies agy binary via RuntimeVerifier.verifyAll(['agy'])", async () => {
-    const verifier = new RuntimeVerifier({
+    const verifier = new RuntimeVerifier({ clock: systemClock,
       exec: (cmd) => Promise.resolve(cmd === "agy --version" ? "1.5.25\n" : ""),
       verifications: {
         record: (v) => v.id,

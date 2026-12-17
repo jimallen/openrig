@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -136,7 +137,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       tmuxAdapter: tmux,
       db,
     });
-    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() },
+    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatHistory: testSeatHistory(db),

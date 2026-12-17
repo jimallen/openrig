@@ -30,6 +30,7 @@ import { KernelBootTracker } from "./kernel-boot-tracker.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { qualifyLogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { Clock } from "./time-values.js";
 
 export type RuntimeAuthStatus = "ok" | "unavailable";
 
@@ -47,6 +48,7 @@ export interface KernelBootFiles {
 }
 
 export interface KernelBootDeps {
+  clock: Clock;
   /** The host, for the Codex home the readiness probe reads when CODEX_HOME is unset. */
   host: Pick<HostEnvironment, "homeDir">;
   /** The environment the boot reads (OPENRIG_NO_KERNEL, VITEST, CODEX_HOME and the Codex readiness variables); the composition root hands it in. */
@@ -91,6 +93,7 @@ export interface KernelBootDeps {
 export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBootTracker> {
   const log = deps.log ?? defaultLog;
   const tracker = new KernelBootTracker({
+    clock: deps.clock,
     eventBus: deps.eventBus,
     sessionRecords: deps.sessionRecords,
     rigRepo: deps.rigRepo,

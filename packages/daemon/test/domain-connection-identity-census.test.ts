@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.30: Mechanical AST census pinning that ZERO domain types, ports, or services
 // declare or forward a database connection/store-identity predicate (HEX-002 class).
 // Retired to zero across Slices P1..P5; no ratchet or allowlist remains.
@@ -179,7 +180,6 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-8or4: this census costs 11.9 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(11_900) });
 
@@ -1626,13 +1626,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const unknownPackageRepo = stubOf<PackageRepository>({});
       const unknownInstallRepo = stubOf<InstallRepository>({});
       const unknownBootstrapRepo = new BootstrapRepository(stubOf<BootstrapRecords>({}));
-      const unknownRuntimeVerifier = new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: stubOf<RuntimeVerifications>({}) });
+      const unknownRuntimeVerifier = new RuntimeVerifier({ clock: systemClock, exec: () => Promise.resolve(""), verifications: stubOf<RuntimeVerifications>({}) });
       const unknownInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: stubOf<ExternalInstallJournal>({}), monotonicClock: { nowMs: () => 0 } });
 
       const validPackageRepo = new SqlitePackageRepository(db);
       const validInstallRepo = new SqliteInstallRepository(db);
       const validBootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
-      const validRuntimeVerifier = new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) });
+      const validRuntimeVerifier = new RuntimeVerifier({ clock: systemClock, exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) });
       const validInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
       const validPackageInstallService = composePackageInstallService(stubOf<Parameters<typeof composePackageInstallService>[0]>({
         packageRepo: validPackageRepo,

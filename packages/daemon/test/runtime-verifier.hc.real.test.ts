@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // The seat-host check against a private hc core (own HOME, HC_SESSION and XDG paths; never the machine's core).
 // Skipped where hc is absent.
@@ -34,7 +35,7 @@ describe.skipIf(!HC)("RuntimeVerifier.verifyHc against a private hc core", () =>
   let db: Database.Database;
   let started = false;
   // hc runs under the private env, as the probe would find it; the hello goes to the private socket.
-  const verifier = () => new RuntimeVerifier({
+  const verifier = () => new RuntimeVerifier({ clock: systemClock,
     exec: async (cmd) => (await run("sh", ["-c", cmd], { env })).stdout,
     verifications: new SqliteRuntimeVerifications(db),
     hcHello: () => new HcClient(socket).hello(),

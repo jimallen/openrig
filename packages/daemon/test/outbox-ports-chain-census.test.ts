@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -72,14 +73,14 @@ describe("the chain's classes refuse a split bundle at construction", () => {
   it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it composes)", () => {
     const w = world();
     const deps = { db: w.db, launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
-    expect(() => composeStartupOrchestrator(w.composedRigRepo, { monotonicClock: { nowMs: () => Date.now() }, ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
-    expect(() => composeStartupOrchestrator(w.composedRigRepo, { monotonicClock: { nowMs: () => Date.now() }, ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
+    expect(() => composeStartupOrchestrator(w.composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
+    expect(() => composeStartupOrchestrator(w.composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
   });
 
   it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator composes records through the writer it was handed", () => {
     const w = world();
     const seatWriter = new SqliteSeatWriter(w.db, w.sessionRegistry);
-    const orchestrator = composeStartupOrchestrator(w.composedRigRepo, { monotonicClock: { nowMs: () => Date.now() }, db: w.db, launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), sessionRecords: w.sessionRegistry.sessionRecords, eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
+    const orchestrator = composeStartupOrchestrator(w.composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db: w.db, launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), sessionRecords: w.sessionRegistry.sessionRecords, eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
     expect(Reflect.get(Reflect.get(orchestrator, "sessionTransport") as object, "seatWriter")).toBe(seatWriter);
   });
 });

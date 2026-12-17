@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf, type Clock } from "../src/domain/time-values.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps } from "../src/adapters/agy-runtime-adapter.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -186,14 +188,14 @@ describe("StartupOrchestrator", () => {
   it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
     const otherDb = createFullTestDb();
     try {
-      expect(() => composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+      expect(() => composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
         db, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: tmux,
       })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
     } finally { otherDb.close(); }
   });
 
   function createOrchestrator(
-    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number; monotonicClock?: import("../src/domain/monotonic-clock.js").MonotonicClock; personaLaunchWriter?: import("../src/domain/persona-release-drift.js").PersonaLaunchWriter; personaDeliveryEvidence?: import("../src/domain/persona-release-drift.js").PersonaDeliveryEvidence },
+    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number; clock?: Clock; monotonicClock?: import("../src/domain/monotonic-clock.js").MonotonicClock; personaLaunchWriter?: import("../src/domain/persona-release-drift.js").PersonaLaunchWriter; personaDeliveryEvidence?: import("../src/domain/persona-release-drift.js").PersonaDeliveryEvidence },
   ): StartupOrchestrator {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts }
@@ -212,8 +214,8 @@ describe("StartupOrchestrator", () => {
       }),
       sleep: normalized.sleep ?? (async () => { await Promise.resolve(); }),
       listProcesses: normalized.listProcesses ?? (() => Promise.resolve(PANE_WITH_CLAUDE)),
-      ...(normalized.now ? { now: normalized.now } : {}),
-      monotonicClock: normalized.monotonicClock ?? { nowMs: () => Date.now() },
+      clock: normalized.clock ?? systemClock,
+      monotonicClock: normalized.monotonicClock ?? { nowMs: normalized.now ?? (() => Date.now()) },
       ...(normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
     });
   }
@@ -478,6 +480,14 @@ describe("StartupOrchestrator", () => {
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(seed.sessionId) as { resume_token: string | null }).resume_token).toBe(hookTok);
     expect(((result as { warnings?: string[] }).warnings ?? []).filter((w) => w.includes("not recorded"))).toEqual([]);
+  });
+
+  it("records startup ready from the injected wall clock", async () => {
+    const now = vi.fn(() => instantOf(new Date("2001-02-03T04:05:06.000Z")));
+    const seed = seedSession();
+    const result = await createOrchestrator({ clock: { now } }).startNode(makeInput(seed));
+    expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
+    expect(now).toHaveBeenCalled();
   });
 
   it("keeps a challenge-only transport failure best-effort", async () => {

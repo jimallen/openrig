@@ -3,7 +3,7 @@ import type { ComposeServicesPort } from "./compose-services-port.js";
 import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./rig-services-types.js";
 import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
 import type { RigId } from "./rig-id.js";
-import { instantOf } from "./time-values.js";
+import type { Clock } from "./time-values.js";
 import { decideServicesProjectTeardown } from "./services-project-successor.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
 
@@ -16,6 +16,7 @@ export type ServiceTeardownResult =
   | { ok: false; code: string; error: string };
 
 interface ServiceOrchestratorDeps {
+  clock: Clock;
   monotonicClock: MonotonicClock;
   rigRepo: RigRepository;
   composeAdapter: ComposeServicesPort;
@@ -26,11 +27,13 @@ interface ServiceOrchestratorDeps {
  * Does NOT independently manage boot/teardown timing — callers decide when.
  */
 export class ServiceOrchestrator {
+  private readonly clock: Clock;
   private readonly monotonicClock: MonotonicClock;
   private rigRepo: RigRepository;
   private composeAdapter: ComposeServicesPort;
 
   constructor(deps: ServiceOrchestratorDeps) {
+    this.clock = deps.clock;
     this.monotonicClock = deps.monotonicClock;
     this.rigRepo = deps.rigRepo;
     this.composeAdapter = deps.composeAdapter;
@@ -232,7 +235,7 @@ export class ServiceOrchestrator {
         status: r.status as "healthy" | "unhealthy" | "pending",
         detail: r.detail,
       })),
-      capturedAt: instantOf(new Date()),
+      capturedAt: this.clock.now(),
     };
   }
 }

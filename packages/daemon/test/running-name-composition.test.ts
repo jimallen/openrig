@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -33,7 +34,7 @@ function common(db: Database.Database) {
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: new SqliteSeatReader(db),
     projectionManifest: new SqliteProjectionManifest(db), inventory: inventoryOver(db),
     podRepo: new SqlitePodRepository(db),
-    bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)), runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }),
+    bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)), runtimeVerifier: new RuntimeVerifier({ clock: systemClock, exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }),
     installExecutor: new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
 }
 

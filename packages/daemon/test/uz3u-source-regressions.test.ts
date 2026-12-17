@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -65,7 +66,6 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
@@ -528,7 +528,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       const sessionRegistry = new SessionRegistry(sessionRecords);
       const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
       const lifecycle = sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter });
-      const restarter = lifecycle.ports.inPlaceRestart.restarter({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
+      const restarter = lifecycle.ports.inPlaceRestart.restarter({ clock: systemClock, daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
         sessionRecords,
         seatWriter,
         eventBus,
