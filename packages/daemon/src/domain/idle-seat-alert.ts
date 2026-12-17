@@ -86,7 +86,7 @@ export function endsTheSeat(activity: AgentActivity): boolean {
 /** What one recorded activity says about idleness, or null when it says nothing: only runtime hooks are read (Claude Code's, and the Pi and OMP
  *  runners', which post hook-named events), and an unmapped one (SessionStart, an unknown notification) is neither idle nor work. */
 function spellRow(activity: AgentActivity | null | undefined): SpellRow | null {
-  if (!activity || activity.evidenceSource !== "runtime_hook") return null;
+  if (activity?.evidenceSource !== "runtime_hook") return null;
   const at = Date.parse(activity.eventAt ?? activity.sampledAt);
   if (!Number.isFinite(at)) return null;
   if (activity.state === "unknown") return null;
@@ -105,7 +105,7 @@ function spellRow(activity: AgentActivity | null | undefined): SpellRow | null {
 export function idleSpellStart(newestFirst: readonly (AgentActivity | null | undefined)[]): string | null {
   const rows = newestFirst.map(spellRow).filter((row): row is SpellRow => row !== null);
   const latest = pickLatestByOrdering(rows);
-  if (!latest || latest.kind !== "idle") return null;
+  if (latest?.kind !== "idle") return null;
   let start = latest.at;
   for (const row of rows.slice(rows.indexOf(latest) + 1)) {
     if (row.kind !== "idle") break;

@@ -230,10 +230,10 @@ describe("every production call of a free reader hands a real repository", () =>
       const visit = (n: ts.Node): void => {
         if (ts.isObjectLiteralExpression(n)) {
           const library = propertyValue(n, "library");
-          if (library && library.getText(source) === "this.guidanceLibrary") {
+          if (library?.getText(source) === "this.guidanceLibrary") {
             libraryObjects++;
             const repository = propertyValue(n, "repository");
-            if (!repository || repository.getText(source) !== "this.workspaceRepository") bad.push(`${rel}:${String(source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1)}`);
+            if (repository?.getText(source) !== "this.workspaceRepository") bad.push(`${rel}:${String(source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1)}`);
           }
         }
         ts.forEachChild(n, visit);

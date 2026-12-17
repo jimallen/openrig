@@ -191,11 +191,11 @@ describe("slice-04 ps/summary event-loop regression", () => {
       // whole-run watchdog: force-terminate the child if the run overruns 180s (hang ceiling; the run itself takes ~5 s
       // on a quiet host, but seeding the 219,541-event DB took over 40 s on a heavily loaded one).
       watchdog = setTimeout(() => {
-        try { if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM"); } catch { /* noop */ }
+        try { if (child?.exitCode === null && child.signalCode === null) child.kill("SIGTERM"); } catch { /* noop */ }
         // TRACKED escalation timer; re-checks liveness before KILL so it can never
         // signal a stale/OS-reused PID after the child already exited.
         loopState.watchdogKill = setTimeout(() => {
-          try { if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); } catch { /* noop */ }
+          try { if (child?.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); } catch { /* noop */ }
         }, 3_000);
       }, 180_000);
 

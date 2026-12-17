@@ -227,7 +227,7 @@ function defaultIsRegisteredHost(log: (line: string) => void, credentialFiles: C
         log(`[stuck-sweep] host registry unavailable — host-qualified custody targets stay verification-required (${loaded.error})`);
       }
     }
-    return known !== null && known.has(hostId);
+    return known?.has(hostId) ?? false;
   };
 }
 
@@ -447,7 +447,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (!notice || now.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) continue;
       const binding = deps.queueRepo.wakeReads.newestArmedQitemForRef(job.jobId);
       const row = binding ? readRow(binding) : null;
-      if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.jobId) continue;
+      if (row?.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.jobId) continue;
       const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
       // workspaces-hxz2 S22: the response is a stored transition time, read through the mint. A response the mint cannot read is never
       // "after" the notice, so it does not consume it; the finding still surfaces.

@@ -167,7 +167,7 @@ function inspectClaude(
     return unknownEnforcement("permission", expected, null, "cwd_unknown");
   }
   const sourcePath = nodePath.join(cwd, ".claude", "settings.local.json");
-  if (!applied || applied.runtime !== "claude-code" || applied.axis !== "permission" || applied.state !== "observed" || !expected) {
+  if (applied?.runtime !== "claude-code" || applied.axis !== "permission" || applied.state !== "observed" || !expected) {
     return unknownEnforcement("permission", expected, sourcePath, applied?.reason ?? "applied_launch_unknown");
   }
   const read = readOrRefuse(() => fs.readFile(sourcePath));
@@ -232,7 +232,7 @@ function inspectLaunchBoundRuntime(
   applied: AppliedLaunchObservation | null,
 ): RuntimeEnforcementDiagnostic {
   const axis: AppliedLaunchAxis = runtime === "codex" ? "sandbox" : runtime === "pi" ? "resource_trust" : "not_applicable";
-  if (!applied || applied.runtime !== runtime || applied.axis !== axis || applied.state !== "observed" || !applied.value) {
+  if (applied?.runtime !== runtime || applied.axis !== axis || applied.state !== "observed" || !applied.value) {
     return unknownEnforcement(axis, null, null, applied?.reason ?? "applied_launch_unknown");
   }
   return {

@@ -225,7 +225,7 @@ export function deriveGateCells(artifacts: ProofArtifact[], candidateSha: string
   const winning = selectWinning(artifacts, candidateSha);
   return GATE_ROLES.map((role: GateRole): VerdictCell => {
     const a = winning.get(role);
-    if (!a || a.verdict === null) {
+    if (a?.verdict == null) {
       return { role, recordedToken: null, tone: "unknown", state: "missing", source: a?.relPath ?? null };
     }
     return {
@@ -905,7 +905,7 @@ export function deriveWorkflowExceptions(
       w.status === "failed" || (w.deadlineState !== "healthy" && w.deadlineEvidence !== null);
     if (!exceptional) continue;
     const kindLabel = w.status === "failed" ? "failed" : w.deadlineState;
-    if (w.openItem && w.openItem.humanRouted) {
+    if (w.openItem?.humanRouted) {
       // The ● item already sits in the human attention legs — a row
       // here would double-render (one-count).
       continue;

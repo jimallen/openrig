@@ -87,12 +87,12 @@ export function claudeResumeRotation(row: {
   resume_rotated_process?: string | null;
   resume_launch_process?: string | null;
 } | null | undefined): ClaudeResumeRotation | null {
-  if (!row || row.resume_provenance !== "hook") return null;
+  if (row?.resume_provenance !== "hook") return null;
   const from = row.resume_rotated_from?.trim();
   if (!from || from === row.resume_token?.trim()) return null;
   const hooked = launchedProcess(row.resume_rotated_process);
   const launch = launchedProcess(row.resume_launch_process);
-  if (!hooked || !launch || launch.token !== from || !sameProcessIdentity(launch, hooked)) return null;
+  if (!hooked || launch?.token !== from || !sameProcessIdentity(launch, hooked)) return null;
   return { token: from, process: { pid: hooked.pid, startedAt: hooked.startedAt } };
 }
 

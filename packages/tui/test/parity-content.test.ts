@@ -65,7 +65,7 @@ function syncedScreen(store: ViewStateStore, snapshot: FleetSnapshot = snap): Sc
 function press(store: ViewStateStore, bytes: string, snapshot: FleetSnapshot = snap): void {
   const screen = syncedScreen(store, snapshot);
   const event = decodeInput(bytes)[0];
-  if (!event || event.type !== "key") throw new Error("expected key event");
+  if (event?.type !== "key") throw new Error("expected key event");
   const action = resolveKeyAction(event, store.get(), screen, computeExplorerRows(store.get(), snapshot).length);
   if (action) store.dispatch(action);
 }
@@ -150,7 +150,7 @@ describe("content-pane parity (Phase 3): click the surface, not a control", () =
     const screen = renderScreen(s.get(), snap, { cols: 120, rows: 8 });
     s.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
     const pageDown = decodeInput("\x1b[6~")[0];
-    if (!pageDown || pageDown.type !== "key" || !("action" in pageDown)) throw new Error("PageDown was not decoded");
+    if (pageDown?.type !== "key" || !("action" in pageDown)) throw new Error("PageDown was not decoded");
     s.dispatch(pageDown.action);
     expect(s.get().contentOffset).toBe(Math.min(10, screen.contentMaxOffset));
     expect(s.get().selection).toBe(selected);

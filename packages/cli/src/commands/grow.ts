@@ -95,7 +95,7 @@ Examples:
         process.exitCode = 1;
         return;
       }
-      if (opts.agentRef !== undefined && opts.agentRef.trim() === "") {
+      if (opts.agentRef?.trim() === "") {
         console.error("--agent-ref must be a non-empty agent reference.");
         process.exitCode = 1;
         return;

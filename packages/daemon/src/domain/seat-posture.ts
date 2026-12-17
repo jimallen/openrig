@@ -127,7 +127,7 @@ export function deriveSeatPosture(
   activity: AgentActivity | null | undefined, seatRuntime: string | null, now: Date, openCalls: readonly OpenToolCall[] = [],
 ): SeatPosture {
   const nowMs = now.getTime();
-  if (!activity || activity.evidenceSource !== "runtime_hook" || !activity.rawEvent) {
+  if (activity?.evidenceSource !== "runtime_hook" || !activity.rawEvent) {
     return { kind: "unknown", source: null, at: null, ...NO_TOOL, ...worded([text("unknown: no runtime hook recorded")], null, null, nowMs) };
   }
   const at = activity.eventAt ?? null;
@@ -204,7 +204,7 @@ export const OPENRIG_WRITES_HC_STATUS: ReadonlySet<string> = new Set(["pi"]);
 export const HC_STATUS_CLEARS_NEEDS_INPUT: ReadonlySet<string> = new Set(["codex"]);
 
 export function withTerminalStatus(posture: SeatPosture, status: SeatTerminalStatus | null | undefined, now: Date): SeatPosture {
-  if (!status || !status.live) return posture;
+  if (!status?.live) return posture;
   const since = status.sinceMs;
   if (since === null || !Number.isFinite(since) || since > now.getTime() + FUTURE_SLACK_MS) return posture;
   const at = new Date(since).toISOString();

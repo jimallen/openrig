@@ -103,7 +103,7 @@ describe("seat session-row writes go through the seat writer (workspaces-3lrr)",
     expect(byFile.get("adapters/sqlite-seat-writer.ts")?.length ?? 0).toBeGreaterThan(0);
     for (const file of Object.keys(ALLOWED)) expect(byFile.has(file), file).toBe(true);
     // Negative control: a queue-wait field named `transition`, read and compared, is not a session-row write.
-    expect(readFileSync(join(SRC, "domain/queue/queue-wait-backoff.ts"), "utf8")).toContain("state.notice.transition ===");
+    expect(readFileSync(join(SRC, "domain/queue/queue-wait-backoff.ts"), "utf8")).toContain("state.notice?.transition ===");
     expect(byFile.has("domain/queue/queue-wait-backoff.ts")).toBe(false);
   });
 });

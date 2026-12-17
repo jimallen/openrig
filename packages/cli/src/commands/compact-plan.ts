@@ -152,7 +152,7 @@ function estimateUsedTokens(usedPercentage: number | null, contextWindowSize: nu
 }
 
 function computeFreshness(contextUsage: NodeEntry["contextUsage"]): "fresh" | "stale" | "unknown" {
-  if (!contextUsage || contextUsage.usedPercentage == null) return "unknown";
+  if (contextUsage?.usedPercentage == null) return "unknown";
   if (contextUsage.sampledAt) {
     const ageSeconds = (Date.now() - new Date(contextUsage.sampledAt).getTime()) / 1000;
     return ageSeconds <= FRESHNESS_THRESHOLD_S ? "fresh" : "stale";

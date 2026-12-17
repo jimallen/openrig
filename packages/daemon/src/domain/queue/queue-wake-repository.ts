@@ -147,7 +147,7 @@ export interface AttachedWatchdogBindingFacts {
 }
 
 export function matchesWaitReminderPark(row: WaitReminderParkRow | undefined, expectedBlocker: string | null): boolean {
-  return row !== undefined && row.state === "blocked" && row.blockedOn === expectedBlocker;
+  return row?.state === "blocked" && row.blockedOn === expectedBlocker;
 }
 
 export function classifyWaitReminderDisposition(facts: {
@@ -160,7 +160,7 @@ export function classifyWaitReminderDisposition(facts: {
 }
 
 export function isFailedWakeDelivery(deliveryStatus: string | null): boolean {
-  return deliveryStatus === "failed" || (deliveryStatus !== null && deliveryStatus.startsWith("failed:"));
+  return deliveryStatus === "failed" || (deliveryStatus?.startsWith("failed:") ?? false);
 }
 
 /** A retained attempt (held by the typing guard) was not delivered and does not consume a one-shot binding. */
