@@ -1502,6 +1502,7 @@ let trackedTsIgnoredCheck;
 function assertNoTrackedTsFilesIgnored(eslint) {
   trackedTsIgnoredCheck ??= (async () => {
     const tracked = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "ls-files", "--", "*.ts", "*.tsx", "*.mts", "*.cts"], {
+      env: hermeticGitEnv(),
       cwd: ROOT,
       encoding: "utf8",
     }).split("\n").filter(Boolean);
