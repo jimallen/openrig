@@ -111,7 +111,7 @@ async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) 
     return { error: c.json({ ok: false, code: "invalid_pi_usage", error: `${what} require sessionName and piSessionId` }, 400) };
   }
   const resolved = store.resolveSession({ sessionName, nodeId: nodeIdOrNull(body.nodeId), runtime: "pi" });
-  if (!resolved || resolved.runtime !== "pi") {
+  if (resolved?.runtime !== "pi") {
     return { error: c.json({ ok: false, code: "session_not_found", error: `No managed Pi seat named ${sessionName}` }, 404) };
   }
   return { body, usage: piUsage(), seat: resolved, piSessionId };

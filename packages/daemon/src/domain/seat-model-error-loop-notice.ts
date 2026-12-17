@@ -117,7 +117,7 @@ export class SeatModelErrorLoopNotifier {
         if (episode && episode.launchId !== launchId) { this.episodes.delete(session); episode = undefined; }
         if (read.loop) {
           // A flag with another first failure than the one told is a new episode (the clear and the new loop fell between two passes).
-          if (!episode || episode.since !== read.loop.since) {
+          if (episode?.since !== read.loop.since) {
             episode = { since: read.loop.since, launchId, told: false, logged: false };
             this.episodes.set(session, episode);
           }

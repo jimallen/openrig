@@ -590,7 +590,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
       exchange: (host, op) => {
         if (op.kind === "read-far-queue-item") {
           const item = remoteItems.get(op.qitemId);
-          if (!item || item.host !== host.id) {
+          if (item?.host !== host.id) {
             return Promise.resolve({ ok: false, kind: "rejected", reason: "not-found", diagnostic: "404" });
           }
           return Promise.resolve({

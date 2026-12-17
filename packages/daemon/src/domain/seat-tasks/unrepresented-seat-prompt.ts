@@ -213,7 +213,7 @@ export class UnrepresentedSeatSweep {
         }
         if (representation.state === "unknown") { unknown.push({ seat: seat.sessionName, reasons: representation.reasons }); skip("unknown"); continue; }
         let spell = this.spells.get(seat.sessionName);
-        if (!spell || spell.nodeId !== seat.nodeId) {
+        if (spell?.nodeId !== seat.nodeId) {
           const carried = !this.reconciled.has(seat.sessionName) && ports.spellPromptedOnNode(seat.nodeId);
           spell = carried ? { nodeId: seat.nodeId, since: now.getTime(), prompted: true } : { nodeId: seat.nodeId, since: now.getTime() };
           this.spells.set(seat.sessionName, spell);

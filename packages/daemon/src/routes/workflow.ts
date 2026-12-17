@@ -262,7 +262,7 @@ export function workflowRoutes(): Hono {
     if (relayRefused) return relayRefused;
     const identity = enforcesSeatCredential(c, "workflow.revision")
       ? resolveWorkflowActor(c, "workflow.revision", body.actorSession)
-      : body.actorSession && body.actorSession.trim()
+      : body.actorSession?.trim()
         ? resolveWorkflowActor(c, "workflow.revision", body.actorSession)
         : null;
     if (identity && !identity.ok) return identity.response;

@@ -268,7 +268,7 @@ export class SeatQuestionService {
       throw new SeatQuestionRefusal(400, "invalid_question_request", "askedAtMs is not the start time of a live hook");
     }
     const seat = this.deps.resolveSeat({ sessionName: req.sessionName, nodeId: req.nodeId });
-    if (!seat || seat.runtime !== "claude-code") return { action: "none", why: "not a managed Claude seat" };
+    if (seat?.runtime !== "claude-code") return { action: "none", why: "not a managed Claude seat" };
     // The cap comes before anything is written: a request refused here leaves no row and no dialog on record for the seat. A poll costs a database
     // read a second, so a seat may hold a few and the daemon a bounded number; a request that returns at once is counted only while it runs.
     const mine = this.active.get(seat.nodeId) ?? 0;

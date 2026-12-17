@@ -62,7 +62,7 @@ describe("A4a gateway spawn wrapper e2e (real spawned process)", () => {
   let home: string;
   let child: ChildProcess | undefined;
   afterEach(() => {
-    if (child && child.exitCode === null && !child.killed) { child.kill("SIGKILL"); }
+    if (child?.exitCode === null && !child.killed) { child.kill("SIGKILL"); }
     child = undefined;
     if (home) rmSync(home, { recursive: true, force: true });
   });

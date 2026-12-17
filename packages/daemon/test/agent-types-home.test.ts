@@ -36,8 +36,7 @@ function disallowedAgentActivityImports(source: string): string[] {
       const clause = node.importClause;
       const isAllowedTypeOnly =
         specifier === "./types.js"
-        && clause !== undefined
-        && (clause.phaseModifier === ts.SyntaxKind.TypeKeyword)
+        && clause?.phaseModifier === ts.SyntaxKind.TypeKeyword
         && clause.name === undefined;
       if (isAllowedTypeOnly) {
         allowedTypeOnlyCount += 1;

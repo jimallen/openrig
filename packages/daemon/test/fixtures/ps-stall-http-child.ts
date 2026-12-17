@@ -57,7 +57,7 @@ export function buildStallApp(db: Database.Database): Hono<{ Variables: Record<s
 }
 
 // ---- child entrypoint ----
-const runAsChild = Boolean(process.argv[1] && process.argv[1].includes("ps-stall-http-child"));
+const runAsChild = Boolean(process.argv[1]?.includes("ps-stall-http-child"));
 if (runAsChild) {
   // The child OWNS both the server and the db: every exit path — setup throw,
   // signal, or uncaught error — closes both before exiting, so no listener or

@@ -55,7 +55,7 @@ export function assertWatchdogInterval(intervalSeconds: number): void {
 }
 
 export function assertWatchdogTarget(input: RegisterWatchdogJobInput): void {
-  if (!input.targetSession || !input.targetSession.includes("@")) {
+  if (!input.targetSession.includes("@")) {
     throw new WatchdogJobsError("target_session_invalid", `target_session must be canonical '<member>@<rig>' (got '${input.targetSession}')`,
       { targetSession: input.targetSession });
   }

@@ -1517,7 +1517,7 @@ export class WorkflowRuntime {
       throw new WorkflowProjectorError("failure_occurrence_required", `instance ${input.instanceId} has ${String(unresolved.length)} unresolved failure occurrences; --occurrence is required`, { instanceId: input.instanceId, candidates: unresolved });
     }
     const occurrence = input.occurrenceId ? selected : unresolved[0];
-    if (!occurrence || occurrence.status !== "unresolved") {
+    if (occurrence?.status !== "unresolved") {
       throw new WorkflowProjectorError("failure_occurrence_not_unresolved", `failure occurrence ${input.occurrenceId ?? "(unspecified)"} is not unresolved`, { instanceId: input.instanceId, occurrenceId: input.occurrenceId ?? null });
     }
 

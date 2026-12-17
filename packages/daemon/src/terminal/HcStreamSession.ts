@@ -168,7 +168,7 @@ export class HcStreamSession {
    *  (hc-viewer.ts, fullScreenHistoryReadIsUnsafe), and an alternate screen has no history. The request is ignored there. */
   async scroll(sub: TerminalSubscriber, offset: number): Promise<void> {
     const seat = this.seats.get(sub);
-    if (!seat || !seat.view || this.torndown) return;
+    if (!seat?.view || this.torndown) return;
     const clamped = Math.max(0, Math.floor(offset));
     const ticket = ++seat.ticket;
     if (clamped === 0) {

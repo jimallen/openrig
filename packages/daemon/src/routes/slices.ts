@@ -141,7 +141,7 @@ export function slicesRoutes(): Hono {
     const missions = deps.indexer.ambiguousMissions(name, c.req.query("mission"));
     if (missions) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
     const slice = deps.indexer.get(name, c.req.query("mission"));
-    if (!slice || !slice.proofPacket) {
+    if (!slice?.proofPacket) {
       return c.json({ error: "proof_packet_not_found" }, 404);
     }
     // Hono path: c.req.path = "/api/slices/<name>/proof-asset/<rest>".

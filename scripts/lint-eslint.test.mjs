@@ -4384,7 +4384,7 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   const ruleName = "@typescript-eslint/prefer-optional-chain";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 120);
+  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 150);
   const slice_workspaces_oi4t_23_101_files = [
     "packages/daemon/src/domain/session-transport.ts",
     "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
@@ -4524,6 +4524,41 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   ];
   for (const relPath of slice_workspaces_oi4t_23_238_files) {
     assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.238 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_239_files = [
+    "packages/daemon/src/domain/seat-messaging/message-pump.ts",
+    "packages/daemon/src/domain/seat-messaging/reply-path.ts",
+    "packages/daemon/src/domain/seat-model-error-loop-notice.ts",
+    "packages/daemon/src/domain/seat-pending-renewal.ts",
+    "packages/daemon/src/domain/seat-question-policy.ts",
+    "packages/daemon/src/domain/seat-tasks/unrepresented-seat-prompt.ts",
+    "packages/daemon/src/domain/session-jsonl.ts",
+    "packages/daemon/src/domain/slices/slice-detail-projector.ts",
+    "packages/daemon/src/domain/slices/slice-indexer.ts",
+    "packages/daemon/src/domain/user-settings/settings-store.ts",
+    "packages/daemon/src/domain/watchdog-auto-registration.ts",
+    "packages/daemon/src/domain/watchdog-registration.ts",
+    "packages/daemon/src/domain/watchdog-scheduler.ts",
+    "packages/daemon/src/domain/whoami-service.ts",
+    "packages/daemon/src/domain/workflow/workflow-boot-sweep.ts",
+    "packages/daemon/src/domain/workflow/workflow-runtime.ts",
+    "packages/daemon/src/middleware/host-read-through.ts",
+    "packages/daemon/src/routes/activity.ts",
+    "packages/daemon/src/routes/bundles.ts",
+    "packages/daemon/src/routes/sessions.ts",
+    "packages/daemon/src/routes/slices.ts",
+    "packages/daemon/src/routes/spec-library.ts",
+    "packages/daemon/src/routes/workflow.ts",
+    "packages/daemon/src/terminal/HcStreamSession.ts",
+    "packages/daemon/test/agent-types-home.test.ts",
+    "packages/daemon/test/codex-git-add-dirs.test.ts",
+    "packages/daemon/test/codex-seat-hook-trust-copy.test.ts",
+    "packages/daemon/test/edg-continuation-cross-host.test.ts",
+    "packages/daemon/test/fixtures/ps-stall-http-child.ts",
+    "packages/daemon/test/gateway-spawn-e2e.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_239_files) {
+    assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.239 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
   }
   for (const rel of PREFER_OPTIONAL_CHAIN_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

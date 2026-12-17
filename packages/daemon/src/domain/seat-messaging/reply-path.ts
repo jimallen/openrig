@@ -46,7 +46,7 @@ export function originOf(host: unknown, sender: unknown, body: string, extraLabe
     return { host, seat: null, label: sanitizeNonSeatLabel(rawLabel, isKnownSeat) };
   }
   const seat = SEAT_OF_HOST.exec(sender);
-  if (!seat || seat[2] !== host) return null;
+  if (seat?.[2] !== host) return null;
   const seatName = seat[1];
   if (seatName === undefined) {
     throw new Error(`SEAT_OF_HOST match for "${sender}" missing seat capture group`);
