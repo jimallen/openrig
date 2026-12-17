@@ -72,13 +72,19 @@ let serial = 0;
 describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () => {
   const core = new PrivateCore("cp");
   let children: ChildProcess[] = [];
+  let fixtureDbs: ReturnType<typeof createDb>[] = [];
 
   beforeAll(() => {
     expect(core.socketPath.startsWith(`${core.root}/`)).toBe(true);
     expect(Buffer.byteLength(core.socketPath)).toBeLessThan(103);
     core.start();
   });
-  afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
+  afterEach(() => {
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    children = [];
+    for (const db of fixtureDbs) db.close();
+    fixtureDbs = [];
+  });
   afterAll(() => { core.stop(); });
 
   async function fixture() {
@@ -100,12 +106,15 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });
     const generation = sessions.currentOccupantGenerationForSession(seat);
     expect(generation, "the seat's fixture has a tenure, so the generation rules are not vacuous").not.toBeNull();
-    handle.close();
+    // workspaces-gukv1 (matching workspaces-94097 delivery-review-harness): keep one WAL connection per fixture
+    // with a generous busy_timeout instead of reopening createDb (and running PRAGMA journal_mode = WAL) on every 25ms poll.
+    handle.pragma("busy_timeout = 30000");
+    fixtureDbs.push(handle);
     const address = hcTerminalName(seat);
     await core.client.call("terminal.run", { argv: ["/usr/bin/python3", "-I", join(dir, "seat.py"), dir], name: address, labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true });
     await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("READY"), "the seat's first paint");
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
-    const on = <T>(use: (h: ReturnType<typeof createDb>) => T): T => { const h = createDb(db); try { return use(h); } finally { h.close(); } };
+    const on = <T>(use: (h: ReturnType<typeof createDb>) => T): T => use(handle);
     return {
       dir, db, seat, rigId: rig.id, nodeId: node.id, generation, on, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
       rows: () => on((h) => h.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Record<string, unknown>[]),
