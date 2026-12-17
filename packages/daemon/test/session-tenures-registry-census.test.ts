@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");
@@ -83,7 +84,7 @@ describe("the instrument counts calls by the receiver's type, and nothing else",
     host.getSourceFile = ((get) => (f: string, lang: ts.ScriptTarget | ts.CreateSourceFileOptions, ...rest: [((m: string) => void)?, boolean?]) => (f === virtualPath ? ts.createSourceFile(f, text, lang, true) : get(f, lang, ...rest)))(host.getSourceFile.bind(host));
     const p = ts.createProgram({ rootNames: [virtualPath], options, host });
     const out = calls(p, dir, NAMES, "SessionRegistry").sites;
-    return Object.fromEntries(Object.entries(out).filter(([k]) => k.includes("__probe.ts")).map(([k, n]) => [k.split("#")[1]!, n]));
+    return Object.fromEntries(Object.entries(out).filter(([k]) => k.includes("__probe.ts")).map(([k, n]) => [must(k.split("#")[1]), n]));
   };
 
   it("counts a call on a SessionRegistry, including through an optional receiver", () => {

@@ -12,6 +12,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { seatRepresentationReader, taskRef, type SeatRepresentationReader } from "../src/domain/seat-tasks/seat-tasks.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
   let db: Database.Database;
@@ -68,7 +69,7 @@ describe("GET /api/seat/representation (workspaces-gy8r)", () => {
       read: (rig) => {
         asked.push(rig);
         return Promise.resolve([
-          { seat: { rigName: "openrig", logicalId: logicalId("build.impl"), sessionName: "build-impl@openrig" }, representation: { state: "represented", tasks: [{ source: "command", ref: taskRef("workspaces-gy8r")! }] } },
+          { seat: { rigName: "openrig", logicalId: logicalId("build.impl"), sessionName: "build-impl@openrig" }, representation: { state: "represented", tasks: [{ source: "command", ref: must(taskRef("workspaces-gy8r")) }] } },
           { seat: { rigName: "openrig", logicalId: logicalId("verify.qa"), sessionName: "verify-qa@openrig" }, representation: { state: "unknown", reasons: ["command: timed out"] } },
         ]);
       },

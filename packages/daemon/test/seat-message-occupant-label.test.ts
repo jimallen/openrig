@@ -24,6 +24,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
 // `rig seat launch --fresh --stop --startup-from stored`, a message taken by the runner during a long turn): it arrived once in the
@@ -231,7 +232,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       send("m1");
       await tick();
       registry.registerSession(mintNodeId(nodeId), mintSessionName(SEAT), "initial", null, false, true);
-      expect(registry.currentOccupantTenure(mintNodeId(nodeId))!.generationUuid).not.toBe(first);
+      expect(must(registry.currentOccupantTenure(mintNodeId(nodeId))).generationUuid).not.toBe(first);
       now += 2 * MIN;
       await tick();
       expect(bodies()).toEqual(["body of m1", "body of m1"]);

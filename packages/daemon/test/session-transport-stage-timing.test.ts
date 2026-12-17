@@ -20,6 +20,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
 // request it makes is unexpected, and is recorded and refused here.
 async function createTestDaemon(
@@ -184,7 +185,7 @@ describe("SessionTransport stage timing", () => {
       forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
       seedSeatBinding(daemon.deps.sessionRegistry, node.id, { tmuxSession: "dev-impl@composed-timing-rig", tmuxPane: pane });
 
-      const result = await daemon.deps.sessionTransport!.send(
+      const result = await must(daemon.deps.sessionTransport).send(
         "dev-impl@composed-timing-rig",
         "hello",
         { verify: true },

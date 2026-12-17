@@ -13,6 +13,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // The oracle is the original 44437f970 SQL, with only its connection receiver translated.
 function baseCandidates(db: Database.Database, nodeId?: NodeId): unknown[] {
     return db.prepare(`
@@ -174,7 +175,7 @@ describe("seat startup facts", () => {
       expect(facts.contextPollingCandidates(node.id)).toEqual(baseCandidates(db, node.id).map((row) => toCandidateDomain(row as Record<string, unknown>)));
       const expectedLatest = toLatestDomain(baseLatestNamed(db, name));
       expect(expectedLatest).toBeDefined();
-      expect(Object.values(expectedLatest!).every(value => value !== null)).toBe(true);
+      expect(Object.values(must(expectedLatest)).every(value => value !== null)).toBe(true);
       expect(facts.latestSessionNamed(name)).toEqual(expectedLatest);
     }
   });

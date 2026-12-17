@@ -15,6 +15,7 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { CATALOG_ROOT_FIX, catalogRootVerdict, resolveSkillLoadout } from "../src/domain/skill/skill-catalog.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { must } from "./helpers/must.js";
 
 const ME = process.getuid?.() ?? 0;
 const roots: string[] = [];
@@ -68,7 +69,7 @@ describe("the managed skill catalog root is judged before anything is read from 
     const result = resolveSkillLoadout({ pathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"] });
     expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: catalog }] });
     if (result.ok) return;
-    const message = result.errors[0]!.message;
+    const message = must(result.errors[0]).message;
     expect(message).toContain(`the managed skill catalog root ${catalog} is not protected: ${firstUnprotected(catalog)} is writable by group or others`);
     expect(message).toContain(CATALOG_ROOT_FIX);
   });

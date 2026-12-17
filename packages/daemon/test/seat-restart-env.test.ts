@@ -7,6 +7,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { createDaemon } from "../src/startup.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SOURCES = {
   sessionEnv: { PATH: "/usr/bin:/bin", OPENRIG_HOME: "/h/.openrig", OPENRIG_ACTIVITY_HOOK_TOKEN: "tok", OPENRIG_URL: "http://127.0.0.1:7433", CODEX_HOME: "/shared", HOME: "/h", EMPTY: "  ", UNSET: undefined },
@@ -98,7 +99,7 @@ describe("the daemon wires it to its host", () => {
       expect((adapter as HcAdapter).restartEnvOf({ OPENRIG_NODE_ID: "node-omp", OPENRIG_SESSION_NAME: "dev-omp@wired", OPENRIG_RUNTIME: "codex" })["OPENRIG_RUNTIME"]).toBe("omp");
       expect((adapter as HcAdapter).restartEnvOf({ OPENRIG_NODE_ID: "node-omp", OPENRIG_SESSION_NAME: "someone-else@wired", OPENRIG_RUNTIME: "codex" })["OPENRIG_RUNTIME"], "a name the record does not pair with the node").toBe("codex");
       expect(env["OPENRIG_ACTIVITY_HOOK_TOKEN"], "06u5 D3: the daemon launches seats with no activity token").toBeUndefined();
-      expect(env["PATH"]!.split(":")[0]).toMatch(/\/rig-bin$/);
+      expect(must(env["PATH"]).split(":")[0]).toMatch(/\/rig-bin$/);
     } finally {
       daemon.hcCoreWatch?.stop();
       daemon.eventLoopMonitor.stop();

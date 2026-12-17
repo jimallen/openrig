@@ -12,9 +12,10 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import type { SessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close(); });
+afterEach(() => { vi.restoreAllMocks(); while (open.length) must(open.pop()).close(); });
 
 function world() {
   const db = createFullTestDb();

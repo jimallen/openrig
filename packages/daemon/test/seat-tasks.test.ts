@@ -16,13 +16,14 @@ import {
 } from "../src/domain/seat-tasks/seat-tasks.js";
 import { parseSeatTasksCommand } from "../src/domain/seat-tasks/seat-tasks-command.js";
 import { queueSeatTasks } from "../src/adapters/queue-seat-tasks.js";
+import { must } from "./helpers/must.js";
 
 const seat = (member: string, rig = "openrig"): TaskSeat => ({ rigName: rig, logicalId: logicalId(`build.${member}`), sessionName: `build-${member}@${rig}` });
 const source = (name: string, answer: SeatTasksReading | Error): SeatTasks => ({
   source: name,
   tasksRepresenting: () => (answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)),
 });
-const known = (...refs: string[]): SeatTasksReading => ({ kind: "known", tasks: refs.map((r) => taskRef(r)!) });
+const known = (...refs: string[]): SeatTasksReading => ({ kind: "known", tasks: refs.map((r) => must(taskRef(r))) });
 const unknown = (reason: string): SeatTasksReading => ({ kind: "unknown", reason });
 const untracked = (reason: string): SeatTasksReading => ({ kind: "untracked", reason });
 

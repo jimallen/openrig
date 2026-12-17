@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { planQuestionSettlement, questionKeyOf } from "../src/domain/seat-question-policy.js";
+import { must } from "./helpers/must.js";
 
 const input = { questions: [{ question: "Proceed?", options: [{ label: "Yes" }] }] };
 const other = { questions: [{ question: "Other?", options: [{ label: "No" }] }] };
-const key = questionKeyOf(input)!;
+const key = must(questionKeyOf(input));
 const row = (id: string, state: "waiting" | "held" | "answered_auto", toolInput: unknown = input) => ({ id, state, toolInput });
 const plan = (event: string, subtype: string | null, questionKey: string | null, rows: ReturnType<typeof row>[], asksFromCode = () => false) =>
   planQuestionSettlement({ rawEvent: event, rawSubtype: subtype, questionKey, open: () => rows, asksFromCode });
