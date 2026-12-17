@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 // OF-144: `rig unclaim <session>` on an adopted row that is NOT its seat's latest one. Before the fix it cleared the seat's
 // binding, cleared the seat marks of the session that binding named, and released every discovery record the
@@ -87,7 +88,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
       preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, (target) => resolveGuardTarget(h.db, target), new NodeDeliveryLeaseScope());
+    }, (target) => resolveGuardTarget(h.db, target), new NodeDeliveryLeaseScope(), c1SystemClock);
     const binding = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true, sessionId: olderId });
     expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(binding);

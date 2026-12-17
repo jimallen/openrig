@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -174,7 +175,7 @@ describe("SeatQuestionHealthSource", () => {
   afterEach(() => db.close());
   const ask = (id: string, seat: string, state: "waiting" | "held", askedAtMs: number, note: string | null = null) =>
     store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId(`n-${seat}`), sessionName: mintSessionName(seat), generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
-  const source = (nowMs: number, held: (s: string) => ReturnType<typeof describeHeld> = () => null) => new SeatQuestionHealthSource(store, (s) => held(s), () => new Date(nowMs));
+  const source = (nowMs: number, held: (s: string) => ReturnType<typeof describeHeld> = () => null) => new SeatQuestionHealthSource(store, (s) => held(s), { now: () => c1InstantOf((() => new Date(nowMs))()) });
 
   it("names a held question, why it is held, that only the human can answer, and the messages behind it", () => {
     ask("q1", "exec-cos@eztrack", "held", T0, '"Colour?" has no (Recommended) option');
@@ -235,7 +236,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   it("names the waiting messages and their oldest on the seat that waits on a question", async () => {
     const { db, store, put } = build(true);
     put("m1", iso(T0 + 60_000)); put("m2", iso(T0 + 120_000)); put("m3", iso(T0 + 200_000));
-    const rows = await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + 381 * 60_000) });
+    const rows = await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(new Date(T0 + 381 * 60_000)) } });
     expect(must(rows[0]).heldMessages).toEqual({ count: 3, oldestAt: iso(T0 + 60_000), line: "3 held, oldest 6h20m" });
     expect(must(rows[0]).seatPosture).toMatchObject({ kind: "needs_input" });
     expect(must(must(rows[0]).seatPosture).line).toMatch(/^waiting on a question to the human since /);
@@ -243,9 +244,9 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   });
   it("leaves the field off a seat with nothing waiting, and off a daemon built without the reader", async () => {
     const quiet = build(true);
-    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: quiet.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
+    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: quiet.store, clock: { now: () => c1InstantOf(new Date(T0 + 3_600_000)) } }))[0]).not.toHaveProperty("heldMessages");
     const none = build(false); none.put("m1", iso(T0));
-    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: none.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
+    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: none.store, clock: { now: () => c1InstantOf(new Date(T0 + 3_600_000)) } }))[0]).not.toHaveProperty("heldMessages");
     quiet.db.close(); none.db.close();
   });
 });

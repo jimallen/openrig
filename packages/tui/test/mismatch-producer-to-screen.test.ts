@@ -1,3 +1,4 @@
+import { instantOf } from "../../daemon/src/domain/time-values.js";
 // workspaces-k3qe (verify-qa3 review, CoS ruling): the path for a running seat whose pane does not match its identity, with no
 // hand-written verdict and no hand-written seat body. The REAL producer (SeatIdentityReconciler.reconcileAll) reads a fake tmux
 // whose seat pane runs a shell where claude-code was launched; the mismatch comes from its pane-command classification
@@ -48,7 +49,7 @@ async function produced(paneCommand: string) {
     getPanePid: vi.fn(() => Promise.resolve(4242)),
     getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
   };
-  await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, host: { hostKind: () => "tmux" }, listProcesses: () => Promise.resolve([]), now: () => new Date(Date.now() + 1) }).reconcileAll();
+  await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, host: { hostKind: () => "tmux" }, listProcesses: () => Promise.resolve([]), clock: { now: () => instantOf(new Date(Date.now() + 1)) } }).reconcileAll();
 
   const route = (u: URL): Promise<Response> | Response => {
     // hand-written: the rig list (the TUI reads the seat itself from the real node and graph routes below)

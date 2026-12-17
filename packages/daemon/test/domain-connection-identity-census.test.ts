@@ -810,7 +810,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
 
       // createApp guards: unknown instances fail closed in both directions (real vs unknown, unknown vs real, unknown vs unknown).
       const setup = createTestApp(db, { tmux });
-      const unknownGuard = new SeatDeliveryGuard(unknownGuardStorage, () => null, new NodeDeliveryLeaseScope());
+      const unknownGuard = new SeatDeliveryGuard(unknownGuardStorage, () => null, new NodeDeliveryLeaseScope(), systemClock);
       const tmuxWithUnknownGuard = new TmuxAdapter(() => Promise.resolve(""));
       tmuxWithUnknownGuard.deliveryGuard = unknownGuard;
       const setupUnknownGuard = createTestApp(db, { tmux: tmuxWithUnknownGuard });

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -132,13 +133,13 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; o
     inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(new SqliteArchivedRigFacts(db), inventoryOver(db), { host: fixedHostEnvironment(),
       tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("tmux must not be reached by the capture-free enrichment"))),
       activityStore: store, seatActivity,
-    }, new Date(clock)); },
+    }, { now: () => c1InstantOf(new Date(clock)) }); },
     recentActivity: (nodeId) => store.recentRecorded(nodeId),
     ownedWork: (session, nodeId) => (opts.ownedWork ? opts.ownedWork(session, nodeId) : queue.countOpenFor(session)),
     tmux: { getPanePid: (target) => Promise.resolve(panePid.get(target) ?? null) },
     listProcesses: async () => { slowTable.reads += 1; if (slowTable.gate) await slowTable.gate; return table(); },
     config: () => ({ minutes: config.minutes, seatPrefixes: parseIdleAlertSeats(config.prefixes) }),
-    now: () => new Date(clock),
+    clock: { now: () => c1InstantOf((() => new Date(clock))()) },
     log: (line) => logs.push(line),
   });
   const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")

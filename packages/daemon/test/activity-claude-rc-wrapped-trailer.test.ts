@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 // OF-35 — observed live 2026-10-20 just after bc23cdf5 was deployed: the Chief of Staff seat exec.cos
 // (Claude launched with --remote-control) read agentActivity {state: "unknown"} in `rig ps` while exec.em
 // read idle, so a seat with a live background shell never read running.
@@ -259,18 +260,18 @@ function harness(pane: string) {
     // The pane has been quiet for 10 minutes: the window-sampling floor reads idle-at-prompt.
     tmux: { readPaneLastActivity: () => Promise.resolve(Math.floor(T0 / 1000) - 600) },
     defaultWindowSeconds: 3,
-    now: () => new Date(state.clock),
+    clock: { now: () => c1InstantOf((() => new Date(state.clock))()) },
   });
   // The inventory production auto-declares for a claude-code seat (hooks authoritative, sampling floor).
   seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
-  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, () => new Date(state.clock));
+  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, { now: () => c1InstantOf((() => new Date(state.clock))()) });
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
     const withA = await attachAgentActivity([entry], { host: fixedHostEnvironment(),
       tmuxAdapter: stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => { return Promise.reject(new Error("capture-free")); } }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,
-      now: new Date(state.clock),
+      clock: { now: () => c1InstantOf(new Date(state.clock)) },
     });
     const db = stubOf<Database.Database>({ prepare: Object(() => stubOf<Database.Statement>({ all: () => [] })) as Database.Database["prepare"] });
     return must(attachTerminalActivityAndWork(withA, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: structural })[0]);

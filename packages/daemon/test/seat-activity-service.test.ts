@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // Slice 15 — SeatActivityService unit tests (TDD).
 //
@@ -33,7 +35,7 @@ const FIXED_NOW_EPOCH = FIXED_NOW.getTime() / 1000;
 
 describe("SeatActivityService", () => {
   it("releases its sweep guard when the seat facts fail", async () => {
-    const svc = new SeatActivityService({ tmux: makeTmuxAdapter({}), defaultWindowSeconds: 3 });
+    const svc = new SeatActivityService({ clock: c1SystemClock, tmux: makeTmuxAdapter({}), defaultWindowSeconds: 3 });
     const activitySamplingSeats = vi.fn<() => []>().mockImplementationOnce(() => { throw new Error("seat facts unavailable"); }).mockReturnValue([]);
     await expect(svc.pollAllRunningTmuxSeats({ activitySamplingSeats })).rejects.toThrow("seat facts unavailable");
     await expect(svc.pollAllRunningTmuxSeats({ activitySamplingSeats })).resolves.toBeUndefined();
@@ -43,7 +45,7 @@ describe("SeatActivityService", () => {
   it("pollSeat records ACTIVE observation when window_activity is within the silence window", async () => {
     // Activity 1s ago, window 3s → active
     const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH - 1 });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
     const observed = await svc.pollSeat("claude@rig");
 
@@ -57,7 +59,7 @@ describe("SeatActivityService", () => {
   it("pollSeat records IDLE observation when window_activity is older than the silence window", async () => {
     // Activity 10s ago, window 5s → idle (10s ≥ 5s)
     const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH - 10 });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 5, now: () => FIXED_NOW });
+    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 5, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
     const observed = await svc.pollSeat("claude@rig");
 
@@ -68,8 +70,8 @@ describe("SeatActivityService", () => {
   it("HG-7 DISCRIMINATOR — same activity timestamp, different window: window=3 → idle; window=20 → active", async () => {
     // Last activity 10s ago. With a 3s window: idle. With a 20s window: active.
     const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH - 10 });
-    const tight = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
-    const loose = new SeatActivityService({ tmux, defaultWindowSeconds: 20, now: () => FIXED_NOW });
+    const tight = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
+    const loose = new SeatActivityService({ tmux, defaultWindowSeconds: 20, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
     const tightObs = await tight.pollSeat("claude@rig");
     const looseObs = await loose.pollSeat("claude@rig");
@@ -80,14 +82,14 @@ describe("SeatActivityService", () => {
 
   it("pollSeat returns null when tmux read returns null (no observation; consumer treats as 'unknown')", async () => {
     const tmux = makeTmuxAdapter({ "claude@rig": null });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
+    const svc = new SeatActivityService({ clock: c1SystemClock, tmux, defaultWindowSeconds: 3 });
 
     expect(await svc.pollSeat("claude@rig")).toBeNull();
   });
 
   it("getSeatActivity returns the latest stored observation for a seat", async () => {
     const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
     expect(svc.getSeatActivity("claude@rig")).toBeNull();
     await svc.pollSeat("claude@rig");
@@ -103,7 +105,7 @@ describe("SeatActivityService", () => {
       "a@rig": FIXED_NOW_EPOCH - 60,
       "b@rig": FIXED_NOW_EPOCH,
     });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
     await svc.pollSeat("a@rig");
     await svc.pollSeat("b@rig");
@@ -115,7 +117,7 @@ describe("SeatActivityService", () => {
   it("pollSeat with a per-seat override honors the override; default is the fallback", async () => {
     // Activity 5s ago. Default window 3s → idle. Override 10s → active.
     const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH - 5 });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
     const observed = await svc.pollSeat("claude@rig", { silenceWindowSeconds: 10 });
     expect(must(observed).silenceWindowSeconds).toBe(10);
@@ -130,7 +132,7 @@ describe("SeatActivityService", () => {
     const tmux = stubOf<TmuxAdapter>({
       readPaneLastActivity: vi.fn(() => Promise.reject(new Error("tmux gone"))),
     });
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
+    const svc = new SeatActivityService({ clock: c1SystemClock, tmux, defaultWindowSeconds: 3 });
 
     await expect(svc.pollSeat("claude@rig")).resolves.toBeNull();
   });
@@ -144,7 +146,7 @@ describe("SeatActivityService", () => {
     const tmux = makeTmuxAdapter({});
     // The constructor only accepts `tmux` + `defaultWindowSeconds` (+ optional bus).
     // If we tried to pass any queue/assignment-shaped dep the compile fails.
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
+    const svc = new SeatActivityService({ clock: c1SystemClock, tmux, defaultWindowSeconds: 3 });
     expect(svc).toBeDefined();
   });
 
@@ -157,7 +159,7 @@ describe("SeatActivityService", () => {
     it("stamps the RAW activity epoch as ISO — distinct from lastObservedAt (observation time)", async () => {
       // Activity 10s before the observation clock.
       const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH - 10 });
-      const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+      const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
       const observed = await svc.pollSeat("claude@rig");
 
@@ -170,7 +172,7 @@ describe("SeatActivityService", () => {
     it("C2 raw fact, NO clamping — skew putting activity AHEAD of the observation clock is preserved, not floored", async () => {
       // Clock skew: tmux reports activity 5s in the (near) future vs our clock.
       const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH + 5 });
-      const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+      const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
       const observed = await svc.pollSeat("claude@rig");
 
@@ -182,7 +184,7 @@ describe("SeatActivityService", () => {
 
     it("C1 absent-when-no-signal — a null tmux read yields NO record (the fact is absent, never fabricated)", async () => {
       const tmux = makeTmuxAdapter({ "claude@rig": null });
-      const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+      const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
       expect(await svc.pollSeat("claude@rig")).toBeNull();
       expect(svc.getSeatActivity("claude@rig")).toBeNull(); // no record ⟹ no lastActivityAt
@@ -214,7 +216,7 @@ describe("SeatActivityService", () => {
         const tmux = stubOf<TmuxAdapter>({
           readPaneLastActivity: vi.fn(async () => { reads += 1; await gate; return FIXED_NOW_EPOCH - 1; }),
         });
-        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
         const sweep1 = svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));       // starts; issues both reads, both hold on the gate
         await new Promise((r) => setTimeout(r, 0));           // flush so sweep1's reads are issued
@@ -253,7 +255,7 @@ describe("SeatActivityService", () => {
           "qa@rig": FIXED_NOW_EPOCH - 60,     // idle (60s old, window 3s)
         });
         const readSpy = vi.spyOn(tmux, "readPaneLastActivity");
-        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
 
         await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
@@ -282,7 +284,7 @@ describe("SeatActivityService", () => {
           "qa@rig": FIXED_NOW_EPOCH,
         });
         const readSpy = vi.spyOn(tmux, "readPaneLastActivity");
-        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
+        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => FIXED_NOW)()) } });
         await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
         expect(svc.getSeatActivity("dev@rig")).not.toBeNull();
@@ -303,7 +305,7 @@ describe("SeatActivityService", () => {
           .run("s1", "n1", "dev@rig", "running", ts);
 
         const tmux = makeTmuxAdapter({ "dev@rig": FIXED_NOW_EPOCH });
-        const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
+        const svc = new SeatActivityService({ clock: c1SystemClock, tmux, defaultWindowSeconds: 3 });
         await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
         expect(svc.getSeatActivity("dev@rig")).not.toBeNull();
 

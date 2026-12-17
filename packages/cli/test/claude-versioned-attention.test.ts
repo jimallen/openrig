@@ -1,3 +1,4 @@
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../../daemon/src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRestoreOrchestrator } from "../../daemon/src/adapters/sqlite-restore-composition.js";
 import { systemClock } from "../../daemon/src/adapters/system-clock.js";
@@ -100,10 +101,10 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       claudeResume: { canResume: () => false, resume: () => { throw new Error("no launch"); } },
       codexResume: { canResume: () => false, resume: () => { throw new Error("no launch"); } }, listProcesses,
     }).orchestrator;
-    const clear = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), tmux, listProcesses,
+    const clear = new SeatAttentionReconciler({ clock: systemClock, seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ clock: systemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
     expect(new SqliteSeatReader(db).identityForNode(node.id)?.verdict).toBe(["valid", "no token", "login required"].includes(mode) ? "verified" : "mismatch");
     expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe("attention_required");
     const app = new Hono();

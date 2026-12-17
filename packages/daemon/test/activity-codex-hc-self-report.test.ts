@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-oqvx: a Codex seat held as an hc terminal has no sampling (hc has no activity clock) and its hooks enter at trial,
 // so before this rung its arbitrated state read unknown forever. Its self-report is Codex's own hc status (OSC 7501), read from
@@ -61,7 +62,7 @@ function harness(runtime = "codex", opts: { windowActivity?: (nowMs: number) => 
       readPaneLastActivity: () => Promise.resolve(null),
     },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     selfReportReader: createSeatSelfReportReader({
       openrigHome: "/nonexistent-openrig-home",
       runtimeOf: () => runtime,

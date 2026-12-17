@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import { createHash } from "node:crypto";
 import type { QueueRepository } from "./queue-repository.js";
 import { QUESTION_DIALOG_TOOL, type AgentActivityStore } from "./agent-activity-store.js";
@@ -406,10 +407,10 @@ export class SeatQuestionService {
 /** The daemon's listener on recorded activity: the seat's open questions settle from it. One definition, used by startup and by the tests. */
 export function settleQuestionsOnActivity(
   store: Pick<SeatQuestionRepository, "settleFromActivity">,
-  now: () => Date = () => new Date(),
+  clock: Clock,
 ): (activity: import("./agent-activity.js").AgentActivity, seat: { nodeId: NodeId }) => void {
   return (activity, seat) => {
-    const atIso = (activity.eventAt ? storedInstantOf(activity.eventAt) : null) ?? instantOf(now());
+    const atIso = (activity.eventAt ? storedInstantOf(activity.eventAt) : null) ?? clock.now();
     store.settleFromActivity(seat.nodeId, activity.rawEvent ?? null, activity.rawSubtype ?? null, atIso, activity.questionKey ?? null);
   };
 }

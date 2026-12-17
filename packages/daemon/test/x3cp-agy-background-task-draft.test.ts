@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // workspaces-x3cp: agy 1.5.25 seat with a background task renders a framed task tray between
 // the composer box and the footer (`... · N task(s) · /tasks`). An empty composer (`>`) above
 // that tray MUST NOT be read as `prompt_draft`, while a real draft above the tray MUST still
@@ -403,7 +404,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
       sleep: () => Promise.resolve(),
       waitForIdlePollMs: 1,
     });
-    const structural = new SeatStructuralActivityService(tmux);
+    const structural = new SeatStructuralActivityService(tmux, c1SystemClock);
     structural.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
     return { transport, structural, tmux, name, sendMessage, submitInput };
   }

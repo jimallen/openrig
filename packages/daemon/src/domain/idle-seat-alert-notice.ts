@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 // workspaces-ja6y: tell a rig's Chief of Staff when a watched seat has been idle with no work for N minutes, once per idle spell. On 2026-11-22 a CoS
 // hold ("start nothing long until I say done") was never released and seven builders sat idle from 06:49Z to 15:00Z; nothing noticed (Jim: "fix the
 // root cause"). This is the OF-286 notice path again and nothing new: `rigChiefOfStaff` resolves who, a queue item from `daemon@kernel` carries it
@@ -42,7 +43,7 @@ export interface IdleSeatNoticeDeps {
   listProcesses(): NativeProcessRow[] | Promise<NativeProcessRow[]>;
   /** The settings, read fresh each pass. */
   config(): IdleSeatAlertConfig;
-  now?: () => Date;
+  clock: Clock;
   log?: (line: string) => void;
   intervalMs?: number;
 }
@@ -95,7 +96,7 @@ export class IdleSeatAlertNotifier {
       const config = this.deps.config();
       // Off is the default, and off means no work: nothing else is read (verify-qa2 N1).
       if (!idleAlertConfigured(config)) return;
-      const now = (this.deps.now ?? (() => new Date()))();
+      const now = new Date(this.deps.clock.now());
       const inventory = await this.deps.inventory();
       const result = await sweepIdleSeats(this.ports(inventory), config, now);
       for (const failure of result.failed) this.once(`${failure.seat}|${failure.error}`, `[idle-seat-alert] ${failure.seat}: ${failure.error}; trying again next pass`);

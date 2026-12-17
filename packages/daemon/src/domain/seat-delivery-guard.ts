@@ -1,7 +1,8 @@
+import type { Clock } from "./time-values.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SeatNameResolution } from "./seat-name-resolution.js";
-import { instantOf, type Instant } from "./time-values.js";
+import type { Instant } from "./time-values.js";
 
 /** A binding is captured before waiting. Never rebind an old operation to a new occupant. */
 export interface GuardTarget {
@@ -65,6 +66,7 @@ export class SeatDeliveryGuard {
   private readonly leaseScope: DeliveryLeaseScope;
   private readonly resolveNode: (id: NodeId) => GuardTarget | null;
   private readonly uniqueTerminal: (id: NodeId, address: string) => boolean;
+  private readonly clock: Clock;
   private readonly tails: Map<string, Promise<void>> = new Map();
   private readonly lifecycleLeases: Map<string, DeliveryLease> = new Map();
   private readonly humanLeases: Set<DeliveryLease> = new Set();
@@ -75,6 +77,7 @@ export class SeatDeliveryGuard {
     storage: SeatDeliveryGuardStorage,
     resolve: (target: string) => GuardTarget | null,
     leaseScope: DeliveryLeaseScope,
+    clock: Clock,
     resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
     uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
   ) {
@@ -83,6 +86,7 @@ export class SeatDeliveryGuard {
     this.leaseScope = leaseScope;
     this.resolveNode = resolveNode;
     this.uniqueTerminal = uniqueTerminal;
+    this.clock = clock;
   }
 
   /** The storage port this guard reads and writes through, exposed for adapter-edge composition (workspaces-pocg.30 P2b). */
@@ -93,7 +97,7 @@ export class SeatDeliveryGuard {
   /** Startup-only, before exposing routes or starting writers. A stopped operation cannot
    * retain an in-memory lease. Persisted desired protection applies at the new boundary. */
   recoverActivation(): void {
-    this.storage.recoverActivation(instantOf(new Date()));
+    this.storage.recoverActivation(this.clock.now());
   }
 
   preference(nodeId: NodeId): GuardPreference {
@@ -139,10 +143,10 @@ export class SeatDeliveryGuard {
 
   async set(nodeId: NodeId, enabled: boolean, actor: string, reason: string, timeoutMs = 2000): Promise<GuardPreference> {
     if (!actor.trim() || !reason.trim()) throw new DeliveryGuardError("guard_reason_required", "Actor and reason are required.");
-    const at = instantOf(new Date());
+    const at = this.clock.now();
     const change = this.storage.recordPreferenceChange(nodeId, enabled, actor, reason, at);
     const activation = this.serial(nodeId, () => {
-      this.storage.activatePreferenceChange(nodeId, enabled, change, instantOf(new Date()));
+      this.storage.activatePreferenceChange(nodeId, enabled, change, this.clock.now());
       return Promise.resolve();
     });
     let timer: ReturnType<typeof setTimeout> | undefined;

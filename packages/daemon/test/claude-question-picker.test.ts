@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -137,7 +138,7 @@ describe("current Claude question picker", () => {
   });
 
   it("shares native picker recognition with the structural consumer", async () => {
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(must(native["picker100"])) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(must(native["picker100"])) }, c1SystemClock);
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "attention", reason: "selection_prompt" });
   });
 });

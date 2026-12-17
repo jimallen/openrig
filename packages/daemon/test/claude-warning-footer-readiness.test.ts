@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -89,7 +90,7 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(nestedDrafts)("does not read draft continuations as a new empty input: %s", async (_name, content) => {
     expect(classifyPaneActivity(content).state).not.toBe("agent_idle");
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
     expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).not.toBe("agent_idle");
   });
 
@@ -100,7 +101,7 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(workingCaptures)("keeps current work ahead of the empty composer: %s", async (_name, content) => {
     expect(classifyPaneActivity(content)).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
   });
 
@@ -132,13 +133,13 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(incompleteBlocks)("keeps an incomplete status block unknown: %s", async (_name, content) => {
     expect(classifyPaneActivity(content)).toMatchObject({ state: "unknown", reason: "no_activity_signal" });
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
     expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).toBe("unknown");
   });
 
   it.each(alternateWorking)("recognizes work independently of the mode hint: %s", async (_name, content) => {
     expect(classifyPaneActivity(content).state).toBe("agent_active");
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
     expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).toBe("agent_active");
   });
 
@@ -191,13 +192,13 @@ describe("Claude composer below noninteractive status warnings", () => {
   });
 
   it.each(captures)("shares recognition with the structural-activity consumer: %s", async (_name, content) => {
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
   });
 
   it("keeps structural draft and warning-only observations unsendable", async () => {
     for (const content of [pane([update, focus], "❯ unfinished message"), focus]) {
-      const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+      const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
       expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).not.toBe("agent_idle");
     }
   });
@@ -227,7 +228,7 @@ describe("#808: Claude permission-mode footers below status warnings", () => {
     for (const trailers of warningSets) {
       const content = modePane(hint, trailers);
       expect(classifyPaneActivity(content)).toMatchObject({ state: "agent_idle", reason: "idle_prompt", evidence: "❯" });
-      const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+      const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
       expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
     }
   });

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { requirePresent } from "./helpers/require-present.js";
 import { parseInstant } from "../src/domain/time-values.js";
 // Slice 15 — `attachTerminalActivityAndWork` non-inference test pack.
@@ -127,7 +128,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
           changedAt: "2026-05-16T00:00:00.000Z", rungs: [], lastSwap: null };
       }
     }
-    const seatActivity = new IdleVerdict({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
+    const seatActivity = new IdleVerdict({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date("2026-05-16T00:00:00Z"))()) } });
     const observed = (jobs: BackgroundJobs | null) => ({ getStructuralActivity: (): StructuralObservation => ({ state: "agent_idle", reason: "idle_prompt", evidence: null, observedAt: "2026-05-16T00:00:00.000Z", backgroundJobs: jobs }) });
     const statusWith = (jobs: BackgroundJobs | null) => requirePresent(attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)),
       { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: observed(jobs) })[0]).seatStatus?.status;
@@ -147,7 +148,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
         return { seatNodeId: mintNodeId(rig), activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, needsInputEvidence, decidedBy: null, seq: 1,
           changedAt: "2026-05-16T00:00:00.000Z", rungs: [], lastSwap: null };
       }
-    })({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
+    })({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date("2026-05-16T00:00:00Z"))()) } });
     const hookWaits = inventoryOver(db).ofRig(mintRigId(rig)).map((e) => ({ ...e,
       agentActivity: { state: "needs_input" as const, reason: "permission prompt", evidenceSource: "runtime_hook" as const, sampledAt: parseInstant("2026-05-16T00:00:00.000Z"), evidence: null } }));
     const served = (needsInputEvidence: ArbitratedSeatState["needsInputEvidence"]) =>

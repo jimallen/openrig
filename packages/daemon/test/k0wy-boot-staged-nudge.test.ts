@@ -1,5 +1,6 @@
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,7 +152,7 @@ describe("workspaces-k0wy staged wake", () => {
 
   it.each(["./fixtures/walk-staged-specimen/pane-single-piece-2.txt", "./fixtures/u05k-claude-tall-draft.txt"])("the structural activity cache exposes %s as needing attention", async (fixture) => {
     const pane = readFileSync(new URL(fixture, import.meta.url), "utf8");
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(pane) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(pane) }, systemClock);
     expect(await service.pollSeat(sessionName("worker@test"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(service.getStructuralActivity(sessionName("worker@test"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
@@ -162,7 +163,7 @@ describe("workspaces-k0wy staged wake", () => {
     const tmux = tmuxStub({ probeSession: () => Promise.resolve({ state: "present" as const }), getPaneCommand: () => Promise.resolve("claude"),
       capturePaneContent: () => { captures++; return Promise.resolve(pane); } });
     const entries = [stubOf<NodeInventoryEntry>({ canonicalSessionName: sessionName("worker@test"), runtime: "claude-code", attachmentType: "tmux", logicalId: logicalId("worker") })];
-    const rows = await attachAgentActivity(entries, { host: fixedHostEnvironment(), tmuxAdapter: tmux, captureFallback: true });
+    const rows = await attachAgentActivity(entries, { host: fixedHostEnvironment(), clock: systemClock, tmuxAdapter: tmux, captureFallback: true });
     expect(must(rows[0]).agentActivity).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
     expect(captures).toBe(2);
   });

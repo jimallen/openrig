@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { readFileSync } from "node:fs";
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
@@ -161,7 +162,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     const seatActivity = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(clockMs),
+      clock: { now: () => c1InstantOf((() => new Date(clockMs))()) },
     });
     seatActivity.declareRungInventory({ seatNodeId: node.id, sessionName: name }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
     seatActivity.declareOccupantSwap(node.id, "gen-2");

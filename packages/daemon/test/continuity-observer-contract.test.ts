@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -64,7 +65,7 @@ describe("S20 P5 current-occupant observer contract", () => {
       expect(runningSeats.listRunningSeats().map((r) => r.tmuxPane)).toEqual(["%9"]);
 
       const probedPanes: string[] = [];
-      const tmuxReconciler = new SeatIdentityReconciler({
+      const tmuxReconciler = new SeatIdentityReconciler({ clock: c1SystemClock,
         runningSeats,
         seatWriter,
         host: { hostKind: () => "tmux" },
@@ -95,7 +96,7 @@ describe("S20 P5 current-occupant observer contract", () => {
       expect(runningSeats.listRunningSeats().map((r) => r.tmuxPane)).toEqual(["t12"]);
 
       probedPanes.length = 0;
-      const hcReconciler = new SeatIdentityReconciler({
+      const hcReconciler = new SeatIdentityReconciler({ clock: c1SystemClock,
         runningSeats,
         seatWriter,
         host: { hostKind: () => "hc" },

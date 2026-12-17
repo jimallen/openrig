@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 // workspaces-h54l (qygj follow-up): the four remaining active queue_items readers by
 // destination_session must apply the ldf4 domain rule (classifyDestinationNode /
 // classifyDestinationNodeViaDirectory / isPriorNodeDestination) so a replacement seat is
@@ -246,13 +247,13 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
           tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("tmux must not be reached by the capture-free enrichment"))),
           host: fixedHostEnvironment(),
           activityStore,
-        }, new Date(clock)),
+        }, { now: () => c1InstantOf(new Date(clock)) }),
       recentActivity: (nodeId) => activityStore.recentRecorded(nodeId),
       ownedWork: (session, nodeId) => queue.countOpenFor(session, nodeId),
       tmux: { getPanePid: () => Promise.resolve(null) },
       listProcesses: () => [],
       config: () => ({ minutes: 20, seatPrefixes: parseIdleAlertSeats("build.impl") }),
-      now: () => new Date(clock),
+      clock: { now: () => c1InstantOf((() => new Date(clock))()) },
       log: () => undefined,
     });
     await notifier.tick();

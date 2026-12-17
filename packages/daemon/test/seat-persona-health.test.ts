@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
 import type { PersonaHealthSeat } from "../src/domain/seat-persona-health.js";
@@ -14,7 +15,7 @@ describe("persona release health", () => {
       { rigName: "rig", logicalId: logicalId("dev.current"), personaRelease: { state: "current", launchedRelease: release, currentRelease: release } },
       { rigName: "rig", logicalId: logicalId("dev.same"), personaRelease: { state: "moved_same_bytes", launchedRelease: release, currentRelease: release } },
     ];
-    const reason = new SeatPersonaHealthSource(() => seats).coverage().map(row => "reason" in row ? row.reason : "").join(" ");
+    const reason = new SeatPersonaHealthSource(() => seats, c1SystemClock).coverage().map(row => "reason" in row ? row.reason : "").join(" ");
     expect(reason).toContain("dev.changed"); expect(reason).toContain("dev.missing");
     expect(reason).toContain("no launch record"); expect(reason).toContain("rig seat handover");
     expect(reason).not.toContain("dev.current"); expect(reason).not.toContain("dev.same");
@@ -29,7 +30,7 @@ describe("conversation size health", () => {
       { rigName: "rig", logicalId: logicalId("dev.large"), conversationSize: { state: "known" as const, bytes: 100 } },
       { rigName: "rig", logicalId: logicalId("dev.unknown"), conversationSize: { state: "unknown" as const, reason: "not measured" } },
     ];
-    const reason = new SeatConversationHealthSource(() => seats, () => 100).coverage().map(row => "reason" in row ? row.reason : "").join(" ");
+    const reason = new SeatConversationHealthSource(() => seats, () => 100, c1SystemClock).coverage().map(row => "reason" in row ? row.reason : "").join(" ");
     expect(reason).toContain("dev.large");
     expect(reason).toContain("100");
     expect(reason).toContain("dev.unknown");

@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-207 against a real private hc core: the core holds ONE seat terminal and nothing else. When that terminal ends, `seat.lost` must fire.
@@ -40,9 +41,9 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
   afterAll(() => { openDb?.close(); core.stop(); });
 
   it("a live terminal is not lost; after it ends, the next poll says session_missing and seat.lost reports it", async () => {
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
+    const rec = new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
     const store = new SqliteSeatReader(db);
-    const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null }).read();
+    const lost = () => new SeatLostHealthSource({ clock: c1SystemClock, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null }).read();
     await rec.reconcileAll();
     expect(store.identityForNode(mintNodeId("n1"))?.reason).not.toBe("session_missing");
     expect(lost()).toEqual([]);

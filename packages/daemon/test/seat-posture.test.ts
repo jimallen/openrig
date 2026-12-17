@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-267 — a sender must be able to tell a busy seat from a broken delivery path.
@@ -132,7 +133,7 @@ describe("the measured case replayed through the real store", () => {
     fire(store, "PreToolUse", "bash", 0);
     const rows = await attachAgentActivity(
       [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId("build.arch"), sessionStatus: "running" })],
-      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(66) },
+      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(at(66)) } },
     );
     expect(must(rows[0]).agentActivity).toMatchObject({ state: "unknown", reason: "stale_runtime_hook" });
     expect(must(rows[0]).seatPosture).toMatchObject({ kind: "unknown-open-turn", source: "runtime_hook", tool: "bash" });
@@ -144,7 +145,7 @@ describe("the measured case replayed through the real store", () => {
     const rows = await attachAgentActivity(
       [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId("build.arch"),
         identityVerdict: stubOf<NonNullable<NodeInventoryEntry["identityVerdict"]>>({ reason: "session_missing", observedAt: timeTextOf(at(1).toISOString()) }) })],
-      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(2) },
+      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(at(2)) } },
     );
     expect(must(rows[0]).seatPosture).toBeUndefined();
   });
@@ -250,7 +251,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
     store.recordHookEvent({ sessionName: "build-impl@eztrack", runtime: "pi", hookEvent: "Stop", subtype: "agent_end", occurredAt: at(0).toISOString() });
     const entry = (s: string) => stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(s), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId(must(s.split("@")[0])), sessionStatus: "running" });
     const rows = await attachAgentActivity([entry("build-arch@eztrack"), entry("build-impl@eztrack")], { host: fixedHostEnvironment(),
-      tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(66),
+      tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(at(66)) },
       seatTerminalStatus: (seat) => { asked.push(seat); return Promise.resolve(working); },
     });
     expect(must(rows[0]).seatPosture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false, at: "2031-03-04T16:04:40.008Z", toolStartedAt: "2031-03-04T16:04:41.008Z" });
@@ -354,7 +355,7 @@ describe("a seat that is not running gets no posture", () => {
   };
   const rowFor = async (sessionStatus: NodeInventoryEntry["sessionStatus"] | undefined) => must((await attachAgentActivity(
     [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName("build-arch@eztrack"), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId("build.arch"), ...(sessionStatus === undefined ? {} : { sessionStatus }) })],
-    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store(), now: at(2) },
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store(), clock: { now: () => c1InstantOf(at(2)) } },
   ))[0]);
 
   it("running gets the posture", async () => {
@@ -548,7 +549,7 @@ describe("workspaces-yys2: Codex hc terminal status clears an answered Permissio
     store.recordHookEvent({ sessionName: "p-cx@qy9c", runtime: "codex", hookEvent: "PermissionRequest", subtype: "Bash", occurredAt: new Date(T0).toISOString() });
     const rows = await attachAgentActivity(
       [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName("p-cx@qy9c"), runtime: "codex", attachmentType: "hc", logicalId: mintLogicalId("p.cx"), sessionStatus: "running" })],
-      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(1),
+      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(at(1)) },
         seatTerminalStatus: () => Promise.resolve({ live: true, status: "working", sinceMs: AFTER }) },
     );
     expect(must(rows[0]).seatPosture).toMatchObject({ kind: "busy", source: "hc_status", line: "busy: working since 16:04Z (hc status)" });

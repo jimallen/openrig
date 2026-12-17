@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { afterEach, describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -62,7 +63,7 @@ function makeApp(clock: { now: number }) {
   const svc = new SeatActivityService({
     tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
   });
   svc.declareRungInventory({ seatNodeId: SEAT, sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
   let cannedState: AgentActivity["state"] = "idle";

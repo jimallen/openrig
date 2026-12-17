@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-adn: seats held as hc terminals get no window-sampling (hc has no activity clock: hc-identity.ts, ActivityClock),
 // so their arbitrated state can only come from the rungs above sampling. Two causes left them `unknown`:
@@ -42,7 +43,7 @@ function harness(runtime: string, selfReport: "busy" | "none" = "none", sidecar?
       readPaneLastActivity: () => Promise.resolve(null),
     },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     selfReportReader: (sessionName, seatNodeId): ActivityEvidence | null => {
       reads.push(sessionName);
       if (sidecar) return readPiRunnerSelfReportEvidence({ state: sidecar(clock.now), runtime, sessionName, seatNodeId, nowMs: clock.now });
@@ -210,7 +211,7 @@ function piReaderHarness(file: (nowMs: number) => string) {
       readPaneLastActivity: () => Promise.resolve(null),
     },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     selfReportReader: createSeatSelfReportReader({ openrigHome: "/home/x/.openrig", runtimeOf: () => "pi",
       readFile: () => file(clock.now), claude: () => null, now: () => clock.now }),
   });

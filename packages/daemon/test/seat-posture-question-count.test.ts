@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.59: an earlier question's late end must not mask a follow-up question asked in the same turn.
@@ -72,7 +73,7 @@ function seat() {
   const holdRecords = (ms: number, q: string | null) => { ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null); };
   const posture = async (ms: number) => must(must((await attachAgentActivity(
     [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
-    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(new Date(T0 + ms)) } },
   ))[0]).seatPosture);
   const stillAsking = () => ports.stillAsking(node.id, null);
   return { store, nodeId: node.id, hook, prompt, start, ask, end, holdRecords, posture, stillAsking };

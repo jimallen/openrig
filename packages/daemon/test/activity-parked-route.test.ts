@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { activityRoutes } from "../src/routes/activity.js";
@@ -18,7 +19,7 @@ function makeApp(opts: { withDeps: boolean; rows?: { qitemId: string; state: str
   const svc = new SeatActivityService({
     tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
   });
   svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter",

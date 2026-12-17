@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-207: `seat.lost` never fired when the lost seat was the last live terminal in its hc core. The reconciler read zero live sessions as a
@@ -51,9 +52,9 @@ const down = (): never => { throw new HcUnavailableError("core is down"); };
 describe("OF-207: the last seat terminal of an hc core", () => {
   it.each(["claude-code", "codex", "pi"])("%s: an empty listing from a core that answered is session_missing, and `seat.lost` reports it", async (runtime) => {
     const db = seed(runtime);
-    await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), now: NOW }));
+    await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), clock: { now: () => c1InstantOf((NOW)()) } }));
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId("n1"))).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidenceSource: "tmux_session" });
-    const found = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: NOW }).read();
+    const found = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, clock: { now: () => c1InstantOf((NOW)()) } }).read();
     expect(found.flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []))).toEqual(["dev-impl@solo-rig"]);
     expect(found, "nothing but the seat-lost finding").toHaveLength(1);
   });
@@ -66,30 +67,30 @@ describe("OF-207: the last seat terminal of an hc core", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', '2026-11-04 11:00:00')").run(`s${String(i)}`, `n${String(i)}`, `dev-impl${String(i)}@solo-rig`);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', ?, ?)").run(`b${String(i)}`, `n${String(i)}`, `dev-impl${String(i)}@solo-rig`, `t${String(i)}`);
     }
-    await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), now: NOW }));
+    await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => []), host: hostOfAdapter(hcHost(() => [])), clock: { now: () => c1InstantOf((NOW)()) } }));
     const store = new SqliteSeatReader(db);
     for (let i = 1; i <= count; i++) expect(store.identityForNode(mintNodeId(`n${String(i)}`)), `seat n${String(i)}`).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
-    const lost = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: NOW }).read();
+    const lost = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, clock: { now: () => c1InstantOf((NOW)()) } }).read();
     expect(lost.filter((o) => o.kind === "seat-lost"), "one seat-lost finding per seat").toHaveLength(count);
   });
 
   it("a terminal that is not a seat (no seat label) does not keep the seat alive: still session_missing", async () => {
     const db = seed("claude-code");
-    await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => [terminal({ address: "t1", labels: {} })]), host: hostOfAdapter(hcHost(() => [terminal({ address: "t1", labels: {} })])), now: NOW }));
+    await twice(new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => [terminal({ address: "t1", labels: {} })]), host: hostOfAdapter(hcHost(() => [terminal({ address: "t1", labels: {} })])), clock: { now: () => c1InstantOf((NOW)()) } }));
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId("n1"))?.reason).toBe("session_missing");
   });
 
   it("a core that does not answer stays tmux_unavailable and reports no lost seat (an unreachable core never reads as gone)", async () => {
     const db = seed("claude-code");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(down), host: hostOfAdapter(hcHost(down)), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(down), host: hostOfAdapter(hcHost(down)), clock: { now: () => c1InstantOf((NOW)()) } }).reconcileAll();
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId("n1"))).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable" });
-    expect(new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: NOW }).read()).toEqual([]);
+    expect(new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, clock: { now: () => c1InstantOf((NOW)()) } }).read()).toEqual([]);
   });
 
   it("a live seat terminal keeps the seat out of session_missing (positive control for the fix's branch)", async () => {
     const db = seed("claude-code");
     const live = terminal({ address: "t7", labels: { [SEAT_LABEL]: "dev-impl@solo-rig" } });
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => [live]), host: hostOfAdapter(hcHost(() => [live])), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hcHost(() => [live]), host: hostOfAdapter(hcHost(() => [live])), clock: { now: () => c1InstantOf((NOW)()) } }).reconcileAll();
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId("n1"))?.reason).not.toBe("session_missing");
   });
 });

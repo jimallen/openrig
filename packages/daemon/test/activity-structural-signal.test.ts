@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // 5b82324b — make `rig ps` ACTIVITY mean something. RED-first.
 //
 // Today attachAgentActivity's cheap default emits unknown/no_runtime_hook for a hook-less seat
@@ -66,7 +67,7 @@ const staleHook: AgentActivity = {
 describe("5b — structural ACTIVITY signal (lifted into the default derivation, capture-free)", () => {
   it("hook-less + cached structural agent_active → ACTIVITY running, NO capture (cache read, not probe)", async () => {
     const counter = { captures: 0 };
-    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux(counter),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("agent_active"),
@@ -77,13 +78,13 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
   });
 
   it("hook-less + cached structural agent_idle → idle; attention → needs_input", async () => {
-    const idle = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const idle = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux({ captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("agent_idle"),
     });
     expect(must(must(idle[0]).agentActivity).state).toBe("idle");
-    const attn = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const attn = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux({ captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("attention"),
@@ -92,7 +93,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
   });
 
   it("STALE hook + fresh structural agent_active → running (liveness beats hook-arrival age; constraint 2)", async () => {
-    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux({ captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => staleHook }),
       structuralActivity: mkStructural("agent_active"),
@@ -103,7 +104,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
 
   it("a fresh POSITIVE hook wins over structural (hook precedence preserved)", async () => {
     const hook: AgentActivity = { state: "running", reason: "hook", evidenceSource: "runtime_hook", sampledAt: parseInstant("2026-08-10T20:00:00.000Z"), evidence: null };
-    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux({ captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook }),
       structuralActivity: mkStructural("agent_idle"), // disagrees; hook must win
@@ -114,7 +115,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
 
   it("NO structural cache (empty) → honest unknown/no_runtime_hook preserved, still NO capture (healthz-wedge default)", async () => {
     const counter = { captures: 0 };
-    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux(counter),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural(null),
@@ -126,10 +127,10 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
 
   it("MF1 fold-fallback: once the REAL service invalidates the obs (capture outage), attachAgentActivity falls back to the honest stale hook — no false-live", async () => {
     let content: string | null = "⠋ Working… esc to interrupt";
-    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
+    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) }, c1SystemClock);
     await svc.pollSeat(mintSessionName("s@rig")); // agent_active cached
     const call = async () =>
-      attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+      attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
         tmuxAdapter: mkTmux({ captures: 0 }),
         activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => staleHook }),
         structuralActivity: svc,

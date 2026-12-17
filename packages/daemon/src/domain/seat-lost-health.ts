@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference, type HealthDetectorObservation, type HealthObservationSource } from "./health/ports.js";
 import type { ArchivedRigFacts } from "./archived-rig-facts.js";
 import { rigId } from "./rig-id.js";
@@ -32,8 +33,8 @@ type ActivityEnrichment = Pick<Parameters<typeof attachAgentActivity>[1], "tmuxA
  * (attachAgentActivity: hook activity, pane motion, background jobs, a waiting question), capture-free like its default path. `inventoryOfLiveRigs`
  * alone carries no `agentActivity`, so a caller that judges whether a seat is working now must come through here.
  */
-export function inventoryOfLiveRigsWithActivity(archive: ArchivedRigFacts, inventory: SeatInventory, enrichment: ActivityEnrichment, now?: Date): Promise<NodeInventoryEntry[]> {
-  return attachAgentActivity(inventoryOfLiveRigs(archive, inventory), { ...enrichment, captureFallback: false, ...(now ? { now } : {}) });
+export function inventoryOfLiveRigsWithActivity(archive: ArchivedRigFacts, inventory: SeatInventory, enrichment: ActivityEnrichment, clock: Clock): Promise<NodeInventoryEntry[]> {
+  return attachAgentActivity(inventoryOfLiveRigs(archive, inventory), { ...enrichment, captureFallback: false, clock });
 }
 
 export interface SeatLostHealthDeps {
@@ -41,7 +42,7 @@ export interface SeatLostHealthDeps {
   inventory(): readonly NodeInventoryEntry[];
   /** The messages the pump holds for a seat's session, or null when none. */
   waiting(seatSession: string): { open: number; headId: string | null } | null;
-  now?: () => Date;
+  clock: Clock;
 }
 
 /**
@@ -64,7 +65,7 @@ export class SeatLostHealthSource implements HealthObservationSource {
   }
 
   read(): readonly HealthDetectorObservation[] {
-    const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();
+    const evaluatedAt = this.deps.clock.now();
     const lost = this.deps.inventory().filter(isLost);
     const current: Set<string> = new Set();
     const observations: HealthDetectorObservation[] = [];

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { requirePresent } from "./helpers/require-present.js";
 // OPR.0.4.3.19 — liveness identity projection gating.
 //
@@ -246,7 +247,7 @@ describe("getNodeInventory identity gating", () => {
         structuralActivity: { getStructuralActivity: () => stubOf<StructuralObservation>({ state: "agent_active" }) },
         seatActivity,
         captureFallback: true,
-        now: new Date("2026-07-02T12:00:01.000Z"),
+        clock: { now: () => c1InstantOf(new Date("2026-07-02T12:00:01.000Z")) },
       });
       const [entry] = attachTerminalActivityAndWork(entries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
       expect(entry).toMatchObject({

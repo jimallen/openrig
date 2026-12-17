@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 // workspaces-hjy1 (stu, 2026-12-08 ~09:31Z: seven seats read attention_required under load and cleared five minutes later). On darwin a native
 // Claude's ucomm is its version string, so the lineage asks osascript (2 s timeout) for its OS executable path. A timed-out read must be
 // unknown for that sweep, never "this process has no path": the latter cannot prove the seat's Claude and records process_identity_ambiguous.
@@ -76,7 +77,7 @@ async function sweep(): Promise<{ verdict: string | undefined; reason: string | 
   // darwin only for the sweep: the native sqlite binding is chosen by platform when the database opens.
   Object.defineProperty(process, "platform", { value: "darwin", configurable: true });
   await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
-    runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, clock: { now: () => c1InstantOf((NOW)()) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
   Object.defineProperty(process, "platform", { value: platform, configurable: true });
   const identity = new SqliteSeatReader(db).identityForNode(mintNodeId("k1"));
   return { verdict: identity?.verdict, reason: identity?.reason };

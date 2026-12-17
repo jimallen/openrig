@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 // workspaces-pocg.27 Slice 10: AgentActivity.eventAt (Instant | TimeText | null) and
 // AgentActivity.sampledAt (Instant | TimeText), retiring the final 2 PENDING entries (PENDING_LENGTH 2 -> 0).
 // Pins: activityTimeOf brand preservation, live producer canonical Instant emission,
@@ -235,7 +236,7 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
       tmuxAdapter: tmux,
       host: fixedHostEnvironment(),
       activityStore: store,
-      now: fixedNow,
+      clock: { now: () => c1InstantOf(fixedNow) },
     });
     const cheapActivity: AgentActivity = must(must(cheap[0]).agentActivity);
     expect(parseInstant(cheapActivity.sampledAt)).toBe("2026-12-07T22:20:00.000Z");
@@ -246,7 +247,7 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
       tmuxAdapter: tmux,
       host: fixedHostEnvironment(),
       activityStore: store,
-      now: fixedNow,
+      clock: { now: () => c1InstantOf(fixedNow) },
       seatActivity: {
         getSeatActivity: () => null,
         getSeatStateBySession: () => stubOf<ArbitratedSeatState>({

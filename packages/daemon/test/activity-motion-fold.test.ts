@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { parseInstant } from "../src/domain/time-values.js";
 // ACTIVITY D1+D2 — fold the window_activity MOTION signal into the ACTIVITY ladder. RED-first.
 //
@@ -107,8 +108,8 @@ function hook(state: AgentActivity["state"], reason: string, extra: Partial<Agen
 
 const store = (activity: AgentActivity | null): AgentActivityStore => stubOf<AgentActivityStore>({ getLatestForNode: () => activity });
 
-async function activityOf(deps: Omit<AttachDeps, "host" | "now">, runtime = "claude-code"): Promise<AgentActivity> {
-  const out = await attachAgentActivity(entries("s@rig", runtime), { host: fixedHostEnvironment(), now: NOW, ...deps });
+async function activityOf(deps: Omit<AttachDeps, "host" | "clock">, runtime = "claude-code"): Promise<AgentActivity> {
+  const out = await attachAgentActivity(entries("s@rig", runtime), { host: fixedHostEnvironment(), clock: { now: () => c1InstantOf(NOW) }, ...deps });
   return must(must(out[0]).agentActivity);
 }
 

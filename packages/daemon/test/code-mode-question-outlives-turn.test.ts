@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-0k8: in Code Mode a question to the human is asked FROM CODE, and it can outlive the turn that asked it.
@@ -121,7 +122,7 @@ for (const mode of ["code", "plain"] as const) {
       if (mode === "code") new SqliteSessionRecords(db).recordCodeMode(session.id, true);
       env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
       questions = new SqliteSeatQuestionStore(db);
-      const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
+      const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions, c1SystemClock) });
       const service = new SeatQuestionService({
         store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
         resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),

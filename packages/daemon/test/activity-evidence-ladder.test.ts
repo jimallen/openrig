@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   SeatActivityService,
@@ -31,7 +32,7 @@ function makeHarness(startMs = 1_000_000) {
   const svc = new SeatActivityService({
     tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
   });
   const health: RungHealthEvent[] = [];
   return { clock, svc, health };

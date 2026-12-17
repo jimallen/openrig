@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // 5b82324b — public-path regression (HIGH-3): the DEFAULT /api/rigs/:id/nodes route (what `rig ps`
 // hits) must consume the structural cache, so a live hook-less seat renders a real ACTIVITY instead of
 // unknown — and it must do so WITHOUT a per-request tmux capture (the healthz-wedge invariant).
@@ -29,7 +30,7 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
     let captures = 0;
     const structural = new SeatStructuralActivityService({
       capturePaneContent: () => { captures++; return Promise.resolve("⠋ Working… esc to interrupt"); },
-    });
+    }, c1SystemClock);
     await structural.pollSeat(mintSessionName("dev-impl@r")); // ONE capture on the background path
     const backgroundCaptures = captures; // 1
     expect(structural.getStructuralActivity(mintSessionName("dev-impl@r"))?.state).toBe("agent_active");

@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // U12b (workspaces-pocg.9): SessionReconciler persistence boundary pin.
 // Proves domain/session-reconciler.ts holds zero transaction-seam identifiers, delegates atomic
 // reconcile + event persistence behind SessionReconcilerStorage.commitReconciledSeat, keeps
@@ -271,7 +272,7 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
         activatePreferenceChange: () => undefined,
       },
       () => ({ nodeId: node.id, session: sessionName, occupant: null, pane: "t9" }),
-      new NodeDeliveryLeaseScope(),
+      new NodeDeliveryLeaseScope(), c1SystemClock,
     );
     const origReconcileBinding = guard.reconcileBinding.bind(guard);
     vi.spyOn(guard, "reconcileBinding").mockImplementation((expected, commit) => {

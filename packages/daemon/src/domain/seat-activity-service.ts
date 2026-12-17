@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import type { SeatInventoryFacts } from "./seat/ports.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatActivity } from "./types.js";
@@ -45,7 +46,7 @@ export interface SeatActivityServiceDeps {
   tmux: Pick<SeatTerminalSurface, "readPaneLastActivity"> & Partial<Pick<SeatTerminalSurface, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
   defaultWindowSeconds: number;
   eventBus?: EventBus;
-  now?: (() => Date) | undefined;
+  clock: Clock;
   /** S19: the self-report rung producer (Claude pid.json). Consulted per sweep for seats
    *  whose declared inventory staffs self-report; absent = the rung is absent. */
   selfReportReader?: (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null;
@@ -62,7 +63,7 @@ export class SeatActivityService {
   private readonly tmux: Pick<SeatTerminalSurface, "readPaneLastActivity"> & Partial<Pick<SeatTerminalSurface, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
   private readonly defaultWindowSeconds: number;
   private readonly eventBus: EventBus | null;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly latestByPaneId: Map<string, SeatActivity> = new Map();
   // Single-flight guard: one whole-fleet window-activity sweep at a time, mirroring
   // seat-structural-activity-service (MUST-FIX 2). A slowed tmux can never accumulate
@@ -76,7 +77,7 @@ export class SeatActivityService {
     this.tmux = deps.tmux;
     this.defaultWindowSeconds = deps.defaultWindowSeconds;
     this.eventBus = deps.eventBus ?? null;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.selfReportReader = deps.selfReportReader ?? null;
     this.runnerLivenessReader = deps.runnerLivenessReader ?? null;
   }
@@ -121,7 +122,7 @@ export class SeatActivityService {
       return null;
     }
 
-    const observedAt = this.now();
+    const observedAt = new Date(this.clock.now());
     const ageSeconds = observedAt.getTime() / 1000 - lastActivityEpochSeconds;
     // Active when the most recent activity is within the silence window.
     // Negative ageSeconds (clock skew) defensively reads as active too —
@@ -400,7 +401,7 @@ export class SeatActivityService {
     seat.inventory = null;
     seat.runnerLiveness = null;
     seat.livenessDegraded = false;
-    const at = instantOf(this.now());
+    const at = instantOf(new Date(this.clock.now()));
     seat.arbitrated = {
       ...seat.arbitrated,
       activity: "unknown",
@@ -494,7 +495,7 @@ export class SeatActivityService {
           needsInputEvidence: null,
           decidedBy: null,
           seq: 0,
-          changedAt: this.now().toISOString(),
+          changedAt: new Date(this.clock.now()).toISOString(),
           rungs: [],
           lastSwap: null,
         },
@@ -543,8 +544,8 @@ export class SeatActivityService {
     const entry = seat.promotion.get(evidence.rung) ?? { agreements: 0, firstAgreementAtMs: null };
     if (authority.activity === evidence.activity) {
       entry.agreements += 1;
-      entry.firstAgreementAtMs ??= this.now().getTime();
-      const spanMs = this.now().getTime() - entry.firstAgreementAtMs;
+      entry.firstAgreementAtMs ??= new Date(this.clock.now()).getTime();
+      const spanMs = new Date(this.clock.now()).getTime() - entry.firstAgreementAtMs;
       if (entry.agreements >= RUNG_PROMOTION_AGREEMENT_COUNT && spanMs >= RUNG_PROMOTION_MIN_WINDOW_MS) {
         seat.trust.set(evidence.rung, "authoritative");
         this.emitRungHealth(seat, evidence.rung, evidence.sourceId, "trial", "authoritative",
@@ -564,7 +565,7 @@ export class SeatActivityService {
    *  self-date its lifecycle) — expired hook evidence falls through, never errors. Evidence
    *  that states its own bound (staleAfterMs) falls through the same way once past it. */
   private rawCandidate(seat: SeatLadderState, opts: { excludeRung?: EvidenceRungId } = {}): ActivityEvidence | null {
-    const nowMs = this.now().getTime();
+    const nowMs = new Date(this.clock.now()).getTime();
     for (const rung of EVIDENCE_RUNG_RANK) {
       if (rung === opts.excludeRung) continue;
       if (this.rungTrust(seat, rung) !== "authoritative") continue;
@@ -592,7 +593,7 @@ export class SeatActivityService {
       from,
       to,
       reason,
-      at: this.now().toISOString(),
+      at: new Date(this.clock.now()).toISOString(),
     };
     for (const listener of this.healthListeners) listener(event);
     this.eventBus?.emit({ type: "seat.rung_health", ...event });
@@ -604,7 +605,7 @@ export class SeatActivityService {
   private applyRunnerLiveness(seat: SeatLadderState): void {
     const liveness = seat.runnerLiveness;
     if (!liveness || !hooksBoundByRunnerLiveness(seat)) return;
-    const nowMs = this.now().getTime();
+    const nowMs = new Date(this.clock.now()).getTime();
     const alive = runnerAlive(liveness, nowMs);
     const trust = this.rungTrust(seat, "lifecycle-hooks");
     if (!alive && trust === "authoritative") {
@@ -631,7 +632,7 @@ export class SeatActivityService {
     if (this.rungTrust(seat, "lifecycle-hooks") !== "authoritative") return;
     const hook = this.latestByRung(seat, "lifecycle-hooks", "activity");
     const sampler = this.latestByRung(seat, "window-sampling", "activity");
-    const nowMs = this.now().getTime();
+    const nowMs = new Date(this.clock.now()).getTime();
     const hookFresh = hook?.activity !== undefined && hookHoldsAuthority(seat, hook, nowMs);
     const contradicts = hookFresh && hook.activity === "working"
       && sampler?.activity === "idle-at-prompt"
@@ -685,7 +686,7 @@ export class SeatActivityService {
     // state is working accumulate; any sampling `working` resets. The hold applies only
     // when sampling would DECIDE the flip — an authoritative turn boundary (hooks or
     // self-report idle) or idle chrome bypasses instantly.
-    const nowMs = this.now().getTime();
+    const nowMs = new Date(this.clock.now()).getTime();
     const sampling = this.latestByRung(seat, "window-sampling");
     if (seat.arbitrated.activity === "working" && sampling?.activity === "idle-at-prompt") {
       if (!seat.pendingIdle) {
@@ -748,7 +749,7 @@ export class SeatActivityService {
       needsInputEvidence,
       decidedBy,
       seq: changed ? seat.arbitrated.seq + 1 : seat.arbitrated.seq,
-      changedAt: changed ? this.now().toISOString() : seat.arbitrated.changedAt,
+      changedAt: changed ? new Date(this.clock.now()).toISOString() : seat.arbitrated.changedAt,
       rungs: this.rungsView(seat),
     };
     if (changed) {

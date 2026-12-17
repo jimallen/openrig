@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.9.56 (S13, U12d Slice 2): AST/source census pinning ZERO raw-transaction or
 // persistWithinTransaction seams in domain/rig-lifecycle-service.ts, pure in-memory
 // RigLifecycleService.unclaimSession contract (bound, unbound, sharedLiveName, post-commit notify,
@@ -251,7 +252,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }), new NodeDeliveryLeaseScope());
+    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }), new NodeDeliveryLeaseScope(), c1SystemClock);
     let unblock!: () => void;
     let entered!: () => void;
     const blocked: Promise<void> = new Promise((resolve) => { unblock = resolve; });
@@ -287,7 +288,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }), new NodeDeliveryLeaseScope());
+    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }), new NodeDeliveryLeaseScope(), c1SystemClock);
     let unblock!: () => void;
     let entered!: () => void;
     const blocked: Promise<void> = new Promise((resolve) => { unblock = resolve; });

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-knd: a stub seat (hooks only, no live state of its own) holds its last hook state until the next event while
 // its runner is alive, and degrades to unknown, visibly (seat.rung_health), the moment that liveness goes stale or the
@@ -56,7 +57,7 @@ function harness(runtime: string, liveness: (nowMs: number) => Liveness | null) 
       readPaneLastActivity: () => Promise.resolve(null),
     },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf(new Date(clock.now)) },
     runnerLivenessReader: (sessionName: string): Liveness | null => {
       reads.push(sessionName);
       return liveness(clock.now);
@@ -158,7 +159,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
         readPaneLastActivity: () => Promise.resolve(lastOutput()),
       },
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
       runnerLivenessReader: () => alive(clock.now - 1_000),
     });
     quiet.onRungHealth((e) => health.push(e));

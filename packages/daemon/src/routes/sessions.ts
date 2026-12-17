@@ -1,3 +1,4 @@
+import { systemClock } from "../adapters/system-clock.js";
 import { ComposedRigRepository } from "../adapters/compose-rig-repository.js";
 import { checkedInventoryCaptureOptions } from "../adapters/sqlite-inventory-capture-guard.js";
 import { checkedGenerationIdentity } from "../adapters/sqlite-seat-identity-guard.js";
@@ -123,6 +124,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
   // latter already implies a fresh sweep above.
   const full = c.req.query("full") === "true" || refresh;
   const withActivity = await attachAgentActivity(inventory, {
+    clock: systemClock,
     ...checkedInventoryCaptureOptions(deps.sessionRecords, deps.shadowCapture, deps.composedRigRepo),
     tmuxAdapter: deps.tmuxAdapter,
     host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind),
@@ -184,7 +186,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   if (!detail) return c.json({ error: `Node "${logicalId}" not found in rig "${rigId}". Check node IDs with: rig ps --nodes` }, 404);
   // Node DETAIL is a single node — the per-node tmux capture is cheap here, so
   // detail always runs the full fallback (freshest needs_input for the one seat).
-  const [detailWithActivity] = await attachAgentActivity([detail], { ...checkedInventoryCaptureOptions(deps.sessionRecords, deps.shadowCapture, deps.composedRigRepo), tmuxAdapter: deps.tmuxAdapter, host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind), activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, paneComposerParsers: deps.seatStructuralActivityService?.paneComposerParsers, captureFallback: true });
+  const [detailWithActivity] = await attachAgentActivity([detail], { ...checkedInventoryCaptureOptions(deps.sessionRecords, deps.shadowCapture, deps.composedRigRepo), tmuxAdapter: deps.tmuxAdapter, host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind), activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, paneComposerParsers: deps.seatStructuralActivityService?.paneComposerParsers, captureFallback: true, clock: systemClock });
   const [detailWithTerminalAndWork] = attachTerminalActivityAndWork(detailWithActivity ? [detailWithActivity] : [detail], {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: deps.seatActivityService,

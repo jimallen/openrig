@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -1723,12 +1725,12 @@ describe("RestoreOrchestrator", () => {
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     tmux.listSessions = vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })]));
     listProcesses.mockClear();
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     expect(listProcesses).toHaveBeenCalledTimes(2);
     // A later real loss of native evidence must remove the positive verdict.
     listProcesses.mockResolvedValue(managedClaudeRows("different-session"));
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(verdict()).toMatchObject({ verdict: "mismatch" });
     expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
     expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
@@ -1792,7 +1794,7 @@ describe("RestoreOrchestrator", () => {
     const nodeId = must(must(nodes)[0]).nodeId;
     const name = must(must(sessionRegistry.getBindingForNode(nodeId)).tmuxSession);
     tmux.listSessions = vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })]));
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(db.prepare("SELECT verdict, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "verified", observed_pid: 3004 });
   });
 
@@ -2598,7 +2600,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     tmux.listSessions = () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "dev-owner@test-rig" })]);
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1").get(node.id) as { resume_token: string | null };
     const verdict = db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { verdict: string };
     const observed = { status: result.result.nodes[0]?.status, token: latest.resume_token, identity: verdict.verdict };
@@ -3208,8 +3210,8 @@ describe("RestoreOrchestrator", () => {
         const core = { listSessions: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null), hostKind: "hc" as const };
         let tick = 0;
         const now = () => new Date(Date.UTC(2026, 10, 6, 12, 0, 5 * tick++));
-        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
-        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: core, host: hostOfAdapter(core), now });
+        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: core, host: hostOfAdapter(core), clock: { now: () => c1InstantOf((now)()) }, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
+        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: core, host: hostOfAdapter(core), clock: { now: () => c1InstantOf((now)()) } });
         const verdictOf = () => (db.prepare("SELECT reason FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { reason: string } | undefined)?.reason ?? "(none)";
 
         // Positive control: before the restore the row is running and its terminal absent, so the unwired reconciler reports it on the second poll.

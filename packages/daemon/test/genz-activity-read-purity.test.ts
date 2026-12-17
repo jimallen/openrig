@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -23,7 +24,7 @@ function fixture(snapshot?: () => Promise<never>) {
   const clock = { now: T0 };
   const seen: PersistedEvent[] = [];
   const tmux = { readPaneLastActivity: () => Promise.resolve(null), ...(snapshot ? { readSessionWindowSnapshot: snapshot } : {}) };
-  const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, eventBus: bus, now: () => new Date(clock.now) });
+  const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, eventBus: bus, clock: { now: () => c1InstantOf((() => new Date(clock.now))()) } });
   svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, {
     adapterId: "genz-fixture", runtime: "tmux-generic", rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });

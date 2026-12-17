@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -78,7 +79,7 @@ function seat(runtime: string) {
   };
   const row = async (ms: number, seatTerminalStatus?: SeatTerminalStatusReader) => must((await attachAgentActivity(
     [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime, attachmentType: "hc", logicalId: mintLogicalId("verify.sec"), sessionStatus: "running" })],
-    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms), ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(new Date(T0 + ms)) }, ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
   ))[0]);
   return { fire, fireViaRelay, relayed, row };
 }

@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
@@ -33,7 +34,7 @@ function fixture() {
     CREATE TABLE bindings(node_id TEXT, attachment_type TEXT);`);
   const adapter = new HcAdapter(core.client());
   // The membership the sampler reads is the core's own; only the clock is the test's.
-  const svc = new SeatActivityService({ tmux: new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }), defaultWindowSeconds: 3 });
+  const svc = new SeatActivityService({ clock: c1SystemClock, tmux: new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }), defaultWindowSeconds: 3 });
   /** End the seat's terminal, as `tmux kill-session` ended its session. */
   const kill = async (session: string) => {
     const ended = await adapter.killSession(session);

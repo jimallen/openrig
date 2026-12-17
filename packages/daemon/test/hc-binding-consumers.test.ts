@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { hcViewPaneCommands } from "../src/adapters/hc-view-pane-commands.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
@@ -235,7 +237,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     seedSeat(db, { logicalId: "dev.tm", sessionName: "tm@rig", attachmentType: "tmux", tmuxPane: "%1" });
     seedSeat(db, { logicalId: "dev.ex", sessionName: "ex@rig", attachmentType: "external_cli" });
     const read = vi.fn<(target: string) => Promise<number>>(() => Promise.resolve(1_700_000_000));
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: read }, defaultWindowSeconds: 3, now: () => new Date("2026-01-01T00:00:00Z") });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: read }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date("2026-01-01T00:00:00Z"))()) } });
 
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
@@ -247,7 +249,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     seedSeat(db, { logicalId: "dev.ex", sessionName: "ex@rig", attachmentType: "external_cli" });
     const capture = vi.fn<(target: string, lines?: number) => Promise<string>>(() => Promise.resolve("❯ "));
-    const svc = new SeatStructuralActivityService({ capturePaneContent: capture });
+    const svc = new SeatStructuralActivityService({ capturePaneContent: capture }, c1SystemClock);
 
     await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
 
@@ -287,7 +289,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const { nodeId } = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     expect(db.prepare("SELECT tmux_pane FROM bindings WHERE node_id = ?").get(nodeId)).toEqual({ tmux_pane: null });
 
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmuxFor("t7", "claude"), clock: { now: () => c1InstantOf((NOW)()) } }).reconcileAll();
 
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeId))).toMatchObject({
       verdict: "verified", sessionName: "hc@rig", evidence: { registeredPane: "t7", observedPid: 10, observedCommand: "claude" },
@@ -299,7 +301,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const { nodeId } = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     const tmux = { ...tmuxFor("t7", "claude"), getPanePid: vi.fn(() => Promise.resolve(null)) };
 
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, clock: { now: () => c1InstantOf((NOW)()) } }).reconcileAll();
 
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeId))).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
   });
@@ -315,7 +317,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
 
-    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAt("t9"), sessionRecords: registry.sessionRecords, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
+    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAt("t9"), sessionRecords: registry.sessionRecords, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", clock: { now: () => c1InstantOf((NOW)()) } });
 
     expect(result.ok).toBe(true);
     expect(registry.getBindingForNode(mintNodeId(hc.nodeId))).toMatchObject({ attachmentType: "hc", terminalAddress: "t9", tmuxPane: null });
@@ -327,7 +329,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const tm = seedSeat(db, { logicalId: "dev.tm", sessionName: "tm@rig", attachmentType: "tmux", tmuxPane: "%1" });
 
-    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(tm.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAt("%5"), sessionRecords: registry.sessionRecords, nodeId: mintNodeId(tm.nodeId), sessionName: "tm@rig", runtime: "claude-code", now: NOW });
+    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(tm.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAt("%5"), sessionRecords: registry.sessionRecords, nodeId: mintNodeId(tm.nodeId), sessionName: "tm@rig", runtime: "claude-code", clock: { now: () => c1InstantOf((NOW)()) } });
 
     expect(result.ok).toBe(true);
     expect(registry.getBindingForNode(mintNodeId(tm.nodeId))).toMatchObject({ attachmentType: "tmux", tmuxPane: "%5", terminalAddress: null });
@@ -338,7 +340,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
 
-    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: { ...tmuxAt("t9"), listPanes: vi.fn(() => Promise.resolve([])) }, sessionRecords: registry.sessionRecords, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
+    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: { ...tmuxAt("t9"), listPanes: vi.fn(() => Promise.resolve([])) }, sessionRecords: registry.sessionRecords, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", clock: { now: () => c1InstantOf((NOW)()) } });
 
     expect(result.ok).toBe(false);
     expect(new SqliteSeatReader(db).identityForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidence: { registeredPane: "t7" } });

@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import { seatWriteAllowsEvent } from "./seat/ports.js";
 // OPR.0.3.4.10 — seat attention reconciler: evidence-gated clear of stuck
 // startup_status=attention_required. Managed writer + append-only audit.
@@ -21,7 +22,6 @@ import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
 import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/ports.js";
-import { instantOf } from "./time-values.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
 type ProcessRow = NativeProcessRow;
@@ -56,9 +56,9 @@ export async function rebindAndVerifyPaneIdentity(input: {
   listProcesses?: NativeProcessLister | undefined;
   /** Roadmap #41: live Pi runner sidecar reader port for exact Pi resume identity proof. */
   piIdentityReader?: PiSeatIdentityReader;
-  now?: () => Date;
+  clock: Clock;
 }): Promise<PaneIdentityReconcileResult> {
-  const observedAt = instantOf((input.now ?? (() => new Date()))());
+  const observedAt = input.clock.now();
   let panes: Awaited<ReturnType<PaneIdentityTmux["listPanes"]>>;
   try {
     panes = await input.tmux.listPanes(input.sessionName);
@@ -264,6 +264,7 @@ export type SendVerifyFn = (sessionName: string, text: string, opts?: { verify?:
 export type CaptureFn = (sessionName: string, opts?: { lines?: number }) => Promise<{ ok: boolean; sessionName: string; content?: string; error?: string }>;
 
 interface ClearAttentionDeps {
+  clock: Clock;
   startupFacts: SeatStartupFacts;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
@@ -355,7 +356,7 @@ export class SeatAttentionReconciler {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = ["restore_outcome"];
       if (identityClassActive) clearedClasses.push("pane_identity");
       if (startupClassActive) {
-        if (!seatWriteAllowsEvent(this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) }), "change")) {
+        if (!seatWriteAllowsEvent(this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: this.deps.clock.now() }), "change")) {
           return { ok: false, code: "not_demonstrably_responsive", detail: "The seat startup state was not changed; attention remains uncleared." };
         }
         eventBus.emit({
@@ -400,6 +401,7 @@ export class SeatAttentionReconciler {
         };
       }
       const identity = await rebindAndVerifyPaneIdentity({
+        clock: this.deps.clock,
         rotationStore: this.deps.rotationStore,
         sessionRecords,
         seatWriter: this.deps.seatWriter,
@@ -433,7 +435,7 @@ export class SeatAttentionReconciler {
     if (opts?.reason) {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
       if (startupClassActive) {
-        if (!seatWriteAllowsEvent(this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) }), "change")) {
+        if (!seatWriteAllowsEvent(this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: this.deps.clock.now() }), "change")) {
           return { ok: false, code: "not_demonstrably_responsive", detail: "The seat startup state was not changed; attention remains uncleared." };
         }
         eventBus.emit({
@@ -497,7 +499,7 @@ export class SeatAttentionReconciler {
     // Second evidence path: active send-verify round-trip.
     if (this.deps.sendVerify) {
       try {
-        const probeText = `# OpenRig attention-clear liveness probe ${String(Date.now())}`;
+        const probeText = `# OpenRig attention-clear liveness probe ${String(Date.parse(this.deps.clock.now()))}`;
         const sendResult = await this.deps.sendVerify(sessionName, probeText, { verify: true });
         if (sendResult.ok && (sendResult.outcome === "delivered" || sendResult.verified === true)) {
           const evidence = { kind: "send_verify_roundtrip", state: sendResult.outcome ?? "delivered" };
@@ -557,7 +559,7 @@ export class SeatAttentionReconciler {
     if (identityClassCleared) clearedClasses.push("pane_identity");
 
     if (startupClassActive) {
-      if (!seatWriteAllowsEvent(seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) }), "change")) {
+      if (!seatWriteAllowsEvent(seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: this.deps.clock.now() }), "change")) {
           return { ok: false, code: "not_demonstrably_responsive", detail: "The seat startup state was not changed; attention remains uncleared." };
         }
       eventBus.emit({

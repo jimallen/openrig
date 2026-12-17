@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -49,7 +50,7 @@ function fixture(
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus,
     resolveOccupantGeneration: id => sessions.currentOccupantTenure(id)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (id, generation) => sessions.isOccupantGenerationRegistered(id, generation) });
-  const oracle = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
+  const oracle = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf(now ? now() : new Date()) } });
   const app = new Hono();
   app.use("*", async (c, next) => {
     setContextValue(c, "agentActivityStore", store);

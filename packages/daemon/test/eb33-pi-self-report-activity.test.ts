@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import type Database from "better-sqlite3";
 import nodePath from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -142,7 +143,7 @@ function buildHarness(db: Database.Database, opts: HarnessOptions) {
     },
     defaultWindowSeconds: 3,
     eventBus,
-    now: () => new Date(nowMs),
+    clock: { now: () => c1InstantOf((() => new Date(nowMs))()) },
     selfReportReader: createSeatSelfReportReader({
       openrigHome: OPENRIG_HOME,
       runtimeOf: (nid) => (nid === opts.nodeId ? opts.runtime : null),
@@ -176,7 +177,7 @@ function buildHarness(db: Database.Database, opts: HarnessOptions) {
       activityStore,
       seatActivity,
       ...(structuralActivity ? { structuralActivity } : {}),
-      now: new Date(nowMs),
+      clock: { now: () => c1InstantOf(new Date(nowMs)) },
       captureFallback: false,
     });
     const withBoth = attachTerminalActivityAndWork(withAgent, {
@@ -609,7 +610,7 @@ describe("workspaces-eb33: Pi runner self-report activity in attachAgentActivity
       host: HC_HOST,
       activityStore: h.activityStore,
       seatActivity: { getSeatActivity: () => null },
-      now: new Date(nowMs),
+      clock: { now: () => c1InstantOf(new Date(nowMs)) },
       captureFallback: false,
     });
     expect(out?.agentActivity?.state).toBe("unknown");

@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, vi } from "vitest";
@@ -333,7 +335,7 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
   it("emits the banner for a Codex seat showing it", async () => {
     const svc = new SeatStructuralActivityService({
       capturePaneContent: () => Promise.resolve(BANNER),
-    });
+    }, c1SystemClock);
     const seen: { session: string; reset: string | null }[] = [];
     svc.attachCodexLimitBanner((sessionName, banner) => {
       seen.push({ session: sessionName, reset: banner?.resetText ?? null });
@@ -345,7 +347,7 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
   it("never emits for other runtimes or banner-free panes", async () => {
     const svc = new SeatStructuralActivityService({
       capturePaneContent: () => Promise.resolve(BANNER),
-    });
+    }, c1SystemClock);
     const seen: unknown[] = [];
     svc.attachCodexLimitBanner((...args: unknown[]) => {
       seen.push(args);
@@ -358,7 +360,7 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
   it("works unattached (no emitter, no behavior change)", async () => {
     const svc = new SeatStructuralActivityService({
       capturePaneContent: () => Promise.resolve(BANNER),
-    });
+    }, c1SystemClock);
     await expect(svc.pollSeat(mintSessionName("dev@rig"), null, "codex")).resolves.not.toBeNull();
   });
 });
@@ -390,7 +392,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     const service = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(NOW.getTime() / 1000 - 1) },
       defaultWindowSeconds: 3,
-      now: () => NOW,
+      clock: { now: () => c1InstantOf((() => NOW)()) },
     });
     await service.pollSeat(sessionName);
     return service;
@@ -428,7 +430,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
             observedAt: "2026-10-07T00:00:00.000Z",
           }),
         },
-        now: NOW,
+        clock: { now: () => c1InstantOf(NOW) },
       });
       // Carried through, not idle: unknown state (never needs_input, so the
       // send guard and retry logic don't read it as waiting on a person)
@@ -480,7 +482,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         });
         let clock = new Date(NOW.getTime() - paneAge);
         const capturePaneContent = vi.fn(() => Promise.resolve(name === "newer idle" ? "output\n❯ " : "Do you want to proceed?"));
-        const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
+        const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, { now: () => c1InstantOf((() => clock)()) });
         if (name === "newer idle") structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
           recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, clock: { now: () => instantOf(at) } });
         });
@@ -492,7 +494,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
           tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }),
           activityStore: store, structuralActivity,
           seatActivity: liveMotion ? await recentMotion(sessionName) : undefined,
-          now: NOW,
+          clock: { now: () => c1InstantOf(NOW) },
         });
         expect(must(out[0]).agentActivity).toMatchObject({
           state: expected === "permission_prompt" ? "needs_input" : expected === "idle_prompt" ? (liveMotion ? "running" : "idle") : "unknown",
@@ -525,7 +527,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         resolveOccupantGeneration: () => "current-generation",
       });
       const capturePaneContent = vi.fn(() => Promise.resolve(BANNER));
-      const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
+      const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, { now: () => c1InstantOf((() => clock)()) });
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
         recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, clock: { now: () => instantOf(at) } });
       });
@@ -537,7 +539,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         expect.soft(store.getLatestForNode({ sessionName })).toMatchObject({ rawEvent: "at_limit", reason: "usage_limit" });
         const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
           tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), activityStore: store, structuralActivity,
-          seatActivity: await recentMotion(sessionName), now: clock,
+          seatActivity: await recentMotion(sessionName), clock: { now: () => c1InstantOf(clock) },
         });
         expect.soft(must(out[0]).agentActivity).toMatchObject({ reason: "usage_limit" });
       }
@@ -562,7 +564,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const deps = { db, eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => clock, resolveOccupantGeneration: () => "current-generation" };
       const store = new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) });
       const capturePaneContent = vi.fn(() => Promise.resolve(BANNER));
-      const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
+      const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, { now: () => c1InstantOf((() => clock)()) });
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
         recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, clock: { now: () => instantOf(at) } });
       });
@@ -573,10 +575,10 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         clock = new Date(NOW.getTime() + poll * 1000);
         expect((await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex"))?.state).toBe("agent_active");
         expect.soft(new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }).getLatestForNode({ sessionName })).toMatchObject({ reason: limit ? "usage_limit" : "usage_limit_cleared" });
-        const motion = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(clock.getTime() / 1000) }, defaultWindowSeconds: 3, now: () => clock });
+        const motion = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(clock.getTime() / 1000) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => clock)()) } });
         await motion.pollSeat(sessionName);
         const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
-          tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), activityStore: store, structuralActivity, seatActivity: motion, now: clock,
+          tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), activityStore: store, structuralActivity, seatActivity: motion, clock: { now: () => c1InstantOf(clock) },
         });
         expect.soft(must(out[0]).agentActivity).toMatchObject(limit
           ? { state: "unknown", reason: "usage_limit" } : { state: "running", reason: "mid_work_pattern" });
@@ -613,13 +615,13 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const deps = { db, eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => clock, resolveOccupantGeneration: () => generation };
       const store = new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) });
       const capturePaneContent = vi.fn((): Promise<string | null> => Promise.resolve(BANNER));
-      const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
+      const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, { now: () => c1InstantOf((() => clock)()) });
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
         recordCodexLimitBanner({ store, resolveGeneration: () => generation, sessionName, banner, clock: { now: () => instantOf(at) } });
       });
       const read = async (seatActivity?: SeatActivityService) => must((await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), structuralActivity, seatActivity,
-        activityStore: new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }), now: clock,
+        activityStore: new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }), clock: { now: () => c1InstantOf(clock) },
       }))[0]).agentActivity;
       await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(await read(await recentMotion(sessionName))).toMatchObject({ reason: "usage_limit" });
@@ -641,7 +643,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       clock = new Date(NOW.getTime() + 2000);
       capturePaneContent.mockResolvedValue("new working output");
       await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
-      const motion = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(clock.getTime() / 1000) }, defaultWindowSeconds: 3, now: () => clock });
+      const motion = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(clock.getTime() / 1000) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => clock)()) } });
       await motion.pollSeat(sessionName);
       const recovered = await read(motion);
       expect.soft(recovered).toMatchObject({ state: "running", reason: "window_activity_motion" });
@@ -717,7 +719,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
             observedAt: "2026-10-07T00:00:00.000Z",
           }),
         },
-        now: NOW,
+        clock: { now: () => c1InstantOf(NOW) },
       });
       expect(must(out[0]).agentActivity?.reason).toBe(liveMotion ? "window_activity_motion" : "idle_prompt");
     } finally {

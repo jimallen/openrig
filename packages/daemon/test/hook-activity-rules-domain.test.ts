@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { describe, expect, it } from "vitest";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
@@ -26,7 +27,7 @@ function hook(state: AgentActivity["state"], atMs: number): AgentActivity {
 }
 
 function oracle(clock: { now: number }): SeatActivityService {
-  const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now) });
+  const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date(clock.now))()) } });
   svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, INVENTORY);
   return svc;
 }
@@ -46,7 +47,7 @@ describe("F426: the oracle ingests a recorded hook activity (reportHookActivity)
 
   it("refuses a positive generation mismatch and declares inventory for the first admitted hook", () => {
     const clock = { now: 3_000_000 };
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now) });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date(clock.now))()) } });
     const activity = { ...hook("running", clock.now), generation: "old-generation" };
     const admitted = { currentSession: { status: "running", sessionName: SESSION }, suppliedSessionName: SESSION };
     svc.reportHookActivity({ seatNodeId: SEAT, sessionName: SESSION, runtime: "claude-code", activity, ...admitted,

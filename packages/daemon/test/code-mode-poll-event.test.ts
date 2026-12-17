@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.124: in Code Mode, Claude Code follows every code evaluation with a UserPromptSubmit whose `source` is "poll_event" and whose
@@ -91,7 +92,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const questions = new SqliteSeatQuestionStore(db);
     const store = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions, c1SystemClock),
     });
     // The seat is mid-turn: its REPL call is running, and it has a question open.
     store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent: "PreToolUse", subtype: "REPL", toolCallId: "toolu_repl", occurredAt: T0 });

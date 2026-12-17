@@ -1,3 +1,4 @@
+import { systemClock } from "./adapters/system-clock.js";
 import { collectAllowlistedProviderAuthEnv } from "./domain/provider/provider-credential-forwarding.js";
 import { installedProcessStartClock } from "./domain/process-start-clock.js";
 import { systemClock } from "./adapters/system-clock.js";
@@ -810,6 +811,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     id => guardNodeTargets.targetOfNode(id),
     (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address),
     new NodeDeliveryLeaseScope(),
+    systemClock,
   );
   deliveryGuard.recoverActivation();
   tmuxAdapter.deliveryGuard = deliveryGuard;
@@ -826,6 +828,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     "SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?");
   const seatCwdQuery = db.prepare<[string], { cwd: string | null }>("SELECT cwd FROM nodes WHERE id = ?");
   const seatActivityService = new SeatActivityService({
+    clock: systemClock,
     tmux: tmuxAdapter,
     defaultWindowSeconds: 3,
     eventBus,
@@ -856,13 +859,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // 5b82324b — the STRUCTURAL activity cache (sibling of SeatActivityService). Captures pane TEXT once
   // per running seat per tick + classifies motion STRUCTURALLY, so the `rig ps` ACTIVITY column reflects
   // real liveness for hook-less / stale-hook / turn-boundary seats WITHOUT a per-request capture storm.
-  const seatStructuralActivityService = new SeatStructuralActivityService(tmuxAdapter);
+  const seatStructuralActivityService = new SeatStructuralActivityService(tmuxAdapter, systemClock);
   // OPR.0.4.3.19 — SeatIdentityReconciler owns the liveness identity verdict
   // (the THIRD axis). Reconciles each running seat's pane PID/command against
   // the registered binding and persists the verdict so node-inventory can gate
   // the running/active green derivations. Started post-bind in index.ts.
   const readinessSettings = openSettingsStore();
   const seatIdentityReconciler = new SeatIdentityReconciler({ listProcesses: nativeListProcesses,
+    clock: systemClock,
     runningSeats: new SqliteSeatIdentityRunningSeats(db),
     seatWriter,
     tmux: tmuxAdapter,
@@ -1827,19 +1831,21 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME)))] : [];
   // OF-200: a seat whose agent ended its terminal is a finding (read-only; it restarts nothing).
   const seatLostHealth = new SeatLostHealthSource({
+    clock: systemClock,
     inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     waiting: (seat) => { const open = seatMessages.openFor(seat); return open ? { open: open.open, headId: seatMessages.headOf(seat)?.id ?? null } : null; },
   });
   const { SeatCredentialHealthSource, missingSeatCredentials, failedSeatCredentialRevocations } = await import("./domain/seat-identity/seat-credential-health.js");
   const seatCredentialHealth = new SeatCredentialHealthSource(() => missingSeatCredentials(
     seatCredentialEnforce.routes.size > 0, () => inventoryOfLiveRigs(archivedRigFacts, seatInventory), (id) => seatCredentials.ready(id),
-  ), undefined, () => {
+  ), systemClock, () => {
     const failed = seatCredentials.failedRespawnRevocations();
     return failedSeatCredentialRevocations(inventoryOfLiveRigs(archivedRigFacts, seatInventory), failed);
   });
   // OF-286: a Pi or OMP seat looping on model errors (3 failed requests in 15 min), read from the runner's sidecar; read-only.
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");
   const seatModelErrorLoopHealth = new SeatModelErrorLoopHealthSource({
+    clock: systemClock,
     inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     modelErrorLoop: (_runtime, session) => piAdapter.modelErrorLoop(session),
   });
@@ -1849,7 +1855,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     topology: rigTopologyFacts, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     read: (_runtime, session) => piAdapter.readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number, systemClock), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()), systemClock)], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy, clock: systemClock,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
@@ -1926,7 +1932,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     heldMessages: (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()),
     // OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), for the `rig ps` marker. Each runtime reads its own state root.
     modelErrorLoop: (sessionName) => piAdapter.modelErrorLoop(sessionName),
-    onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore),
+    onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore, systemClock),
   });
   liveActivityStore = agentActivityStore;
   // workspaces-gy8r: which open task represents each live seat. Sources: OpenRig's own open queue rows always, and the host's tracker command when
@@ -1980,12 +1986,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { parseIdleAlertSeats } = await import("./domain/idle-seat-alert.js");
   const { inventoryOfLiveRigsWithActivity } = await import("./domain/seat-lost-health.js");
   const idleSeatAlertNotifier = new IdleSeatAlertNotifier({
+    clock: systemClock,
     topology: rigTopologyFacts, queue: queueRepoInstance,
     // The live-state veto reads each seat's activity as `rig ps` does (hooks, pane motion, background jobs): the same enrichment, capture-free.
     inventory: () => inventoryOfLiveRigsWithActivity(archivedRigFacts, seatInventory, {
       tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
       seatTerminalStatus, codexOpenCalls,
-    }),
+    }, systemClock),
     recentActivity: (nodeId) => agentActivityStore.recentRecorded(nodeId),
     ownedWork: (session, nodeId) => queueRepoInstance.countOpenFor(session, nodeId),
     tmux: tmuxAdapter,
@@ -2007,7 +2014,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const inventory = await inventoryOfLiveRigsWithActivity(archivedRigFacts, seatInventory, {
       tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
       seatTerminalStatus, codexOpenCalls,
-    });
+    }, systemClock);
     const e = inventory.find((entry) => entry.canonicalSessionName === row.seat);
     if (!e?.canonicalSessionName) return null;
     const target = e.canonicalSessionName;
@@ -2279,6 +2286,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
   }
   const seatAttentionReconciler = composeSeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
+    clock: systemClock,
     sessionRegistry, sessionRecords, eventBus, agentActivityStore, rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {

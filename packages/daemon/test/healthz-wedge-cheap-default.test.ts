@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
@@ -49,7 +50,7 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
   it("cheap default (no captureFallback): a hook-less seat gets an honest unknown/no_runtime_hook placeholder and NO per-node tmux capture", async () => {
     const counter = { captures: 0 };
     const store = stubOf<AgentActivityStore>({ getLatestForNode: () => null }); // no runtime hook
-    const out = await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
     });
@@ -64,7 +65,7 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
   it("captureFallback:true: a hook-less seat runs the per-node tmux capture (opt-in freshness via ?full/?refresh)", async () => {
     const counter = { captures: 0 };
     const store = stubOf<AgentActivityStore>({ getLatestForNode: () => null });
-    await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
+    await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
       captureFallback: true,
@@ -83,11 +84,11 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
     };
     const store = stubOf<AgentActivityStore>({ getLatestForNode: () => hook });
 
-    const cheap = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const cheap = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
     });
-    const full = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const full = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(), clock: c1SystemClock,
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
       captureFallback: true,

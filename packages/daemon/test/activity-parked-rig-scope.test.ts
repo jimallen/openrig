@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
@@ -39,7 +40,7 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
     svc = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     });
     for (const [node, session] of [["node-a", "dev-a@rig-a"], ["node-b", "dev-b@rig-b"]] as const) {
       svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: mintSessionName(session) }, {

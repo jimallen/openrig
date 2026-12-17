@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 // workspaces-cit5 — NOW and PARKED must not both claim one seat. OF-34 lets an arbitrated idle-at-prompt with nothing waiting on
 // a person yield to a background job the pane shows (node-inventory's activityState reads "working"). The parked diagnosis read
 // the oracle's raw activity, so the same seat, with an open obligation, was also PARKED, and the parked-owner consumer could
@@ -39,7 +40,7 @@ const RIG = "rig";
 const CLOCK = Date.parse("2026-11-26T00:30:00.000Z");
 
 async function world(pane: string, needsInput?: NeedsInput) {
-  const seatActivity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(CLOCK) });
+  const seatActivity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date(CLOCK))()) } });
   seatActivity.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
@@ -48,7 +49,7 @@ async function world(pane: string, needsInput?: NeedsInput) {
     seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1,
     observedAt: new Date(CLOCK).toISOString(), activity: "idle-at-prompt", ...(needsInput ? { needsInput } : {}),
   });
-  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(pane) }, () => new Date(CLOCK));
+  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(pane) }, { now: () => c1InstantOf((() => new Date(CLOCK))()) });
   await structural.pollSeat(SESSION);
   return { seatActivity, structural };
 }

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.57: the latest-hook read looked at a seat's newest 20 activity rows only. A prompt followed by 20 or more async rows (tool
@@ -61,7 +62,7 @@ function seat() {
   };
   const posture = async (ms: number) => must(must((await attachAgentActivity(
     [stubOf<Parameters<typeof attachAgentActivity>[0][number]>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
-    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(new Date(T0 + ms)) } },
   ))[0]).seatPosture);
   return { db, nodeId: node.id, store, hook, lateReads, posture, ports: activityBackedPorts(store) };
 }

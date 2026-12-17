@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-205 (b), from the OF-200 review G3: a supported stop (`rig down`), a script-backed restart, a handover respawn or a restore ends a seat's terminal a moment
@@ -54,10 +55,10 @@ function fixture(seatNames = [A]) {
     },
   }));
   let tick = 0;
-  const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)) });
+  const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), clock: { now: () => c1InstantOf((() => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)))()) } });
   const store = new SqliteSeatReader(db);
   const reason = (node: string) => store.identityForNode(mintNodeId(node))?.reason ?? "(no verdict)";
-  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
+  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, clock: { now: () => c1InstantOf((() => new Date("2026-11-04T13:00:00Z"))()) } }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   return { db, core, rec, store, reason, lost };
 }
 

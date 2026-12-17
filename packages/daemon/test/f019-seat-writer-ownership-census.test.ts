@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.10.10 (Hex T3 F019-C3): global ownership census sealing SeatWriter as the
 // sole domain-facing binding, supersede, startup-status, and detach writer.
 //
@@ -252,7 +253,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       const node = mintNodeId("node-1");
       const name = mintSessionName("dev-impl@rig-1");
 
-      const res = await rebindAndVerifyPaneIdentity({
+      const res = await rebindAndVerifyPaneIdentity({ clock: c1SystemClock,
         rotationStore: { storedRotation: () => null },
         sessionRecords: stubOf<SessionRecords>({
           bindingOf: () => ({

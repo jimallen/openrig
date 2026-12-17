@@ -166,7 +166,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sName, tmuxPane: "%1" });
 
       let paneCmd = "zsh";
-      const reconciler = new SeatIdentityReconciler({
+      const reconciler = new SeatIdentityReconciler({ clock: systemClock,
         runningSeats: new SqliteSeatIdentityRunningSeats(db),
         seatWriter: new SqliteSeatWriter(db, sessionRegistry),
         host: fixedHostEnvironment(),
@@ -235,7 +235,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
 
       const expectedFile = "/state/dev-pi@rig/sessions/s1.jsonl";
       const sessionRecords = new SqliteSessionRecords(db);
-      const baseInput = {
+      const baseInput = { clock: systemClock,
         rotationStore: new SqliteSeatRotationStore(db),
         sessionRecords,
         seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)),

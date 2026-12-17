@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -55,7 +56,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   const identities = new SeededSeatIdentityStore(db);
   if (kind === 'identity') identities.upsert({nodeId:node.id,verdict:'mismatch',evidenceSource:'pane_process',reason:'process_identity_mismatch',evidence:{registeredPane:'%991',observedPid:991,observedCommand:'bash',matchedLayer:null},sessionName:name,observedAt:instantOf(new Date())});
   const sendVerify=vi.fn((): Promise<{ok:boolean; verified?:boolean}> => Promise.resolve({ok:false}));
-  const clear = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry),rotationStore: new SqliteSeatRotationStore(db),sessionRegistry:registry, sessionRecords: registry.sessionRecords,eventBus:bus,agentActivityStore:new AgentActivityStore({sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),eventBus:bus}),sendVerify});
+  const clear = new SeatAttentionReconciler({ clock: c1SystemClock, seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry),rotationStore: new SqliteSeatRotationStore(db),sessionRegistry:registry, sessionRecords: registry.sessionRecords,eventBus:bus,agentActivityStore:new AgentActivityStore({sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),eventBus:bus}),sendVerify});
   const app = new Hono();
   app.use('*',async(c,next)=>{setContextValue(c,'seatAttentionReconciler',clear);setContextValue(c,'terminalBearerToken',null);await next();});
   app.route('/api/sessions',sessionAdminRoutes);

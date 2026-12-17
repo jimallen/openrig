@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -419,7 +420,7 @@ describe("SeatQuestionService", () => {
     for (let i = 0; i < 4; i++) await expect(askUntilSettled(svc)).rejects.toThrow("queue down");
     expect(events).toEqual([]);
     expect(db.prepare("SELECT state, logged_at, noted_at FROM seat_questions").get()).toEqual({ state: "answered_auto", logged_at: null, noted_at: null });
-    const rows = new SeatQuestionHealthSource(store, () => null, () => new Date(clock)).coverage();
+    const rows = new SeatQuestionHealthSource(store, () => null, { now: () => c1InstantOf((() => new Date(clock))()) }).coverage();
     const text = rows.map((r) => ("reason" in r ? r.reason : "")).join("\n");
     expect(text).not.toMatch(/took/);
     expect(text).toContain("withheld");

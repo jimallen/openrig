@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../../src/domain/time-values.js";
 import { createDb } from '../../src/db/connection.js';
 import { migrate } from '../../src/db/migrate.js';
 import { ALL_MIGRATIONS } from '../../src/db/all-migrations.js';
@@ -8,7 +9,7 @@ import { SeatActivityService } from '../../src/domain/seat-activity-service.js';
 import { nodeId } from '../../src/domain/node-id.js';
 const db=createDb(':memory:'); migrate(db,ALL_MIGRATIONS); const bus=new EventBus(new SqliteRigEventLog(db)); const queue=composeQueueRepository(db, bus);
 const item=await queue.create({sourceSession:'source@rig',destinationSession:'owner@rig',body:'work',nudge:false}); let now=1000000; const seat=nodeId('activity-node');
-const activity=new SeatActivityService({tmux:{readPaneLastActivity:()=>Promise.resolve(null)},defaultWindowSeconds:3,now:()=>new Date(now),eventBus:bus});
+const activity=new SeatActivityService({tmux:{readPaneLastActivity:()=>Promise.resolve(null)},defaultWindowSeconds:3,clock: { now: () => c1InstantOf((()=>new Date(now))()) },eventBus:bus});
 activity.reportEvidence({seatNodeId:seat,sessionName:'owner@rig',rung:'window-sampling',sourceId:'fixture',seq:1,observedAt:new Date(now).toISOString(),activity:'working',staleAfterMs:1});
 let inside=0; queue.attachActivityReader(()=>{if(db.inTransaction) inside++;return activity.getSeatState(seat)}); now+=10; const rows:string[]=[]; bus.subscribe(e=>rows.push(e.type));
 const result=queue.resolveDirectHumanReply({qitemId:item.qitemId,actorSession:'owner@rig',decision:'x'});console.log('queue-completed inside='+String(inside)+' result='+String(result)+' rows='+JSON.stringify(rows)); const watermark=bus.getNotifyDrainStatus().watermark; db.close();await Promise.resolve();console.log('closed-cleanly watermark='+String(bus.getNotifyDrainStatus().watermark)+' before='+String(watermark));

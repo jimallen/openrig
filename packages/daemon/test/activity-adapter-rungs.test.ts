@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect } from "vitest";
@@ -120,7 +121,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
     const svc = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(clock.now / 1000 - 10) }, // silent > 3s window ⇒ sampling says idle
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
       selfReportReader: (sessionName, seatNodeId) =>
         opts.selfReport === "busy"
           ? { seatNodeId, sessionName, rung: "self-report", sourceId: "claude:pid-json", seq: clock.now, observedAt: new Date(clock.now).toISOString(), activity: "working" }

@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 // #1091 round 5: strict restore through the production process lister (the node process table's, handed in as the composition
 // root hands it). `ps` is stubbed at the spawn seam, answering whichever columns the caller
@@ -86,7 +87,7 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
     getPanePid: vi.fn(() => Promise.resolve(panePid)),
     getPaneCommand: vi.fn(() => Promise.resolve("claude")),
   };
-  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id,
+  const result = await rebindAndVerifyPaneIdentity({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id,
     sessionName: name, runtime: "claude-code", expectedResumeToken: "review-token", requireExactResumeLineage: true,
     listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
   return { ok: result.ok, observedPid: new SqliteSeatReader(db).identityForNode(node.id)?.evidence.observedPid };

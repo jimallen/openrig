@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -126,7 +127,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     const svc = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(),
+      clock: { now: () => c1InstantOf((() => new Date())()) },
     });
     svc.declareRungInventory({ seatNodeId, sessionName: session }, CODEX_ACTIVITY_RUNG_INVENTORY);
     let hcState: "working" | "idle" = "working";

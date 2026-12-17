@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -42,7 +44,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
     const svc = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     });
     svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
@@ -68,7 +70,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
   });
 
   it("no oracle state for the seat → activityState null (honest), never fabricated", () => {
-    const svc = new SeatActivityService({
+    const svc = new SeatActivityService({ clock: c1SystemClock,
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
     });

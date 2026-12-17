@@ -1,3 +1,5 @@
+import { systemClock } from "./system-clock.js";
+import type { Clock } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import {
   SeatAttentionReconciler,
@@ -31,12 +33,12 @@ export class SqliteSeatRotationStore implements SeatRotationStore {
 
 /** Adapter-edge SQLite connection guard for rebindAndVerifyPaneIdentity (moved verbatim from domain/seat-attention-reconciler.ts). */
 export async function rebindAndVerifyPaneIdentityOverSqlite(
-  input: Parameters<typeof rebindAndVerifyPaneIdentity>[0],
+  input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "clock"> & { clock?: Clock },
 ): Promise<PaneIdentityReconcileResult> {
   if (input.personaLaunch && !sqliteConnectionOf(input.rotationStore).isConnectionSharedBy(sqliteConnectionOf(input.personaLaunch.writer))) {
     throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
   }
-  return rebindAndVerifyPaneIdentity(input);
+  return rebindAndVerifyPaneIdentity({ ...input, clock: input.clock ?? systemClock });
 }
 
 /** Adapter-edge SQLite connection guard for SeatAttentionReconciler (moved verbatim from domain/seat-attention-reconciler.ts). */

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -65,7 +66,7 @@ function fixture(runtime = "claude-code") {
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: paste, get submitInput() { return submitAlias(this); }, sendKeys: enter, readPaneLastActivity: () => Promise.resolve().then(() => now().getTime() / 1000 - 120),
   });
-  const newOracle = () => new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
+  const newOracle = () => new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((now)()) } });
   let oracle = newOracle();
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {

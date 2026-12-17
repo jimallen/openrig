@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
@@ -413,7 +414,7 @@ describe("original wake continuation after prompt clearing", () => {
     const node = "worker-node";
     async function episode(drive: (report: (e: Omit<ActivityEvidence, "seatNodeId" | "sessionName" | "seq">) => void) => void) {
       const f = await fixture("pending-failed");
-      const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date() });
+      const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date())()) } });
       svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: mintSessionName(seat) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
       let n = 0;
       vi.setSystemTime(at(20));

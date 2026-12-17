@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/ports.js";
 import { formatHeldAge, HELD_NOTICE_AFTER_MS, type HeldMessages } from "./seat-messaging/ports.js";
 import type { SeatQuestionRepository } from "./seat-question-policy.js";
@@ -14,12 +15,12 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 export class SeatQuestionHealthSource implements HealthObservationSource {
   private readonly store: SeatQuestionRepository;
   private readonly held: (sessionName: SessionName, now: Date) => HeldMessages | null;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   readonly name = "seat-questions";
   constructor(
     store: SeatQuestionRepository,
     held: (sessionName: SessionName, now: Date) => HeldMessages | null,
-    clock: () => Date = () => new Date(),
+    clock: Clock,
   ) {
     this.store = store;
     this.held = held;
@@ -29,7 +30,7 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
   read(): readonly HealthDetectorObservation[] { return []; }
 
   coverage(): readonly HealthSourceCoverage[] {
-    const now = this.clock();
+    const now = new Date(this.clock.now());
     const nowInstant = instantOf(now);
     const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: nowInstant, status: "notice", partial: false, reason });
     const rows: HealthSourceCoverage[] = [];

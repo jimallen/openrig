@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -79,7 +80,7 @@ describe("workspaces-j8q5z: SeatDeliveryGuard DeliveryLeaseScope domain contract
       fakeStorage(),
       (name) => targets.get(name) ?? null,
       scope,
-      (id) => targets.get(id) ?? null,
+      c1SystemClock, (id) => targets.get(id) ?? null,
       () => true,
     );
 
@@ -203,7 +204,7 @@ describe("workspaces-j8q5z: SeatDeliveryGuard DeliveryLeaseScope domain contract
     const nodeA = mintNodeId("node-err");
     const target = makeTarget(nodeA, "seat-err@rig");
     const scope = new FakeDeliveryLeaseScope();
-    const guard = new SeatDeliveryGuard(fakeStorage(), () => target, scope);
+    const guard = new SeatDeliveryGuard(fakeStorage(), () => target, scope, c1SystemClock);
 
     let opLease: DeliveryLease | undefined;
     await expect(
@@ -233,7 +234,7 @@ describe("workspaces-j8q5z: SeatDeliveryGuard DeliveryLeaseScope domain contract
       current: () => undefined,
       withLease: (_id, _lease, fn) => fn(),
     };
-    const guard = new SeatDeliveryGuard(fakeStorage(), () => target, brokenScope);
+    const guard = new SeatDeliveryGuard(fakeStorage(), () => target, brokenScope, c1SystemClock);
     await expect(guard.lifecycle([nodeA], () => Promise.resolve("never"))).rejects.toMatchObject({
       code: "guard_lease_required",
     });
@@ -315,7 +316,7 @@ describe("workspaces-j8q5z: NodeDeliveryLeaseScope adapter (AsyncLocalStorage)",
   it("keeps real timer-driven pollers outside an active lifecycle lease (ownsLifecycle=false, lifecycleHeld=true)", async () => {
     const nodeA = mintNodeId("poller-a");
     const target = makeTarget(nodeA, "poller-a@rig", "%4", "occ-p1");
-    const guard = new SeatDeliveryGuard(fakeStorage(), () => target, new NodeDeliveryLeaseScope());
+    const guard = new SeatDeliveryGuard(fakeStorage(), () => target, new NodeDeliveryLeaseScope(), c1SystemClock);
 
     let lifecycleEntered!: () => void;
     const entered: Promise<void> = new Promise((resolve) => { lifecycleEntered = resolve; });

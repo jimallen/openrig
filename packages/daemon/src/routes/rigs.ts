@@ -1,3 +1,4 @@
+import { systemClock } from "../adapters/system-clock.js";
 import { selectRehydrateSource } from "../domain/restore/ports.js";
 import type { StartupReadPorts } from "./startup-read-ports-context.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
@@ -477,7 +478,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
   const seatActivityService = c.get("seatActivityService");
   const resolvedTmux = maybeDep(tmuxAdapter);
   const inventoryWithActivityOnly = resolvedTmux
-    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter: resolvedTmux, host: createNodeHostEnvironment(() => resolvedTmux.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
+    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter: resolvedTmux, host: createNodeHostEnvironment(() => resolvedTmux.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers, clock: systemClock })
     : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),

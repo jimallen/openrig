@@ -117,7 +117,7 @@ export interface InPlaceRestartStore {
   readResumeToken(sessionId: string): string | null;
   listCodexPeers(excludeNodeId: NodeId): CodexPeer[];
   persistEvent(event: RigEvent): PersistedEvent | null;
-  rebindAndVerifyPaneIdentity(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
+  rebindAndVerifyPaneIdentity(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore" | "clock">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
 }
 
 export interface InPlaceRestartDeps {

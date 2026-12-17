@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // #308: the structural activity sweep captures every seat's pane with a few tmux calls instead of a fork per seat.
 // TmuxAdapter.capturePanesContent runs against a fake tmux with the real chain semantics (exact `=<name>:` targets, a
 // `;` chain that stops at its first failing command), in both the shell-string and the argv exec modes; the sweep's use
@@ -200,7 +202,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
       },
       capturePaneContent: () => { single++; return Promise.resolve("❯ "); },
     });
-    const svc = new SeatStructuralActivityService(tmux);
+    const svc = new SeatStructuralActivityService(tmux, c1SystemClock);
     (Reflect.get(svc, "latestBySession") as Map<string, unknown>).set("c@r", { state: "agent_idle", reason: "x", evidence: null, observedAt: new Date().toISOString() });
     await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     expect([batches, single]).toEqual([1, 0]);
@@ -220,7 +222,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
       },
       capturePaneContent: () => Promise.resolve("❯ "),
     });
-    const svc = new SeatStructuralActivityService(tmux, () => new Date(clock));
+    const svc = new SeatStructuralActivityService(tmux, { now: () => c1InstantOf((() => new Date(clock))()) });
     await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     // a's text is 5.2 s old: past the 5 s freshness window, so it is not served as current
     expect(svc.getStructuralActivity(mintSessionName("a@r"))).toBeNull();
@@ -234,7 +236,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
       capturePanesContent: () => Promise.resolve(new Map([["a@r", { text: "out\n❯ ", capturedAt: new Date() }]])),
       capturePaneContent: (t: string) => { perSeat.push(t); return Promise.resolve("⠹ Working… esc to interrupt"); },
     });
-    const svc = new SeatStructuralActivityService(partial);
+    const svc = new SeatStructuralActivityService(partial, c1SystemClock);
     await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     expect(perSeat).toEqual(["b@r"]);
     expect(svc.getStructuralActivity(mintSessionName("b@r"))?.state).toBe("agent_active");
@@ -242,7 +244,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     const down = new SeatStructuralActivityService(stubOf<TmuxAdapter>({
       capturePanesContent: () => { return Promise.reject(new Error("tmux gone")); },
       capturePaneContent: (t: string) => { failed.push(t); return Promise.resolve(null); },
-    }));
+    }), c1SystemClock);
     await down.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     expect(failed.sort()).toEqual(["a@r", "b@r"]);
   });

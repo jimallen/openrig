@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-235, from the OF-205/207 review (review-of205-f5c6cbc1.md, F1/Q2): the two-poll rule (OF-205 b) narrows a false `seat.lost` but does not close it. A
@@ -66,7 +67,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   let tick = 0;
   const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))),
-    runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
+    runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), clock: { now: () => c1InstantOf((() => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)))()) },
     ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(mintNodeId(id)) }),
     ...(opts.wired === false ? {} : { lifecycleHeldCount: () => guard.lifecycleHeldCount() }),
     ...(opts.excuse ? { lifecycleExcuse: opts.excuse } : {}),
@@ -74,7 +75,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   });
   const store = new SqliteSeatReader(db);
   const reason = (node: string) => store.identityForNode(mintNodeId(node))?.reason ?? "(no verdict)";
-  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
+  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, clock: { now: () => c1InstantOf((() => new Date("2026-11-04T13:00:00Z"))()) } }).read()
     .flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   /** `n` polls, each followed by what seat.lost reports at that moment. */
   // The reconciler's timer is created outside every operation, so its polls run outside the lease's async context even while the test body is inside one: the

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -50,7 +51,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
       .run("s-attn-provenance", nodeId, SESSION, "running", "ready");
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-    svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date() });
+    svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date())()) } });
     health = [];
     svc.onRungHealth((e) => health.push(e));
     // Production auto-declares the runtime's inventory on the first sampler tick or hook.
@@ -181,7 +182,7 @@ describe("needs-input provenance goes through the change notification", () => {
     const svc = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(),
+      clock: { now: () => c1InstantOf((() => new Date())()) },
       eventBus: stubOf<EventBus>({
         emit: (e) => {
           const ev = e as { type: string; seq?: number };

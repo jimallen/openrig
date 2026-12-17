@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import { classifyPaneActivity, detectBackgroundJobs, recheckClaudeDraft, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
 import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/ports.js";
@@ -56,7 +57,7 @@ export const STRUCTURAL_SNAPSHOT_MAX_AGE_MS = 500;
  */
 export class SeatStructuralActivityService {
   private readonly tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot" | "captureStyledComposer">>;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly captureLines: number;
   private readonly staleAfterMs: number;
   private composerParsers: RuntimePaneComposerParsers | undefined;
@@ -72,13 +73,13 @@ export class SeatStructuralActivityService {
 
   constructor(
     tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot" | "captureStyledComposer">>,
-    now: () => Date = () => new Date(),
+    clock: Clock,
     captureLines: number = 20,
     staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,
     composerParsers?: RuntimePaneComposerParsers,
   ) {
     this.tmuxAdapter = tmuxAdapter;
-    this.now = now;
+    this.clock = clock;
     this.captureLines = captureLines;
     this.staleAfterMs = staleAfterMs;
     this.composerParsers = composerParsers;
@@ -111,7 +112,7 @@ export class SeatStructuralActivityService {
   getStructuralActivity(sessionName: SessionName): StructuralObservation | null {
     const obs = this.latestBySession.get(sessionName);
     if (!obs) return null;
-    if (this.now().getTime() - Date.parse(obs.observedAt) >= this.staleAfterMs) {
+    if (new Date(this.clock.now()).getTime() - Date.parse(obs.observedAt) >= this.staleAfterMs) {
       this.latestBySession.delete(sessionName);
       return null;
     }
@@ -129,7 +130,7 @@ export class SeatStructuralActivityService {
     let content: string | null;
     let observedAt: Date | null = null;
     // The instant before any read of this seat's pane is issued (the sweep's, or this per-seat read's).
-    const issuedAt = issued?.at ?? this.now();
+    const issuedAt = issued?.at ?? new Date(this.clock.now());
     const prefetchedCapture = prefetched?.get(sessionName);
     if (prefetchedCapture !== undefined) {
       content = prefetchedCapture.text;
@@ -152,7 +153,7 @@ export class SeatStructuralActivityService {
     const c = captureStyled
       ? (await recheckClaudeDraft(content, initial, options, () => captureStyled(sessionName))).classification
       : initial;
-    const at = observedAt ?? this.now();
+    const at = observedAt ?? new Date(this.clock.now());
     this.capturedAtBySession.set(sessionName, { issuedAt: issuedAt.getTime(), target: issued?.target });
     const obs: StructuralObservation = {
       state: c.state,
@@ -199,7 +200,7 @@ export class SeatStructuralActivityService {
       const snapshot = typeof this.tmuxAdapter.readSessionWindowSnapshot === "function"
         ? await this.tmuxAdapter.readSessionWindowSnapshot(STRUCTURAL_SNAPSHOT_MAX_AGE_MS).catch(() => null)
         : null;
-      const reobservedAt = this.now().toISOString();
+      const reobservedAt = new Date(this.clock.now()).toISOString();
       const due = rows.filter((r) => {
         // A session the snapshot does not name does not exist on the server: no signal, and no capture that can only
         // fail (its chunk's chain with it, then a retry without it).
@@ -222,9 +223,9 @@ export class SeatStructuralActivityService {
       // didn't cover (no listing, a failed chunk) is read per seat inside pollSeat, as before. The skip above compares
       // with the instant the capture is ISSUED: the capture's own time is stamped when tmux returns, which can fall a
       // second later than the pane read, and output in between would then be skipped for good (OF-176 review F1).
-      const issuedAt = this.now();
+      const issuedAt = new Date(this.clock.now());
       const prefetched = this.tmuxAdapter.capturePanesContent && due.length > 0
-        ? await this.tmuxAdapter.capturePanesContent(due.map((r) => r.sessionName), this.captureLines, this.now).catch(() => null)
+        ? await this.tmuxAdapter.capturePanesContent(due.map((r) => r.sessionName), this.captureLines, () => new Date(this.clock.now())).catch(() => null)
         : null;
       await Promise.all(due.map(async (r) => {
         try {

@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // workspaces-lhmu: agy lifecycle-hook activity POST (reusing activity-relay.cjs URL resolution,
 // own-host check, and redirect: "error"), AGY_ACTIVITY_RUNG_INVENTORY lifecycle-hooks rung,
 // and stale-hook (> 5 min) agy pane activity fallback in classifyPaneActivity.
@@ -887,7 +888,7 @@ describe("workspaces-lhmu: stale-hook pane activity fallback for agy in classify
     });
     expect(agyProbe).toMatchObject({ state: "idle", reason: "idle_status_bar" });
 
-    const structural = new SeatStructuralActivityService(fakeAdapter);
+    const structural = new SeatStructuralActivityService(fakeAdapter, c1SystemClock);
     const codexStructural = await structural.pollSeat(mintSessionName("build-impl@codex"), null, "codex");
     expect(codexStructural).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
 

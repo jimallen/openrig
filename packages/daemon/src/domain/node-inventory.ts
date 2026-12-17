@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import type { CaptureObserver, ObservedBinding } from "./capture-observer.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { decodeTime } from "ulid";
@@ -1143,7 +1144,7 @@ export async function attachAgentActivity(
      *  that must keep their live-probe verdict ladder and so do not pass `structuralActivity`.
      *  Falls back to `structuralActivity` when absent. */
     backgroundJobActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null } | undefined;
-    now?: Date;
+    clock: Clock;
     /** OF-267 (B): a Pi seat's herdr-core terminal status, read only for a seat whose hooks left an open turn. */
     seatTerminalStatus?: SeatTerminalStatusReader | undefined;
     /** Runtime-dispatched framed composer parser port wired by composition root. */
@@ -1167,7 +1168,7 @@ export async function attachAgentActivity(
     observationBinding?: ((entry: NodeInventoryEntry) => Omit<ObservedBinding, "sessionName">) | undefined;
   },
 ): Promise<NodeInventoryEntry[]> {
-  const sampledAt = deps.now ?? new Date();
+  const sampledAt = new Date(deps.clock.now());
   const captureFallback = deps.captureFallback ?? false;
   const attachOne = async (entry: NodeInventoryEntry): Promise<NodeInventoryEntry> => {
     // A cached hook, pane sample or motion cannot revive a confirmed absent

@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import { observeClaudePaneProcess, observeClaudePaneRuntime, observeCodexPaneProcess, UNAVAILABLE_NATIVE_LISTER, type ClaudeResumeRotation, type NativeProcessLister, type NativeProcessObservation } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { STARTUP_TEXT_WAIT_MS } from "./startup-orchestrator.js";
@@ -8,7 +9,7 @@ import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./s
 import type { HostEnvironment } from "./host-environment.js";
 import type { SeatIdentityVerdict } from "./seat/ports.js";
 import type { SelfHostIdentityRecords } from "./self-host-identity-records.js";
-import { instantOf, type Instant } from "./time-values.js";
+import type { Instant } from "./time-values.js";
 import { identityOfVerdict, seatId, type SeatId } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
 import { rigId } from "./rig-id.js";
@@ -141,7 +142,7 @@ export interface SeatIdentityReconcilerDeps {
   tmux: Pick<SessionLifecycle, "listSessions"> & Pick<TerminalPaneReads, "getPanePid" | "getPaneCommand"> & Partial<Pick<TerminalPaneReads, "readAllPaneProcesses" | "listPanes">>;
   /** Which terminal host the daemon runs on: an hc host with no sessions listed is not read as every seat gone. */
   host: Pick<HostEnvironment, "hostKind">;
-  now?: () => Date;
+  clock: Clock;
   /** Where a poll that failed is reported (default: console.error). The timer never lets a failed poll become an unhandled rejection. */
   log?: (message: string) => void;
   listProcesses?: NativeProcessLister;
@@ -170,7 +171,7 @@ export class SeatIdentityReconciler {
   private readonly runningSeatsPort: SeatIdentityRunningSeats;
   private readonly tmux: SeatIdentityReconcilerDeps["tmux"];
   private readonly host: Pick<HostEnvironment, "hostKind">;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly log: (message: string) => void;
   private readonly seatWriter: SeatWriter;
   private readonly listProcesses: NativeProcessLister;
@@ -193,7 +194,7 @@ export class SeatIdentityReconciler {
     this.runningSeatsPort = deps.runningSeats;
     this.tmux = deps.tmux;
     this.host = deps.host;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.log = deps.log ?? ((message: string) => { console.error(message); });
     this.seatWriter = deps.seatWriter;
     this.listProcesses = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
@@ -255,7 +256,7 @@ export class SeatIdentityReconciler {
     for (const nodeId of [...this.heldSince.keys()]) if (!running.has(nodeId)) this.heldSince.delete(nodeId);
     if (seats.length === 0) return;
 
-    const observedAt = instantOf(this.now());
+    const observedAt = this.clock.now();
 
     // One tmux availability probe per poll. If tmux is entirely unreachable
     // (throws) OR reports zero live sessions while we have running seats in

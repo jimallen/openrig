@@ -1,3 +1,5 @@
+import { systemClock } from "./system-clock.js";
+import type { Clock } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -81,11 +83,13 @@ export function composeSeatDeliveryGuard(
   resolveNode?: (id: NodeId) => GuardTarget | null,
   uniqueTerminal?: (id: NodeId, address: string) => boolean,
   leaseScope: DeliveryLeaseScope = new NodeDeliveryLeaseScope(),
+  clock: Clock = systemClock,
 ): SeatDeliveryGuard {
   return new SeatDeliveryGuard(
     new SqliteSeatDeliveryGuardStorage(db),
     resolve,
     leaseScope,
+    clock,
     resolveNode,
     uniqueTerminal,
   );

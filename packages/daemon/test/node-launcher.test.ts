@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -153,7 +154,7 @@ describe("NodeLauncher", () => {
       preference: (id) => ({ nodeId: id, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, () => ({ nodeId: node.id, session: "worker@identity-wait", pane: null, occupant: null }), new NodeDeliveryLeaseScope());
+    }, () => ({ nodeId: node.id, session: "worker@identity-wait", pane: null, occupant: null }), new NodeDeliveryLeaseScope(), c1SystemClock);
     const tmux = mockTmuxAdapter();
     tmux.deliveryGuard = guard;
     const createSession = vi.spyOn(tmux, "createSession");

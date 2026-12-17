@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // workspaces-hvxo: agy 1.5.25 narrow-pane empty prompt must not be read as prompt_draft,
 // while real drafts in both narrow and wide agy panes must be refused as prompt_draft.
 //
@@ -560,7 +561,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
   });
 
   it("SeatStructuralActivityService.pollSeat reads narrow empty agy as non-draft and narrow/wide drafts as prompt_draft", async () => {
-    const emptySvc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(AGY_NARROW_33_EMPTY) });
+    const emptySvc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(AGY_NARROW_33_EMPTY) }, c1SystemClock);
     emptySvc.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
     const emptyObs = await emptySvc.pollSeat(mintSessionName("build-impl@hvxo-rig"), undefined, "agy");
     expect(emptyObs?.reason).not.toBe("prompt_draft");
@@ -574,7 +575,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       AGY_NARROW_33_ORCHESTRATOR_PAREN_DRAFT,
       AGY_WIDE_120_ORCHESTRATOR_DOT_DRAFT,
     ]) {
-      const draftSvc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(draftCapture) });
+      const draftSvc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(draftCapture) }, c1SystemClock);
       draftSvc.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
       const draftObs = await draftSvc.pollSeat(mintSessionName("build-impl@hvxo-rig"), undefined, "agy");
       expect(draftObs).toMatchObject({ state: "attention", reason: "prompt_draft" });
@@ -605,7 +606,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     });
     expect(probe).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
 
-    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(claudeBlockquoteClipped) });
+    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(claudeBlockquoteClipped) }, c1SystemClock);
     svc.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
     const obs = await svc.pollSeat(mintSessionName("exec-cos@hvxo-rig"), undefined, "claude-code");
     expect(obs).toMatchObject({ state: "attention", reason: "prompt_draft" });

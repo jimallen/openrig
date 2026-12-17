@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { requirePresent } from "./helpers/require-present.js";
 // OF-34 — a seat whose turn ended while background work keeps running (a Claude background shell or
 // monitor, a Codex background terminal) posts an `idle` Stop hook and used to read idle in `rig ps`.
@@ -181,7 +182,7 @@ function harness(initialPane: string) {
   const state = { pane: initialPane, clock: T0 };
   const service = new SeatStructuralActivityService(
     { capturePaneContent: () => Promise.resolve(state.pane) },
-    () => new Date(state.clock),
+    { now: () => c1InstantOf((() => new Date(state.clock))()) },
   );
   const derive = async (hook: AgentActivity | null) => {
     const out = await attachAgentActivity(
@@ -192,7 +193,7 @@ function harness(initialPane: string) {
         structuralActivity: service,
         // The REQUEST clock is deliberately 2s past the service clock (and both are far from wall
         // clock): a sampledAt read from the request time instead of the observation is then visible.
-        now: new Date(state.clock + REQUEST_SKEW_MS),
+        clock: { now: () => c1InstantOf(new Date(state.clock + REQUEST_SKEW_MS)) },
       },
     );
     return requirePresent(requirePresent(out[0]).agentActivity);
@@ -290,7 +291,7 @@ function arbitratedHarness(initialPane: string) {
   const seatActivity = new SeatActivityService({
     tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
-    now: () => new Date(state.clock),
+    clock: { now: () => c1InstantOf((() => new Date(state.clock))()) },
   });
   seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
@@ -301,7 +302,7 @@ function arbitratedHarness(initialPane: string) {
       seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
       seq: ++seq, observedAt: new Date(state.clock).toISOString(), activity, ...(needsInput ? { needsInput } : {}),
     }); };
-  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, () => new Date(state.clock));
+  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, { now: () => c1InstantOf((() => new Date(state.clock))()) });
   const entry = stubOf<NodeInventoryEntry>({ rigId: mintRigId("r"), rigName: "rig", logicalId: mintLogicalId("dev.impl"), canonicalSessionName: mintSessionName(SESSION), runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" });
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
@@ -309,7 +310,7 @@ function arbitratedHarness(initialPane: string) {
       tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => Promise.reject(new Error("capture-free")) }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,
-      now: new Date(state.clock),
+      clock: { now: () => c1InstantOf(new Date(state.clock)) },
     });
     const row = requirePresent(attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural })[0]);
     return {
@@ -408,7 +409,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook("idle", "stop") }),
       backgroundJobActivity: h.service,
       captureFallback: true,
-      now: new Date(T0),
+      clock: { now: () => c1InstantOf(new Date(T0)) },
     });
     expect(requirePresent(out[0]).agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
@@ -423,7 +424,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       backgroundJobActivity: h.service,
       captureFallback: true,
-      now: new Date(T0),
+      clock: { now: () => c1InstantOf(new Date(T0)) },
     });
     expect(counter.captures).toBe(1);
     expect(requirePresent(requirePresent(out[0]).agentActivity).state).toBe("needs_input"); // the live attention, not the cached idle+shell
@@ -437,7 +438,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       backgroundJobActivity: h.service,
       captureFallback: true,
-      now: new Date(T0),
+      clock: { now: () => c1InstantOf(new Date(T0)) },
     });
     expect(requirePresent(out[0]).agentActivity).toMatchObject({ state: "running", reason: "background_job" });
   });

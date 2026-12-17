@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -103,7 +104,7 @@ describe("workspaces-pocg.27 Slice 1 — settleQuestionsOnActivity damaged-time 
         return 1;
       },
     };
-    const listener = settleQuestionsOnActivity(store, () => fixedNow);
+    const listener = settleQuestionsOnActivity(store, { now: () => c1InstantOf((() => fixedNow)()) });
     listener(activityWith("2031-03-04T10:01:00.250Z"), { nodeId: mintNodeId("n1") });
     expect(calls).toEqual([{ atIso: parseInstant("2031-03-04T10:01:00.250Z") }]);
   });
@@ -119,7 +120,7 @@ describe("workspaces-pocg.27 Slice 1 — settleQuestionsOnActivity damaged-time 
         return 1;
       },
     };
-    const listener = settleQuestionsOnActivity(store, () => fixedNow);
+    const listener = settleQuestionsOnActivity(store, { now: () => c1InstantOf((() => fixedNow)()) });
     listener(activityWith(raw), { nodeId: mintNodeId("n1") });
     expect(received).toEqual([expected]);
   });
@@ -137,7 +138,7 @@ describe("workspaces-pocg.27 Slice 1 — settleQuestionsOnActivity damaged-time 
         return 1;
       },
     };
-    const listener = settleQuestionsOnActivity(store, () => fixedNow);
+    const listener = settleQuestionsOnActivity(store, { now: () => c1InstantOf((() => fixedNow)()) });
     listener(activityWith(raw), { nodeId: mintNodeId("n1") });
     expect(received).toEqual([fixedNowInstant]);
   });
@@ -195,7 +196,7 @@ describe("workspaces-pocg.27 Slice 1 — SQLite adapters stay byte-identical on 
     const db = openDb();
     try {
       const store = new SqliteSeatQuestionStore(db);
-      const source = new SeatQuestionHealthSource(store, () => null, () => new Date(Number.NaN));
+      const source = new SeatQuestionHealthSource(store, () => null, { now: () => c1InstantOf((() => new Date(Number.NaN))()) });
       expect(() => source.coverage()).toThrow(InvalidTimeValueError);
     } finally {
       db.close();

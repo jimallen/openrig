@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import nodePath from "node:path";
@@ -120,7 +121,7 @@ async function reconcileCommand(claudeCommand: string, expectedToken = TOKEN): P
     },
     tmux,
     listProcesses: () => Promise.resolve(paneRows(claudeCommand)),
-    now: NOW,
+    clock: { now: () => c1InstantOf((NOW)()) },
   });
   await rec.reconcileAll();
   return recorded;

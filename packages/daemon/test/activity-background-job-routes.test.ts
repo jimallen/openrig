@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-34 — route wiring pins. The unit rows in activity-background-job.test.ts prove the rule; these
@@ -51,7 +52,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   // Guard against the vacuous path: the stored hook must itself read as a POSITIVE idle, so the lift under test is the hook-idle branch.
   if (withHook) expect(writer.getLatestForNode({ sessionName: SESSION, nodeId: node.id })).toMatchObject({ state: "idle" });
   // Production wiring: SeatActivityService arbitrated from the same hook.
-  const seatActivity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
+  const seatActivity = new SeatActivityService({ clock: c1SystemClock, tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
   seatActivity.declareRungInventory({ seatNodeId: node.id, sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
@@ -60,7 +61,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
     seatNodeId: node.id, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
     seq: 1, observedAt: new Date().toISOString(), activity: "idle-at-prompt",
   });
-  const structural = new SeatStructuralActivityService(stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(paneText) }));
+  const structural = new SeatStructuralActivityService(stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(paneText) }), c1SystemClock);
   await structural.pollSeat(mintSessionName(SESSION));
   const livePane = opts.livePane;
   const tmux = livePane === undefined ? undefined : stubOf<TmuxAdapter>({

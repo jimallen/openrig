@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -101,7 +102,7 @@ describe("disabled-by-default production observer ports",()=>{
     const f=terminal(shadow);let release!:(x:boolean)=>void;
     f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=> { resolve(x?{state:"present" as const}:{state:"absent" as const}); };});
     const entry={nodeId:mintNodeId("node"),canonicalSessionName:mintSessionName("seat@rig"),runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
-    const options={tmuxAdapter:f.tmux,host:fixedHostEnvironment(),...inventoryCaptureOptions(new SqliteSessionRecords(f.db),shadow)};
+    const options={clock:c1SystemClock,tmuxAdapter:f.tmux,host:fixedHostEnvironment(),...inventoryCaptureOptions(new SqliteSessionRecords(f.db),shadow)};
     await attachAgentActivity([entry],options);expect(f.counts().captures).toBe(0);
     const pending=attachAgentActivity([entry],{...options,captureFallback:true});
     entry.canonicalSessionName=mintSessionName("successor@rig");entry.nodeId=mintNodeId("new-node");f.mutate();release(true);await pending;await shadow.drain();

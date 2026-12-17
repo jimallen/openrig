@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 // OPR.0.3.4.3 — no-launch reconcile (adopt a hand-resumed canonical session).
 //
@@ -181,7 +182,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
 
     expect(result.ok).toBe(true);
     expect(local.sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%refreshed");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(localDb, new SessionRegistry(new SqliteSessionRecords(localDb))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(localDb), tmux: spy.adapter }).reconcileAll();
+    await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(localDb, new SessionRegistry(new SqliteSessionRecords(localDb))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(localDb), tmux: spy.adapter }).reconcileAll();
     const verdict = new SqliteSeatReader(localDb).identityForNode(node.id);
     expect(verdict?.verdict).toBe("verified");
     expect(verdict?.evidence.registeredPane).toBe("%refreshed");

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
@@ -403,7 +404,7 @@ describe("OF-286 a provider-rejected flag says what is wrong and what clears it"
 
   it("the rig health finding gives the same reason and command", () => {
     const entry = { rigId: "rig-1", rigName: "eztrack", nodeId: "node-1", logicalId: "verify.sec", canonicalSessionName: "verify-sec@eztrack", runtime: "pi", storedSessionStatus: "running" } as NodeInventoryEntry;
-    const source = new SeatModelErrorLoopHealthSource({ inventory: () => [entry], modelErrorLoop: () => rejected, now: () => new Date(NOW) });
+    const source = new SeatModelErrorLoopHealthSource({ inventory: () => [entry], modelErrorLoop: () => rejected, clock: { now: () => c1InstantOf((() => new Date(NOW))()) } });
     const policy = { version: "t", policy: { ...DEFAULT_HEALTH_POLICY }, contextPressure: { warningPercent: 95, criticalPercent: 99 } };
     const found = new HealthProjectionService([source], () => policy, undefined, { now: () => instantOf(new Date(NOW)) }).records();
     expect(found).toHaveLength(1);
@@ -506,7 +507,7 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
   }) as NodeInventoryEntry;
   const loop: PublishedModelErrorLoop = { count: 4, total: 11, since: iso(NOW.getTime() - 3_000_000), lastAt: iso(NOW.getTime() - 100_000), lastError: "terminated" };
   const records = (seats: NodeInventoryEntry[], loops: Record<string, PublishedModelErrorLoop | null>, disabled: string[] = []) => {
-    const source = new SeatModelErrorLoopHealthSource({ inventory: () => seats, modelErrorLoop: (_rt, s) => loops[s] ?? null, now: () => NOW });
+    const source = new SeatModelErrorLoopHealthSource({ inventory: () => seats, modelErrorLoop: (_rt, s) => loops[s] ?? null, clock: { now: () => c1InstantOf((() => NOW)()) } });
     const policy = { version: "t", policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors: disabled }, contextPressure: { warningPercent: 95, criticalPercent: 99 } };
     return new HealthProjectionService([source], () => policy, undefined, { now: () => instantOf(NOW) }).records();
   };
@@ -556,7 +557,7 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
     expect(records([seat()], { "verify-qa@eztrack": loop }, ["seat.model-error-loop"])).toEqual([]);
   });
   it("a reader that throws is no finding rather than a failed health read", () => {
-    const source = new SeatModelErrorLoopHealthSource({ inventory: () => [seat()], modelErrorLoop: () => { throw new Error("boom"); }, now: () => NOW });
+    const source = new SeatModelErrorLoopHealthSource({ inventory: () => [seat()], modelErrorLoop: () => { throw new Error("boom"); }, clock: { now: () => c1InstantOf((() => NOW)()) } });
     expect(source.read()).toEqual([]);
   });
 });
@@ -592,12 +593,12 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const { db, rig } = world();
     const activityStore = store(db, { "verify-qa@eztrack": flag({ gaveUpAt: iso(T0 + 101 * MIN) }) });
     const base = inventoryOver(db).ofRig(rig.id);
-    const attached = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore, now: NOW });
+    const attached = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore, clock: { now: () => c1InstantOf(NOW) } });
     const qa = must(attached.find((e) => e.logicalId === "verify.qa"));
     expect(qa.modelErrorLoop).toEqual(describeModelErrorLoop(flag({ gaveUpAt: iso(T0 + 101 * MIN) }), NOW.getTime()));
     expect(must(qa.modelErrorLoop).line).toBe('looping on model errors: 11 failed requests since 11:00Z (60m), last "terminated" 20m ago; the runtime gave up at 11:41Z');
     expect(must(attached.find((e) => e.logicalId === "verify.sec")).modelErrorLoop).toBeUndefined();
-    const plain = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore: store(db, {}), now: NOW });
+    const plain = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore: store(db, {}), clock: { now: () => c1InstantOf(NOW) } });
     for (const key of ["agentActivity", "lifecycleState", "startupStatus", "sessionStatus", "latestError", "heldReason"] as const) {
       expect(qa[key], key).toEqual(must(plain.find((e) => e.logicalId === "verify.qa"))[key]);
     }

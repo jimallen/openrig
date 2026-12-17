@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // The 1 Hz seat-activity sweep spawned one `tmux display-message` per seat (~85/s, 51.7% of daemon CPU at 87 seats); the
@@ -103,7 +105,7 @@ describe("SeatActivityService sweep with the batch", () => {
     const tmux = batched
       ? { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p), readAllSessionWindowActivity: () => real.readAllSessionWindowActivity() }
       : { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p) };
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: NOW });
+    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((NOW)()) } });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const out = Object.fromEntries(SEATS.map(([, s]) => [s, svc.getSeatActivity(s)]));
     db.close();
@@ -125,7 +127,7 @@ describe("SeatActivityService sweep with the batch", () => {
     const db = createFullTestDb(); seed(db, SEATS);
     const { exec } = fakeExec(); const real = new TmuxAdapter(exec);
     const readPaneLastActivity = vi.fn((p: string) => real.readPaneLastActivity(p));
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity, readAllSessionWindowActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: NOW });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity, readAllSessionWindowActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((NOW)()) } });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(readPaneLastActivity).toHaveBeenCalledTimes(5);
     db.close();
@@ -133,7 +135,7 @@ describe("SeatActivityService sweep with the batch", () => {
 
   it("pollSeat called directly still reads per target (no stale batch)", async () => {
     const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec);
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p), readAllSessionWindowActivity: () => real.readAllSessionWindowActivity() }, defaultWindowSeconds: 3, now: NOW });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p), readAllSessionWindowActivity: () => real.readAllSessionWindowActivity() }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((NOW)()) } });
     await svc.pollSeat("s1@rig");
     expect(calls).toEqual([expect.stringMatching(/^tmux display-message -p -t .*s1@rig/)]);
   });
@@ -150,7 +152,7 @@ describe("SeatIdentityReconciler with the batch", () => {
       const getPanePid = vi.fn(() => Promise.resolve(42)), getPaneCommand = vi.fn(() => Promise.resolve("claude"));
       const listPanes = vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([])), listProcesses = vi.fn(() => Promise.resolve([]));
       const readAllPaneProcesses = vi.fn(() => Promise.resolve(new Map(seats.map(([, , p]) => [p, { pid: 42, command: "claude" }]))));
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: { listSessions: () => Promise.resolve(seats.map(([, name]) => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name }))),
+      await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: { listSessions: () => Promise.resolve(seats.map(([, name]) => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name }))),
         getPanePid, getPaneCommand, listPanes, readAllPaneProcesses }, listProcesses }).reconcileAll();
       expect(readAllPaneProcesses).toHaveBeenCalledTimes(1);
       for (const read of [getPanePid, getPaneCommand, listPanes, listProcesses]) expect(read).not.toHaveBeenCalled();
@@ -164,7 +166,7 @@ describe("SeatIdentityReconciler with the batch", () => {
     try {
       seed(db, [["n", "s@rig", "%1"]]);
       const getPanePid = vi.fn(() => Promise.resolve(42)), getPaneCommand = vi.fn(() => Promise.resolve("claude")), listProcesses = vi.fn(() => Promise.resolve([]));
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: { listSessions: () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "s@rig" })]),
+      await new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: { listSessions: () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "s@rig" })]),
         getPanePid, getPaneCommand, listPanes: () => Promise.resolve([]),
         readAllPaneProcesses: () => (kind === "unavailable" ? Promise.reject(Error("unavailable")) : Promise.resolve(new Map())) }, listProcesses }).reconcileAll();
       expect(getPanePid).toHaveBeenCalledTimes(1); expect(getPaneCommand).toHaveBeenCalledTimes(1);
@@ -181,7 +183,7 @@ describe("SeatIdentityReconciler with the batch", () => {
       getPanePid: (p: string) => real.getPanePid(p), getPaneCommand: (p: string) => real.getPaneCommand(p),
       ...(batched ? { readAllPaneProcesses: () => real.readAllPaneProcesses() } : {}),
     };
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, clock: { now: () => c1InstantOf((() => new Date("2026-09-30T07:00:00Z"))()) } }).reconcileAll();
     const store = new SqliteSeatReader(db);
     const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.identityForNode(mintNodeId(n))]));
     db.close();

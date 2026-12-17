@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -208,7 +209,7 @@ function codexSeat(runtime = "codex") {
   expect(store.recordHookEvent(must(body)).ok).toBe(true);
   const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => must(must((await attachAgentActivity(
     [stubOf<Parameters<typeof attachAgentActivity>[0][number]>({ canonicalSessionName: mintSessionName(SEAT), runtime, attachmentType: "tmux", logicalId: mintLogicalId("cx1"), sessionStatus: "running" })],
-    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms), ...(codexOpenCalls ? { codexOpenCalls } : {}) },
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, clock: { now: () => c1InstantOf(new Date(T0 + ms)) }, ...(codexOpenCalls ? { codexOpenCalls } : {}) },
   ))[0]).seatPosture);
   return { db, rigRepo, sessionRegistry, eventBus, store, row };
 }

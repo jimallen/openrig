@@ -1,3 +1,4 @@
+import type { Clock } from "./time-values.js";
 import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference, type HealthDetectorObservation, type HealthObservationSource } from "./health/ports.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
@@ -11,7 +12,7 @@ export interface SeatModelErrorLoopHealthDeps {
   inventory(): readonly NodeInventoryEntry[];
   /** The flag the seat's runner publishes (Pi or OMP), or null. Reads the runner's sidecar only. */
   modelErrorLoop(runtime: "pi", sessionName: SessionName): PublishedModelErrorLoop | null;
-  now?: () => Date;
+  clock: Clock;
 }
 
 /**
@@ -31,7 +32,7 @@ export class SeatModelErrorLoopHealthSource implements HealthObservationSource {
   }
 
   read(): readonly HealthDetectorObservation[] {
-    const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();
+    const evaluatedAt = this.deps.clock.now();
     const observations: HealthDetectorObservation[] = [];
     for (const entry of this.deps.inventory()) {
       if (entry.runtime !== "pi" || entry.storedSessionStatus !== "running" || !entry.canonicalSessionName) continue;

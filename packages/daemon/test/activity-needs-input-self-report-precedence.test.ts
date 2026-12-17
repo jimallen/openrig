@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-bode: a Codex seat in an hc terminal has an authoritative self-report rung (its own hc status, workspaces-oqvx)
 // and hooks at trial. Agreeing with that self-report for an hour promotes the hooks. Codex posts no per-tool hook, so after a
@@ -59,7 +60,7 @@ function harness() {
       readPaneLastActivity: () => Promise.resolve(null),
     },
     defaultWindowSeconds: 3,
-    now: () => new Date(clock.now),
+    clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     selfReportReader: createSeatSelfReportReader({
       openrigHome: "/nonexistent-openrig-home",
       runtimeOf: () => "codex",
@@ -181,7 +182,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
         readPaneLastActivity: () => Promise.resolve(null),
       },
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     });
     svc.declareRungInventory({ seatNodeId: mintNodeId(CLAUDE_SEAT), sessionName: mintSessionName(CLAUDE_NAME) }, inventory);
     let seq = 0;

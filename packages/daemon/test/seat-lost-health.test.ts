@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -75,7 +76,7 @@ beforeEach(() => {
   db = createFullTestDb();
   sessions = new SessionRegistry(new SqliteSessionRecords(db));
   waiting = {};
-  source = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: (seat) => waiting[seat] ?? null, now: () => NOW });
+  source = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: (seat) => waiting[seat] ?? null, clock: { now: () => c1InstantOf((() => NOW)()) } });
 });
 afterEach(() => db.close());
 
@@ -227,7 +228,7 @@ describe("what is not a lost seat", () => {
   it("a policy that disables seat.lost hides it, and the source does not even read the inventory then", () => {
     seed();
     let reads = 0;
-    source = new SeatLostHealthSource({ inventory: () => { reads += 1; return inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)); }, waiting: () => null, now: () => NOW });
+    source = new SeatLostHealthSource({ inventory: () => { reads += 1; return inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)); }, waiting: () => null, clock: { now: () => c1InstantOf((() => NOW)()) } });
     expect(records({ disabled: ["seat.lost"] })).toEqual([]);
     expect(reads, "a disabled detector's source is skipped, not read and filtered").toBe(0);
     expect(records()).toHaveLength(1);

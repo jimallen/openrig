@@ -357,7 +357,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const seatActivityService = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date("2026-07-08T00:00:00Z"),
+      clock: { now: () => instantOf(new Date("2026-07-08T00:00:00Z")) },
       eventBus: h.eventBus,
     });
     const sliceIndexer = new SliceIndexer({

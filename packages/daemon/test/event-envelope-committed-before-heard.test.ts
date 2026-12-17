@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -95,7 +96,7 @@ describe("committed-before-heard", () => {
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", nudge: false });
     let now = 1_000_000;
     const seat = nodeId("activity-node");
-    const activity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(now), eventBus: bus });
+    const activity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date(now))()) }, eventBus: bus });
     activity.declareRungInventory({ seatNodeId: seat, sessionName: sessionName("owner@rig") }, { adapterId: "fixture", runtime: "tmux-generic", rungs: [
       { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
       { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },

@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // 5b82324b — the STRUCTURAL activity cache. Proves structural classification (catching a "Drizzling"
 // gerund a verb allowlist misses), plus the two guard-required safety axes:
 //   MF1 — a stale positive verdict never survives a capture outage: a null/throw capture INVALIDATES
@@ -33,35 +35,35 @@ describe("SeatStructuralActivityService — classification", () => {
   it("rechecks a Claude draft against the matching faint composer before caching it", async () => {
     const plain = "● Ready.\n\n❯\u00a0suggested text\n  ⏵⏵ accept edits on (shift+tab to cycle)";
     const styled = plain.replace("suggested text", "\x1b[2msuggested text\x1b[0m");
-    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) });
+    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) }, c1SystemClock);
     expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "agent_idle" });
   });
 
   it("keeps a Claude draft if the styled composer changed or is unavailable", async () => {
     const plain = "● Ready.\n\n❯\u00a0typed\n  ⏵⏵ accept edits on (shift+tab to cycle)";
     for (const styled of [null, "● Ready.\n\n❯\u00a0\x1b[2mother\x1b[0m\n  ⏵⏵ accept edits on (shift+tab to cycle)"]) {
-      const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) });
+      const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) }, c1SystemClock);
       expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "attention", reason: "prompt_draft" });
     }
-    const unavailable = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => { throw new Error("unavailable"); } });
+    const unavailable = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => { throw new Error("unavailable"); } }, c1SystemClock);
     expect(await unavailable.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("classifies a mid-work spinner pane (incl. a 'Drizzling' gerund) as agent_active + caches it", async () => {
-    const svc = new SeatStructuralActivityService(mkTmux("some output\n⠋ Drizzling… (esc to interrupt)"));
+    const svc = new SeatStructuralActivityService(mkTmux("some output\n⠋ Drizzling… (esc to interrupt)"), c1SystemClock);
     expect((await svc.pollSeat(mintSessionName("dev@rig")))?.state).toBe("agent_active"); // structural markers, NOT a verb allowlist
     expect(svc.getStructuralActivity(mintSessionName("dev@rig"))?.state).toBe("agent_active");
     expect(svc.getStructuralActivity(mintSessionName("dev@rig"))?.observedAt).toBeTruthy();
   });
 
   it("classifies an empty idle prompt as agent_idle", async () => {
-    const svc = new SeatStructuralActivityService(mkTmux("output above\n❯ "));
+    const svc = new SeatStructuralActivityService(mkTmux("output above\n❯ "), c1SystemClock);
     expect((await svc.pollSeat(mintSessionName("dev@rig")))?.state).toBe("agent_idle");
   });
 
   it("getStructuralActivity is capture-FREE (reads the cache, never re-captures)", async () => {
     const counter = { captures: 0 };
-    const svc = new SeatStructuralActivityService(mkTmux("⠹ Working… esc to interrupt", counter));
+    const svc = new SeatStructuralActivityService(mkTmux("⠹ Working… esc to interrupt", counter), c1SystemClock);
     await svc.pollSeat(mintSessionName("dev@rig"));
     svc.getStructuralActivity(mintSessionName("dev@rig"));
     svc.getStructuralActivity(mintSessionName("dev@rig"));
@@ -72,7 +74,7 @@ describe("SeatStructuralActivityService — classification", () => {
 describe("SeatStructuralActivityService — MF1: a stale positive never survives a capture outage", () => {
   it("null capture after a positive verdict INVALIDATES the row (no false-live)", async () => {
     let content: string | null = "⠋ Working… esc to interrupt";
-    const svc = new SeatStructuralActivityService(stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(content) }));
+    const svc = new SeatStructuralActivityService(stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(content) }), c1SystemClock);
     await svc.pollSeat(mintSessionName("s@rig"));
     expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active");
     content = null; // capture goes unavailable
@@ -87,7 +89,7 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
         if (mode === "throw") return Promise.reject(new Error("tmux gone"));
         return Promise.resolve("⠋ Working… esc to interrupt");
       },
-    }));
+    }), c1SystemClock);
     await svc.pollSeat(mintSessionName("s@rig"));
     expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active");
     mode = "throw";
@@ -99,7 +101,7 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
     let t = Date.parse("2026-08-10T20:00:00.000Z");
     const svc = new SeatStructuralActivityService(
       stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve("⠋ Working… esc to interrupt") }),
-      () => new Date(t),
+      { now: () => c1InstantOf((() => new Date(t))()) },
       20,
       5000, // staleAfterMs
     );
@@ -141,7 +143,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
         return "❯ ";
       },
     });
-    const svc = new SeatStructuralActivityService(tmux);
+    const svc = new SeatStructuralActivityService(tmux, c1SystemClock);
 
     // Fire three sweeps while the 2 captures are held. Only the first starts captures; the next two
     // hit the single-flight guard and no-op.

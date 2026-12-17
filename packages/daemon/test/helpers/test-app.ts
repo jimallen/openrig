@@ -582,7 +582,7 @@ export function createTestApp(
     isRegisteredOccupantGeneration: (nodeId, generation) =>
       sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
   });
-  const seatAttentionReconciler = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+  const seatAttentionReconciler = new SeatAttentionReconciler({ clock: systemClock, seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
     eventBus,
     agentActivityStore,

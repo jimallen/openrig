@@ -1,3 +1,5 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // OF-176: the daemon's poll loops share one tmux window listing per tick, a seat whose session that listing lacks costs
@@ -151,7 +153,7 @@ describe("SeatActivityService sweep", () => {
       readSessionWindowSnapshot: (maxAgeMs: number) => t.adapter.readSessionWindowSnapshot(maxAgeMs),
       readPaneLastActivity: (pane: string) => { reads.push(pane); return Promise.resolve(null); },
     };
-    const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
+    const svc = new SeatActivityService({ clock: c1SystemClock, tmux, defaultWindowSeconds: 3 });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(reads).toEqual(["nostamp@r"]);
     expect(t.count("list-windows")).toBe(1);
@@ -165,7 +167,7 @@ describe("SeatActivityService sweep", () => {
       readSessionWindowSnapshot: (maxAgeMs: number) => t.adapter.readSessionWindowSnapshot(maxAgeMs),
       readPaneLastActivity: (pane: string) => { reads.push(pane); return Promise.resolve(null); },
     };
-    await new SeatActivityService({ tmux, defaultWindowSeconds: 3 }).pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
+    await new SeatActivityService({ clock: c1SystemClock, tmux, defaultWindowSeconds: 3 }).pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(reads.sort()).toEqual(["a@r", "b@r"]);
   });
 });
@@ -193,7 +195,7 @@ describe("SeatStructuralActivityService sweep: idle panes cost no capture", () =
       },
       capturePaneContent: (): Promise<string | null> => Promise.reject(new Error("no per-seat capture expected")),
     };
-    const svc = new SeatStructuralActivityService(tmux, () => new Date(clock));
+    const svc = new SeatStructuralActivityService(tmux, { now: () => c1InstantOf((() => new Date(clock))()) });
     return {
       svc, stamps, captured, targets,
       slowCapture: (ms: number) => { captureMs = ms; },
@@ -272,7 +274,7 @@ describe("SeatIdentityReconciler sweep", () => {
       getPanePid: (pane: string): Promise<number | null> => { pidReads.push(pane); return Promise.resolve(null); },
       getPaneCommand: (): Promise<string | null> => Promise.resolve(null),
     };
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux });
+    const rec = new SeatIdentityReconciler({ clock: c1SystemClock, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux });
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);

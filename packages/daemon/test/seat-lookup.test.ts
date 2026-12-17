@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.9.3 (R1): the contract of the seat lookup port (domain/seat-lookup.ts) over real SQLite (adapters/sqlite-seat-lookup.ts). The four
 // statements are the activity routes' own, moved unchanged; each row pins one thing a route used to read off a raw handle.
 import { afterEach, describe, expect, it } from "vitest";
@@ -89,7 +90,7 @@ describe("workspaces-pocg.9.3: createApp hands the activity routes their ports (
     const db = createFullTestDb();
     closers.push(() => db.close());
     new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("wired-rig");
-    const oracle = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
+    const oracle = new SeatActivityService({ clock: c1SystemClock, tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
     const { app } = createTestApp(db, { activityHookToken: "tok", appDeps: { seatActivityService: oracle, queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))) } });
     const res = await Promise.resolve(app.request("/api/activity/parked?rig=missing-rig"));
     const body = await res.json() as { code?: string; error?: string };

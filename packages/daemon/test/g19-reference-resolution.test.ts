@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 // workspaces-1kzs3 (43k2 G19): slice, rig, and seat reference resolution.
 // Pins F503 (slice ambiguity in /api/review/agents & ReviewGatherer/SliceIndexer),
 // F509 (down route rigAdviceHandle uniqueness),
@@ -267,7 +268,7 @@ describe("workspaces-1kzs3 F511: GET /api/activity/parked uses canonical rig & s
     const oracle = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     });
     const bus = new EventBus(new SqliteRigEventLog(db));
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
@@ -388,7 +389,7 @@ describe("workspaces-1kzs3 F511: GET /api/activity/parked uses canonical rig & s
     const oracle = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
-      now: () => new Date(clock.now),
+      clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     });
     const rigId = mintRigId("rig-prec");
     db.prepare("INSERT INTO rigs (id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))").run(rigId, "prec");

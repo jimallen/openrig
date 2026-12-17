@@ -1,3 +1,4 @@
+import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { classifyPaneActivity, classifyStyledFrame, probeSessionActivity } from "../src/domain/session-transport.js";
@@ -70,12 +71,12 @@ describe("hc styled recheck", () => {
     vi.spyOn(adapter, "probeSession").mockResolvedValue({ state: "present" });
     const sessionName = mintSessionName("dev@rig");
     try {
-      const polled = await new SeatStructuralActivityService(adapter).pollSeat(sessionName, undefined, "claude-code");
+      const polled = await new SeatStructuralActivityService(adapter, c1SystemClock).pollSeat(sessionName, undefined, "claude-code");
       const sent = await probeSessionActivity({ sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() });
       expect(polled?.state).toBe("agent_idle");
       expect(sent.state).toBe("idle");
       styled = plain;
-      expect((await new SeatStructuralActivityService(adapter).pollSeat(sessionName, undefined, "claude-code"))?.state).toBe("attention");
+      expect((await new SeatStructuralActivityService(adapter, c1SystemClock).pollSeat(sessionName, undefined, "claude-code"))?.state).toBe("attention");
       expect((await probeSessionActivity({ sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() })).state).toBe("needs_input");
     } finally { capture.mockRestore(); }
   });
@@ -88,7 +89,7 @@ describe("hc styled recheck", () => {
       const svc = new SeatStructuralActivityService({
         capturePaneContent: () => Promise.resolve(plain),
         captureStyledComposer: () => capture.capturePaneContent("t1", 20, { escapeSequences: true }),
-      });
+      }, c1SystemClock);
       expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state });
     }
   });

@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 // workspaces-pocg.10.5.6: rebindAndVerifyPaneIdentity records what it observed through the seat context's SeatWriter, by SeatId and with no node id,
 // instead of writing the identity store itself. The other rebind tests run it over the real SQLite writer; these rows pin the PORT contract against
@@ -60,7 +61,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     const w = recordingWriter();
     const run = () => rebindAndVerifyPaneIdentity({
       seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id,
-      sessionName: name, runtime: "claude-code", now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()),
+      sessionName: name, runtime: "claude-code", clock: { now: () => c1InstantOf((NOW)()) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()),
     });
     return { db, node, rigId: rig.id, run, ...w };
   }

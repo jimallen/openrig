@@ -1,3 +1,4 @@
+import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import type { Hono } from "hono";
@@ -163,7 +164,7 @@ describe("SSE events route", () => {
 
   // workspaces-2ml: the activity relay is retired; its delivery row lives on here, on the stream the TUI listens to.
   it("an activity change the oracle emits reaches /api/events as a change notice (identity and seq, no display state)", async () => {
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(0), eventBus });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date(0))()) }, eventBus });
     svc.declareRungInventory({ seatNodeId: mintNodeId("node-2ml"), sessionName: mintSessionName("dev-qa@r2ml") }, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
@@ -180,7 +181,7 @@ describe("SSE events route", () => {
   // workspaces-2ml (verify-qa nit): the relay also carried seat.rung_health; the durable stream carries it end to end.
   it("a rung-health change the oracle emits (a hook rung degraded by contradiction) reaches /api/events with its seat, rung, trust change and reason", async () => {
     const clock = { now: 1_000_000 };
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now), eventBus });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date(clock.now))()) }, eventBus });
     const seat = { seatNodeId: mintNodeId("node-2ml-rung"), sessionName: mintSessionName("dev-qa@r2ml") };
     svc.declareRungInventory(seat, {
       adapterId: "claude-code-adapter", runtime: "claude-code",

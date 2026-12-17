@@ -19,7 +19,7 @@ import type { EventBus } from "./event-bus.js";
 
 /** The pane identity check after a fresh launch: rebinds the seat to the pane it launched in and verifies who runs there. */
 export interface SeatPaneIdentity {
-  rebindAndVerify(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
+  rebindAndVerify(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore" | "clock">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
 }
 
 /** Builds the Codex in-place restart for one request, over the store the seat lives in. */
