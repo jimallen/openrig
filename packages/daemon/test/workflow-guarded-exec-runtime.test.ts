@@ -3,6 +3,7 @@
 // daemon_workflow_step CCS persistence, max_hops counting, TOCTOU relink/policy/spec refusal, osRealPath cwd
 // confinement, env secret stripping, 0o600 O_NOFOLLOW spill files, timeout process-group kill, rollback atomicity,
 // BR-2 boot-sweep crash recovery (zero re-execution), and per-rig concurrency cap + shutdown drain.
+import { instantOf } from "../src/domain/time-values.js";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -256,7 +257,7 @@ function setupHarness(opts: {
   const spillPaths = new NodeEdgSpillPaths(opts.openrigHome);
   const watchdogJobsRepo = new SqliteWatchdogJobs(db);
 
-  const runtime = composeWorkflowRuntime({
+  const runtime = composeWorkflowRuntime({ now: () => new Date(),
     ...workflowStores(db),
     db,
     hostRegistryPath: testHostRegistryPath,
@@ -275,7 +276,7 @@ function setupHarness(opts: {
     guardedExecProvenance: provenanceReader,
   });
 
-  const executor = new EdgWorkflowExecutor({
+  const executor = new EdgWorkflowExecutor({ now: () => instantOf(new Date()),
     seatGuard: new RigBodySeatGuard(),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
@@ -486,7 +487,7 @@ exit 0
 
     let spawnCount = 0;
     const realProc = new NodeEdgProcessExecutor({ envSource: () => ({ PATH: oldPath }) });
-    const runtime = composeWorkflowRuntime({
+    const runtime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,
@@ -502,7 +503,7 @@ exit 0
       guardedExecResolver: customResolver,
       guardedExecProvenance: provenanceReader,
     });
-    const executor = new EdgWorkflowExecutor({
+    const executor = new EdgWorkflowExecutor({ now: () => instantOf(new Date()),
       seatGuard: new RigBodySeatGuard(),
       specCache: runtime.specCache,
       specFiles: nodeLifecycleFiles,
@@ -995,7 +996,7 @@ wait
     h.sentNudges.length = 0;
 
     // Run boot sweep on restart: recovers exclusively through project() with default_exit="waiting" and 0 subprocess spawns!
-    const sweep = await runWorkflowBootSweep({
+    const sweep = await runWorkflowBootSweep({ now: () => new Date(),
       instanceStore: h.runtime.instanceStore,
       queueRepo: h.queueRepo,
       watchdogJobsRepo: h.watchdogJobsRepo,
@@ -1037,7 +1038,7 @@ wait
     ).rejects.toThrow();
 
     // Replace executor with concurrency-tracking wrapper (default maxConcurrency=2)
-    const trackingExecutor = new EdgWorkflowExecutor({
+    const trackingExecutor = new EdgWorkflowExecutor({ now: () => instantOf(new Date()),
       seatGuard: new RigBodySeatGuard(),
       specCache: h.runtime.specCache,
       specFiles: nodeLifecycleFiles,

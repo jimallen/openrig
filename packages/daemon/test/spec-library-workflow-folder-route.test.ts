@@ -69,7 +69,7 @@ describe("spec-library route folder scan (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     tmp = mkdtempSync(join(tmpdir(), "wf-folder-route-"));
     folder = join(tmp, "workflows");
     builtinDir = join(tmp, "builtins", "workflow-specs");

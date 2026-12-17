@@ -72,7 +72,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-routes-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     mkdirSync(builtinDir, { recursive: true });

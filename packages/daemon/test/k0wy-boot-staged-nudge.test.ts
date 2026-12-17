@@ -209,7 +209,7 @@ describe("workspaces-k0wy staged wake", () => {
         loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
       queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const watchdogJobsRepo = new SqliteWatchdogJobs(db);
-      const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+      const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo });
       if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {
         if (failedStage.endsWith("tall-draft")) db.prepare("UPDATE nodes SET runtime = 'claude-code' WHERE id = 'a'").run();
@@ -297,7 +297,7 @@ describe("workspaces-k0wy staged wake", () => {
         if (path === "STUCK boot sweep") {
           const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 120) * 1000).toISOString();
           db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(past, instance.entryQitemId);
-          const result = await runWorkflowBootSweep({ instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo });
+          const result = await runWorkflowBootSweep({ now: () => new Date(), instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo });
           expect(result.stuckSurfaced).toBe(1);
         } else if (path === "direct blind nudge") {
           const result = await transport.send("worker@test", "private second nudge", { messageClass: "nudge", deliveryId: "private-second", actorSession: "different@test" });

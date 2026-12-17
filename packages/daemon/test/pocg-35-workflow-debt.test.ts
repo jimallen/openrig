@@ -171,7 +171,7 @@ describe("workspaces-pocg.35: workflow bounded-context architecture debt", () =>
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     tmp = mkdtempSync(join(tmpdir(), "pocg35-"));
-    runtime = composeWorkflowRuntime({
+    runtime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -415,7 +415,7 @@ describe("workspaces-pocg.35: workflow bounded-context architecture debt", () =>
         stuckClosures: [],
       };
 
-      const recordingRuntime = composeWorkflowRuntime({
+      const recordingRuntime = composeWorkflowRuntime({ now: () => new Date(),
         ...workflowStores(db),
         hostRegistryPath: testHostRegistryPath,
         credentialFiles: NO_CREDENTIAL_FILES,

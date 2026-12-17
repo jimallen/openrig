@@ -42,7 +42,7 @@ import {
 } from "../queue/ports.js";
 import type { QitemId } from "../qitem-id.js";
 import type { PersistedEvent } from "../rig-event-types.js";
-import { instantOf, timeTextOf, type Instant, type TimeText } from "../time-values.js";
+import { timeTextOf, type Instant, type TimeText } from "../time-values.js";
 
 /** Symbolic root-qitem token authors may write in `--on-receipt` before the successor qitem is minted. */
 export const CONTINUATION_ROOT_TOKEN = "$root";
@@ -1289,7 +1289,7 @@ export function formatContinuationRefusals(refusals: readonly EdgRefusal[]): str
 export interface EdgContinuationServiceOpts<TItem = unknown> {
   readonly committer: EdgContinuationCommitter<TItem>;
   readonly mintGraphId: () => string;
-  readonly now?: (() => Instant) | undefined;
+  readonly now: () => Instant;
   readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
 
@@ -1303,7 +1303,7 @@ export class EdgContinuationService<TItem = unknown> {
   constructor(opts: EdgContinuationServiceOpts<TItem>) {
     this.committer = opts.committer;
     this.mintGraphId = opts.mintGraphId;
-    this.now = opts.now ?? (() => instantOf(new Date()));
+    this.now = opts.now;
     this.onError =
       opts.onError ??
       ((context, err) => {

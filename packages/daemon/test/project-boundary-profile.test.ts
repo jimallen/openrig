@@ -185,7 +185,7 @@ describe("project-owned boundary profile", () => {
       migrate(db, ALL_MIGRATIONS);
       const bus = new EventBus(new SqliteRigEventLog(db));
       const queue = composeQueueRepository(db, bus, { validateRig: () => true });
-      const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+      const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
       const created = await runtime.instantiateLifecycle({ missionPath, operationKey: "release", rootObjective: "Ship release", createdBySession: "orch@example" });
       const instanceId = created.instance.instanceId;
       expect(runtime.inspect(instanceId).boundaryObligations.map((s) => s.stepId)).toEqual(successor ? [...ids, "activate-successor"] : ids);
@@ -221,7 +221,7 @@ describe("project-owned boundary profile", () => {
         view = runtime.inspect(instanceId);
       }
       expect(view.instance.status).toBe("completed");
-      const projected = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "release-0.5.11" }) as { lifecycle_instances: { boundary_obligations: unknown }[] };
+      const projected = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()), slicesRoot: () => join(root, "missions"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "release-0.5.11" }) as { lifecycle_instances: { boundary_obligations: unknown }[] };
       expect(projected.lifecycle_instances[0]?.boundary_obligations).toEqual(view.boundaryObligations);
       const replay = await runtime.instantiateLifecycle({ missionPath, operationKey: "release", rootObjective: "Ship release", createdBySession: "orch@example" });
       expect(replay.replayed).toBe(true);

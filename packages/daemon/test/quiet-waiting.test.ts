@@ -51,7 +51,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
     const historyLog = new WatchdogHistoryLog(db);
-    scheduler = new WatchdogScheduler({ jobsRepo: jobs, beforeTick: () => { queue.reconcileWaitReminders(); }, policyEngine: new WatchdogPolicyEngine({
+    scheduler = new WatchdogScheduler({ now: () => new Date(), jobsRepo: jobs, beforeTick: () => { queue.reconcileWaitReminders(); }, policyEngine: new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => queue.evaluateWaitReminder(input),
       onWakeAttempt: ({ jobId, deliveryStatus }) => { queue.recordWatchdogWakeAttempt(jobId, deliveryStatus); },

@@ -149,7 +149,7 @@ function makeHarness(): Harness {
   // stages an intent, not whether the store exists. A harness without an outbox
   // could not tell "not staged" from "nowhere to stage it".
   repo.attachOutbox(outbox, noSeatBindingsDirectory);
-  const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+  const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
     db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
   });

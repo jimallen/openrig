@@ -363,7 +363,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
     fake.inserted.push({ ...NEW });
     fake.version = 4;
     fake.conflictNext = true;
-    const store = new WorkflowInstanceStore(fake);
+    const store = new WorkflowInstanceStore(fake, () => new Date());
     let thrown: unknown;
     try { store.updateFrontier("inst-1", [], "active", { expectedVersion: 2 }); } catch (e) { thrown = e; }
     expect(thrown).toBeInstanceOf(WorkflowInstanceError);
@@ -376,7 +376,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
 
   it("names the missing-schema refusals and the already-resolved failure", () => {
     const fake = new MemoryInstances();
-    const store = new WorkflowInstanceStore(fake);
+    const store = new WorkflowInstanceStore(fake, () => new Date());
     fake.frontierBindingsAvailable = false;
     fake.failureOccurrencesAvailable = false;
     expect(() => store.bindFrontierPacket({ instanceId: "i", packetId: "q" as QitemId, stepId: "s" })).toThrow(expect.objectContaining({ code: "frontier_bindings_unavailable" }));
@@ -388,12 +388,12 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
   });
 
   it("revises a lifecycle by throwing the named conflict when the port says the instance moved", () => {
-    expect(() => { new WorkflowInstanceStore(new MemoryInstances()).reviseLifecycle("i", 1, "2", "d", {}); }).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
+    expect(() => { new WorkflowInstanceStore(new MemoryInstances(), () => new Date()).reviseLifecycle("i", 1, "2", "d", {}); }).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
   });
 
   it("maps every commitLifecycleRevision port outcome to its exact domain result or error", () => {
     const fake = new MemoryInstances();
-    const store = new WorkflowInstanceStore(fake);
+    const store = new WorkflowInstanceStore(fake, () => new Date());
     const sampleInput: CommitLifecycleRevisionInput = {
       instanceId: "inst-1",
       operationKey: "op-rev-1",
@@ -602,7 +602,7 @@ describe("the runtime and the stores' connection", () => {
     const bus = new EventBus(new SqliteRigEventLog(a));
     const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
-    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo, ...own };
+    const deps = { now: () => new Date(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo, ...own };
     expect(() => composeWorkflowRuntime(deps)).not.toThrow();
     expect(() => composeWorkflowRuntime({ ...deps, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow(/workflowInstances must be the store of the runtime's own connection/);
     expect(() => composeWorkflowRuntime({ ...deps, workflowStepTrails: new SqliteWorkflowStepTrails(b) })).toThrow(/workflowStepTrails must be the store of the runtime's own connection/);

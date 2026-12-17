@@ -31,7 +31,7 @@ import {
   type WorkingDirectory,
 } from "../edg/ports.js";
 import type { QitemId } from "../qitem-id.js";
-import { instantOf, timeTextOf, type Instant } from "../time-values.js";
+import { timeTextOf, type Instant } from "../time-values.js";
 import {
   DAEMON_EDG_ACTOR,
   GUARDED_EXEC_LIMITS,
@@ -91,7 +91,7 @@ export interface EdgWorkflowExecutorOpts {
   /** The seat guard (workspaces-q0ygw.7): a step's resolved argv must also pass it, not only the operator's allowed_commands. */
   readonly seatGuard: SeatGuard;
   readonly completeStep: (completion: GuardedExecStepCompletion) => Promise<void>;
-  readonly now?: () => Instant;
+  readonly now: () => Instant;
   readonly onError?: (err: unknown, req: GuardedExecDispatchRequest) => void;
 }
 
@@ -362,7 +362,7 @@ export class EdgWorkflowExecutor {
 
   constructor(opts: EdgWorkflowExecutorOpts) {
     this.opts = opts;
-    this.now = opts.now ?? (() => instantOf(new Date()));
+    this.now = opts.now;
   }
 
   /** Enqueue one post-commit `guarded_exec` packet for bounded async execution (idempotent per packetId). */

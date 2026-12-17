@@ -120,7 +120,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
   });
 
   it("refuses projection when projectionCommitter port is not wired, and delegates cleanly to a fake committer + minimal Pick<EventBus, 'notifySubscribers'>", async () => {
-    const runtime = composeWorkflowRuntime({
+    const runtime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -290,7 +290,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
   });
 
   it("linear + DAG SQLite atomicity: notifies subscribers post-commit and rolls back all writes with zero notifications on event failure", async () => {
-    const runtime = composeWorkflowRuntime({
+    const runtime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -362,7 +362,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
 
   it("Blocker 1 + F002: linear and DAG preserve exact base write order, DB/subscriber event order, emittedEventTypes order, and in-transaction reads", async () => {
     const inv = inventoryOver(db);
-    const runtime = composeWorkflowRuntime({
+    const runtime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,

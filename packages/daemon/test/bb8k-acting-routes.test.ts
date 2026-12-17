@@ -100,7 +100,7 @@ function world(enforce: string, answer: SeatCredentialAnswer = { kind: "absent" 
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
-  const runtime = composeWorkflowRuntime({
+  const runtime = composeWorkflowRuntime({ now: () => new Date(),
     ...workflowStores(db),
     hostRegistryPath: testHostRegistryPath,
     credentialFiles: NO_CREDENTIAL_FILES,

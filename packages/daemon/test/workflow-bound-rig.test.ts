@@ -106,7 +106,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     writeFileSync(defaultSpecPath, SPEC_WITH_DEFAULT);
     noTargetSpecPath = join(tmp, "no-target.yaml");
     writeFileSync(noTargetSpecPath, SPEC_NO_TARGET);
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {

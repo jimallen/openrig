@@ -82,7 +82,7 @@ describe("GET /api/workflow/specs", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     eventBus = new EventBus(new SqliteRigEventLog(db));
     const queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo });
+    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo });
     cleanupRoot = mkdtempSync(join(tmpdir(), "specs-route-"));
     builtinDir = join(cleanupRoot, "builtin", "workflow-specs");
     operatorDir = join(cleanupRoot, "operator");

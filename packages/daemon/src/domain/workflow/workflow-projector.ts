@@ -456,7 +456,7 @@ export class WorkflowProjector {
       instanceStore,
       trailLog,
       specCache,
-      now = () => new Date(),
+      now,
       workspaceRepository,
       ,
       exceptionDial,
@@ -479,7 +479,7 @@ export class WorkflowProjector {
       instanceStore: WorkflowInstanceStore,
       trailLog: WorkflowStepTrailLog,
       specCache: WorkflowSpecCache,
-      now: (() => Date) | undefined,
+      now: () => Date,
       workspaceRepository: WorkspaceRepository,
       /** OPR.0.4.6.WF1 FR-3: optional — composeWorkflowProjector threads this into SqliteWorkflowProjectionCommitter. */
       watchdogJobsRepo?: WatchdogJobsRepository,

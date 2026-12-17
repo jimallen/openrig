@@ -2783,7 +2783,7 @@ describe("Bundle API routes", () => {
         const { nodeWorkflowFolderScannerFiles } = await import("../src/adapters/node-workflow-scanner-files.js");
         const scanDb = createDb();
         migrate(scanDb, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb), nodeLifecycleFiles);
+        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb), nodeLifecycleFiles, () => new Date());
         try {
           const scanResult = scanWorkflowSpecFolder({
             specs: new SqliteWorkflowSpecs(scanDb),

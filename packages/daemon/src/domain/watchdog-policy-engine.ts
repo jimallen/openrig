@@ -111,7 +111,7 @@ interface WatchdogPolicyEngineDeps {
   /** The pump serves this seat, so a wake is durable once `deliver` commits its row. Absent: none is. */
   pumpCarries?: (session: string) => boolean;
   parseSpec?: PolicyContextParser;
-  now?: (() => Date) | undefined;
+  now: () => Date;
   /**
    * PL-004 Phase D extension point (orch-ratified per slice IMPL):
    * additional policies to register alongside the Phase C built-in
@@ -257,7 +257,7 @@ export class WatchdogPolicyEngine {
     this.resolveQueueWait = deps.resolveQueueWait;
     this.isParkGeneratedTimer = deps.isParkGeneratedTimer;
     this.parseSpec = deps.parseSpec ?? parseWatchdogSpec;
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
     this.policies = new Map();
     for (const p of phaseCBuiltinPolicies(deps.policySources ?? UNWIRED_POLICY_SOURCES)) this.policies.set(p.name, p);
     if (deps.additionalPolicies) {

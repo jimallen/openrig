@@ -287,7 +287,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
     const ensureLines: string[] = [];
     const ensurer = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
@@ -299,7 +299,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?")
       .run(new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString(), packetId);
     const lines: string[] = [];
-    const sweep = () => runWorkflowBootSweep({
+    const sweep = () => runWorkflowBootSweep({ now: () => new Date(),
       log: (line: string) => lines.push(line),
       instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo, ensureStuckExceptionItem: ensurer,
       reconcileStuckExceptions: () => runtime.reconcileStuckExceptions(),

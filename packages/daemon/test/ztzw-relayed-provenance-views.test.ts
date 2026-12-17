@@ -179,7 +179,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
       workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer,
-      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
     });
     const detail = projector.project(must(indexer.get("ztzw-slice")));
 

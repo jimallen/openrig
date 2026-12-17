@@ -202,7 +202,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
       queueWakes: ports.wakes,
       queueTransitions: ports.transitions,
       workflowInstances: new SqliteWorkflowInstances(db),
-      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
       slicesRoot: () => null,
       rigsRoot: () => "/nonexistent",
       now: () => new Date("2026-05-04T10:30:00.000Z"),

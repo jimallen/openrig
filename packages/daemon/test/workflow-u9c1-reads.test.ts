@@ -115,7 +115,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
   });
 
   it("recoverGraphOperation finds a receipt, answers null for an unknown key and refuses by name over a damaged binding that still names the key", () => {
-    const store = new WorkflowInstanceStore(port);
+    const store = new WorkflowInstanceStore(port, () => new Date());
     port.insert(instance("good", AT, bound("k-good")));
     expect(recoverGraphOperation(store, "op-1")).toMatchObject({ kind: "revision", instance: { instanceId: "good" }, receipt: { operationKey: "op-1" } });
     expect(recoverGraphOperation(store, "unknown")).toBeNull();
@@ -136,7 +136,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
   });
 
   it("the store lists completed steps as the steps closed 'done' or 'handoff' (the base's IN ('done','handoff')), and none for an instance with no trail", () => {
-    const store = new WorkflowInstanceStore(port);
+    const store = new WorkflowInstanceStore(port, () => new Date());
     const trails = new SqliteWorkflowStepTrails(db);
     port.insert(instance("i", AT, null));
     const entry = (id: string, stepId: string, reason: "done" | "handoff" | "failed" | "waiting"): Parameters<SqliteWorkflowStepTrails["append"]>[0] => ({
@@ -169,7 +169,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
   });
 
   it("the cache's storedSpecJson answers the join's spec_json: the text, null for a legacy row without it, null for a missing row; a damaged text comes back as text", () => {
-    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     const add = (name: string, specJson: string | null) => db.prepare(
       "INSERT INTO workflow_specs (spec_id, name, version, purpose, target_rig, roles_json, steps_json, coordination_terminal_turn_rule, source_path, source_hash, cached_at, spec_json) VALUES (?, ?, '1', NULL, NULL, '{}', '[]', 'hot_potato', ?, 'h', '2026-11-24T10:00:00.000Z', ?)",
     ).run("id-" + name, name, "/x/" + name, specJson);

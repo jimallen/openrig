@@ -56,7 +56,7 @@ export interface WorkflowBootSweepDeps {
   queueRepo: QueueRepository;
   watchdogJobsRepo: WatchdogJobsRepository;
   log?: (line: string) => void;
-  now?: () => Date;
+  now: () => Date;
   /** OPR.0.4.6.WF5 FR-2 class (b): when supplied, a non-healthy deadline
    *  verdict ENSURES the durable exception item at detection time (the
    *  crash-surviving never-lost leg — re-detection re-creates a missed
@@ -74,7 +74,7 @@ export async function runWorkflowBootSweep(
 ): Promise<WorkflowBootSweepResult> {
   const ignoreLog = (): void => undefined;
   const log = deps.log ?? ignoreLog;
-  const now = (deps.now ?? (() => new Date()))();
+  const now = deps.now();
   const exceptionsClosed = deps.reconcileStuckExceptions?.() ?? 0;
   if (exceptionsClosed) log(`workflow boot sweep: ${String(exceptionsClosed)} resolved overdue exception item(s) closed`);
   const inFlight = [

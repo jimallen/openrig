@@ -171,7 +171,7 @@ describe("S06 lifecycle productization", () => {
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     dir = mkdtempSync(join(tmpdir(), "workflow-lifecycle-"));
   });
 
@@ -263,7 +263,7 @@ describe("S06 lifecycle productization", () => {
     expect([left.replayed, right.replayed].sort()).toEqual([false, true]);
     const before = mutationCounts();
 
-    const restarted = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(new SqliteRigEventLog(db)), queueRepo });
+    const restarted = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(new SqliteRigEventLog(db)), queueRepo });
     const replay = await restarted.instantiate(input);
     expect(replay.replayed).toBe(true);
     expect(replay.instance.instanceId).toBe(left.instance.instanceId);
@@ -528,7 +528,7 @@ describe("S06 lifecycle productization", () => {
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
     const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
-      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: { instance_id: string; frontier_packets: { wake: unknown }[] }[]; sources: Record<string, { wakes_unreadable?: string }> };
@@ -550,7 +550,7 @@ describe("S06 lifecycle productization", () => {
     });
     const next = await runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: accepted.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
     const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
-      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: {
@@ -635,7 +635,7 @@ describe("S06 lifecycle productization", () => {
       targetedAction: "none",
     }]);
     const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
-      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: {
@@ -683,7 +683,7 @@ describe("S06 lifecycle productization", () => {
     for (const job of watchdogRepo.listActive()) watchdogRepo.markTerminal(job.jobId, "simulated restart");
     db.prepare(`UPDATE queue_items SET last_nudge_attempt = NULL, last_nudge_result = NULL WHERE qitem_id IN (?, ?)`).run(left.packetId, right.packetId);
     sentNudges = [];
-    const swept = await runWorkflowBootSweep({
+    const swept = await runWorkflowBootSweep({ now: () => new Date(),
       instanceStore: runtime.instanceStore,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,

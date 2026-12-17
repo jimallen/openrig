@@ -64,7 +64,7 @@ describe("workflow exception Queue reads", () => {
     const { db } = fixture(); migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
-    const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    const runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const item = await queueRepo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "injected", nudge: false });
     const obligations = vi.spyOn(queueRepo.itemReads, "workflowExceptionObligationCandidates").mockReturnValue([{ qitemId: item.qitemId, createdAt: storedTimeOf("2026-01-01T10:00:00Z") }]);
     expect(runtime.exceptionObligations("a")).toMatchObject([{ qitemId: item.qitemId, ownerSession: "owner@rig" }]); expect(obligations).toHaveBeenCalledWith("a");

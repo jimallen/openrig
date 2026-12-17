@@ -172,7 +172,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   async function fireAllActive() {
     const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       resolvePreDeliveryTerminalReason: ({ jobId }: { jobId: string }) => queue.resolveWatchdogPreDeliveryTerminalReason(jobId),

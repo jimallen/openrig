@@ -146,7 +146,7 @@ describe("the engine with a wake the pump carries", () => {
     const job = repo.register({ policy: "context-usage-threshold", specYaml: JSON.stringify({ policy: "context-usage-threshold", target: { session: SEAT }, message: "too big" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1", watchedFilePath: transcript, thresholdBytes: 1024 });
     const historyLog = new WatchdogHistoryLog(f.db);
     const eventBus = new EventBus(new SqliteRigEventLog(f.db));
-    const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(), policySources: nodePolicySources,
       jobsRepo: repo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(f.db, { jobsRepo: repo, historyLog, eventBus }),
       deliver: () => { seen.thresholdBeforeDeliver = repo.getByIdOrThrow(job.jobId).lastFiredGeneration ?? null; return Promise.resolve(answer()); },
       resolveTargetGeneration: () => "gen-1",
@@ -183,7 +183,7 @@ describe("a condition's receipt", () => {
     const ids: string[] = [];
     const historyLog = new WatchdogHistoryLog(f.db);
     const eventBus = new EventBus(new SqliteRigEventLog(f.db));
-    const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(), policySources: nodePolicySources,
       jobsRepo: repo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(f.db, { jobsRepo: repo, historyLog, eventBus }), pumpCarries: () => true,
       deliver: (_request, source) => {
         if (source.occurrenceId === undefined) throw new Error("missing watchdog occurrence ID");

@@ -68,7 +68,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
       send: (_target, body) => { sent.push(body); return Promise.resolve({ ok: false, reason: "controlled terminal is stopped" }); },
     } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     dir = mkdtempSync(join(tmpdir(), "dependency-exception-"));
   });
   afterEach(() => { db.close(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });

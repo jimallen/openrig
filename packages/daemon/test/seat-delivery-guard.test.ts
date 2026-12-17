@@ -630,7 +630,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const jobs=new WatchdogJobsRepository(f.db), history=new WatchdogHistoryLog(f.db);
   const job=jobs.register({policy:"periodic-reminder",targetSession:"worker@test",specYaml:"target:\n  session: worker@test\nmessage: reminder\n",intervalSeconds:60,registeredBySession:"sender@test"});
   const attempts:string[]=[];
-  const engine=new WatchdogPolicyEngine({jobsRepo:jobs,historyLog:history,evaluationUnitOfWork:new SqliteWatchdogEvaluationUnitOfWork(f.db,{jobsRepo:jobs,historyLog:history,eventBus:f.bus}),resolveTargetGeneration:()=>"g1",onWakeAttempt:x=>{attempts.push(x.deliveryStatus);},
+  const engine=new WatchdogPolicyEngine({ now: () => new Date(),jobsRepo:jobs,historyLog:history,evaluationUnitOfWork:new SqliteWatchdogEvaluationUnitOfWork(f.db,{jobsRepo:jobs,historyLog:history,eventBus:f.bus}),resolveTargetGeneration:()=>"g1",onWakeAttempt:x=>{attempts.push(x.deliveryStatus);},
     deliver:async(request,source)=>{
       if(source.occurrenceId===undefined)throw new Error("missing watchdog occurrence ID");
       const id=`guard-watchdog-${source.occurrenceId}`;

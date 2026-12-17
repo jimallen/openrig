@@ -119,7 +119,7 @@ describe("T5 — shared-helper agreement across the three readers (the R3 pin, p
     writeFileSync(join(dir, "IMPLEMENTATION-PRD.md"), tpl.prd);
     writeFileSync(join(dir, "PROGRESS.md"), tpl.progress);
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles) });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
     expect(projector.project(must(slice)).acceptance.totalItems).toBe(0);
@@ -295,7 +295,7 @@ describe("PM dogfood #1 — authored README + pristine PRD: three-reader agreeme
     writeFileSync(join(dir, "PROGRESS.md"), tpl.progress);
     writeFileSync(join(dir, "proof", "qa-verify.md"), QA_ARTIFACT);
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db2), slicesRoot, dogfoodEvidenceRoot: null });
-    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db2), items: sqliteQueuePorts(db2).items, transitions: sqliteQueuePorts(db2).transitions, workflowInstances: new SqliteWorkflowInstances(db2), workflowStepTrails: new SqliteWorkflowStepTrails(db2), actionQuestions: new SqliteMissionControlAuditSearch(db2), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db2), nodeLifecycleFiles) });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db2), items: sqliteQueuePorts(db2).items, transitions: sqliteQueuePorts(db2).transitions, workflowInstances: new SqliteWorkflowInstances(db2), workflowStepTrails: new SqliteWorkflowStepTrails(db2), actionQuestions: new SqliteMissionControlAuditSearch(db2), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db2), nodeLifecycleFiles, () => new Date()) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
     const row = projector.project(must(slice)).acceptance.items.find((i) => i.text === "authored deliverable one");

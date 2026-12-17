@@ -37,7 +37,7 @@ export interface WatchdogSchedulerDeps {
   /** Tick wake-up cadence. Default 1000 ms. */
   tickIntervalMs?: number;
   /** Override clock for tests. */
-  now?: () => Date;
+  now: () => Date;
   /** Override timer scheduler for tests. */
   setTimer?: (cb: () => void, ms: number) => TimerHandle;
   clearTimer?: (handle: TimerHandle) => void;
@@ -67,7 +67,7 @@ export class WatchdogScheduler {
     this.beforeTick = deps.beforeTick;
     this.policyEngine = deps.policyEngine;
     this.tickIntervalMs = deps.tickIntervalMs ?? 1000;
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
     this.setTimer = deps.setTimer ?? ((cb, ms) => {
       const handle = setTimeout(cb, ms);
       return { cancel: () => { clearTimeout(handle); } };

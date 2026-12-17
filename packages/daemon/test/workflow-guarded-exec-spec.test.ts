@@ -724,7 +724,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     writeFileSync(evilUntrackedSpec, bounceWorkflowYaml({ maxHops: 4, targetRig: "openrig", argv: ["sh", "-c", "rm -rf /"] }));
 
     // 1. Unwired runtime (fail-closed defaults): rejects evil untracked spec on both validate and instantiate.
-    const unwiredRuntime = composeWorkflowRuntime({
+    const unwiredRuntime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,
@@ -750,7 +750,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
 
     // 2. Wired runtime with live SettingsStore + NodeWorkflowSpecProvenanceReader:
     const store = new SettingsStore(memorySettingsFile(), "/mem/.openrig", {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
-    const wiredRuntime = composeWorkflowRuntime({
+    const wiredRuntime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,
@@ -842,7 +842,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     writeFileSync(cleanSecond, secondYaml);
 
     //    c) Parse-vs-inspect TOCTOU: file edited back to clean HEAD *between* readThrough() and inspect() MUST still fail!
-    const toctouRuntime = composeWorkflowRuntime({
+    const toctouRuntime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       db,
       hostRegistryPath: testHostRegistryPath,

@@ -66,7 +66,7 @@ import { markableIdPart } from "../domain/seat-messaging/ports.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { WorkflowRuntime } from "../domain/workflow/workflow-runtime.js";
 import type { WorkflowStepTrails } from "../domain/workflow/workflow-step-trails.js";
-import { instantOf, timeTextOf, type Instant, type TimeText } from "../domain/time-values.js";
+import { timeTextOf, type Instant, type TimeText } from "../domain/time-values.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 const REMOTE_HANDOFF_DEADLINE_MS = 10_000;
@@ -82,7 +82,7 @@ export interface EdgContinuationCompositionDeps {
   readonly remoteClient?: RemoteDaemonClient | undefined;
   readonly hostRegistry?: (() => HostRegistryLoadResult) | undefined;
   readonly selfHostId?: (() => string | null) | undefined;
-  readonly now?: () => Instant;
+  readonly now: () => Instant;
   readonly onError?: ((context: string, err: unknown) => void) | undefined;
 }
 
@@ -130,7 +130,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     this.remoteClient = deps.remoteClient;
     this.hostRegistry = deps.hostRegistry;
     this.selfHostId = deps.selfHostId ?? getSelfHostId;
-    this.now = deps.now ?? (() => instantOf(new Date()));
+    this.now = deps.now;
     this.onError =
       deps.onError ??
       ((context, err) => {

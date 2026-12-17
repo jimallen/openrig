@@ -14,7 +14,7 @@ import {
 } from "../hosts/ports.js";
 import { isClosedState, QUEUE_STATES, type QueueState } from "../queue/ports.js";
 import type { QitemId } from "../qitem-id.js";
-import { instantOf, type Instant } from "../time-values.js";
+import type { Instant } from "../time-values.js";
 import { runTimerTask } from "../timer-edge.js";
 import type {
   ContinuationQueueItemSnapshot,
@@ -137,7 +137,7 @@ export interface CrossHostContinuationObserverOpts {
   readonly continuationService: EdgContinuationService;
   readonly remoteClient: RemoteDaemonClient;
   readonly hostRegistry: () => HostRegistryLoadResult;
-  readonly now?: (() => Instant) | undefined;
+  readonly now: () => Instant;
   readonly config?: CrossHostObserverConfig | undefined;
 }
 
@@ -157,7 +157,7 @@ export class CrossHostContinuationObserver {
     this.continuationService = opts.continuationService;
     this.remoteClient = opts.remoteClient;
     this.hostRegistry = opts.hostRegistry;
-    this.now = opts.now ?? (() => instantOf(new Date()));
+    this.now = opts.now;
     this.config = resolveCrossHostObserverConfig(opts.config);
   }
 

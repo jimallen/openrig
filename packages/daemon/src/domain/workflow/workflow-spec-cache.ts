@@ -694,7 +694,7 @@ export class WorkflowSpecCache {
   constructor(
     specs: WorkflowSpecs,
     files: WorkflowSpecFiles,
-    now: () => Date = () => new Date(),
+    now: () => Date,
   ) {
     this.specs = specs;
     this.files = files;

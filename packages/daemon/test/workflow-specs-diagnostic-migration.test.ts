@@ -125,7 +125,7 @@ describe("WorkflowSpecCache diagnostic methods (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     tmp = mkdtempSync(joinPath(tmpdir(), "wf-diag-"));
   });
   afterEach(() => {

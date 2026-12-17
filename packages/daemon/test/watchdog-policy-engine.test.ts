@@ -68,7 +68,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       historyLog: opts?.history ?? log,
       evaluationUnitOfWork,
       deliver: opts?.deliver ?? deliver,
-      now: opts?.now,
+      now: opts?.now ?? (() => new Date()),
       onWakeAttempt: opts?.onWakeAttempt,
     }));
   }
@@ -441,7 +441,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
   let liveGenBySession: Map<string, string | null>;
 
   function makeEngine(): WatchdogPolicyEngine {
-    return new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    return new WatchdogPolicyEngine({ now: () => new Date(), policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
@@ -513,7 +513,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
     const log = new WatchdogHistoryLog(db);
     const captured: PersistedEvent[] = [];
     bus.subscribe((e) => captured.push(e));
-    const engine = new WatchdogPolicyEngine(stubOf<ConstructorParameters<typeof WatchdogPolicyEngine>[0]>({ policySources: nodePolicySources,
+    const engine = new WatchdogPolicyEngine(stubOf<ConstructorParameters<typeof WatchdogPolicyEngine>[0]>({ now: () => new Date(), policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),

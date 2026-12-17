@@ -107,7 +107,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
       },
     });
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
@@ -125,7 +125,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
   });
 
   function sweep() {
-    return runWorkflowBootSweep({
+    return runWorkflowBootSweep({ now: () => new Date(),
       instanceStore: runtime.instanceStore,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,

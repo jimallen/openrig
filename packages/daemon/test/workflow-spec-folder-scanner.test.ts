@@ -88,7 +88,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     folder = mkdtempSync(join(tmpdir(), "wf-folder-"));
   });
   afterEach(() => {

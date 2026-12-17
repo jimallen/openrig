@@ -61,7 +61,7 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     tmp = mkdtempSync(join(tmpdir(), "wf-spec-"));
   });
   afterEach(() => {

@@ -9,6 +9,7 @@
 //   Scenario 5: Local + cross-host --on-receipt continuations across two real local HTTP daemons (origin + far host):
 //               chain_of_record, seat_wakeup CCS, 0 author wakes, and fail-closed author wake on remote timeout/unreachable
 //   Scenario 6: 51-02 YAML conformance (all edg-*.yaml + all 20 existing scenarios pass validateScenario)
+import { instantOf } from "../src/domain/time-values.js";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -280,7 +281,7 @@ function bootDaemonStack(opts: {
     killGraceMs: 150,
   });
 
-  const runtime = composeWorkflowRuntime({
+  const runtime = composeWorkflowRuntime({ now: () => new Date(),
     ...workflowStores(db),
     db,
     hostRegistryPath: testHostRegistryPath,
@@ -299,7 +300,7 @@ function bootDaemonStack(opts: {
     guardedExecProvenance: provenanceReader,
   });
 
-  const executor = new EdgWorkflowExecutor({
+  const executor = new EdgWorkflowExecutor({ now: () => instantOf(new Date()),
     seatGuard: new RigBodySeatGuard(),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
@@ -315,7 +316,7 @@ function bootDaemonStack(opts: {
     },
   });
 
-  const continuationService = composeEdgContinuationService({
+  const continuationService = composeEdgContinuationService({ now: () => instantOf(new Date()),
     db,
     queueRepo,
     edgGraphStore,
@@ -330,7 +331,7 @@ function bootDaemonStack(opts: {
 
   const observer =
     opts.remoteClient && opts.hostRegistry
-      ? new CrossHostContinuationObserver({
+      ? new CrossHostContinuationObserver({ now: () => instantOf(new Date()),
           continuationService,
           remoteClient: opts.remoteClient,
           hostRegistry: opts.hostRegistry,
@@ -740,7 +741,7 @@ exit 0
     expect(boot2.queueRepo.getById(gatePacketId)?.state).toBe("in-progress");
     expect(boot2.queueRepo.getById(gatePacketId)?.destinationSession).toBe(DAEMON_EDG_ACTOR);
 
-    const sweep = await runWorkflowBootSweep({
+    const sweep = await runWorkflowBootSweep({ now: () => new Date(),
       instanceStore: boot2.runtime.instanceStore,
       queueRepo: boot2.queueRepo,
       watchdogJobsRepo: boot2.watchdogJobsRepo,

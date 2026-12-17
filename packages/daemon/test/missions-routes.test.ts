@@ -193,7 +193,7 @@ describe("GET /api/missions/:missionId", () => {
     it("returns topology.specGraph when workflow_spec declared AND the spec is in the cache", async () => {
       // Migrate workflow_specs table for the spec cache to use.
       migrate(db, [workflowSpecsSchema]);
-      const specCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+      const specCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
 
       // Hand-author a minimal spec file + cache it through.
       const specPath = path.join(cleanupRoot, "openrig-velocity.workflow.yaml");
@@ -257,7 +257,7 @@ describe("GET /api/missions/:missionId", () => {
     it("returns topology: { specGraph: null } when the store has no spec library at all", async () => {
       writeMissionReadme(missionsRoot, "bare-store-mission", { status: "active", workflow_spec: "openrig-velocity@1.0" });
       writeSliceInMission(missionsRoot, "bare-store-mission", "child-slice", { status: "active" });
-      const bare = new WorkflowSpecCache(new SqliteWorkflowSpecs(createDb()), nodeLifecycleFiles);
+      const bare = new WorkflowSpecCache(new SqliteWorkflowSpecs(createDb()), nodeLifecycleFiles, () => new Date());
       const res = await buildApp(indexer, bare).request("/api/missions/bare-store-mission");
       expect(res.status).toBe(200);
       const body = (await res.json()) as { topology: { specGraph: unknown } | null };
@@ -271,7 +271,7 @@ describe("GET /api/missions/:missionId", () => {
       writeSliceInMission(missionsRoot, "broken-store-mission", "child-slice", { status: "active" });
       const broken = createDb();
       broken.exec("CREATE TABLE workflow_specs (name TEXT)");
-      const res = await buildApp(indexer, new WorkflowSpecCache(new SqliteWorkflowSpecs(broken), nodeLifecycleFiles)).request("/api/missions/broken-store-mission");
+      const res = await buildApp(indexer, new WorkflowSpecCache(new SqliteWorkflowSpecs(broken), nodeLifecycleFiles, () => new Date())).request("/api/missions/broken-store-mission");
       expect(res.status, "the unreadable library is a failure of the route").toBe(500);
       expect(await res.text()).not.toContain("specGraph");
     });

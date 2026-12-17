@@ -87,7 +87,7 @@ export class WorkflowInstanceStore {
   private readonly now: () => Date;
   constructor(
     instances: WorkflowInstances,
-    now: () => Date = () => new Date(),
+    now: () => Date,
   ) {
     this.instances = instances;
     this.now = now;

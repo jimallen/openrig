@@ -65,8 +65,14 @@ export function inspectGraph(store: WorkflowInstanceStore, instanceId: string, s
 }
 
 /** Inspect a stored workflow graph without exposing the instance-store implementation to callers. */
+// Inspection is read-only: of the store's methods only create, bindFrontierPacket, recordFailureOccurrence and resolveFailureOccurrence read its clock,
+// and the inspect path calls none of them. A clock that refuses keeps an accidental write on this path from stamping a time silently (workspaces-43k2.76 C7).
+const INSPECTION_READS_NO_CLOCK = (): Date => {
+  throw new Error("inspectStoredWorkflowGraph is read-only and reads no clock");
+};
+
 export function inspectStoredWorkflowGraph(instances: WorkflowInstances, instanceId: string, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles): GraphReconciliation {
-  return inspectGraph(new WorkflowInstanceStore(instances), instanceId, specCache, files);
+  return inspectGraph(new WorkflowInstanceStore(instances, INSPECTION_READS_NO_CLOCK), instanceId, specCache, files);
 }
 
 function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, files: WorkflowReconciliationFiles, fresh = false): ReturnType<typeof compare> {
@@ -241,7 +247,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
 
 export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: WorkflowInstanceStore, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string; identityProvenance?: IdentityProvenance | null;
-}, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles): GraphRevision {
+}, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles, now: () => Date): GraphRevision {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
     fail("Revision needs the inspected version/digest, stable operation key, actor and decision. Run rig workflow revise <instance>.");
@@ -270,7 +276,7 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
     previousDigest: instance.compiledInputDigest, previousVersion: instance.workflowVersion,
     previousSources: binding["sources"], previousGraphSource: binding["graphSource"],
     compiledInputDigest: compilation.compiledInputDigest, workflowVersion: workflowSpec.version,
-    actorSession: input.actorSession, ...(input.identityProvenance != null ? { provenance: input.identityProvenance } : {}), reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
+    actorSession: input.actorSession, ...(input.identityProvenance != null ? { provenance: input.identityProvenance } : {}), reason: input.reason, at: now().toISOString(), sourceOnly: view.status === "source-only",
     preservedFrontier: instance.currentFrontier, changes: view.changes };
   const missionSource = compilation.sources.find(s => s.kind === "mission");
   if (!missionSource) {

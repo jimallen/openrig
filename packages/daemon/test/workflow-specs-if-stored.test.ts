@@ -30,13 +30,13 @@ describe("SqliteWorkflowSpecs.findByNameVersionIfStored", () => {
 // workspaces-b5qy (unit B): the execution view reads the stored spec text only to display it.
 describe("WorkflowSpecCache.storedSpecJson", () => {
   it("answers null when the store has no workflow_specs table", () => {
-    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(new Database(":memory:")), nodeLifecycleFiles);
+    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(new Database(":memory:")), nodeLifecycleFiles, () => new Date());
     expect(cache.storedSpecJson("a", "1")).toBeNull();
   });
 
   it("still throws when the table exists but cannot be read, so the caller can name it", () => {
     const db = new Database(":memory:");
     db.exec("CREATE TABLE workflow_specs (name TEXT)");
-    expect(() => new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles).storedSpecJson("a", "1")).toThrow(/no such column/);
+    expect(() => new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()).storedSpecJson("a", "1")).toThrow(/no such column/);
   });
 });

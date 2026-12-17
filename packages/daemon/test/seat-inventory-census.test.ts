@@ -292,14 +292,14 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
 
   it("WorkflowRuntime refuses an inventory on another connection than its db (role resolution runs inside its transaction)", () => {
     const { a, b, deps } = workflowParts();
-    expect(() => composeWorkflowRuntime({ ...deps, inventory: inventoryOver(b) })).toThrow(/WorkflowRuntime: inventory must read the same database connection as db/);
-    expect(() => composeWorkflowRuntime({ ...deps, inventory: inventoryOver(a) })).not.toThrow();
+    expect(() => composeWorkflowRuntime({ now: () => new Date(), ...deps, inventory: inventoryOver(b) })).toThrow(/WorkflowRuntime: inventory must read the same database connection as db/);
+    expect(() => composeWorkflowRuntime({ now: () => new Date(), ...deps, inventory: inventoryOver(a) })).not.toThrow();
   });
 
   it("WorkflowProjector refuses an inventory on another connection than its db, where it is composed (workspaces-fs3h)", () => {
     const { a, b, bus, queueRepo, deps } = workflowParts();
-    const runtime = composeWorkflowRuntime({ ...deps, inventory: inventoryOver(a) });
-    const build = (inventory: ReturnType<typeof inventoryOver>) => composeWorkflowProjector(a, new SqliteWorkflowRigDirectory(a), new SqliteSessionNameLookup(a), inventory, bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY);
+    const runtime = composeWorkflowRuntime({ now: () => new Date(), ...deps, inventory: inventoryOver(a) });
+    const build = (inventory: ReturnType<typeof inventoryOver>) => composeWorkflowProjector(a, new SqliteWorkflowRigDirectory(a), new SqliteSessionNameLookup(a), inventory, bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, () => new Date(), UNAVAILABLE_WORKSPACE_REPOSITORY);
     expect(() => build(inventoryOver(b))).toThrow(/WorkflowProjector: inventory must read the same database connection as db/);
     expect(() => build(inventoryOver(a))).not.toThrow();
   });

@@ -75,7 +75,7 @@ function setupLifecycleWorld() {
   const queue = composeQueueRepository(db, bus, { validateRig: () => true });
   const jobs = new SqliteWatchdogJobs(db);
   queue.attachWatchdogJobsRepository(jobs);
-  const runtime = composeWorkflowRuntime({
+  const runtime = composeWorkflowRuntime({ now: () => new Date(),
     ...workflowStores(db),
     hostRegistryPath: testHostRegistryPath,
     credentialFiles: NO_CREDENTIAL_FILES,
@@ -112,7 +112,7 @@ function setupLifecycleWorld() {
         queueWakes: sqliteQueuePorts(db).wakes,
         queueTransitions: sqliteQueuePorts(db).transitions,
         workflowInstances: new SqliteWorkflowInstances(db),
-        specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+        specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
         slicesRoot: () => join(root, "missions"),
         rigsRoot: testSharedDocsRigsRoot,
       },

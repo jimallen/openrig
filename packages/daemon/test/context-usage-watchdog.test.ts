@@ -107,7 +107,7 @@ describe("context-usage-threshold watchdog", () => {
   });
 
   function engine() {
-    return new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
+    return new WatchdogPolicyEngine({ now: () => new Date(), seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
@@ -330,7 +330,7 @@ describe("context-usage-threshold watchdog", () => {
       watchedFilePath: transcript,
       thresholdBytes: 8,
     });
-    const retryEngine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
+    const retryEngine = new WatchdogPolicyEngine({ now: () => new Date(), seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
@@ -403,7 +403,7 @@ describe("context-usage-threshold watchdog", () => {
       thresholdBytes: 8,
     });
     const createdIds: Awaited<ReturnType<typeof createContinuityCutoverBaton>>["qitemId"][] = [];
-    const extEngine = new WatchdogPolicyEngine({
+    const extEngine = new WatchdogPolicyEngine({ now: () => new Date(),
       seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)),
       policySources: nodePolicySources,
       jobsRepo: repo,

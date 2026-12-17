@@ -200,8 +200,8 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
     const bus = new EventBus(new SqliteRigEventLog(a));
     const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { ...workflowStores(a), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo };
-    expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
-    expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
+    expect(() => composeWorkflowRuntime({ now: () => new Date(), ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
+    expect(() => composeWorkflowRuntime({ now: () => new Date(), ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
     a.close(); b.close();
   });
 

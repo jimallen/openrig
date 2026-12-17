@@ -64,7 +64,7 @@ describe("built-in workflow spec loader", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date());
     cleanupRoot = mkdtempSync(join(tmpdir(), "starter-loader-"));
     builtinDir = join(cleanupRoot, "workflow-specs");
     mkdirSync(builtinDir, { recursive: true });

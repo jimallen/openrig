@@ -80,7 +80,7 @@ function makeHarness(opts: {
   }
   const edgGraphStore = rawGraphStore;
   const workflowStepTrails = new SqliteWorkflowStepTrails(db);
-  const service = composeEdgContinuationService({
+  const service = composeEdgContinuationService({ now: () => instantOf(new Date()),
     db,
     queueRepo,
     edgGraphStore,
@@ -584,7 +584,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
         throw new Error("should not be called");
       },
     });
-    const svc = new EdgContinuationService({ committer: mockCommitter, mintGraphId: () => "g-test" });
+    const svc = new EdgContinuationService({ now: () => instantOf(new Date()), committer: mockCommitter, mintGraphId: () => "g-test" });
     expect(() => svc.handoffWithContinuation({
       qitemId: mintQitemId("qitem-src"),
       fromSession: "cos@openrig",

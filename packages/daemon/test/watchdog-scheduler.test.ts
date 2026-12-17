@@ -39,7 +39,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
   afterEach(() => db.close());
 
   function makeEngine() {
-    return new WatchdogPolicyEngine({
+    return new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
@@ -57,7 +57,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const damaged = jobsRepo.getByIdOrThrow(job.jobId);
     expect(isDue(damaged, Date.now() + 86_400_000)).toBe(false);
     let policyEvaluated = false;
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
@@ -185,7 +185,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     jobsRepo.recordEvaluation(j2.jobId, new Date(Date.now() - 60_000).toISOString(), true);
 
     const engine = makeEngine();
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine });
     await sched.runTickNow();
     expect(deliveries).toEqual([{ targetSession: "b@rig", message: "m2" }]);
   });
@@ -201,7 +201,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     // Seed a past evaluation: fresh registrations wait their first interval (#801).
     jobsRepo.recordEvaluation(job.jobId, new Date(Date.now() - 5_000).toISOString(), true);
     const engine = makeEngine();
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine });
     await sched.runTickNow();
     expect(deliveries.length).toBe(1);
     // Re-mark as if evaluation was 5s ago to make the next tick due again.
@@ -223,7 +223,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     jobsRepo.recordEvaluation(job.jobId, new Date(Date.now() - 60_000).toISOString(), true);
     jobsRepo.stop(job.jobId);
     const engine = makeEngine();
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine });
     await sched.runTickNow();
     expect(deliveries).toEqual([]);
   });
@@ -244,7 +244,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     db.prepare("UPDATE watchdog_jobs SET registered_at = ? WHERE job_id = ?").run("2000-01-02T00:00:00.000Z", second.jobId);
     jobsRepo.recordEvaluation(first.jobId, due, true);
     jobsRepo.recordEvaluation(second.jobId, due, true);
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
@@ -255,7 +255,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       },
     });
     const evaluated = vi.spyOn(engine, "evaluate");
-    await new WatchdogScheduler({ jobsRepo, policyEngine: engine }).runTickNow();
+    await new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine }).runTickNow();
     expect(deliveries.map((entry) => entry.targetSession)).toEqual(["first@rig"]);
     expect(evaluated.mock.calls.map(([candidate]) => candidate.jobId)).toEqual([first.jobId]);
     expect(jobsRepo.getByIdOrThrow(second.jobId).state).toBe("stopped");
@@ -268,7 +268,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       targetSession: "stopped@rig", intervalSeconds: 30, registeredBySession: "ops@kernel",
     });
     jobsRepo.recordEvaluation(job.jobId, new Date(Date.now() - 60_000).toISOString(), true);
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       additionalPolicies: [{
@@ -280,7 +280,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       }],
       deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
     });
-    await new WatchdogScheduler({ jobsRepo, policyEngine: engine }).runTickNow();
+    await new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine }).runTickNow();
     expect(deliveries).toEqual([]);
     expect(jobsRepo.getByIdOrThrow(job.jobId).state).toBe("stopped");
   });
@@ -288,7 +288,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
   it("does not deliver if the stored scan cadence becomes invalid during evaluation", async () => {
     const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "context:\n  target:\n    session: a@rig\n  message: x\n",
       targetSession: "a@rig", intervalSeconds: 30, scanIntervalSeconds: 30, registeredBySession: "ops@kernel" });
-    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       additionalPolicies: [{ name: "periodic-reminder", evaluate: () => {
         db.prepare("UPDATE watchdog_jobs SET scan_interval_seconds = ? WHERE job_id = ?").run(1.5, job.jobId);
@@ -312,7 +312,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       listTransitions: () => [stubOf<ReturnType<QueueRepository["listTransitions"]>[number]>({ transitionNote: "slack-owner-notification-posted notification_key=key-1" })],
       update: vi.fn(),
     });
-    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       additionalPolicies: [makeDeliveryDeferralPolicy({ jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
       deliver: () => Promise.resolve({ status: "ok" }),
@@ -329,7 +329,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const events: string[] = [];
     bus.subscribe((event) => events.push(event.type));
     const queueRepo = stubOf<QueueRepository>({});
-    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       additionalPolicies: [makeDeliveryDeferralPolicy({ jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
       deliver: () => Promise.resolve({ status: "ok" }),
@@ -345,7 +345,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "context: {}", targetSession: "target@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" });
     const events: string[] = [];
     bus.subscribe((event) => events.push(event.type));
-    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(), jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       additionalPolicies: [{ name: "periodic-reminder", evaluate: () => {
         if (transition === "stop") jobsRepo.stop(job.jobId, "external stop");
@@ -389,7 +389,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     jobsRepo.recordEvaluation(job.jobId, new Date(Date.now() - 60_000).toISOString(), true);
     jobsRepo.markTerminal(job.jobId, "done");
     const engine = makeEngine();
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine });
     await sched.runTickNow();
     expect(deliveries).toEqual([]);
   });
@@ -416,7 +416,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     jobsRepo.recordEvaluation(ok.jobId, new Date(Date.now() - 60_000).toISOString(), true);
     const engine = makeEngine();
     const errors: unknown[] = [];
-    const sched = new WatchdogScheduler({
+    const sched = new WatchdogScheduler({ now: () => new Date(),
       jobsRepo,
       policyEngine: engine,
       onTickError: (err) => errors.push(err),
@@ -431,7 +431,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
 
   it("start + stop are idempotent and do not throw", async () => {
     const engine = makeEngine();
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine, tickIntervalMs: 60_000 });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine, tickIntervalMs: 60_000 });
     sched.start();
     sched.start();
     expect(sched.isRunning()).toBe(true);
@@ -492,7 +492,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     });
     const fortyFiveSecondsAgo = new Date(Date.now() - 45_000).toISOString();
     jobsRepo.recordEvaluation(job.jobId, fortyFiveSecondsAgo, true);
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
@@ -502,7 +502,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
         return Promise.resolve({ status: "ok" });
       },
     });
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine });
     const historyCountBefore = log.countForJob(job.jobId);
     await sched.runTickNow();
     expect(policyCalled).toBe(0);
@@ -524,7 +524,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     });
     const fortyFiveSecondsAgo = new Date(Date.now() - 45_000).toISOString();
     jobsRepo.recordEvaluation(job.jobId, fortyFiveSecondsAgo, true);
-    const engine = new WatchdogPolicyEngine({
+    const engine = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo,
       historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
@@ -534,7 +534,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
         return Promise.resolve({ status: "ok" });
       },
     });
-    const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
+    const sched = new WatchdogScheduler({ now: () => new Date(), jobsRepo, policyEngine: engine });
     await sched.runTickNow();
     expect(policyCalled).toBe(1);
     expect(deliveries).toEqual([{ targetSession: "counted@rig", message: "counted" }]);
@@ -556,7 +556,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     // sharing the same DB handle. Phase A/B pattern; SQLite is canonical.
     const repo2 = new WatchdogJobsRepository(db);
     const log2 = new WatchdogHistoryLog(db);
-    const engine2 = new WatchdogPolicyEngine({
+    const engine2 = new WatchdogPolicyEngine({ now: () => new Date(),
       jobsRepo: repo2,
       historyLog: log2,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo2, historyLog: log2, eventBus: bus }),
@@ -565,7 +565,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
         return Promise.resolve({ status: "ok" });
       },
     });
-    const sched2 = new WatchdogScheduler({ jobsRepo: repo2, policyEngine: engine2 });
+    const sched2 = new WatchdogScheduler({ now: () => new Date(), jobsRepo: repo2, policyEngine: engine2 });
     await sched2.runTickNow();
     expect(deliveries).toEqual([{ targetSession: "persist@rig", message: "persisted" }]);
   });

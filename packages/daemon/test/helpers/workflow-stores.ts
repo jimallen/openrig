@@ -13,7 +13,7 @@ export function workflowStores(db: Database.Database): { workflowInstances: Sqli
 
 /** The domain store class over a connection's SQLite store (what tests used to build as `new WorkflowInstanceStore(db, now)`). */
 export function instanceStoreOf(db: Database.Database, now?: () => Date): WorkflowInstanceStore {
-  return new WorkflowInstanceStore(new SqliteWorkflowInstances(db), now);
+  return new WorkflowInstanceStore(new SqliteWorkflowInstances(db), now ?? (() => new Date()));
 }
 
 export function trailLogOf(db: Database.Database): WorkflowStepTrailLog {

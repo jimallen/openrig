@@ -420,7 +420,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
           queueWakes: ports.wakes,
           watchdogJobs: stubOf<Parameters<typeof buildExecutionView>[0]["watchdogJobs"]>({ scheduleOf: () => null }),
           sessions: new SqliteExecutionViewSessions(db),
-          specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+          specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
           workflowInstances: new SqliteWorkflowInstances(db),
           files: nodeExecutionViewFiles,
           slicesRoot: () => missionsRoot,

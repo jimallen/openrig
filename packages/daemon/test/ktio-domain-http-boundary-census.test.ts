@@ -322,7 +322,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     });
     const startupReadPorts = testSeatStartupPorts(db).startupStore;
     const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, h.eventBus, h.queueRepo));
-    const workflowRuntime = composeWorkflowRuntime({
+    const workflowRuntime = composeWorkflowRuntime({ now: () => new Date(),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -371,7 +371,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer: sliceIndexer,
-      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
+      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date()),
     });
     const reviewGatherer = new ReviewGatherer({
       files: nodeReviewFiles,

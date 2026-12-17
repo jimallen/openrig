@@ -546,7 +546,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     }
 
     // Simulate restart: construct a brand-new CrossHostContinuationObserver over the same DB/service
-    const restartedObserver = new CrossHostContinuationObserver({
+    const restartedObserver = new CrossHostContinuationObserver({ now: () => instantOf(new Date()),
       continuationService: hStorm.service,
       remoteClient: slowClient,
       hostRegistry: okRegistry(FAR_HOST_A, FAR_HOST_B),

@@ -2741,7 +2741,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         }
       },
     });
-    workflowRuntime = composeWorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
+    workflowRuntime = composeWorkflowRuntime({ now: () => new Date(), workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
       credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment),
       guidanceLibrary: contextPackLibrary,
       // The process environment, read once here and handed to the workflow domain (workspaces-egy6.13).
@@ -2773,7 +2773,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       guardedExecProvenance,
     });
     const wiredWorkflowRuntime = workflowRuntime;
-    const edgWorkflowExecutor = new EdgWorkflowExecutor({
+    const edgWorkflowExecutor = new EdgWorkflowExecutor({ now: () => systemClock.now(),
       specCache: wiredWorkflowRuntime.specCache,
       specFiles: nodeLifecycleFiles,
       provenanceReader: guardedExecProvenance,
@@ -2803,6 +2803,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const edgRemoteClient = nodeRemoteDaemonClient();
     const edgHostRegistry = () => loadHostRegistry(nodeCredentialFileReader, hostRegistryPath(hostEnvironment));
     const edgContinuationService = composeEdgContinuationService({
+      now: () => systemClock.now(),
       db,
       queueRepo: queueRepoForWorkflow,
       edgGraphStore,
@@ -2814,7 +2815,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       hostRegistry: edgHostRegistry,
     });
     deps.edgContinuationService = edgContinuationService;
-    deps.edgCrossHostContinuationObserver = new CrossHostContinuationObserver({
+    deps.edgCrossHostContinuationObserver = new CrossHostContinuationObserver({ now: () => systemClock.now(),
       continuationService: edgContinuationService,
       remoteClient: edgRemoteClient,
       hostRegistry: edgHostRegistry,
@@ -3030,7 +3031,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       queueItems: queuePorts.items,
       queueWakes: queuePorts.wakes,
       queueTransitions: queuePorts.transitions,
-      specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs, nodeLifecycleFiles),
+      specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs, nodeLifecycleFiles, () => new Date()),
       workflowInstances: workflowInstancesStore,
       slicesRoot: () => slicesRoot || null,
       // S19's locked one-oracle contract: the ARBITRATED seat-keyed read every
@@ -3398,7 +3399,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       historyLog: watchdogHistoryLogInstance,
       eventBus,
     });
-    const watchdogPolicyEngine = new WatchdogPolicyEngine({
+    const watchdogPolicyEngine = new WatchdogPolicyEngine({ now: () => new Date(),
       seatTranscripts: new SqliteSeatReader(db, sessionRecords),
       policySources: { artifactPools: createNodeArtifactPoolSource(), watchedFileMeter: createNodeWatchedFileMeter() },
       jobsRepo: watchdogJobsRepoInstance,
@@ -3584,7 +3585,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // so stopped, empty, archived, and deleted rigs are never polled every 120 s.
     const parkedOwnerRigSource = new SqliteParkedOwnerRigSource(db);
     const reconcileParkedOwner = () => reconcileParkedOwnerJobs(watchdogJobsRepoInstance, parkedOwnerRigSource);
-    const watchdogScheduler = new WatchdogScheduler({
+    const watchdogScheduler = new WatchdogScheduler({ now: () => new Date(),
       jobsRepo: watchdogJobsRepoInstance,
       policyEngine: watchdogPolicyEngine,
       beforeTick: () => {
@@ -3736,7 +3737,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (workflowRuntime && queueRepoForWorkflow) {
       try {
         const { runWorkflowBootSweep } = await import("./domain/workflow/workflow-boot-sweep.js");
-        await runWorkflowBootSweep({
+        await runWorkflowBootSweep({ now: () => new Date(),
           instanceStore: workflowRuntime.instanceStore,
           queueRepo: queueRepoForWorkflow,
           watchdogJobsRepo: watchdogJobsRepoInstance,

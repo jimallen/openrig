@@ -603,7 +603,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const { c1, c2, seat, nodeId } = openSeededWalDb();
     const seedQ = makeQueueWithOutbox(c1).queueRepo;
     const cur = await seedQ.create({ sourceSession: "lead@r1", destinationSession: seat, body: "step 1", nudge: false });
-    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1)).create({
+    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1), () => new Date()).create({
       workflowName: "wf-lin",
       workflowVersion: "1.0.0",
       currentStepId: "s1",
@@ -616,7 +616,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const committer = new SqliteWorkflowProjectionCommitter(
       proxied,
       queueRepo,
-      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied)),
+      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied), () => new Date()),
       new WorkflowStepTrailLog(new SqliteWorkflowStepTrails(proxied)),
     );
     const nextId = mintQitemId("qitem-gukv1-w2-next");
@@ -681,7 +681,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const { c1, c2, seat, nodeId } = openSeededWalDb();
     const seedQ = makeQueueWithOutbox(c1).queueRepo;
     const cur = await seedQ.create({ sourceSession: "lead@r1", destinationSession: seat, body: "dag step 1", nudge: false });
-    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1)).create({
+    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1), () => new Date()).create({
       workflowName: "wf-dag",
       workflowVersion: "1.0.0",
       currentStepId: "s1",
@@ -694,7 +694,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const committer = new SqliteWorkflowProjectionCommitter(
       proxied,
       queueRepo,
-      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied)),
+      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied), () => new Date()),
       new WorkflowStepTrailLog(new SqliteWorkflowStepTrails(proxied)),
     );
     const nextId = mintQitemId("qitem-gukv1-w3-next");
@@ -762,7 +762,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const { c1, c2, seat, nodeId } = openSeededWalDb();
     const seedQ = makeQueueWithOutbox(c1).queueRepo;
     const cur = await seedQ.create({ sourceSession: "lead@r1", destinationSession: seat, body: "entry", nudge: false });
-    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1)).create({
+    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1), () => new Date()).create({
       workflowName: "wf-res",
       workflowVersion: "1.0.0",
       currentStepId: "s1",
@@ -775,7 +775,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const committer = new SqliteWorkflowRuntimeCommitter(
       proxied,
       queueRepo,
-      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied)),
+      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied), () => new Date()),
       new WorkflowStepTrailLog(new SqliteWorkflowStepTrails(proxied)),
     );
     const redriveId = mintQitemId("qitem-gukv1-w4-redrive");
@@ -821,7 +821,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const { c1, c2, seat, nodeId } = openSeededWalDb();
     const seedQ = makeQueueWithOutbox(c1).queueRepo;
     const cur = await seedQ.create({ sourceSession: "lead@r1", destinationSession: seat, body: "route-src", nudge: false });
-    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1)).create({
+    const seedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(c1), () => new Date()).create({
       workflowName: "wf-route",
       workflowVersion: "1.0.0",
       currentStepId: "s1",
@@ -834,7 +834,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
     const committer = new SqliteWorkflowRuntimeCommitter(
       proxied,
       queueRepo,
-      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied)),
+      new WorkflowInstanceStore(new SqliteWorkflowInstances(proxied), () => new Date()),
       new WorkflowStepTrailLog(new SqliteWorkflowStepTrails(proxied)),
     );
     const routedId = mintQitemId("qitem-gukv1-w5-routed");

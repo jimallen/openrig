@@ -595,13 +595,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         credentialFiles: NO_CREDENTIAL_FILES,
         hostRegistryPath: testHostRegistryPath,
       };
-      expect(() => composeWorkflowRuntime({ ...baseRuntime, workflowSpecs: unknownSpecs })).toThrow(
+      expect(() => composeWorkflowRuntime({ now: () => new Date(), ...baseRuntime, workflowSpecs: unknownSpecs })).toThrow(
         "WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)",
       );
-      expect(() => composeWorkflowRuntime({ ...baseRuntime, workflowInstances: unknownInstances })).toThrow(
+      expect(() => composeWorkflowRuntime({ now: () => new Date(), ...baseRuntime, workflowInstances: unknownInstances })).toThrow(
         "WorkflowRuntime: workflowInstances must be the store of the runtime's own connection (it runs the instance writes inside its transaction on that connection)",
       );
-      expect(() => composeWorkflowRuntime({ ...baseRuntime, workflowStepTrails: unknownTrails })).toThrow(
+      expect(() => composeWorkflowRuntime({ now: () => new Date(), ...baseRuntime, workflowStepTrails: unknownTrails })).toThrow(
         "WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)",
       );
     } finally {
@@ -1285,10 +1285,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         credentialFiles: NO_CREDENTIAL_FILES,
         hostRegistryPath: testHostRegistryPath,
       };
-      expect(() => composeWorkflowRuntime({ ...baseWorkflowDeps, inventory: unknownInventory })).toThrow(
+      expect(() => composeWorkflowRuntime({ now: () => new Date(), ...baseWorkflowDeps, inventory: unknownInventory })).toThrow(
         "WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)",
       );
-      expect(() => composeWorkflowRuntime({ ...baseWorkflowDeps, inventory: unknownServiceInventory })).toThrow(
+      expect(() => composeWorkflowRuntime({ now: () => new Date(), ...baseWorkflowDeps, inventory: unknownServiceInventory })).toThrow(
         "WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)",
       );
 

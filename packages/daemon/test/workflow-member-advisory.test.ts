@@ -313,7 +313,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     seedSeat(buildRigId, "acme-build", "dev", "cold1", { sessionStatus: null });
     seedSeat(buildRigId, "acme-build", "ops", "term1", { runtime: "terminal" });
     tmp = mkdtempSync(join(tmpdir(), "wf-fac3-advisory-"));
-    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {
@@ -541,7 +541,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
     const minimalBus = new EventBus(new SqliteRigEventLog(minimalDb));
     const minimalRepo = composeQueueRepository(minimalDb, minimalBus, { validateRig: () => true });
-    const minimalRuntime = composeWorkflowRuntime({ ...workflowStores(minimalDb), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
+    const minimalRuntime = composeWorkflowRuntime({ now: () => new Date(), ...workflowStores(minimalDb), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that
     // makes this regression meaningful — if it ever stops throwing, the
     // test still passes but the precondition assert documents the seam).

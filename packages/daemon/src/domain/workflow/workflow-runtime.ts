@@ -138,7 +138,7 @@ export interface WorkflowRuntimeDeps {
   inventory: SeatInventory;
   eventBus: EventBus;
   queueRepo: QueueRepository;
-  now?: (() => Date) | undefined;
+  now: () => Date;
   /**
    * OPR.0.4.6.WF1 FR-3: when supplied, instantiate + handoff
    * projections auto-arm the per-instance workflow-keepalive watchdog
@@ -264,7 +264,7 @@ export class WorkflowRuntime {
     this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
@@ -324,7 +324,7 @@ export class WorkflowRuntime {
 
   inspectGraph(instanceId: string): GraphReconciliation { return inspectGraph(this.instanceStore, instanceId, this.specCache, this.lifecycleFiles); }
   recoverOperation(key: string): GraphOperation | null { return recoverGraphOperation(this.instanceStore, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[2]): GraphRevision { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[2]): GraphRevision { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles, this.now); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey, files: this.lifecycleFiles });

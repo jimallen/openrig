@@ -152,7 +152,7 @@ export function attentionRoutes(): Hono {
       const ids = board.recentBoundWorkflowIds();
       const workflowInstances = c.get("workflowInstances"), workflowStepTrails = c.get("workflowStepTrails");
       if (!workflowInstances || !workflowStepTrails) throw new Error("Workflow stores unavailable");
-      const instances = new WorkflowInstanceStore(workflowInstances), trails = new WorkflowStepTrailLog(workflowStepTrails);
+      const instances = new WorkflowInstanceStore(workflowInstances, () => new Date()), trails = new WorkflowStepTrailLog(workflowStepTrails);
       result.sources.push({ source: "mission outcomes", state: ids.length > 200 ? "partial" : "available", detail: "At most 200 manifest-bound workflows; attributed terminal receipts, with current workflow state. Unbound historical workflows are excluded." });
       for (const id of ids.slice(0, 200)) {
         const instance = instances.getByIdOrThrow(id);
