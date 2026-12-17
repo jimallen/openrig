@@ -45,6 +45,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 const TOKEN = "beff7fef-973b-45de-9f53-19ad87d0fb16";
 const VALID_JSONL = `${JSON.stringify({ type: "user", sessionId: TOKEN, message: { role: "user", content: "hi" } })}\n${JSON.stringify({ type: "assistant", sessionId: TOKEN, message: { role: "assistant", model: "claude-sonnet-5-5", content: [{ type: "text", text: "ok" }] } })}\n`;
@@ -197,7 +198,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
     expect(updated.resumeToken).toBe(TOKEN);
     expect(updated.resumeLastProbeStatus).toBe("resumable");
     expect(updated.resumeLastVerified).not.toBeNull();
-    const snap = must(snapshotRepo.getSnapshot(must(result.snapshotId)));
+    const snap = usableSnapshot(snapshotRepo.getSnapshot(must(result.snapshotId)));
     const snapSession = must(snap.data.sessions.find((s) => s.id === session.id));
     expect(snapSession.resumeLastProbeStatus).toBe("resumable");
   });
