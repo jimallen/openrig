@@ -16,14 +16,18 @@ import type { MonotonicClock } from "../monotonic-clock.js";
 // hosts. Map is per-process.
 
 export interface CachedCapture<T> {
-  payload: T;
-  capturedAt: number; // monotonic ms
+  readonly payload: T;
+}
+
+interface CacheEntry<T> {
+  readonly payload: T;
+  readonly capturedAtMs: number; // private monotonic ms — never exposed
 }
 
 export class PreviewRateLimiter<T> {
   private readonly windowMs: number;
   private readonly clock: MonotonicClock;
-  private readonly cache: Map<string, CachedCapture<T>> = new Map();
+  private readonly cache: Map<string, CacheEntry<T>> = new Map();
 
   constructor(
     windowMs: number,
@@ -41,14 +45,13 @@ export class PreviewRateLimiter<T> {
   get(sessionName: string): CachedCapture<T> | null {
     const cached = this.cache.get(sessionName);
     if (!cached) return null;
-    if (this.clock.nowMs() - cached.capturedAt > this.windowMs) return null;
-    return cached;
+    if (this.clock.nowMs() - cached.capturedAtMs > this.windowMs) return null;
+    return { payload: cached.payload };
   }
 
   set(sessionName: string, payload: T): CachedCapture<T> {
-    const entry: CachedCapture<T> = { payload, capturedAt: this.clock.nowMs() };
-    this.cache.set(sessionName, entry);
-    return entry;
+    this.cache.set(sessionName, { payload, capturedAtMs: this.clock.nowMs() });
+    return { payload };
   }
 
   /** Clear cache entry for a session (e.g., on session teardown). */
