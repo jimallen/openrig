@@ -39,7 +39,7 @@ function memFs() {
     writeFileSync: (p: string, d: string) => { files.set(p, d); },
     appendFileSync: (p: string, d: string) => { files.set(p, (files.get(p) ?? "") + d); },
     rename: (a: string, b: string) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 const clock = () => new Date("2026-08-30T01:40:00Z");
@@ -73,7 +73,7 @@ function harness(opts?: {
     token: "xox" + "b-test-token",
     mediaDir: MEDIA_DIR,
     transport,
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     writeFile: (p: string, bytes: Uint8Array) => { media.set(p, bytes); },
     log: (m: string) => logs.push(m),
   });
@@ -103,7 +103,7 @@ function harness(opts?: {
  *  route. Row pins ride THIS path so an admission regression can never hide
  *  behind a direct route() call. */
 async function deliver(h: ReturnType<typeof harness>, ev: SlackEvent): Promise<void> {
-  await handleEnvelope({ envelope_id: "env-1", type: "events_api", payload: { event: ev } }, () => {}, h.router);
+  await handleEnvelope({ envelope_id: "env-1", type: "events_api", payload: { event: ev } }, () => { return; }, h.router);
 }
 
 const F_IMG = { id: "F1", name: "whiteboard sketch.png", mimetype: "image/png", url_private: "https://files.slack.com/files-pri/T1-F1/sketch.png" };
@@ -170,7 +170,7 @@ describe("inbound files: the row carries our local copy, never Slack's URL", () 
         transport,
         mkdirp: nodeSlackInboundFiles.mkdirp,
         writeFile: nodeSlackInboundFiles.writeFile,
-        log: () => {},
+        log: () => { return; },
       });
       const result = await filePort.transfer([F_IMG], "500.1", "C1");
       expect(result.failed).toEqual([]);
@@ -262,7 +262,7 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     const url = "https://files.slack.com/files-pri/T1-FX/photo.png";
     const { transport } = stubFetch({ [url]: PNG_BYTES });
     const writes: string[] = [];
-    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => {}, writeFile: (p) => { writes.push(p); } });
+    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => { return; }, writeFile: (p) => { writes.push(p); } });
     const result = await port.transfer([{ name: "../../bad name.png", url_private: url }], "../5?0");
     expect(result.failed).toEqual([]);
     expect(writes).toHaveLength(1);
@@ -274,7 +274,7 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     const url = "https://files.slack.com/files-pri/T1-FX/photo.png";
     const { transport } = stubFetch({ [url]: PNG_BYTES });
     const writes: string[] = [];
-    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => {}, writeFile: (p) => { writes.push(p); } });
+    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => { return; }, writeFile: (p) => { writes.push(p); } });
     const actualResolve = path.resolve.bind(path);
     const resolve = vi.spyOn(path, "resolve").mockImplementation((...parts) => parts[0] === MEDIA_DIR ? actualResolve(...parts) : "/outside/photo.png");
     try {
@@ -287,7 +287,7 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
   it("reports the local host-guard refusal before invoking the download", async () => {
     const evil = "https://evilslack.com/files-pri/T1-FX/steal.png";
     const { transport, seenAuth } = stubFetch({ [evil]: PNG_BYTES });
-    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => {}, writeFile: () => {} });
+    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => { return; }, writeFile: () => { return; } });
     const result = await port.transfer([{ name: "steal.png", url_private: evil }], "500.1");
     expect(result.failed).toEqual([{ name: "steal.png", error: "missing or non-Slack url_private" }]);
     expect(seenAuth).toHaveLength(0);

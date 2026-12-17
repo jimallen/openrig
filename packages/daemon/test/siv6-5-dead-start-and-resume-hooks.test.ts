@@ -141,7 +141,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     const adapter = new CodexRuntimeAdapter({
       tmux,
       fsOps: STUB_CODEX_FS,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     const res = await adapter.verifyResumeInPane(
       mintSessionName("build-impl@openrig"),
@@ -178,7 +178,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
   it("Defect A1c: legacy CodexResumeAdapter.resume fails fast on an ended hc terminal even if finished screen shows Codex TUI", async () => {
     const tmux = fakeEndedHcTmux(CODEX_TUI_BANNER);
     const adapter = new CodexResumeAdapter(tmux, {
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       pollMs: 1,
       maxWaitMs: 5,
       detectVersion: () => Promise.resolve({ kind: "ok", version: "0.166.0" }),
@@ -213,7 +213,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
 
     // Fake hc terminal: finished ("absent") at checkReady with generic exit output (no auth banner)!
     const tmux = fakeEndedHcTmux("codex: exited immediately (code 1)\n");
-    const codexAdapter = new CodexRuntimeAdapter({ tmux, fsOps: STUB_CODEX_FS, sleep: async () => {} });
+    const codexAdapter = new CodexRuntimeAdapter({ tmux, fsOps: STUB_CODEX_FS, sleep: async () => { await Promise.resolve(); } });
     const fakeExitingAdapter = stubOf<RuntimeAdapter>({
       runtime: "codex",
       project: vi.fn().mockResolvedValue({ projected: [], warnings: [], failed: [] }),
@@ -236,7 +236,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       host: fixedHostEnvironment(),
       readFile: () => "",
       guardedRead: nodeGuardedReadOps,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const started = Date.now();
@@ -318,7 +318,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       host: fixedHostEnvironment(),
       readFile: () => "",
       guardedRead: nodeGuardedReadOps,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const res = await orchestrator.startNode({
@@ -400,7 +400,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       host: fixedHostEnvironment(),
       readFile: () => "role text",
       guardedRead: nodeGuardedReadOps,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const res = await orchestrator.startNode({
@@ -552,7 +552,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       host: fixedHostEnvironment(),
       readFile: () => "",
       guardedRead: nodeGuardedReadOps,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       activityStore,
     });
 
@@ -806,7 +806,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
         }
         return Promise.resolve(respawned ? [bg, newProc] : [bg]);
       }),
-      timing: { pollMs: 1, timeoutMs: 5, sleep: async () => {} },
+      timing: { pollMs: 1, timeoutMs: 5, sleep: async () => { await Promise.resolve(); } },
       activityStore,
     });
 
@@ -905,7 +905,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       listProcesses: vi.fn().mockImplementation(() => Promise.resolve(!stoppedOld
         ? [bg, { pid: 100, ppid: 1, pgid: 100, tpgid: 100, executableName: "sh", command: "/bin/sh /tmp/openrig-tmux-send-2-00000000-0000-4000-8000-000000000002.txt", startedAt: "Mon Dec 15 11:00:00 2026" }, oldProc]
         : [bg])),
-      timing: { pollMs: 1, timeoutMs: 5, sleep: async () => {} },
+      timing: { pollMs: 1, timeoutMs: 5, sleep: async () => { await Promise.resolve(); } },
     });
 
     const target: InPlaceRestartTarget = {
@@ -1046,7 +1046,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
           }
           return Promise.resolve(respawned ? [bg, newProc] : [bg]);
         }),
-        timing: { pollMs: 1, timeoutMs: 5, sleep: async () => {} },
+        timing: { pollMs: 1, timeoutMs: 5, sleep: async () => { await Promise.resolve(); } },
         activityStore,
       });
 
@@ -1147,7 +1147,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       host: fixedHostEnvironment(),
       readFile: () => "",
       guardedRead: nodeGuardedReadOps,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       activityStore,
     });
 
@@ -1272,8 +1272,8 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       restoreFiles: {
         exists: () => false,
         readFile: () => "",
-        writeFile: () => {},
-        mkdirp: () => {},
+        writeFile: () => { return; },
+        mkdirp: () => { return; },
         guardedRead: nodeGuardedReadOps,
         hygieneFiles: nodeGeneratedFileHygieneFiles,
       },

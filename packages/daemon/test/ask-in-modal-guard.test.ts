@@ -411,7 +411,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
   for (const [label, extra, expected] of CASES) for (const kind of KINDS) {
     it(`classic ${kind} / ${label}`, async () => {
       const tmux = tmuxMock();
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]) });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]) });
       const result = await adapter.launchHarness(binding(extra), opts(kind));
       expect(result.ok, JSON.stringify(result)).toBe(true);
       const sent = (Reflect.get(tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls[0]?.[1]
@@ -421,8 +421,8 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
     it(`managed ${kind} / ${label}`, async () => {
       const tmux = tmuxMock();
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve({ configDir: "/inert", executable: "claude", assertCurrent: () => {}, command }) });
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed });
+      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve({ configDir: "/inert", executable: "claude", assertCurrent: () => { return; }, command }) });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed });
       const result = await adapter.launchHarness(binding({ ...extra, permissionMode: "auto" }), opts(kind));
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(hasGuard(managedSettings(must(command.mock.calls[0])[0] as string[]))).toBe(expected);
@@ -434,7 +434,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
   for (const [label, extra, expected] of CASES) {
     it(`restore (classic) / ${label}`, async () => {
       const tmux = tmuxMock();
-      await new ClaudeResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]) })
+      await new ClaudeResumeAdapter(tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 1, listProcesses: () => Promise.resolve([]) })
         .resume(mintSessionName("exec-cos@test"), "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, undefined, undefined, undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
       const sent = (Reflect.get(tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls[0]?.[1]
@@ -444,8 +444,8 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
     it(`restore (managed) / ${label}`, async () => {
       const tmux = tmuxMock();
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve({ configDir: "/inert", executable: "claude", assertCurrent: () => {}, command }) });
-      await new ClaudeResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
+      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve({ configDir: "/inert", executable: "claude", assertCurrent: () => { return; }, command }) });
+      await new ClaudeResumeAdapter(tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
         .resume(mintSessionName("exec-cos@test"), "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
       expect(hasGuard(managedSettings(must(command.mock.calls[0])[0] as string[]))).toBe(expected);
@@ -454,7 +454,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
 
   it("an undeclared seat's classic fresh launch is byte-identical to a launch with askInModal: false", async () => {
     const a = tmuxMock(); const b = tmuxMock();
-    const mk = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]) });
+    const mk = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]) });
     await mk(a).launchHarness(binding({}), opts("fresh"));
     await mk(b).launchHarness(binding({ askInModal: false }), opts("fresh"));
     const sent = (t: TmuxAdapter) => (Reflect.get(t, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls[0]?.[1]

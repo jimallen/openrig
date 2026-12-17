@@ -127,7 +127,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   }, 30_000);
 
   it("a post-start repository failure preserves the launched seat and reports exact missing coverage", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -156,7 +156,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   }, 30_000);
 
   it("legacy and noncanonical claimed seats are named exclusions with no ensure or coverage", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -236,7 +236,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   }, 30_000);
 
   it("coverage warnings retain node, seat, and every conflicting job id/state", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -271,7 +271,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   }, 30_000);
 
   it("canonical rig mismatch is a loud target_mismatch while the core session persists", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -293,7 +293,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   }, 30_000);
 
   it("missing rig topology is a loud target_mismatch while the core session persists", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -331,7 +331,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     seed.pragma("foreign_keys = ON");
     seed.close();
 
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, eventLoopMonitor } = await createDaemon({
       dbPath,
       tmuxExec: () => Promise.resolve(""),
@@ -359,7 +359,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     expect(seededSession.status).toBe("unknown");
     seed.close();
 
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const { db, eventLoopMonitor } = await createDaemon({
       dbPath,
       tmuxExec: () => Promise.resolve(""),
@@ -549,7 +549,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     const unit = composeWatchdogAutoRegistration(db, {
       jobsRepo,
       settingsStore: settings(autoRegister, optIn),
-      warn: () => {},
+      warn: () => { return; },
     });
     return { db, rig, node, sessionName, jobsRepo, unit };
   }
@@ -589,7 +589,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       const unit = composeWatchdogAutoRegistration(db, {
         jobsRepo: new WatchdogJobsRepository(db),
         settingsStore: realStore,
-        warn: () => {},
+        warn: () => { return; },
       });
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
@@ -615,7 +615,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       // The fleet later flips to the ruled default; the surviving job must not be dropped or ignored.
       const flipped = composeWatchdogAutoRegistration(db, {
-        jobsRepo, settingsStore: settings("off"), warn: () => {},
+        jobsRepo, settingsStore: settings("off"), warn: () => { return; },
       });
       expect(flipped.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);

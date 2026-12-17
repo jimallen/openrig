@@ -189,7 +189,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       // This recorder's log path is intentionally unwritable (to force the
       // begin-barrier failure above), so close() now correctly rejects on the
       // latched lost-write durability — tolerate it in teardown.
-      await recorder.close().catch(() => {});
+      await recorder.close().catch(() => { return; });
     }
   });
 
@@ -329,7 +329,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const worker = Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean; terminate: () => Promise<number> };
     const pending = Reflect.get(recorder, "pending") as Map<unknown, unknown>;
     // Wedge the worker so posted records stay pending (no response arrives).
-    worker.postMessage = () => {};
+    worker.postMessage = () => { return; };
     const inflightFlush = recorder.flush();
     recorder.recordMeasurement("test.pending.a", 300);
     recorder.recordMeasurement("test.pending.b", 300);
@@ -344,7 +344,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     // Second terminal trigger must not re-emit the one-shot high-urgency signal.
     worker.emit("error", new Error("second"));
     expect(highUrgencyEmissions).toBe(1);
-    await recorder.close().catch(() => {});
+    await recorder.close().catch(() => { return; });
   });
 
   it("routes error, messageerror, and synchronous post failure through the same terminal transition", async () => {
@@ -356,12 +356,12 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       const sink = new SlowOpWorkerSink({ logPath: path.join(dir, `${trigger}.jsonl`) });
       const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
       const worker = Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean };
-      worker.postMessage = () => {};
+      worker.postMessage = () => { return; };
       const pending = recorder.flush();
       worker.emit(trigger, new Error(trigger));
       await expect(pending).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
       expect(recorder.snapshot()).toMatchObject({ healthy: false });
-      await recorder.close().catch(() => {});
+      await recorder.close().catch(() => { return; });
     }
 
     // Synchronous worker.postMessage failure is the same terminal transition;
@@ -376,7 +376,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       expect(() => { recorder.recordMeasurement("test.syncpost", 300); }).not.toThrow();
       await expect(recorder.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
       expect(recorder.snapshot()).toMatchObject({ healthy: false });
-      await recorder.close().catch(() => {});
+      await recorder.close().catch(() => { return; });
       await new Promise((r) => setImmediate(r));
       expect(unhandled).toEqual([]);
     } finally {
@@ -398,7 +398,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     await expect(recorder.runStage("test.after.stage", () => Promise.resolve("ok"))).resolves.toBe("ok");
     const boom = new Error("wrapped");
     await expect(recorder.runStage("test.after.throw", () => Promise.reject(boom))).rejects.toBe(boom);
-    await recorder.close().catch(() => {});
+    await recorder.close().catch(() => { return; });
   });
 
   it("treats a normal close() as expected termination — no degradation, no high-urgency event", async () => {
@@ -431,7 +431,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     await (Reflect.get(lostSink, "worker") as { terminate: () => Promise<number> }).terminate();
     await new Promise((r) => setImmediate(r));
     expect(lost.lastAliveAt()).toBeNull();
-    await lost.close().catch(() => {});
+    await lost.close().catch(() => { return; });
 
     const notADir = path.join(tempDir(), "regular-file");
     fs.writeFileSync(notADir, "x");
@@ -439,7 +439,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     failed.recordMeasurement("test.write.fail", 300);
     await expect(failed.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderWriteError);
     expect(failed.lastAliveAt()).toBeNull();
-    await failed.close().catch(() => {});
+    await failed.close().catch(() => { return; });
 
     // snapshot() health is a sticky latch, not liveness: a recorder that degraded once but has
     // acknowledged every write (nothing pending) is caught up, so it is alive.
@@ -487,7 +487,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const caughtUp = recorder.lastAliveAt();
     expect(caughtUp).toBeGreaterThan(afterFirst + 40);
     await worker.terminate();
-    await recorder.close().catch(() => {});
+    await recorder.close().catch(() => { return; });
   });
 
   it("latches an acknowledged Worker write failure so flush/close cannot report a clean durable drain", async () => {
@@ -634,7 +634,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const terminatedBarrierRecorder = new SlowOpRecorder({
       sink: {
         appendSync: () => ({ kind: "terminated", reason: "recorder_post_failed" }),
-        append: () => {},
+        append: () => { return; },
         flush: () => Promise.resolve(),
         close: () => Promise.resolve(),
       },

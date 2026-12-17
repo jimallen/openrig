@@ -434,8 +434,8 @@ describe("TmuxAdapter", () => {
   describe("sendText", () => {
     it.each([";", "answer;", "answer\\;", "x".repeat(163840)])("preserves unbracketed answer bytes with the legacy executor (%#)", async (text) => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
-      const writeFile = vi.fn(async () => {});
-      const unlink = vi.fn(async () => {});
+      const writeFile = vi.fn(async () => { await Promise.resolve(); });
+      const unlink = vi.fn(async () => { await Promise.resolve(); });
       const adapter = new TmuxAdapter(exec, {
         writeFile, unlink, tmpName: () => "/tmp/text.txt", bufferName: () => "fixture",
       });
@@ -458,8 +458,8 @@ describe("TmuxAdapter", () => {
       "x".repeat(8193),
     ])("pastes text without embedding it in shell argv or submitting it (%#)", async (text) => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
-      const writeFile = vi.fn(async () => {});
-      const unlink = vi.fn(async () => {});
+      const writeFile = vi.fn(async () => { await Promise.resolve(); });
+      const unlink = vi.fn(async () => { await Promise.resolve(); });
       const adapter = new TmuxAdapter(exec, {
         writeFile, unlink, tmpName: () => "/tmp/text.txt", bufferName: () => "fixture",
       });
@@ -956,8 +956,8 @@ describe("TmuxAdapter", () => {
     const BIG = "x".repeat(100 * 1024 + 1);
 
     function fixedFileOps() {
-      const writeFile = vi.fn(async () => {});
-      const unlink = vi.fn(async () => {});
+      const writeFile = vi.fn(async () => { await Promise.resolve(); });
+      const unlink = vi.fn(async () => { await Promise.resolve(); });
       return {
         ops: {
           writeFile,
@@ -1271,7 +1271,7 @@ describe("TmuxAdapter", () => {
       const exec = execWithGlobal(POLLUTED);
       // HERDR_PANE_ID is not on the argv-safe list, so the explicit value is delivered through the credential
       // file (source-file) rather than -e; it still stays in the session and is still not marked removed.
-      const fileOps = { writeFile: vi.fn(async () => {}), unlink: vi.fn(async () => {}), tmpName: () => "/tmp/seat-env", bufferName: () => "b" };
+      const fileOps = { writeFile: vi.fn(async () => { await Promise.resolve(); }), unlink: vi.fn(async () => { await Promise.resolve(); }), tmpName: () => "/tmp/seat-env", bufferName: () => "b" };
       expect(await new TmuxAdapter(exec, fileOps).createSession("dev-impl@rig", "/w", { HERDR_PANE_ID: "explicit" })).toEqual({ ok: true });
       expect(exec.mock.calls.map((c) => c[0]).slice(1)).toEqual([
         "tmux source-file /tmp/seat-env",
@@ -1390,7 +1390,7 @@ describe("TmuxAdapter", () => {
       it("a credential-less respawn removes the predecessor's credential before starting", async () => {
         const exec = execWithGlobal("PATH=/usr/bin\n");
         const adapter = new TmuxAdapter(exec, fileOps().ops);
-        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => { return; } }) });
         expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).ok).toBe(true);
         const commands = exec.mock.calls.map(([cmd]) => cmd);
         expect(commands.findIndex((cmd) => cmd.includes("set-environment") && cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBeGreaterThanOrEqual(0);
@@ -1403,7 +1403,7 @@ describe("TmuxAdapter", () => {
           return Promise.resolve("");
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
-        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => { return; } }) });
         expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false });
         expect(exec.mock.calls.some(([cmd]) => cmd.includes("respawn-pane") || cmd.includes("set-environment"))).toBe(false);
       });
@@ -1414,7 +1414,7 @@ describe("TmuxAdapter", () => {
           return Promise.resolve("");
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
-        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => { return; } }) });
         expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false });
         const commands = exec.mock.calls.map(([cmd]) => cmd);
         expect(commands.some((cmd) => cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBe(true);

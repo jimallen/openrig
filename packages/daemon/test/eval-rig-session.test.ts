@@ -131,7 +131,7 @@ describe("captureSince — Claude-JSONL output-only + native-turn completion (RE
       if (sent && growTo && !state.content.includes(growTo)) state.content = state.content + growTo;
       return Promise.resolve(out);
     };
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 200, sleep: async () => {}, readGenerationRecord: reader }).spawn();
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 200, sleep: async () => { await Promise.resolve(); }, readGenerationRecord: reader }).spawn();
     await session.sendPrompt(promptText);
     return { session, calls };
   }
@@ -173,7 +173,7 @@ describe("captureSince — Claude-JSONL output-only + native-turn completion (RE
       return undefined;
     });
     const reader = () => Promise.resolve({ generationId: state.generationId, content: state.content });
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 200, sleep: async () => {}, readGenerationRecord: reader }).spawn();
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 200, sleep: async () => { await Promise.resolve(); }, readGenerationRecord: reader }).spawn();
     await session.sendPrompt("prompt-1");
     await session.captureSince("prompt-1");
     await session.sendPrompt("prompt-2");
@@ -372,7 +372,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (sent && !state.content.includes("DONE")) state.content = state.content + '{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"DONE rig context get skills/x"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n';
       return Promise.resolve(out);
     };
-    const session = await createRigCliSession({ seat: "ops-eval@evalrig", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
+    const session = await createRigCliSession({ seat: "ops-eval@evalrig", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); }, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("the natural prompt");
     const since = await session.captureSince("the natural prompt");
     expect(since).toContain("DONE rig context get skills/x");
@@ -388,7 +388,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       return undefined;
     });
     const readGenerationRecord = () => { state.content = state.content + `line ${String(n++)}\n`; return Promise.resolve({ generationId: state.generationId, content: state.content }); }; // always growing, same generation
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 30, sleep: async () => {}, readGenerationRecord }).spawn();
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 30, sleep: async () => { await Promise.resolve(); }, readGenerationRecord }).spawn();
     await session.sendPrompt("p");
     await expect(session.captureSince("p")).rejects.toThrow(/did not go stable/);
   });
@@ -409,7 +409,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (sent && !state.content.includes("DONE")) state.content = state.content + '{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"DONE rig context get skills/x"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n';
       return Promise.resolve({ generationId: state.generationId, content: state.content });
     };
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); }, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("the prompt");
     const since = await session.captureSince("the prompt");
     expect(since).toContain("DONE rig context get skills/x");
@@ -423,7 +423,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
     });
     let first = true;
     const readGenerationRecord = () => { if (first) { first = false; return Promise.resolve({ generationId: "g1", content: "seed\n" }); } return Promise.reject(new Error("Daemon did not respond in time")); };
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); }, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("p");
     await expect(session.captureSince("p")).rejects.toThrow(/consecutive generation-record read failures|unresponsive/);
   });
@@ -435,7 +435,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") { state.content = state.content + "> p\n"; return "sent"; }
       return undefined;
     });
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord: genReader(state) }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); }, readGenerationRecord: genReader(state) }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("p"); // binds generation g1
     // a re-prime rolls the generation and starts a NEW record mid-observation
     state.generationId = "g2";
@@ -446,7 +446,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
   it("reports an unbound generation when capture is requested before sending", async () => {
     const state = { generationId: "g1", content: "gen-1 record\n" };
     const { exec } = scriptedExec((args) => args[0] === "whoami" ? WHOAMI : undefined);
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord: genReader(state) }).spawn();
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); }, readGenerationRecord: genReader(state) }).spawn();
     await expect(session.captureSince("p")).rejects.toThrow("bound 'null', now 'g1'");
   });
 
@@ -458,7 +458,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") { state.content = state.content + `{"type":"user","message":{"role":"user","content":[{"type":"text","text":${JSON.stringify(args[3])}}]}}\n{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"completed ${String(n++)}"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n`; return "sent"; }
       return undefined;
     });
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord: genReader(state) }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); }, readGenerationRecord: genReader(state) }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     // case 1 binds the session generation g1
     await session.sendPrompt("case-1");
     expect(await session.captureSince("case-1")).toContain("completed");
@@ -476,7 +476,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") return "sent";
       return undefined;
     });
-    const session = await createRigCliSession({ seat: "s@r", exec, sleep: async () => {} }).spawn(); // no readGenerationRecord
+    const session = await createRigCliSession({ seat: "s@r", exec, sleep: async () => { await Promise.resolve(); } }).spawn(); // no readGenerationRecord
     await expect(session.sendPrompt("p")).rejects.toThrow(/requires readGenerationRecord/);
   });
 
@@ -487,7 +487,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       return undefined;
     });
     const readGenerationRecord = () => Promise.reject(new Error("seat is a codex seat with no Claude generation JSONL — observation refused"));
-    const session = await createRigCliSession({ seat: "s@r", exec, sleep: async () => {}, readGenerationRecord }).spawn();
+    const session = await createRigCliSession({ seat: "s@r", exec, sleep: async () => { await Promise.resolve(); }, readGenerationRecord }).spawn();
     await expect(session.sendPrompt("p")).rejects.toThrow(/no Claude generation JSONL|observation refused/);
   });
 });

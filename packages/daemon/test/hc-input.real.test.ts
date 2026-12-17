@@ -118,7 +118,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
 
     it("keeps an observer from typing or resizing, and the core agrees it cannot", async () => {
       const stub = await launch("plain");
-      const a = await attach.open({ terminal: stub.address, cols: 50, rows: 10, observe: true }, { onData: () => {}, onEnd: () => {} });
+      const a = await attach.open({ terminal: stub.address, cols: 50, rows: 10, observe: true }, { onData: () => { return; }, onEnd: () => { return; } });
       expect(() => { a.write("x"); }).toThrow(/observer/);
       expect(() => { a.resize(10, 10); }).toThrow(/observer/);
       await a.detach();
@@ -128,7 +128,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
 
     it("types on a writer, resizes it, and carries more than one frame of bytes whole", async () => {
       const stub = await launch("plain");
-      const a = await attach.open({ terminal: stub.address, cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
+      const a = await attach.open({ terminal: stub.address, cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: () => { return; } });
       const big = Buffer.alloc(50_000, "x");
       a.write("hi\r");
       a.write(big);
@@ -146,12 +146,12 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
     it("reports the program's finish with its reason, and an attach to a missing terminal as not_found", async () => {
       const stub = await launch("plain");
       const ends: HcAttachEnd[] = [];
-      const a = await attach.open({ terminal: stub.address, cols: 100, rows: 30, observe: true }, { onData: () => {}, onEnd: (e) => ends.push(e) });
+      const a = await attach.open({ terminal: stub.address, cols: 100, rows: 30, observe: true }, { onData: () => { return; }, onEnd: (e) => ends.push(e) });
       await client.call("terminal.kill", { terminal: stub.address });
       await poll(() => ends.length).toBe(1);
       expect(ends[0]).toMatchObject({ reason: "program_ended", endReason: "killed" });
       await a.detach();
-      await expect(attach.open({ terminal: "t9999", cols: 80, rows: 24 }, { onData: () => {}, onEnd: () => {} })).rejects.toMatchObject({ kind: "not_found" });
+      await expect(attach.open({ terminal: "t9999", cols: 80, rows: 24 }, { onData: () => { return; }, onEnd: () => { return; } })).rejects.toMatchObject({ kind: "not_found" });
     });
   });
 
@@ -187,7 +187,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
 
     it("leaves the terminal's size alone while a person is attached at another size", async () => {
       const stub = await launch("bp");
-      const person = await attach.open({ terminal: stub.address, cols: 120, rows: 40 }, { onData: () => {}, onEnd: () => {} });
+      const person = await attach.open({ terminal: stub.address, cols: 120, rows: 40 }, { onData: () => { return; }, onEnd: () => { return; } });
       expect(await size(stub.address)).toBe("120x40");
       await poll(() => stub.winches()).toEqual(["120x40"]);
       await input.sendText(stub.seat, "x");
@@ -299,7 +299,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
 
     it("reads a timeout while a person types as an unknown outcome, and the send still lands afterwards", async () => {
       const stub = await launch("bp");
-      const person = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+      const person = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
       person.write("p");
       const quick = new HcInput(client, attach, { deliveryTimeoutMs: 700 });
       const sent = await quick.submitText(stub.seat, "late");
@@ -373,7 +373,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
     it("ends a stream as core_lost, with no CLOSE, while the program lives on", async () => {
       const stub = await launch("plain");
       const ends: HcAttachEnd[] = [];
-      await attach.open({ terminal: stub.address, cols: 100, rows: 30, observe: true }, { onData: () => {}, onEnd: (e) => ends.push(e) });
+      await attach.open({ terminal: stub.address, cols: 100, rows: 30, observe: true }, { onData: () => { return; }, onEnd: (e) => ends.push(e) });
       hcServerUntilUp(HC, env, "restart");  // with the start-budget recovery (workspaces-o9o.80)
       await expect.poll(() => ends, { timeout: 10_000 }).toEqual([{ reason: "core_lost" }]);
       await expect.poll(async () => (await client.call<HcTerminal>("terminal.get", { terminal: stub.address })).state, { timeout: 10_000 }).toBe("live");

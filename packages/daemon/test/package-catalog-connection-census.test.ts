@@ -42,7 +42,7 @@ it("retains the package install service's same-connection refusal at composePack
   try {
     const installRepo = new InstallRepository(one);
     const packageRepo = new SqlitePackageRepository(two);
-    const installEngine = new InstallEngine(installRepo, { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, deleteFile: () => {} });
+    const installEngine = new InstallEngine(installRepo, { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, copyFile: () => { return; }, deleteFile: () => { return; } });
     const installVerifier = new InstallVerifier(installRepo, packageRepo, { readFile: () => "", exists: () => false });
     expect(() => composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier }))
       .toThrow("PackageInstallService: installRepo must share the same db handle");
@@ -68,7 +68,7 @@ it("S16/9.61 AST census & pure domain construction: PackageInstallService holds 
   try {
     const installRepo = new InstallRepository(one);
     const packageRepo = new SqlitePackageRepository(two);
-    const installEngine = new InstallEngine(installRepo, { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, deleteFile: () => {} });
+    const installEngine = new InstallEngine(installRepo, { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, copyFile: () => { return; }, deleteFile: () => { return; } });
     const installVerifier = new InstallVerifier(installRepo, packageRepo, { readFile: () => "", exists: () => false });
     // Domain constructor itself is pure and does not check SQLite handle identity (adapter composer owns the guard).
     expect(() => new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier })).not.toThrow();

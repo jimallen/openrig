@@ -15,8 +15,8 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     const db = createDb();
     const other = createDb();
     try {
-      const enforcer = { invalidateOccupant() {} };
-      const contextUsage = { invalidateOccupantSidecar() {} };
+      const enforcer = { invalidateOccupant() { return; } };
+      const contextUsage = { invalidateOccupantSidecar() { return; } };
       const watchdog = (handle: typeof db) => {
         const port = { dropArmedByRegisteringGeneration: () => 0 };
         bindSqliteConnection(port, handle);
@@ -54,8 +54,8 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
   it("Class-B: with NO retiringGeneration, logs a LOUD atom-B-pending marker and NEVER name-scopes", () => {
     const logs: string[] = [];
     const inv = new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant: () => {} },
-      contextUsage: { invalidateOccupantSidecar: () => {} },
+      enforcer: { invalidateOccupant: () => { return; } },
+      contextUsage: { invalidateOccupantSidecar: () => { return; } },
       log: (m) => logs.push(m),
     });
     inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig") });
@@ -75,8 +75,8 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     const dropArmedByRegisteringGeneration = vi.fn(() => 2);
     const logs: string[] = [];
     new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant: () => {} },
-      contextUsage: { invalidateOccupantSidecar: () => {} },
+      enforcer: { invalidateOccupant: () => { return; } },
+      contextUsage: { invalidateOccupantSidecar: () => { return; } },
       watchdog: { dropArmedByRegisteringGeneration },
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
@@ -87,8 +87,8 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
 
   it("Class-B: retiringGeneration but no watchdog dep wired → skipped, never throws", () => {
     const inv = new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant: () => {} },
-      contextUsage: { invalidateOccupantSidecar: () => {} },
+      enforcer: { invalidateOccupant: () => { return; } },
+      contextUsage: { invalidateOccupantSidecar: () => { return; } },
     });
     expect(() => { inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("s@r"), successorSessionName: mintSessionName("s@r"), retiringGeneration: "gen-x" }); },
     ).not.toThrow();
@@ -98,8 +98,8 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     const releaseClaimsByGeneration = vi.fn(() => 3);
     const logs: string[] = [];
     new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant: () => {} },
-      contextUsage: { invalidateOccupantSidecar: () => {} },
+      enforcer: { invalidateOccupant: () => { return; } },
+      contextUsage: { invalidateOccupantSidecar: () => { return; } },
       queue: { releaseClaimsByGeneration },
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });

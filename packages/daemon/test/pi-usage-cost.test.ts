@@ -182,7 +182,7 @@ function runner(opts: { usageFacts?: boolean; runtime?: "pi"; header?: string | 
   const posted: (Record<string, unknown> & { facts: { entryId: string; origin: string }[] })[] = [];
   const rpc: Record<string, unknown>[] = [];
   const io: RunnerIo = {
-    sendRpc: (cmd) => rpc.push(cmd), mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
+    sendRpc: (cmd) => rpc.push(cmd), mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
     sessionFileExists: () => true, now: () => at(0),
     postUsageFacts: (payload) => { posted.push(payload as Record<string, unknown> & { facts: { entryId: string; origin: string }[] }); return Promise.resolve(opts.accept ? opts.accept() : true); },
     readFirstLine: () => (opts.header === undefined ? HEADER() : typeof opts.header === "function" ? opts.header() : opts.header),
@@ -465,7 +465,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
     });
     hono.route("/api/activity", activityRoutes);
     const io: RunnerIo = {
-      sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
+      sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
       sessionFileExists: () => true, now: () => at(0), readFirstLine: header,
       readSessionEntryIds: async () => { parentReads.n += 1; return parentIds(); },
       postUsageFacts: async (payload) => (await hono.request("/api/activity/pi-usage", {
@@ -505,7 +505,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
   });
 
   it("R4-F1: a parent read that never answers doesn't hold up the runner; the ties go as unknown meanwhile", async () => {
-    const p = pipeline(() => forkHeader(at(7)), () => new Promise(() => {}));
+    const p = pipeline(() => forkHeader(at(7)), () => new Promise(() => { return; }));
     await p.refresh(forkEntries);
     expect(p.view()).toMatchObject({ entries: { own: 2, inherited: { count: 4 }, unknownOrigin: { count: 2 } } });
     await p.refresh(forkEntries); // still processing refreshes; no second read while one is under way

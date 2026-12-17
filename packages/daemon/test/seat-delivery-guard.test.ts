@@ -113,11 +113,11 @@ describe("delivery pause and durable custody", () => {
     const { db, guard, targets } = fixture();
     await guard.operation("a", async () => {
       targets["a"] = { ...must(targets["a"]), occupant: "replacement" };
-      await expect(guard.input("a", async () => {})).rejects.toMatchObject({ code: "guard_target_changed" });
+      await expect(guard.input("a", async () => { await Promise.resolve(); })).rejects.toMatchObject({ code: "guard_target_changed" });
     });
-    await expect(guard.input("unknown", async () => {})).rejects.toMatchObject({ code: "guard_target_unknown" });
+    await expect(guard.input("unknown", async () => { await Promise.resolve(); })).rejects.toMatchObject({ code: "guard_target_unknown" });
     const go=signal(); let detached!: Promise<void>;
-    await guard.operation("a", () => { detached = go.ready.then(() => guard.input("a", async () => {}));  return Promise.resolve(); });
+    await guard.operation("a", () => { detached = go.ready.then(() => guard.input("a", async () => { await Promise.resolve(); }));  return Promise.resolve(); });
     await guard.set(mintNodeId("a"), true, "actor", "pause");go.release();
     await expect(detached).rejects.toMatchObject({ code: "typing_guard_enabled" }); db.close();
   });
@@ -157,7 +157,7 @@ function transportFixture() {
   const commands: string[] = [];
   const files: string[] = [];
   const tmux = new TmuxAdapter(command => { commands.push(command); return Promise.resolve(""); }, {
-    writeFile: (_path, text) => { files.push(text);  return Promise.resolve(); }, unlink: async () => {},
+    writeFile: (_path, text) => { files.push(text);  return Promise.resolve(); }, unlink: async () => { await Promise.resolve(); },
     tmpName: () => "/inert/launch", bufferName: () => "inert-buffer",
   });
   tmux.deliveryGuard = f.guard;
@@ -169,7 +169,7 @@ function transportFixture() {
     const target = f.targets[seat];
     return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
   } } };
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => { await Promise.resolve(); } });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -264,7 +264,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
       targetNode: targetNode.noLocalNode(), previousOccupant: null };
     const settled: [string, string][] = [];
     const results: { ok: boolean; reason?: string }[] = [];
-    await failOverToTmux({ recordNudgeAttempt: () => {}, recordNativeTargetReplaced: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false }, {
+    await failOverToTmux({ recordNudgeAttempt: () => { return; }, recordNativeTargetReplaced: () => { return; }, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false }, {
       reportHandlerError: (_id, error) => { throw error; },
       seatDirectory: { fate: () => ({ kind: "live" as const, nodeId: mintNodeId("b"), occupantGeneration: null }) },
       send: async (fb) => {
@@ -401,7 +401,7 @@ function queueFixture() {
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(name=>Promise.resolve([pane(must(guard.target(name).pane))]));
-  const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{}});
+  const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{ await Promise.resolve(); }});
   const bus=new EventBus(new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=composeQueueRepository(db, bus, {validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
@@ -717,7 +717,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
  it("model notice channels label retained custody and reuse producer identity without delivery claim",async()=>{
   const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:{channels:unknown[]}[]=[];
   const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:mintSessionName("sibling@test"),rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
-   readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{},
+   readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{ return; },
    sendToSession:async(target,message,id)=>{
     const result=await f.transport.send(target,f.outbox.getById(must(id))?.body??message,{deliveryId:id,actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};
    }});

@@ -25,7 +25,7 @@ function memFs(onAppend?: (path: string, data: string) => void): StateFsOps {
       files.set(to, files.get(from) ?? "");
       files.delete(from);
     },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 const clock = () => new Date("2026-07-30T00:00:00.000Z");
@@ -34,7 +34,7 @@ const flush = () => new Promise((r) => setTimeout(r, 5));
 // A controllable fake Socket Mode WebSocket.
 function makeFakeWs() {
   const sent: string[] = [];
-  const ws: WsLike = { send: (d) => sent.push(d), close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null };
+  const ws: WsLike = { send: (d) => sent.push(d), close: () => { return; }, onopen: null, onmessage: null, onclose: null, onerror: null };
   return { ws, sent };
 }
 function fireOpen(ws: WsLike): void {
@@ -141,7 +141,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
-      log: () => {},
+      log: () => { return; },
     });
     // The first socket hangs: no onopen, no onclose, no onerror. The second opens at once.
     const hung = makeFakeWs();
@@ -162,7 +162,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       openTimeoutMs: 20,
       inboundMaxConnects: 2,
       receipts,
-      log: () => {},
+      log: () => { return; },
     });
 
     await expect.poll(() => receipts.readAll().some((r) => r.status === "connect-failed")).toBe(true);
@@ -196,7 +196,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
-      log: () => {},
+      log: () => { return; },
     });
     const failing = makeFakeWs();
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
@@ -208,7 +208,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       openTimeoutMs: 60_000, // far beyond the test: the error alone must end the attempt
       inboundMaxConnects: 1,
       receipts,
-      log: () => {},
+      log: () => { return; },
     });
 
     await handle.done;
@@ -228,7 +228,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fsx, clock);
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const queue = { createQitem: () => Promise.resolve(mintQitemId("qitem-xyz")) };
-    const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }), log: () => {} });
+    const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }), log: () => { return; } });
 
     // pre-seed a dead-letter that will land on the ON-CONNECT retry
     dead.append({ type: "message", user: "U0", text: "queued during outage", ts: "D1", channel: "C0" }, 1);
@@ -247,7 +247,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       inboundMaxConnects: 1, // stop after this connection closes
       retryIntervalMs: 20, // short so the periodic retry fires in-test
       receipts,
-      log: () => {},
+      log: () => { return; },
     };
 
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, deps);
@@ -308,7 +308,7 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
-      log: () => {},
+      log: () => { return; },
     });
     return { receipts, logs, router };
   }

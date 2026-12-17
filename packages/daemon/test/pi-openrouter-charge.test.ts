@@ -108,7 +108,7 @@ function pipeline(opts: {
   });
   let lookup = newLookup();
   const io: RunnerIo = {
-    sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
+    sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
     sessionFileExists: () => true, now: () => at(0),
     readFirstLine: () => opts.header ?? JSON.stringify({ type: "session", version: 3, id: "0197a2f0", timestamp: at(0), cwd: "/w" }),
     postUsageFacts: async (payload) => {
@@ -369,7 +369,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
   it("R2-F1: the production runner's first observation is the one taken before Pi was spawned", async () => {
     const launch: PiCredentialEvidence = { at: Date.parse(at(0)), source: MANAGED, extensions: "present", modelsOpenRouterEntry: "none", fingerprint: "x" };
     const posted: { fact: { entryId: string }; provenance: { ok: boolean } }[] = [];
-    const io: RunnerIo = { sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
+    const io: RunnerIo = { sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
       sessionFileExists: () => true, now: () => at(0), readFirstLine: () => JSON.stringify({ type: "session", version: 3, id: "s", timestamp: at(0), cwd: "/w" }),
       postUsageFacts: () => Promise.resolve({ charged: [] }), enqueueChargeLookups: (_s, items) => { posted.push(...items); },
       credentialEvidence: () => ({ at: Date.parse(at(1)), source: MANAGED, extensions: "none", modelsOpenRouterEntry: "none", fingerprint: "x" }) };
