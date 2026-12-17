@@ -2,6 +2,7 @@ import { LOCAL_HUMAN_INBOX_ADDRESS } from "../gateway/ports.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
+import type { Clock } from "../time-values.js";
 
 /**
  * `rig health` coverage for the operator's local inbox (`human@kernel`, LOCAL_HUMAN_INBOX_ADDRESS). Items reach Jim
@@ -20,11 +21,11 @@ export type InboxWaitingRows = () => InboxWaitingRow[];
 
 export class HumanInboxWaitingHealthSource implements HealthObservationSource {
   private readonly listWaiting: InboxWaitingRows;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   readonly name = "human-inbox-waiting";
   constructor(
     listWaiting: InboxWaitingRows,
-    clock: () => Date,
+    clock: Clock,
   ) {
     this.listWaiting = listWaiting;
     this.clock = clock;
@@ -33,8 +34,8 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
   read(): readonly HealthDetectorObservation[] { return []; }
 
   coverage(): readonly HealthSourceCoverage[] {
-    const now = this.clock();
-    const nowMs = now.getTime();
+    const now = this.clock.now();
+    const nowMs = Date.parse(now);
     const overdue = this.listWaiting()
       .map((r) => ({ qitemId: r.qitemId, sinceMs: parseSqliteUtcMs(r.since) }))
       .filter((r) => Number.isFinite(r.sinceMs) && nowMs - r.sinceMs > HUMAN_INBOX_WAIT_THRESHOLD_MS)
@@ -44,7 +45,7 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
     const hours = Math.floor((nowMs - oldest.sinceMs) / 3_600_000);
     return [{
       source: this.name,
-      evaluatedAt: now.toISOString(),
+      evaluatedAt: now,
       status: "notice",
       partial: false,
       reason: `${String(overdue.length)} item(s) addressed to ${LOCAL_HUMAN_INBOX_ADDRESS} have waited over 24 h (oldest ${oldest.qitemId}, ${String(hours)} h); open the inbox panel or run rig queue show ${oldest.qitemId}`,

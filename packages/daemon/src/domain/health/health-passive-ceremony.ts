@@ -3,7 +3,7 @@ import type { HealthEvidenceFiles } from "./health-files.js";
 import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
-import { instantOf, storedInstantOf, type Instant } from "../time-values.js";
+import { instantOf, storedInstantOf, type Clock, type Instant } from "../time-values.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import type { OperatingPostureService } from "../rig-mode/ports.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
@@ -27,20 +27,20 @@ export class PassiveCeremonySource implements HealthObservationSource {
   private readonly queue: QueueRepository;
   private readonly policy: HealthPolicyStore;
   private readonly facts: CeremonyEvidence;
-  private readonly now: () => string;
+  private readonly clock: Clock;
   private readonly checkpoints: HealthCheckpointSource | undefined;
   private readonly posture: { reader: OperatingPostureService; instanceId: string } | undefined;
   readonly name = "passive-ceremony";
   readonly detectors: string[] = ["process.ceremony-amplification"];
   constructor(files: HealthEvidenceFiles, workspace: string, queue: QueueRepository, policy: HealthPolicyStore, facts: CeremonyEvidence,
-    now: () => string, checkpoints?: HealthCheckpointSource,
+    clock: Clock, checkpoints?: HealthCheckpointSource,
     posture?: { reader: OperatingPostureService; instanceId: string }) {
     this.files = files;
     this.workspace = workspace;
     this.queue = queue;
     this.policy = policy;
     this.facts = facts;
-    this.now = now;
+    this.clock = clock;
     this.checkpoints = checkpoints;
     this.posture = posture;
   }
@@ -50,9 +50,9 @@ export class PassiveCeremonySource implements HealthObservationSource {
 
   read(): HealthDetectorObservation[] {
     this.lastCoverage = undefined;
-    const now = this.now(); const p = this.policy.read().policy;
+    const now = this.clock.now(); const p = this.policy.read().policy;
     const start = new Date(Date.parse(now) - p.observationWindowSeconds * 1000).toISOString();
-    const touched = this.queue.transitionLog.touchedQitemsInWindow(instantOf(new Date(start)), instantOf(new Date(now)), 2001);
+    const touched = this.queue.transitionLog.touchedQitemsInWindow(instantOf(new Date(start)), now, 2001);
     if (touched.length > 2000) throw new Error("health_passive_queue_window_truncated");
     type Member = CeremonyLineageMember;
     const roots: Map<QitemId, Member> = new Map();
@@ -108,7 +108,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       if (ids.length > 1000) throw new Error("health_passive_family_member_limit");
       const transitions: ReturnType<QueueRepository["listTransitions"]> = [];
       for (const id of ids) {
-        transitions.push(...this.queue.transitionLog.listForQitemWindow(id, instantOf(new Date(start)), instantOf(new Date(now)), 10001 - transitions.length));
+        transitions.push(...this.queue.transitionLog.listForQitemWindow(id, instantOf(new Date(start)), now, 10001 - transitions.length));
         if (transitions.length > 10000) throw new Error("health_passive_transition_window_truncated");
       }
       transitions.sort((a, b) => a.transitionId - b.transitionId);

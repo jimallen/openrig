@@ -17,6 +17,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const HOSTILE = ["dev@rig", "my seat@rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 
@@ -50,7 +51,7 @@ describe("parenthesised commands that name a seat or rig paste as their own word
 describe("OF-289 review: the hc unsettled notice, the crash-cart remediation and the ambiguous-session advice", () => {
   it.each(HOSTILE)("the hc unsettled notice for seat %j: capture and retire-unsettled-send name exactly that seat and row", (seat) => {
     const id = "outbox-9";
-    const source = new HcUnsettledHealthSource(() => [{ outboxId: id, destination: seat, since: "2026-11-14 00:00:00" }], () => new Date("2026-11-14T01:00:00Z"));
+    const source = new HcUnsettledHealthSource(() => [{ outboxId: id, destination: seat, since: "2026-11-14 00:00:00" }], { now: () => parseInstant("2026-11-14T01:00:00.000Z") });
     const notice = source.coverage()[0];
     if (notice?.status !== "notice") throw new Error("expected a notice row");
     const reason = notice.reason;

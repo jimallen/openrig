@@ -568,7 +568,7 @@ export function createTestApp(
     rigRepo,
     sessionRecords: sessionRegistry.sessionRecords,
     contextUsageStore,
-    now: () => new Date(systemClock.now()),
+    clock: systemClock,
   }), undefined, undefined, systemClock);
   const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({

@@ -14,18 +14,19 @@ import type { HealthSourceCoverage } from "../src/domain/health/health-detectors
 import { createDaemon } from "../src/startup.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
+import { parseInstant, type Clock } from "../src/domain/time-values.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock shows up.
-const T0 = new Date("2031-03-04T05:00:00.000Z");
+const T0: Clock = { now: () => parseInstant("2031-03-04T05:00:00.000Z") };
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");
 
 describe("HcUntestedVersionHealthSource", () => {
   it.each([null, "0.1.16", "0.1.17", "0.1.18", "0.1.22", "0.1.14", "0.2.0", "0.2.16", "1.1.16", "0.1.16-rc1", "nonsense"])("says nothing for %j: no core yet, the tested version, or a version the refusal notice speaks for", (version) => {
-    expect(new HcUntestedVersionHealthSource(() => version, () => T0).coverage()).toEqual([]);
+    expect(new HcUntestedVersionHealthSource(() => version, T0).coverage()).toEqual([]);
   });
 
   it.each(["0.1.15", "0.1.19", "0.1.99"])("shows one notice for hc %s naming it and the tested 0.1.16, 0.1.17, 0.1.18 and 0.1.22, on the injected clock", (version) => {
-    const rows = new HcUntestedVersionHealthSource(() => version, () => T0).coverage();
+    const rows = new HcUntestedVersionHealthSource(() => version, T0).coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "hc-untested-version", status: "notice", partial: false, evaluatedAt: "2031-03-04T05:00:00.000Z" });
     expect(reasonOf(rows[0])).toContain(version);
@@ -35,7 +36,7 @@ describe("HcUntestedVersionHealthSource", () => {
 
   it("reads the version each time, so it appears and clears with the core and never flaps", () => {
     let version: string | null = "0.1.16";
-    const source = new HcUntestedVersionHealthSource(() => version, () => T0);
+    const source = new HcUntestedVersionHealthSource(() => version, T0);
     expect(source.coverage()).toEqual([]);
     version = "0.1.19";
     expect(source.coverage()).toHaveLength(1);
@@ -45,7 +46,7 @@ describe("HcUntestedVersionHealthSource", () => {
   });
 
   it("is a coverage-only source: no observation, so no finding and no RSI record", () => {
-    expect(new HcUntestedVersionHealthSource(() => "0.1.19", () => T0).read()).toEqual([]);
+    expect(new HcUntestedVersionHealthSource(() => "0.1.19", T0).read()).toEqual([]);
   });
 });
 
@@ -110,8 +111,8 @@ describe("the notice follows the core the watch is connected to", () => {
     await core.listen();
     const client = new HcClient(core.socketPath);
     let version: string | null = null;
-    const untested = new HcUntestedVersionHealthSource(() => version, () => T0);
-    const refused = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => T0);
+    const untested = new HcUntestedVersionHealthSource(() => version, T0);
+    const refused = new HcCoreRefusalHealthSource(() => client.refusedBecause, T0);
     const watch = await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => { return; }, onCoreVersion: (v) => { version = v; } });
     watches.push(watch);
     expect(version).toBe("0.1.16");

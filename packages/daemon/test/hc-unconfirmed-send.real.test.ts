@@ -33,6 +33,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A status-reporting program on a pty: bracketed paste on, idle at rest, echoes what it is typed, logs its stdin as hex. */
@@ -141,7 +142,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     expect(outbox.getById(must(row[0]).outboxId)).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "waiting_on_person" });
 
     // `rig health`: past the 15-minute bound the lost prompt is named, with how to deal with it. Nothing silently lost.
-    const notice = new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), () => new Date(Date.now() + 20 * 60_000)).coverage()[0];
+    const notice = new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), { now: () => instantOf(new Date(Date.now() + 20 * 60_000)) }).coverage()[0];
     if (notice?.status !== "notice") throw new Error("expected a notice row");
     expect(notice.reason).toContain(`oldest ${must(row[0]).outboxId} to ${SEAT}`);
     expect(notice.reason).toContain("They are not resent");
@@ -150,6 +151,6 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
 
     // The person looks, finds the prompt is not there, sends it again by hand, and closes the row: the notice clears.
     outbox.retireHcUnsettled(must(row[0]).outboxId, SEAT, "operator@rig", "prompt was not there; sent again by hand", Date.now() + 20 * 60_000);
-    expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), () => new Date(Date.now() + 20 * 60_000)).coverage()).toEqual([]);
+    expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), { now: () => instantOf(new Date(Date.now() + 20 * 60_000)) }).coverage()).toEqual([]);
   }, 60_000);
 });

@@ -269,9 +269,9 @@ it("discovers simultaneous catalog projects through the automatic source and sup
     t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,'in-progress','owner@demo')").run(id, now);
   }
   const clock = { now: () => instantOf(new Date(now)) };
-  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), () => now, undefined, { reader: t.service, instanceId: t.home });
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), clock, undefined, { reader: t.service, instanceId: t.home });
   const projection = new HealthProjectionService(source, () => t.policy.read(), r => t.service.forHealth(r), clock);
-  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => now);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, clock);
   const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock, authority: r => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, checkpoints, r) });
   expect(projection.list().records.map(r => r.operatingPosture?.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const result = await diagnosis.evaluate("system:health", true);

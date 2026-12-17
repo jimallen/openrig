@@ -82,7 +82,7 @@ describe("RSI retirement census (workspaces-oxsk)", () => {
       // Health queries (including retained human-inbox coverage) succeed over the persisted policy.
       const inbox = new HumanInboxWaitingHealthSource(
         () => [{ qitemId: qitemId("qitem-20310301000000-0123456789abcdef"), since: "2031-03-01T00:00:00.000Z" }],
-        () => new Date("2031-03-04T00:00:00.000Z"),
+        clock,
       );
       const projection = new HealthProjectionService([inbox], () => store.read(), undefined, clock);
       expect(projection.records()).toEqual([]);

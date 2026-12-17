@@ -294,7 +294,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
     sessionRecords: SessionRecords;
     contextUsageStore: ContextUsageStore;
     resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
-    now: () => Date;
+    clock: Clock;
   };
   readonly name = "live-context";
   readonly detectors: string[] = ["context.pressure"];
@@ -304,13 +304,13 @@ export class LiveContextHealthSource implements HealthObservationSource {
     sessionRecords: SessionRecords;
     contextUsageStore: ContextUsageStore;
     resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
-    now: () => Date;
+    clock: Clock;
   }) {
     this.deps = deps;
   }
 
   read(): HealthDetectorObservation[] {
-    const evaluatedAt = this.deps.now().toISOString();
+    const evaluatedAt = this.deps.clock.now();
     const startedAt = new Date(Date.parse(evaluatedAt) - LIVE_CONTEXT_RETENTION_SECONDS * 1000).toISOString();
     const observations: HealthDetectorObservation[] = [];
     const contextPressurePolicy = this.deps.resolveContextPressurePolicy?.() ?? {

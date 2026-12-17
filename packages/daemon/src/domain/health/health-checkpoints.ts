@@ -3,7 +3,7 @@ import type { HealthCheckpointFiles, HealthEvidenceFiles } from "./health-files.
 import { randomUUID } from "node:crypto";
 import { readHealthArtifact } from "./health-context.js";
 import type { QueueRepository } from "../queue-repository.js";
-import { instantOf } from "../time-values.js";
+import { instantOf, type Clock } from "../time-values.js";
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { adaptQueueTransitionEvidence, adaptLifecycleReceiptEvidence, boundHealthEvidence, deriveHealthSourceFreshness, type HealthScope } from "./health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
@@ -40,16 +40,16 @@ export class HealthCheckpointSource implements HealthObservationSource {
   private readonly evidence: HealthEvidenceFiles;
   private readonly queue: QueueRepository;
   private readonly policy: HealthPolicyStore;
-  private readonly now: () => string;
+  private readonly clock: Clock;
   private readonly workspace: string;
   readonly name = "health-checkpoints";
   readonly detectors: string[] = ["process.ceremony-amplification"];
-  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, now: () => string, workspace: string = join(home, "workspace")) {
+  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, clock: Clock, workspace: string = join(home, "workspace")) {
     this.files = files;
     this.evidence = evidence;
     this.queue = queue;
     this.policy = policy;
-    this.now = now;
+    this.clock = clock;
     this.workspace = workspace;
   }
   private validate(value: unknown, allowDerive = false): HealthCheckpoint {
@@ -57,7 +57,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
     if (c["schema"] !== "openrig.health-checkpoint/v0alpha1") throw new Error("Unsupported checkpoint schema");
     text(c["lineageQitemId"]); text(c["productCensusRef"]); scope(c["scope"]);
     const start = timestamp(c["startedAt"]); const end = timestamp(c["observedAt"]);
-    if (end < start || end > Date.parse(this.now())) throw new Error("Checkpoint window is reversed or future");
+    if (end < start || end > Date.parse(this.clock.now())) throw new Error("Checkpoint window is reversed or future");
     if (c["includeHandoffs"] !== undefined && typeof c["includeHandoffs"] !== "boolean") throw new Error("includeHandoffs must be boolean");
     const lineageQitemId = mintQitemId(c["lineageQitemId"]);
     const windowQuery = { lineageQitemId, startedAt: c["startedAt"] as string, observedAt: c["observedAt"] as string, includeHandoffs: c["includeHandoffs"] };
@@ -170,7 +170,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
     });
   }
   read(): HealthDetectorObservation[] {
-    const policy = this.policy.read().policy; const now = this.now();
+    const policy = this.policy.read().policy; const now = this.clock.now();
     return this.entries().flatMap((stored) => {
       const current = stored.checkpoint;
       const thresholds = policy.thresholds;
