@@ -12,6 +12,8 @@ import {
 } from "../src/domain/agent-images/agent-image-library-service.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { parseInstant } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { must } from "./helpers/must.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string>) {
@@ -47,7 +49,7 @@ source_session_id: sid
 source_resume_token: tok
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const id = agentImageId("pinned", "1");
     lib.pin(id);
@@ -72,7 +74,7 @@ source_session_id: sid
 source_resume_token: tok
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     lib.pin(agentImageId("pinned", "1"));
 
@@ -91,7 +93,7 @@ source_session_id: sid
 source_resume_token: tok
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const id = agentImageId("pinned", "1");
     lib.pin(id);
@@ -110,7 +112,7 @@ source_session_id: sid
 source_resume_token: tok
 files: []
 `, {});
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const id = agentImageId("pinned-prune", "1");
     lib.pin(id);
@@ -137,6 +139,7 @@ files: []
 `, {});
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     const result = lib.scan();
     expect(result.count).toBe(1);
@@ -153,6 +156,7 @@ files: []
     writeImage(userRoot, "broken", "{not valid yaml", {});
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     const result = lib.scan();
     expect(result.count).toBe(0);
@@ -172,12 +176,13 @@ files: []
 `, {});
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     lib.scan();
     const before = must(lib.list()[0]);
     expect(before.stats.forkCount).toBe(0);
 
-    lib.recordConsumption(before.id, () => new Date("2026-05-04T20:00:00Z"));
+    lib.recordConsumption(before.id, { clock: { now: () => parseInstant("2026-05-04T20:00:00.000Z") } });
     const after = must(lib.list()[0]);
     expect(after.stats.forkCount).toBe(1);
     expect(after.stats.lastUsedAt).toBe("2026-05-04T20:00:00.000Z");
@@ -201,6 +206,7 @@ files: []
 `, {});
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     lib.scan();
     const before = must(lib.list()[0]);
@@ -210,7 +216,7 @@ files: []
     // fork_count (lastUsedAt records intent regardless of outcome).
     lib.recordConsumption(before.id, {
       incrementForkCount: false,
-      now: () => new Date("2026-05-04T20:00:00Z"),
+      clock: { now: () => parseInstant("2026-05-04T20:00:00.000Z") },
     });
     const afterIntent = must(lib.list()[0]);
     expect(afterIntent.stats.forkCount).toBe(0);
@@ -219,14 +225,14 @@ files: []
     // Post-launch success call — bumps fork_count.
     lib.recordConsumption(before.id, {
       incrementForkCount: true,
-      now: () => new Date("2026-05-04T20:00:05Z"),
+      clock: { now: () => parseInstant("2026-05-04T20:00:05.000Z") },
     });
     const afterSuccess = must(lib.list()[0]);
     expect(afterSuccess.stats.forkCount).toBe(1);
     expect(afterSuccess.stats.lastUsedAt).toBe("2026-05-04T20:00:05.000Z");
   });
 
-  it("recordConsumption back-compat: legacy positional `now` form still works", () => {
+  it("recordConsumption uses the service Clock when no per-call clock override is passed", () => {
     writeImage(userRoot, "p", `
 name: p
 version: 1
@@ -238,13 +244,11 @@ files: []
 `, {});
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: { now: () => parseInstant("2026-05-04T20:00:00.000Z") },
     });
     lib.scan();
     const before = must(lib.list()[0]);
-    // Legacy form: positional `() => Date` argument is treated as the
-    // clock and incrementForkCount defaults to true (preserves the
-    // first-shipped signature for any out-of-tree callers).
-    lib.recordConsumption(before.id, () => new Date("2026-05-04T20:00:00Z"));
+    lib.recordConsumption(before.id);
     const after = must(lib.list()[0]);
     expect(after.stats.forkCount).toBe(1);
     expect(after.stats.lastUsedAt).toBe("2026-05-04T20:00:00.000Z");
@@ -262,6 +266,7 @@ files: []
 `, {});
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     lib.scan();
     const id = must(lib.list()[0]).id;
@@ -276,6 +281,7 @@ files: []
   it("install writes manifest + stats + supplementary files", () => {
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     const manifest: AgentImageManifest = {
       name: "installed",
@@ -302,6 +308,7 @@ files: []
   it("install rejects duplicate name", () => {
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     const manifest: AgentImageManifest = {
       name: "dup", version: "1", runtime: "claude-code",
@@ -330,6 +337,7 @@ files: []
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
       ],
+      clock: systemClock,
     });
     lib.scan();
     expect(lib.list().map((e) => e.sourceType).sort()).toEqual(["user_file", "workspace"]);

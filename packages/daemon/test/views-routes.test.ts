@@ -12,6 +12,7 @@ import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { ViewProjector } from "../src/domain/view-projector.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { viewsRoutes } from "../src/routes/views.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
@@ -46,7 +47,7 @@ describe("views routes (PL-004 Phase B)", () => {
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus);
     // A pinned clock keeps generatedAt equal across the requests a test compares.
-    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { now: () => new Date("2026-10-01T00:00:00.000Z") });
+    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: { now: () => parseInstant("2026-10-01T00:00:00.000Z") } });
     app = buildApp({ eventBus: bus, projector });
     // Seed a few qitems so views have something to project.
     await queueRepo.create({

@@ -15,6 +15,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function writePack(root: string, ref: string, name = must(ref.split("/").at(-1))): void {
   const dir = join(root, ref);
@@ -47,6 +48,7 @@ describe("ATOM 4 — removeByRef (rm over path-like refs)", () => {
   function service(roots?: { path: string; sourceType: "builtin" | "user_file" | "workspace" }[]): ContextPackLibraryService {
     return new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: roots ?? [{ path: userRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
   }
 

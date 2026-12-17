@@ -20,6 +20,7 @@ import {
   type SourceReadRecord,
 } from "../src/domain/context-packs/profile-source-resolver.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 interface RoutesEnv {
   Variables: {
@@ -73,7 +74,7 @@ function writeManifest(packDir: string, yaml: string): void {
 }
 
 function makeApp(roots: { path: string; sourceType: "builtin" | "user_file" | "workspace" }[], shelf: ContextPackShelf): Hono<RoutesEnv> {
-  const library = new ContextPackLibraryService({ roots, shelf });
+  const library = new ContextPackLibraryService({ roots, shelf, clock: systemClock });
   library.scan();
   const app: Hono<RoutesEnv> = new Hono();
   app.use("*", async (c, next) => {
@@ -469,6 +470,7 @@ describe("workspaces-h07j: shelf refuses escaping library atoms before reading b
     const lib = new ContextPackLibraryService({
       roots: [{ path: libRoot, sourceType: "user_file" }],
       shelf,
+      clock: systemClock,
     });
 
     const scanResult = lib.scan();

@@ -1,5 +1,6 @@
 import { basename, join, resolve, dirname } from "node:path";
 import { sha256Hex } from "../files/ports.js";
+import type { Clock } from "../time-values.js";
 import type { SkillProvenanceEntry } from "./skill-discovery.js";
 import { FRESHNESS_WINDOW_DAYS, isPastFreshnessWindow } from "../verified-freshness.js";
 
@@ -85,7 +86,7 @@ function scalarToString(value: unknown): string {
   return "";
 }
 
-function extractVerified(frontmatter: Record<string, unknown>, skillPath: string): VerifiedStatus {
+function extractVerified(frontmatter: Record<string, unknown>, skillPath: string, clock: Clock): VerifiedStatus {
   const topVerified = frontmatter["verified"];
   if (typeof topVerified === "string") {
     const match = /^(\d{4}-\d{2}-\d{2})\s+against\s+(.+)$/i.exec(topVerified.trim());
@@ -96,7 +97,7 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
         throw new Error("Expected date and source capture groups in verified frontmatter");
       }
       if (isValidDate(dateStr) && !isSelfReferential(source, skillPath)) {
-        return checkStaleness(dateStr, source.trim());
+        return checkStaleness(dateStr, source.trim(), clock);
       }
       return { status: "bare_verified", date: dateStr };
     }
@@ -118,7 +119,7 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
     return { status: "bare_verified", date: dateStr };
   }
 
-  return checkStaleness(dateStr, realSource);
+  return checkStaleness(dateStr, realSource, clock);
 }
 
 function extractRealSource(rawSource: unknown, skillPath: string): string | null {
@@ -136,12 +137,12 @@ function isValidDate(dateStr: string): boolean {
   return !isNaN(d.getTime());
 }
 
-function checkStaleness(dateStr: string, source: string): VerifiedStatus {
+function checkStaleness(dateStr: string, source: string, clock: Clock): VerifiedStatus {
   const verifiedDate = new Date(dateStr);
   if (isNaN(verifiedDate.getTime())) {
     return { status: "bare_verified", date: dateStr };
   }
-  if (isPastFreshnessWindow(verifiedDate, new Date())) {
+  if (isPastFreshnessWindow(verifiedDate, new Date(clock.now()))) {
     return { status: "stale_verified", date: dateStr, source };
   }
   return { status: "verified", date: dateStr, source };
@@ -245,7 +246,7 @@ export interface SkillAuditResult {
 
 export function auditSkills(
   entries: SkillProvenanceEntry[],
-  opts: { files: SkillAuditFiles; mirrorDrift?: MirrorDriftResult | undefined; bundledSources?: BundledSkillSource[] },
+  opts: { files: SkillAuditFiles; clock: Clock; mirrorDrift?: MirrorDriftResult | undefined; bundledSources?: BundledSkillSource[] },
 ): SkillAuditResult {
   const mirrorDriftFindings: AuditFinding[] = [];
   if (opts.mirrorDrift?.stale) {
@@ -274,7 +275,7 @@ export function auditSkills(
       : bundled ? `${bundled.plugin}@${bundled.version}` : null;
     const verified: VerifiedStatus = bundled
       ? { status: "bundled", plugin: bundled.plugin, version: bundled.version }
-      : extractVerified(fm, entry.path);
+      : extractVerified(fm, entry.path, opts.clock);
     const contentHash = hashSkillFolder(opts.files, entry.path);
     const exempt = isExempt(fm, entry.body);
 

@@ -20,6 +20,7 @@ import { hashContent } from "../src/domain/conflict-detector.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionEntry } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory()
@@ -205,7 +206,7 @@ describe("o9o.25 review r2: the claim check and the delete are one unit", () => 
       if (p === target && !injected) { injected = true; fs.writeFileSync(target, "shared\n"); claims.setClaims(dir, "node-B", new Set([target]), parseInstant("2026-11-17T10:00:01.000Z")); }
       return fsOps.readFile(p);
     } };
-    pruneDroppedPluginFiles({ cwd, targetDir: dir, wanted: new Set(), owner: "node-A", ledger, claims, fs: raceFs });
+    pruneDroppedPluginFiles({ cwd, targetDir: dir, wanted: new Set(), owner: "node-A", ledger, claims, fs: raceFs, clock: systemClock });
     expect(injected).toBe(true);
     expect(fs.existsSync(target)).toBe(true);
     expect(claims.claimants(target)).toEqual(["node-B"]);

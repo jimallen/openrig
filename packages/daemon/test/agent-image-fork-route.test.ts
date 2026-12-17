@@ -32,6 +32,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -185,7 +186,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     // now runs before any capture or pin, so a refusal leaves no image behind.
     it("a --keep-image fork the tracker refuses captures and pins nothing: no image is left behind", async () => {
       seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-      const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+      const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
       const capture = vi.fn((): never => { throw new Error("no snapshot may be captured for a refused fork"); });
       const pin = vi.spyOn(nodeImageShelf, "pin");
       const addMember = gatedAddMember();
@@ -204,7 +205,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     it("a --keep-image fork into a rig that does not exist is refused rig_not_found before any capture", async () => {
       seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
       const capture = vi.fn((): never => { throw new Error("no snapshot may be captured for an unknown rig"); });
-      const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+      const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
       const app = buildApp({ addMember: gatedAddMember(), lib, capturer: { capture }, seatAdmission: { tracker: () => null } });
       const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "no-such-rig", pod: "dev", member: "forked", keepImage: true });
       expect(res.status).toBe(404);
@@ -235,7 +236,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         lib.scan();
         return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: installReceipt.imagePath, manifest, installReceipt };
       });
-      const newLib = () => new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+      const newLib = () => new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
       /** add_member that runs the converge gate, then does `after` (the step that fails). */
       const addMemberThen = (after: () => Promise<AddMemberOutcome>) => vi.fn(async (_r: string, _p: string, _m: Record<string, unknown>, _root: string, o?: unknown): Promise<AddMemberOutcome> => {
         if (!hasAdmit(o)) throw new Error("convergeOp passed no admit gate");
@@ -451,7 +452,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         const workspace = join(tmp, "workspace");
         mkdirSync(workspace, { recursive: true });
         writeImage(workspace, "collision", `\nname: collision\nversion: "1"\nruntime: claude-code\nsource_seat: old@rig\nsource_session_id: old\nsource_resume_token: old\nfiles: []\n`);
-        const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }, { path: workspace, sourceType: "workspace" }] });
+        const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }, { path: workspace, sourceType: "workspace" }], clock: systemClock });
         lib.scan();
         expect(existsSync(join(workspace, "collision", ".pinned"))).toBe(false);
         const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
@@ -476,7 +477,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         const workspace = join(tmp, "workspace-race");
         mkdirSync(workspace, { recursive: true });
-        const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }, { path: workspace, sourceType: "workspace" }] });
+        const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }, { path: workspace, sourceType: "workspace" }], clock: systemClock });
         const addMember = addMemberThen(() => {
           writeImage(workspace, "racing", '\nname: racing\nversion: "1"\nruntime: claude-code\nsource_seat: old@rig\nsource_session_id: old\nsource_resume_token: old\nfiles: []\n');
           dstSeats.add("dev.forked");
@@ -650,7 +651,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("--keep-image → durable image is created, PINNED, and evidence-guard-protected AFTER pinning (driver note 3)", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
     // capturer stub installs a real image dir (as the real capturer would) so
     // the route's lib.pin + a subsequent evaluateProtection operate on a real entry.
     const capturer = {
@@ -709,7 +710,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("returns ok: false when launch throws and post-fork seat lookup also throws (workspaces-39r49 L262)", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
     const capturer = {
       capture: vi.fn((o: CaptureSnapshotOpts): PendingCaptureSnapshotResult => {
         const manifest: AgentImageManifest = { name: o.name, version: o.version ?? "1", runtime: "claude-code", sourceSeat: "dev-impl@src-rig", sourceSessionId: NATIVE_SECRET, sourceResumeToken: NATIVE_SECRET, createdAt: "2026-12-01T00:00:00.000Z", files: [] };

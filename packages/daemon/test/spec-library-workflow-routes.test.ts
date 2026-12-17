@@ -25,6 +25,7 @@ import { nodeActiveLensFiles } from "../src/adapters/node-active-lens-files.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const SAMPLE_SPEC = (id: string) => `workflow:
   id: ${id}
@@ -83,7 +84,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
     lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps, roots: [], specReviewService: svc });
     lib.scan();
 
-    lensStore = new ActiveLensStore({ filePath: lensFilePath, files: nodeActiveLensFiles });
+    lensStore = new ActiveLensStore({ filePath: lensFilePath, files: nodeActiveLensFiles, clock: systemClock });
   });
   afterEach(() => {
     db.close();

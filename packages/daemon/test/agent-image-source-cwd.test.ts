@@ -46,6 +46,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 let tmp: string;
 let userRoot: string;
@@ -92,7 +93,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
   it("captures the injected discovery facts", () => {
     const { db } = setupDb();
-    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     const resumeFacts = {
       session: () => ({ nodeId: nodeId("injected"), resumeToken: "INJECTED" }),
       node: () => ({ runtime: "codex", cwd: "/injected" }),
@@ -103,6 +104,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library, targetRoot: userRoot,
       resumeFacts,
+      clock: systemClock,
     });
     const { manifest } = capturer.capture({ sourceSession: "fake@rig", name: "injected-image" });
     expect(manifest.sourceResumeToken).toBe("INJECTED");
@@ -112,7 +114,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
   it("a real fork capture gives cleanup authority only until its new image is committed", () => {
     const { db } = setupDb();
-    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     const resumeFacts = {
       session: () => ({ nodeId: nodeId("injected"), resumeToken: "INJECTED" }),
       node: () => ({ runtime: "codex", cwd: "/injected" }),
@@ -123,6 +125,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library, targetRoot: userRoot,
       resumeFacts,
+      clock: systemClock,
     });
     const captured = capturer.captureForFork({ sourceSession: "fake@rig", name: "fork-capture" });
     expect(captured.imagePath).toBe(join(userRoot, "fork-capture"));
@@ -149,10 +152,11 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     ).run(sessionId, node.id, "dev-impl@test-rig", new Date().toISOString());
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'claude_id' WHERE id = ?`).run("NATIVE-RESUME-TOKEN", sessionId);
 
-    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
+      clock: systemClock,
     });
     expect(capturer.targetRoot).toBe(userRoot);
 
@@ -192,10 +196,11 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       ) VALUES (?, ?, ?, 'known', 'claude_statusline_json', ?)
     `).run(node.id, "LIVE-CLAUDE-TRANSCRIPT-ID", "dev-impl@test-rig", new Date().toISOString());
 
-    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
+      clock: systemClock,
     });
 
     const result = capturer.capture({
@@ -225,10 +230,11 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'codex_id' WHERE id = ?`)
       .run("LIVE-CODEX-THREAD-ID", sessionId);
 
-    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
+      clock: systemClock,
     });
 
     const result = capturer.capture({
@@ -258,10 +264,11 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     ).run(sessionId, node.id, "dev-impl@legacy-rig", new Date().toISOString());
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'claude_id' WHERE id = ?`).run("TOKEN", sessionId);
 
-    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
+      clock: systemClock,
     });
 
     const result = capturer.capture({
@@ -303,7 +310,7 @@ source_resume_token: TOK
 source_cwd: /Users/op/code/projects/openrig
 files: []
 `);
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const app = buildApp(lib);
 
@@ -330,7 +337,7 @@ source_session_id: SID
 source_resume_token: TOK
 files: []
 `);
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const app = buildApp(lib);
 
@@ -362,7 +369,7 @@ source_session_id: SID
 source_resume_token: TOK
 files: []
 `);
-    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const app = buildApp(lib);
 

@@ -19,6 +19,7 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const CLAUDE_SEAT = {
   compactionStrategy: "apprentice-handover" as const,
@@ -390,7 +391,7 @@ describe("continuity policy materializer (S20 P4)", () => {
         postRestoreUsedPercentage: 93,
         saturationBoundPercentage: 80,
         evaluatedAt: "2026-08-30T02:00:00.000Z",
-      }, jobs, history);
+      }, jobs, history, systemClock);
 
       expect(result).toMatchObject({
         jobId: job.jobId,
@@ -426,7 +427,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     }, {
       register: vi.fn(),
       listExactTuple: () => [],
-    }, { record })).toBeNull();
+    }, { record }, systemClock)).toBeNull();
     expect(record).not.toHaveBeenCalled();
   });
 

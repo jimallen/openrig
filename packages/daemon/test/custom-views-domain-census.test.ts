@@ -18,7 +18,9 @@ import type { QueueTransitions } from "../src/domain/queue-transition-log.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { ViewProjector, type ViewChangeEventSink, type ViewProjectorQueueItems } from "../src/domain/view-projector.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { FakeCustomViews } from "./helpers/fake-custom-views.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const SRC_ROOT = resolve(import.meta.dirname, "../src");
 
@@ -81,9 +83,9 @@ function makeMemorySink(): { sink: ViewChangeEventSink; calls: { viewName: strin
 describe("custom views without a database in the projector", () => {
   it("registers, updates, lists and evaluates a custom view through its port", () => {
     const views = new FakeCustomViews();
-    const clock = () => new Date("2001-02-03T04:05:06.000Z");
+    const clock = { now: () => parseInstant("2001-02-03T04:05:06.000Z") };
     const { sink } = makeMemorySink();
-    const projector = new ViewProjector(views, {} as QueueTransitions, makeFakeItems(), sink, { now: clock });
+    const projector = new ViewProjector(views, {} as QueueTransitions, makeFakeItems(), sink, { clock });
     const first = projector.registerCustomView({ viewName: "mine", definition: "SELECT 42 AS answer", registeredBySession: "operator@rig" });
     const updated = projector.registerCustomView({ viewName: "mine", definition: "SELECT 42 AS answer", registeredBySession: "next@rig" });
     expect(updated).toMatchObject({ viewId: first.viewId, registeredBySession: "next@rig" });
@@ -96,7 +98,7 @@ describe("custom views without a database in the projector", () => {
   it("names query errors through the projector without recording an evaluation", () => {
     const views = new FakeCustomViews();
     const { sink } = makeMemorySink();
-    const projector = new ViewProjector(views, {} as QueueTransitions, makeFakeItems(), sink);
+    const projector = new ViewProjector(views, {} as QueueTransitions, makeFakeItems(), sink, { clock: systemClock });
     const view = projector.registerCustomView({ viewName: "broken", definition: "invalid SQL", registeredBySession: "operator@rig" });
     expect(() => projector.show("broken")).toThrow("custom view 'broken' query failed");
     expect(views.getById(view.viewId)?.lastEvaluatedAt).toBeNull();
@@ -105,7 +107,7 @@ describe("custom views without a database in the projector", () => {
   it("delegates notifyViewChanged to the injected ViewChangeEventSink without SQLite or EventBus", () => {
     const views = new FakeCustomViews();
     const { sink, calls } = makeMemorySink();
-    const projector = new ViewProjector(views, {} as QueueTransitions, makeFakeItems(), sink);
+    const projector = new ViewProjector(views, {} as QueueTransitions, makeFakeItems(), sink, { clock: systemClock });
     projector.notifyViewChanged("recently-active", "queue.created");
     projector.notifyViewChanged("activity", "inbox.denied");
     expect(calls).toEqual([
@@ -117,7 +119,7 @@ describe("custom views without a database in the projector", () => {
       persistViewChanged() {
         throw new Error("sink unavailable");
       },
-    });
+    }, { clock: systemClock });
     expect(() => { failing.notifyViewChanged("held", "queue.updated"); }).toThrow("sink unavailable");
   });
 });
@@ -152,7 +154,7 @@ describe("ViewProjector U11 hexagonal seam and SQLite composition contract", () 
       migrate(other, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
       const ports = sqliteQueuePorts(db);
       const foreignPorts = sqliteQueuePorts(other);
-      expect(() => composeViewProjector(db, ports.transitions, foreignPorts.items))
+      expect(() => composeViewProjector(db, ports.transitions, foreignPorts.items, { clock: systemClock }))
         .toThrow("ViewProjector: Queue items must use the same database connection as db");
     } finally {
       other.close();
@@ -166,7 +168,7 @@ describe("ViewProjector U11 hexagonal seam and SQLite composition contract", () 
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
       const bus = new EventBus(new SqliteRigEventLog(db));
       const ports = sqliteQueuePorts(db);
-      const projector = composeViewProjector(db, ports.transitions, ports.items);
+      const projector = composeViewProjector(db, ports.transitions, ports.items, { clock: systemClock });
       const heard: PersistedEvent[] = [];
       bus.subscribe((event) => {
         heard.push(event);

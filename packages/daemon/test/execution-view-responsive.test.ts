@@ -19,6 +19,7 @@ import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function requiredPath(value: string | undefined): string {
   if (value === undefined) throw new Error("test requires PATH to locate Git");
@@ -56,7 +57,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
       "done", "normal", "light", JSON.stringify(["mission:trial", "slice:ONE", `candidate:${candidate}`]),
       `worktree_path=${repo}\n`,
     );
-    const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
+    const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())), slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
       buildInfo: { semver: null, commit: candidate, dirty: null, builtAt: null } });
     const { app } = createTestApp(db, { appDeps: { viewProjector: projector } });

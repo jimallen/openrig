@@ -71,6 +71,7 @@ import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -446,7 +447,7 @@ profiles:
       execFileSync("git", ["init", "-q", catalog], { env: gitEnv });
       execFileSync("git", ["-C", catalog, "add", "."], { env: gitEnv });
       execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: gitEnv });
-      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
+      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog, skillReconciler: reconciler,
@@ -492,7 +493,7 @@ profiles:
       fs.mkdirSync(nodePath.join(skills, "delegating-work"), { recursive: true });
       fs.writeFileSync(nodePath.join(skills, "delegating-work/SKILL.md"), skill("delegating-work", "The project's own"));
       fs.writeFileSync(nodePath.join(installed, "agents/impl/agent.yaml"), 'name: impl\nversion: "1.0"\nresources:\n  plugins:\n    - id: core\n      source:\n        kind: local\n        path: plugins/core\nprofiles:\n  default:\n    uses:\n      plugins: [core]\n');
-      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
+      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
@@ -530,7 +531,7 @@ profiles:
       fs.mkdirSync(nodePath.join(project, ".claude/skills"), { recursive: true });
       fs.writeFileSync(nodePath.join(project, ".claude/skills/.gitignore"), "*.tmp\n");
       execFileSync("git", ["init", "-q", project], { env: hermeticGitEnv() });
-      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
+      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,

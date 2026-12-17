@@ -8,6 +8,7 @@ import {
   renderPermissionDriftSummary,
   type PermissionDriftFs,
 } from "../src/domain/permission-drift.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function fsFixture(files: Record<string, string | Error>, cwdReadable: boolean | null = true): PermissionDriftFs {
   return {
@@ -69,6 +70,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       fs: fsFixture({
         [settingsPath]: JSON.stringify({ permissions: { defaultMode: "manual", allow: ["Read(.)"], deny: ["Read(/tmp/**)"] } }),
       }),
+      clock: systemClock,
     });
 
     expect(diagnostic.transport.state).toBe("healthy");
@@ -93,6 +95,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       cwd,
       applied: observeClaudePermission("--permission-mode acceptEdits"),
       fs: fsFixture({ [settingsPath]: JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }) }),
+      clock: systemClock,
     });
     expect(diagnostic.configuration).toMatchObject({ comparison: "aligned", expected: "acceptEdits" });
     expect(diagnostic.enforcement).toMatchObject({ state: "unknown", effective: null });
@@ -104,6 +107,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       cwd,
       applied: observeClaudePermission("--dangerously-skip-permissions"),
       fs: fsFixture({ [settingsPath]: JSON.stringify({ permissions: { defaultMode: "manual", deny: ["Read(/**)"] } }) }),
+      clock: systemClock,
     });
     expect(diagnostic.enforcement).toMatchObject({
       axis: "permission",
@@ -121,6 +125,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       cwd,
       applied: observeClaudePermission("--permission-mode acceptEdits"),
       fs: fsFixture({ [settingsPath]: JSON.stringify({ permissions: { defaultMode: "manual" } }) }),
+      clock: systemClock,
     });
     expect(diagnostic.configuration).toMatchObject({ comparison: "drift", expected: "acceptEdits" });
     expect(diagnostic.enforcement.state).toBe("unknown");
@@ -135,6 +140,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
         ...fsFixture({ [settingsPath]: JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }) }),
         claudePermissionModes: () => null,
       },
+      clock: systemClock,
     });
     expect(diagnostic.configuration).toMatchObject({ comparison: "unknown", reason: "harness_semantics_unknown" });
   });
@@ -152,6 +158,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       cwd,
       applied: observeClaudePermission("--permission-mode acceptEdits"),
       fs: fsFixture(files),
+      clock: systemClock,
     });
     expect(diagnostic.configuration).toMatchObject({ comparison: "unknown", reason, sourcePath: settingsPath });
   });
@@ -168,6 +175,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
         ...fsFixture({ [settingsPath]: JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }) }, cwdVisible),
         commandAvailable: () => commandPresent,
       },
+      clock: systemClock,
     });
     expect(diagnostic.transport.state).toBe("healthy");
     expect(diagnostic.cwdRead.state).toBe(cwdState);
@@ -186,6 +194,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
         ...fsFixture({ [settingsPath]: denied }, true),
         commandAvailable: () => true,
       },
+      clock: systemClock,
     });
     expect(diagnostic.transport.state).toBe("healthy");
     expect(diagnostic.cwdRead.state).toBe("visible");
@@ -199,6 +208,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       cwd,
       applied: observePiResourceTrust("no-approve"),
       fs: fsFixture({}),
+      clock: systemClock,
     });
     const text = renderPermissionDriftSummary(diagnostic);
     expect(text).toContain("resource trust");

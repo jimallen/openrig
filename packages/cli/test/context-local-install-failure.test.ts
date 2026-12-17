@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { contextCommand } from "../src/commands/context.js";
 import { createNodeContextPackShelf } from "../../daemon/src/adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs/context-pack-library-service.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
@@ -39,7 +40,7 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
     clientFactory: () => asDaemonClient({ post }) };
   vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
-  const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }] });
+  const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }], clock: systemClock });
   const visibleDuringCopy: string[] = [];
   const errorsDuringCopy: { source: string; error: string }[] = [];
   failure.observe = () => { errorsDuringCopy.push(...discovery.scan().errors); visibleDuringCopy.push(...discovery.list().map((pack) => pack.id)); };

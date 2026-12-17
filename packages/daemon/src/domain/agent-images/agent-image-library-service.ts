@@ -14,6 +14,7 @@
 // workspace-local .openrig/agent-images/<name>/. NO new SQLite tables.
 
 import { basename, join, relative } from "node:path";
+import type { Clock } from "../time-values.js";
 import type { AgentImageShelf, SpecLibrarySource } from "./agent-image-ports.js";
 import { evaluateProtection, type ImageProtectionStatus } from "./evidence-guard.js";
 import { parseAgentImageManifest } from "./manifest-parser.js";
@@ -44,6 +45,8 @@ export interface AgentImageLibraryOpts {
   roots: AgentImageLibraryRoot[];
   /** Where the images are stored; the composition root wires the node adapter. */
   shelf: AgentImageShelf;
+  /** Wall clock for pin stamps, fallback mtime, and consumption timestamps. */
+  clock: Clock;
 }
 
 /** Evidence read through the spec-library port when an image may be removed. */
@@ -100,11 +103,13 @@ export class AgentImageLibraryService {
   private images: AgentImageEntry[] = [];
   private readonly roots: AgentImageLibraryRoot[];
   private readonly shelf: AgentImageShelf;
+  private readonly clock: Clock;
   private readonly pendingInstalls: WeakMap<PendingImageInstall, string> = new WeakMap();
 
   constructor(opts: AgentImageLibraryOpts) {
     this.roots = opts.roots;
     this.shelf = opts.shelf;
+    this.clock = opts.clock;
   }
 
   getRoots(): readonly AgentImageLibraryRoot[] {
@@ -209,23 +214,15 @@ export class AgentImageLibraryService {
    *
    * The image is the one the id names in the roots as they are now, in `root` when given (workspaces-p646: the invariant above); a
    * shared id with no root is refused and no stats are written.
-   *
-   * Back-compat: legacy `recordConsumption(id, () => new Date())` form
-   * still works — a positional function argument is treated as the
-   * `now` clock with `incrementForkCount: true`.
    */
   recordConsumption(
     id: string,
-    optsOrNow?: { incrementForkCount?: boolean; now?: () => Date; root?: string | undefined } | (() => Date),
+    opts?: { incrementForkCount?: boolean; clock?: Clock; root?: string | undefined },
   ): void {
-    const opts = typeof optsOrNow === "function"
-      ? { incrementForkCount: true, now: optsOrNow, choice: {} }
-      : {
-        incrementForkCount: optsOrNow?.incrementForkCount ?? true,
-        now: optsOrNow?.now ?? (() => new Date()),
-        choice: optsOrNow?.root === undefined ? {} : { root: optsOrNow.root },
-      };
-    const entry = this.exactEntry(id, opts.choice);
+    const incrementForkCount = opts?.incrementForkCount ?? true;
+    const clock = opts?.clock ?? this.clock;
+    const choice: ImageRootChoice = opts?.root === undefined ? {} : { root: opts.root };
+    const entry = this.exactEntry(id, choice);
     const statsPath = join(entry.sourcePath, STATS_FILENAME);
     let current: Partial<AgentImageStats> = { ...entry.stats };
     try {
@@ -238,8 +235,8 @@ export class AgentImageLibraryService {
       // Malformed stats.json — fall through with the in-memory copy.
     }
     const next: AgentImageStats = {
-      forkCount: (current.forkCount ?? 0) + (opts.incrementForkCount ? 1 : 0),
-      lastUsedAt: opts.now().toISOString(),
+      forkCount: (current.forkCount ?? 0) + (incrementForkCount ? 1 : 0),
+      lastUsedAt: clock.now(),
       estimatedSizeBytes: current.estimatedSizeBytes ?? entry.stats.estimatedSizeBytes,
       lineage: current.lineage ?? entry.stats.lineage,
     };
@@ -260,7 +257,7 @@ export class AgentImageLibraryService {
   /** Pin an image — creates a `.pinned` sentinel file inside the image directory. */
   pin(id: string, choice: ImageRootChoice = {}): void {
     const entry = this.exactEntry(id, choice);
-    this.shelf.pin(entry.sourcePath, new Date().toISOString() + "\n");
+    this.shelf.pin(entry.sourcePath, `${this.clock.now()}\n`);
     entry.pinned = true;
   }
 
@@ -333,7 +330,7 @@ export class AgentImageLibraryService {
   pinPending(receipt: PendingImageInstall): void {
     const dir = this.pendingImageDir(receipt);
     if (!this.shelf.hasImageDirectory(dir)) throw new AgentImageError("image_not_found", `no image directory at '${dir}'`, { imageDir: dir });
-    this.shelf.pin(dir, new Date().toISOString() + "\n");
+    this.shelf.pin(dir, `${this.clock.now()}\n`);
     this.scan();
   }
 
@@ -438,7 +435,7 @@ export class AgentImageLibraryService {
       sourcePath: imageDir,
       libraryRoot: root.path,
       relativePath: relative(root.path, imageDir) || ".",
-      updatedAt: new Date(mostRecentMtime || Date.now()).toISOString(),
+      updatedAt: mostRecentMtime > 0 ? new Date(mostRecentMtime).toISOString() : this.clock.now(),
       manifestEstimatedTokens: typeof manifest.estimatedTokens === "number" ? manifest.estimatedTokens : null,
       derivedEstimatedTokens,
       files,

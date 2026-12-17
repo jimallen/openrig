@@ -1,4 +1,4 @@
-import { parseInstant } from "./time-values.js";
+import type { Clock } from "./time-values.js";
 import type { ProjectRead } from "./workspace/ports.js";
 import { CustomViewDefinitionError, type CustomView, type CustomViews } from "./custom-views.js";
 export type { CustomView } from "./custom-views.js";
@@ -85,7 +85,7 @@ export type ViewProjectorQueueItems = Pick<
 >;
 
 export interface ViewProjectorOptions {
-  now?: () => Date;
+  clock: Clock;
   settings?: SettingsReader;
   includeFixtures?: boolean;
 }
@@ -93,7 +93,7 @@ export interface ViewProjectorOptions {
 export class ViewProjector {
   private readonly customViews: CustomViews;
   private readonly viewChanges: ViewChangeEventSink;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   private readonly settings: SettingsReader;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the pickup lens never reads the table itself. */
@@ -107,15 +107,15 @@ export class ViewProjector {
     transitions: QueueTransitions,
     items: ViewProjectorQueueItems,
     viewChanges: ViewChangeEventSink,
-    opts?: ViewProjectorOptions,
+    opts: ViewProjectorOptions,
   ) {
     this.customViews = customViews;
     this.items = items;
     this.transitions = transitions;
     this.viewChanges = viewChanges;
-    this.now = opts?.now ?? (() => new Date());
-    this.settings = opts?.settings ?? DEFAULT_SETTINGS;
-    this.includeFixtures = opts?.includeFixtures ?? false;
+    this.clock = opts.clock;
+    this.settings = opts.settings ?? DEFAULT_SETTINGS;
+    this.includeFixtures = opts.includeFixtures ?? false;
   }
 
   // S27 — execution-view wiring (startup calls this once the slices root
@@ -150,7 +150,7 @@ export class ViewProjector {
         ? { ...this.executionDeps, slicesRoot: () => project.missionsRoot }
         : this.executionDeps;
       return buildExecutionView(deps, { mission: opts?.mission, rig: opts?.rig, project: project?.id })
-        .then(doc => ({ viewName: "execution", generatedAt: this.now().toISOString(), rows: [doc], rowCount: 1 }));
+        .then(doc => ({ viewName: "execution", generatedAt: this.clock.now(), rows: [doc], rowCount: 1 }));
     }
     if ((BUILT_IN_VIEW_NAMES as readonly string[]).includes(viewName)) {
       return this.runBuiltIn(viewName as BuiltInViewName, opts?.rig, limit);
@@ -207,7 +207,7 @@ export class ViewProjector {
           claimedAt: r.claimedAt.text,
           lastHeartbeat: r.lastHeartbeat?.text ?? null,
           postClaimMotionCount: postClaimMotion,
-          now: this.now(),
+          now: new Date(this.clock.now()),
         }, this.settings);
         return {
           qitem_id: r.qitemId, source_session: r.sourceSession, destination_session: r.destinationSession, state: r.state,
@@ -218,7 +218,7 @@ export class ViewProjector {
         };
       });
       return {
-        viewName: name, generatedAt: this.now().toISOString(), rows: projected, rowCount: projected.length,
+        viewName: name, generatedAt: this.clock.now(), rows: projected, rowCount: projected.length,
         ...(transitionsState.unreadable ? { transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON } : {}),
       };
     }
@@ -230,36 +230,36 @@ export class ViewProjector {
           actor_session: r.actorSession, transition_note: r.transitionNote,
           destination_session: r.destinationSession, source_session: r.sourceSession,
         }));
-        return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+        return { viewName: name, generatedAt: this.clock.now(), rows, rowCount: rows.length };
       } catch {
-        return { viewName: name, generatedAt: this.now().toISOString(), rows: [], rowCount: 0, transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON };
+        return { viewName: name, generatedAt: this.clock.now(), rows: [], rowCount: 0, transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON };
       }
     }
 
     if (name === "recently-active") {
       const rows = this.items.recentQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
         destination_session: r.destinationSession, state: r.state, priority: r.priority, tier: r.tier, ts_updated: r.updatedAt.text, body: r.body }));
-      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+      return { viewName: name, generatedAt: this.clock.now(), rows, rowCount: rows.length };
     }
     if (name === "founder") {
       const rows = this.items.founderQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
         destination_session: r.destinationSession, state: r.state, priority: r.priority, tier: r.tier, ts_updated: r.updatedAt.text }));
-      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+      return { viewName: name, generatedAt: this.clock.now(), rows, rowCount: rows.length };
     }
     if (name === "escalations") {
       const rows = this.items.escalationQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
         destination_session: r.destinationSession, state: r.state, closure_reason: r.closureReason, closure_target: r.closureTarget, ts_updated: r.updatedAt.text }));
-      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+      return { viewName: name, generatedAt: this.clock.now(), rows, rowCount: rows.length };
     }
     if (name === "held") {
       const rows = this.items.heldQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
         destination_session: r.destinationSession, state: r.state, blocked_on: r.blockedOn, ts_updated: r.updatedAt.text, body: r.body }));
-      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+      return { viewName: name, generatedAt: this.clock.now(), rows, rowCount: rows.length };
     }
 
     if (name === "pod-load") {
       const rows = this.items.podLoadForView(viewOptions).map(r => ({ pod: r.pod, active_count: r.activeCount }));
-      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+      return { viewName: name, generatedAt: this.clock.now(), rows, rowCount: rows.length };
     }
     // "execution" is intercepted in show(); a new name needs a dispatch case.
     throw new ViewProjectorError("view_query_failed", `built-in view '${name}' has no SQL dispatch case`);
@@ -278,10 +278,10 @@ export class ViewProjector {
         `custom view '${view.viewName}' query failed: ${(err as Error).message}`,
       );
     }
-    this.customViews.markEvaluated(view.viewId, parseInstant(this.now().toISOString()));
+    this.customViews.markEvaluated(view.viewId, this.clock.now());
     return {
       viewName: view.viewName,
-      generatedAt: this.now().toISOString(),
+      generatedAt: this.clock.now(),
       rows,
       rowCount: rows.length,
     };
@@ -309,7 +309,7 @@ export class ViewProjector {
       throw new ViewProjectorError(verdict === "invalid" ? "view_definition_invalid" : "view_definition_not_read_only", error.message);
     }
     const existing = this.customViews.getByName(input.viewName);
-    const registeredAt = parseInstant(this.now().toISOString());
+    const registeredAt = this.clock.now();
     const viewId = existing?.viewId ?? ulid();
     this.customViews.save({ viewId, viewName: input.viewName, definition: input.definition,
       registeredBySession: input.registeredBySession, registeredAt }, existing ? "update" : "insert");

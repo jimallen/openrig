@@ -1,5 +1,6 @@
 import { SHIPPED_CULTURE_PREFIX } from "./culture-file-ref.js";
 import nodePath from "node:path";
+import type { Clock } from "./time-values.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema } from "./rigspec-schema.js";
 import { assertShippableSubstance, resolveAgentRef, type AgentResolverFsOps } from "./agent-resolver.js";
@@ -88,9 +89,11 @@ export interface PodAssembleResult {
  */
 export class PodBundleAssembler {
   private fs: PodAssemblerFsOps;
+  private readonly clock: Clock;
 
-  constructor(deps: { fsOps: PodAssemblerFsOps }) {
+  constructor(deps: { fsOps: PodAssemblerFsOps; clock: Clock }) {
     this.fs = deps.fsOps;
+    this.clock = deps.clock;
   }
 
   /**
@@ -236,7 +239,7 @@ export class PodBundleAssembler {
     this.fs.writeFile(nodePath.join(opts.outputDir, "rig.yaml"), rewrittenRigYaml);
 
     // 4. Build manifest
-    const createdAt = new Date().toISOString();
+    const createdAt = this.clock.now();
     const manifest: PodBundleManifest = {
       schemaVersion: 2,
       name: opts.bundleName,

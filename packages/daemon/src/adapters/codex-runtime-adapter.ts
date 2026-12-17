@@ -3,6 +3,7 @@ import { renderCodexCodeModeMcpArg } from "../domain/provider/code-mode.js";
 import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
 import { codexSeatHomePath } from "../domain/provider/codex/codex-seat-home.js";
 import { answerDialogKeys } from "./hc-dialog-input.js";
+import { systemClock } from "./system-clock.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
 import { postureFor } from "../domain/permission-policy/ports.js";
@@ -1071,7 +1072,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
           if (plugin) this.recordProjection(dest, content);
         }
         // workspaces-o9o.25: drop from the seat copy what the source dropped, only what OpenRig wrote and still unchanged.
-        if (plugin) warnings.push(...pruneDroppedPluginFiles({ cwd, targetDir, wanted, owner, ledger: this.projectionLedger, claims: this.pluginCopyClaims, fs: this.fs }));
+        if (plugin) warnings.push(...pruneDroppedPluginFiles({ cwd, targetDir, wanted, owner, ledger: this.projectionLedger, claims: this.pluginCopyClaims, fs: this.fs, clock: systemClock }));
         };
         // The copy, its claims and the prune of a plugin target run as one unit under that target's lock (o9o.25 review r2).
         if (plugin && this.pluginCopyClaims) this.pluginCopyClaims.withTargetLock(targetDir, copy); else copy();

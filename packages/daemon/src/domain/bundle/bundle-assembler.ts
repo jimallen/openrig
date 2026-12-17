@@ -1,4 +1,5 @@
 import nodePath from "node:path";
+import type { Clock } from "../time-values.js";
 import { LegacyRigSpecCodec as RigSpecCodec } from "../rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecSchema as RigSpecSchema } from "../rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 // TODO: AS-T12 — migrate to pod-aware bundle types
@@ -52,9 +53,11 @@ export interface AssembleOptions {
 // TODO: AS-T12 — migrate to pod-aware bundle assembler
 export class LegacyBundleAssembler {
   private fs: AssemblerFsOps;
+  private readonly clock: Clock;
 
-  constructor(deps: { fsOps: AssemblerFsOps }) {
+  constructor(deps: { fsOps: AssemblerFsOps; clock: Clock }) {
     this.fs = deps.fsOps;
+    this.clock = deps.clock;
   }
 
   assemble(opts: AssembleOptions): BundleManifest {
@@ -125,7 +128,7 @@ export class LegacyBundleAssembler {
     }
 
     // Generate manifest (no integrity — P7-T02 adds it)
-    const createdAt = new Date().toISOString();
+    const createdAt = this.clock.now();
     const manifest: BundleManifest = {
       schemaVersion: 1,
       name: opts.bundleName,

@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import type { StatusDeps } from "../src/commands/status.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../../daemon/src/domain/pod-bundle-assembler.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 
 // The production wiring adds the guarded readers (readVendoredFile with its resolveVendoredPath, readPersonaFile); this suite deliberately runs the
 // assembler on a plain filesystem, where it falls back to readFileBuffer / readFile (the type documents the fallback).
@@ -212,7 +213,7 @@ describe("GitHub bundle source", () => {
       writeFile: (file, bytes) => { fs.writeFileSync(file, bytes); },
       copyDir: (from, to) => { fs.cpSync(from, to, { recursive: true }); },
       listFiles: dir => fs.readdirSync(dir, { recursive: true }).map(String).filter(file => fs.statSync(path.join(dir, file)).isFile()),
-    }) });
+    }), clock: systemClock });
     const f = fixture();
     let assembledRigRoot = "";
     f.post.mockImplementation((_url, body) => {

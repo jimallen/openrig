@@ -179,6 +179,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-8or4: this census costs 11.9 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(11_900) });
 
@@ -658,7 +659,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
       );
 
-      expect(() => composeViewProjector(db, validTransitions, unknownItems)).toThrow(
+      expect(() => composeViewProjector(db, validTransitions, unknownItems, { clock: systemClock })).toThrow(
         "ViewProjector: Queue items must use the same database connection as db",
       );
       expect(() => composeIdleGateQitemPolicy(stubOf<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: unknownWatchdog, queueItems: validItems, queueTransitions: validTransitions }))).toThrow(
@@ -917,10 +918,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => composeSnapshotCapturer({
         db, sessionNames: unknownSessionNames, resumeFacts: new SqliteResumeTokenFacts(db, validSessionNames),
         agentImageLibrary: stubImageLibrary, targetRoot: "/tmp",
+        clock: systemClock,
       })).toThrow("SnapshotCapturer: session names must share the same database connection");
       expect(() => composeSnapshotCapturer({
         db, sessionNames: validSessionNames, resumeFacts: unknownResumeFacts,
         agentImageLibrary: stubImageLibrary, targetRoot: "/tmp",
+        clock: systemClock,
       })).toThrow("SnapshotCapturer: resume facts must share the same database connection");
 
       expect(() => { assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), sessionNames: unknownSessionNames }); }).toThrow(

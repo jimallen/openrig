@@ -19,6 +19,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { ATOM_TAXONOMIES, ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const manifestWith = (taxonomyLine: string) => `
 name: probe-pack
@@ -130,7 +131,7 @@ files:
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "manifest.yaml"), pack("taxonomy: lore"));
       writeFileSync(join(dir, "notes.md"), "# notes\n");
-      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }] });
+      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }], clock: systemClock });
       const result = lib.scan();
       expect(result.errors).toEqual([]);
       expect(must(lib.list()[0]).taxonomy).toBe("lore");
@@ -146,7 +147,7 @@ files:
       writeFileSync(src, "# brief\n");
       const root = join(tmp, "root");
       mkdirSync(root, { recursive: true });
-      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: root, sourceType: "user_file" }] });
+      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: root, sourceType: "user_file" }], clock: systemClock });
       lib.scan();
       const result = lib.composeFromFiles({
         outRef: "packs/probe-brief",
@@ -165,7 +166,7 @@ files:
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "manifest.yaml"), pack(""));
       writeFileSync(join(dir, "notes.md"), "# notes\n");
-      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }] });
+      const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: tmp, sourceType: "user_file" }], clock: systemClock });
       const result = lib.scan();
       expect(result.count).toBe(0);
       expect(result.errors).toHaveLength(1);

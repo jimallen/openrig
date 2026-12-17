@@ -6,6 +6,7 @@ import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const failure = vi.hoisted(() => ({ enabled: false, path: "supplement.md", race: false }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -34,7 +35,7 @@ function manifest(): AgentImageManifest {
 }
 it.each(["stats.json", "supplement.md", "manifest.yaml"])("cleans partial %s writes without publishing a snapshot and allows a clean retry", (path) => {
   root = mkdtempSync(join(tmpdir(), "openrig-image-failure-"));
-  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }] });
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }], clock: systemClock });
   failure.enabled = true; failure.path = path;
   expect(() => library.install(must(root), manifest(), new Map([["supplement.md", "complete bytes"]]))).toThrow("fixture disk full");
   library.scan();
@@ -48,7 +49,7 @@ it.each(["stats.json", "supplement.md", "manifest.yaml"])("cleans partial %s wri
 
 it("reports a concurrent creator without removing its directory", () => {
   root = mkdtempSync(join(tmpdir(), "openrig-image-race-"));
-  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }] });
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: root, sourceType: "user_file" }], clock: systemClock });
   failure.race = true;
   try { library.install(root, manifest(), new Map()); throw new Error("install unexpectedly succeeded"); }
   catch (error) { expect(error).toMatchObject({ name: "AgentImageError", code: "image_referenced" }); }

@@ -1,6 +1,7 @@
 import nodePath from "node:path";
 import { isRuntime, programOf } from "./runtime.js";
 import { readOrRefuse, type ReadResult } from "./files/ports.js";
+import type { Clock } from "./time-values.js";
 
 export type AppliedLaunchAxis = "permission" | "sandbox" | "resource_trust" | "not_applicable";
 export type AppliedLaunchState = "observed" | "unknown";
@@ -250,7 +251,7 @@ export function diagnoseRuntimePosture(input: {
   cwd: string | null;
   applied: AppliedLaunchObservation | null;
   fs: PermissionDriftFs;
-  now?: (() => Date) | undefined;
+  clock: Clock;
 }): PermissionDriftDiagnostic {
   // This store records launch arguments, including older records without a reason.
   // Preserve their bytes; generation matching does not prove native enforcement.
@@ -276,7 +277,7 @@ export function diagnoseRuntimePosture(input: {
       sourcePath: config.sourcePath,
       ...(config.reason ? { reason: config.reason } : {}),
     } } : {}),
-    observedAt: (input.now?.() ?? new Date()).toISOString(),
+    observedAt: input.clock.now(),
   };
 }
 

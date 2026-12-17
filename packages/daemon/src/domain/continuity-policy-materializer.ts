@@ -1,4 +1,4 @@
-import { timeTextOf, type TimeText } from "./time-values.js";
+import { timeTextOf, type Clock, type TimeText } from "./time-values.js";
 import { join } from "node:path";
 
 export interface ClaudeTranscriptFiles {
@@ -404,6 +404,7 @@ export function recordManagedWidthReceipt(
   },
   jobs: ContinuityJobsRegistrar,
   history: ContinuityHistoryWriter,
+  clock: Clock,
 ): { jobId: string; receipt: ReturnType<typeof buildWidthRecoveryReceipt> } | null {
   if (!input.occupantGeneration) {
     throw new Error(`continuity_width_receipt_generation_unresolved: ${input.sessionName}`);
@@ -440,7 +441,7 @@ export function recordManagedWidthReceipt(
   });
   history.record({
     jobId: job.jobId,
-    evaluatedAt: timeTextOf(input.evaluatedAt ?? new Date().toISOString()),
+    evaluatedAt: timeTextOf(input.evaluatedAt ?? clock.now()),
     outcome: "skipped",
     skipReason: "post_restore_width_receipt",
     evaluationNotes: {

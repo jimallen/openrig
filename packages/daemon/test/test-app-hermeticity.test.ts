@@ -10,6 +10,7 @@
 // that remains the one sanctioned path to the production observer in tests.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type Database from "better-sqlite3";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const execFileCalls: unknown[][] = [];
 vi.mock("node:child_process", async (importOriginal) => {
@@ -64,7 +65,7 @@ describe("test-app hermeticity — no real runtime binaries from the harness its
     const { PermissionDriftObserver } = await import("../src/domain/permission-drift-observer.js");
     const { createNodePermissionDriftFs } = await import("../src/adapters/node-permission-drift-fs.js");
     const { SqlitePermissionDriftFacts } = await import("../src/adapters/sqlite-permission-drift-facts.js");
-    const observer = new PermissionDriftObserver({ fs: createNodePermissionDriftFs({ env: {} }), facts: new SqlitePermissionDriftFacts(db) });
+    const observer = new PermissionDriftObserver({ fs: createNodePermissionDriftFs({ env: {} }), facts: new SqlitePermissionDriftFacts(db), clock: systemClock });
     expect(observer).toBeDefined();
     expect(execFileCalls).toEqual([]);
   });

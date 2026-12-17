@@ -12,6 +12,7 @@ import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bu
 import { createNodePodAssemblerFsOps } from "../src/adapters/node-bundle-fs-ops.js";
 import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 /** The node mapping, loaded per row: the module is new in ca02.5, so at the base each adapter row fails on its own, not the file. */
 const answers = () => import("../src/adapters/node-vendored-read-answers.js");
 
@@ -64,7 +65,7 @@ describe("bundle create's declared-skill recovery reads the answers, never an er
   afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
   const skillFile = () => path.join(persona, "skills", "greet", "SKILL.md");
-  const assemble = (over: Partial<PodAssemblerFsOps>) => new PodBundleAssembler({ fsOps: { ...createNodePodAssemblerFsOps(undefined), ...over } })
+  const assemble = (over: Partial<PodAssemblerFsOps>) => new PodBundleAssembler({ fsOps: { ...createNodePodAssemblerFsOps(undefined), ...over }, clock: systemClock })
     .assemble({ rigRoot: tmp, rigSpecPath: path.join(tmp, "rig.yaml"), outputDir: path.join(tmp, "staged"), bundleName: "b", bundleVersion: "1.0.0" });
   const listedWith = (answer: "missing" | "inaccessible" | "unresolvable"): PodAssemblerFsOps["listFiles"] => (dir, onUnreadable) => {
     const listed = createNodePodAssemblerFsOps(undefined).listFiles(dir);

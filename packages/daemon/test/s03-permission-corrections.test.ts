@@ -22,6 +22,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // No provider process runs: the red control supplies the daemon's different vocabulary.
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
@@ -84,7 +85,7 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
   it.each(["codex", "claude-code"])("retains older unmarked %s observations without upgrading their evidence", runtime => {
     const applied = runtime === "codex" ? observeCodexSandbox("-s workspace-write") : observeClaudePermission("--dangerously-skip-permissions");
     delete applied.reason; const before = JSON.stringify(applied);
-    const result = diagnoseRuntimePosture({ runtime, cwd: binding.cwd, applied, fs: diagnosticFs });
+    const result = diagnoseRuntimePosture({ runtime, cwd: binding.cwd, applied, fs: diagnosticFs, clock: systemClock });
     expect(result.enforcement).toMatchObject({ state: "unknown", expected: applied.value, effective: null });
     expect(JSON.stringify(applied)).toBe(before);
   });
@@ -93,7 +94,7 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
     const selected = permissionBindingOverride(validateNativePermissionSelection(runtime, mode, modes));
     const applied = runtime === "codex" ? observeCodexSandbox(codexPostureArg("", {}, selected.launchPosture))
       : observeClaudePermission(claudePostureFlag({}, selected.launchPosture, selected.permissionMode));
-    const result = diagnoseRuntimePosture({ runtime: runtime, cwd: binding.cwd, applied, fs: diagnosticFs });
+    const result = diagnoseRuntimePosture({ runtime: runtime, cwd: binding.cwd, applied, fs: diagnosticFs, clock: systemClock });
     expect(applied.reason).toBe("emitted_launch_arguments");
     expect(result.enforcement).toMatchObject({ state: "unknown", expected: applied.value, effective: null, reason: "native_permission_effect_unverified" });
     expect(renderPermissionDriftSummary(result)).not.toContain("ALIGNED");
@@ -102,7 +103,7 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
   it("whoami passes through current-generation argument and separate settings observations", async () => {
     const applied = observeClaudePermission("--permission-mode acceptEdits");
     const facts = { of: () => ({ runtime: "claude-code", cwd: binding.cwd, applied }) };
-    const observer = new PermissionDriftObserver({ facts, fs: diagnosticFs });
+    const observer = new PermissionDriftObserver({ facts, fs: diagnosticFs, clock: systemClock });
     const app: Hono<{ Variables: Record<string, unknown> }> = new Hono(); app.use("*", async (c, next) => {
       c.set("whoamiService", { resolve: () => ({ identity: { nodeId: "node" } }) });
       c.set("permissionDriftObserver", observer); await next();

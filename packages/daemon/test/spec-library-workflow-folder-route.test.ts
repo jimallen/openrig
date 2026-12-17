@@ -27,6 +27,7 @@ import { ActiveLensStore } from "../src/domain/active-lens-store.js";
 import { nodeActiveLensFiles } from "../src/adapters/node-active-lens-files.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const VALID_YAML = (id: string) => `workflow:
   id: ${id}
@@ -80,7 +81,7 @@ describe("spec-library route folder scan (slice 11)", () => {
 
     lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps, roots: [], specReviewService: new SpecReviewService() });
     lib.scan();
-    lensStore = new ActiveLensStore({ filePath: lensFilePath, files: nodeActiveLensFiles });
+    lensStore = new ActiveLensStore({ filePath: lensFilePath, files: nodeActiveLensFiles, clock: systemClock });
   });
   afterEach(() => {
     db.close();

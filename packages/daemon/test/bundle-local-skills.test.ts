@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const skill = (id: string) => `---\nname: ${id}\ndescription: A portable test skill\n---\n\nRead references/example.md and run scripts/helper.sh.\n`;
 const rigYaml = `version: "0.2"
@@ -222,7 +223,7 @@ describe("bundle-local skills", () => {
         if (kind !== "no-catalog" && (adapter.runtime === "claude-code" || adapter.runtime === "codex")) {
           const old = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, topologySkills: ["portable"], projectRoot: cwd });
           if (!old.ok) throw new Error(JSON.stringify(old));
-          expect(reconcileSkillLoadout({ loadout: old.loadout, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }).ok).toBe(true);
+          expect(reconcileSkillLoadout({ loadout: old.loadout, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock }).ok).toBe(true);
         }
         for (let repeat = 0; repeat < 2; repeat++) {
           const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
@@ -232,7 +233,7 @@ describe("bundle-local skills", () => {
           if (!result.ok) throw new Error(result.errors.join(";"));
           expect(result.config.skillWarnings?.length ?? 0).toBe(kind.startsWith("different") ? 1 : 0);
           if (adapter.runtime === "claude-code" || adapter.runtime === "codex") {
-            const receipt = reconcileSkillLoadout({ loadout: must(result.config.skillLoadout), cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
+            const receipt = reconcileSkillLoadout({ loadout: must(result.config.skillLoadout), cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock });
             expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
             if (kind !== "no-catalog") expect(receipt.receipts.find(r => r.id === "portable")?.sourceRoot).toBe(installed);
           }
@@ -247,7 +248,7 @@ describe("bundle-local skills", () => {
           }
           if (repeat === 1 && kind !== "no-catalog" && (adapter.runtime === "claude-code" || adapter.runtime === "codex")) {
             fs.writeFileSync(targetPath("portable"), "Operator edit\n");
-            const protectedResult = reconcileSkillLoadout({ loadout: must(result.config.skillLoadout), cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
+            const protectedResult = reconcileSkillLoadout({ loadout: must(result.config.skillLoadout), cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock });
             expect(protectedResult.ok).toBe(false);
             expect(protectedResult.errors[0]?.code).toBe("target_conflict");
             expect(fs.readFileSync(targetPath("portable"), "utf8")).toBe("Operator edit\n");

@@ -224,7 +224,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
 
     const motionSpy = vi.spyOn(ports.transitions, "motionAfterClaim");
     const projector = new ViewProjector(new SqliteCustomViews(db), ports.transitions, ports.items, new SqliteViewChangeEventSink(db), {
-      now: () => new Date("2026-05-04T10:30:00.000Z"),
+      clock: { now: () => parseInstant("2026-05-04T10:30:00.000Z") },
     });
     const res = projector.show("pickup");
     expect(motionSpy).not.toHaveBeenCalled();

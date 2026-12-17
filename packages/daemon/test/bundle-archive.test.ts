@@ -10,6 +10,7 @@ import { archiveEntryKind } from "../src/adapters/node-bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { serializeLegacyBundleManifest as serializeBundleManifest, type LegacyBundleManifest as BundleManifest } from "../src/domain/bundle/bundle-types.js";
 import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/domain/bundle/bundle-integrity.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function sha256(content: string): string {
   return createHash("sha256").update(content).digest("hex");
@@ -61,7 +62,7 @@ describe("Bundle archive", () => {
 
     // Add integrity
     const integrity = computeIntegrity(staging, realIntegrityFsOps());
-    writeIntegrity(staging, integrity, realIntegrityFsOps());
+    writeIntegrity(staging, integrity, realIntegrityFsOps(), systemClock);
 
     return staging;
   }
@@ -95,7 +96,7 @@ describe("Bundle archive", () => {
     fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
     fs.writeFileSync(scriptPath, "#!/bin/sh\necho hello\n", { mode: 0o755 });
     fs.chmodSync(scriptPath, 0o755);
-    writeIntegrity(staging, computeIntegrity(staging, realIntegrityFsOps()), realIntegrityFsOps());
+    writeIntegrity(staging, computeIntegrity(staging, realIntegrityFsOps()), realIntegrityFsOps(), systemClock);
 
     const archivePath = path.join(tmpDir, "executable.rigbundle");
     await pack(staging, archivePath);
@@ -257,7 +258,7 @@ describe("Bundle archive", () => {
     // TODO: AS-T12 — migrate to pod-aware bundle types
     const { parseLegacyBundleManifest: parseBundleManifest, normalizeLegacyBundleManifest: normalizeBundleManifest } = await import("../src/domain/bundle/bundle-types.js");
     const manifestYaml = fs.readFileSync(path.join(extractDir, "bundle.yaml"), "utf-8");
-    const manifest = normalizeBundleManifest(parseBundleManifest(manifestYaml));
+    const manifest = normalizeBundleManifest(parseBundleManifest(manifestYaml), systemClock);
     const result = vi2(extractDir, manifest, realIntegrityFsOps());
     expect(result.passed).toBe(false);
     expect(result.mismatches).toContain("rig.yaml");

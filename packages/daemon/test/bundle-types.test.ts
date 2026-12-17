@@ -11,6 +11,7 @@ import {
   type BundleCompatibility,
   type BundlePluginReference,
 } from "../src/domain/bundle/bundle-types.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const VALID_RAW = {
   schema_version: 1,
@@ -33,10 +34,10 @@ const VALID_RAW = {
 describe("Bundle types", () => {
   it("round-trips optional legacy setup declarations without checking them", () => {
     const preconditions = [{ name: "Prepare source", commands: ["cd source", "npm ci"] }, { name: "Sign in" }];
-    const normalized = normalizeBundleManifest({ ...VALID_RAW, preconditions });
+    const normalized = normalizeBundleManifest({ ...VALID_RAW, preconditions }, systemClock);
     expect(normalized.preconditions).toEqual(preconditions);
     expect(parseBundleManifest(serializeBundleManifest(normalized))).toMatchObject({ preconditions });
-    expect(normalizeBundleManifest(VALID_RAW)).not.toHaveProperty("preconditions");
+    expect(normalizeBundleManifest(VALID_RAW, systemClock)).not.toHaveProperty("preconditions");
   });
   // T1: Valid manifest passes validation
   it("valid manifest with integrity passes validation", () => {
@@ -100,7 +101,7 @@ describe("Bundle types", () => {
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
 
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.name).toBe("test-bundle");
     expect(normalized.packages).toHaveLength(1);
     expect(normalized.integrity?.files["rig.yaml"]).toBe("c".repeat(64));
@@ -235,7 +236,7 @@ describe("Bundle types", () => {
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
 
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.provenance).toBeDefined();
     expect(normalized.provenance?.sourceHost).toBe("rt-host");
     expect(normalized.provenance?.authorSession).toBe("velocity-driver@openrig-velocity");
@@ -257,7 +258,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("provenance:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.provenance).toBeUndefined();
   });
 
@@ -346,7 +347,7 @@ describe("Bundle types", () => {
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
 
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.compatibility).toBeDefined();
     expect(normalized.compatibility?.minDaemonVersion).toBe("0.3.2");
     expect(normalized.compatibility?.minCliVersion).toBe("0.3.2");
@@ -366,7 +367,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("compatibility:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.compatibility).toBeUndefined();
   });
 
@@ -426,7 +427,7 @@ describe("Bundle types", () => {
     const parsed = parseBundleManifest(yaml);
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.skills).toBeDefined();
     expect(normalized.skills).toEqual(["skills/foo/SKILL.md", "skills/bar/SKILL.md"]);
   });
@@ -443,7 +444,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("skills:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.skills).toBeUndefined();
   });
 
@@ -520,7 +521,7 @@ describe("Bundle types", () => {
     const parsed = parseBundleManifest(yaml);
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.plugins).toBeDefined();
     expect(normalized.plugins).toEqual(plugins);
   });
@@ -537,7 +538,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("plugins:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.plugins).toBeUndefined();
   });
 
@@ -597,7 +598,7 @@ describe("Bundle types", () => {
     const parsed = parseBundleManifest(yaml);
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.workflowSpecs).toBeDefined();
     expect(normalized.workflowSpecs).toEqual(["workflows/onboarding.yaml", "workflows/release.yaml"]);
   });
@@ -614,7 +615,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("workflow_specs:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.workflowSpecs).toBeUndefined();
   });
 
@@ -674,7 +675,7 @@ describe("Bundle types", () => {
     const parsed = parseBundleManifest(yaml);
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.contextPacks).toBeDefined();
     expect(normalized.contextPacks).toEqual(["context-packs/intent/manifest.yaml", "context-packs/persona/manifest.yaml"]);
   });
@@ -691,7 +692,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("context_packs:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.contextPacks).toBeUndefined();
   });
 
@@ -751,7 +752,7 @@ describe("Bundle types", () => {
     const parsed = parseBundleManifest(yaml);
     const validation = validateBundleManifest(parsed);
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.agentImages).toBeDefined();
     expect(normalized.agentImages).toEqual(["agent-images/seat-a", "agent-images/seat-b"]);
   });
@@ -768,7 +769,7 @@ describe("Bundle types", () => {
     const yaml = serializeBundleManifest(manifest);
     expect(yaml).not.toContain("agent_images:");
     const parsed = parseBundleManifest(yaml);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.agentImages).toBeUndefined();
   });
 

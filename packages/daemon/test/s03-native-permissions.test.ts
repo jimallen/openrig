@@ -55,6 +55,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -345,7 +346,7 @@ describe("S03 selected arguments and unchanged defaults", () => {
   });
   it("separates normalized launch arguments from native enforcement and refuses missing help semantics", () => {
     for (const applied of [observeCodexSandbox("-s danger-full-access -a never"), observeClaudePermission("--permission-mode auto")]) {
-      const result = diagnoseRuntimePosture({ runtime: applied.runtime, cwd: "/inert", applied, fs: stubOf<NonNullable<Parameters<typeof diagnoseRuntimePosture>[0]["fs"]>>({}) });
+      const result = diagnoseRuntimePosture({ runtime: applied.runtime, cwd: "/inert", applied, fs: stubOf<NonNullable<Parameters<typeof diagnoseRuntimePosture>[0]["fs"]>>({}), clock: systemClock });
       expect(result.enforcement).toMatchObject({ state: "unknown", expected: applied.value, effective: null, reason: "native_permission_effect_unverified" });
     }
     expect(parseClaudePermissionModes('--permission-mode <mode>  (choices: "default", "acceptEdits", "auto")')).toEqual(["default", "acceptEdits", "auto"]);

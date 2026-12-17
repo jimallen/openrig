@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../src/domain/bundle/bundle-integrity.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { serializeLegacyBundleManifest as serializeBundleManifest, type LegacyBundleManifest as BundleManifest } from "../src/domain/bundle/bundle-types.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function realFsOps(): IntegrityFsOps {
   return {
@@ -75,7 +76,7 @@ describe("Bundle integrity", () => {
     writeFile("rig.yaml", "spec");
 
     const integrity = computeIntegrity(tmpDir, realFsOps());
-    writeIntegrity(tmpDir, integrity, realFsOps());
+    writeIntegrity(tmpDir, integrity, realFsOps(), systemClock);
 
     const updated = fs.readFileSync(path.join(tmpDir, "bundle.yaml"), "utf-8");
     expect(updated).toContain("integrity:");
@@ -90,7 +91,7 @@ describe("Bundle integrity", () => {
     writeFile("bundle.yaml", serializeBundleManifest(manifest));
 
     const integrity = computeIntegrity(tmpDir, realFsOps());
-    writeIntegrity(tmpDir, integrity, realFsOps());
+    writeIntegrity(tmpDir, integrity, realFsOps(), systemClock);
 
     const manifestWithIntegrity = { ...manifest, integrity };
     const result = verifyIntegrity(tmpDir, manifestWithIntegrity, realFsOps());
@@ -106,7 +107,7 @@ describe("Bundle integrity", () => {
     writeFile("bundle.yaml", serializeBundleManifest(manifest));
 
     const integrity = computeIntegrity(tmpDir, realFsOps());
-    writeIntegrity(tmpDir, integrity, realFsOps());
+    writeIntegrity(tmpDir, integrity, realFsOps(), systemClock);
 
     // Tamper the file
     fs.writeFileSync(path.join(tmpDir, "rig.yaml"), "tampered!");
@@ -124,7 +125,7 @@ describe("Bundle integrity", () => {
     writeFile("bundle.yaml", serializeBundleManifest(manifest));
 
     const integrity = computeIntegrity(tmpDir, realFsOps());
-    writeIntegrity(tmpDir, integrity, realFsOps());
+    writeIntegrity(tmpDir, integrity, realFsOps(), systemClock);
 
     // Delete a file
     fs.unlinkSync(path.join(tmpDir, "rig.yaml"));
@@ -142,7 +143,7 @@ describe("Bundle integrity", () => {
     writeFile("bundle.yaml", serializeBundleManifest(manifest));
 
     const integrity = computeIntegrity(tmpDir, realFsOps());
-    writeIntegrity(tmpDir, integrity, realFsOps());
+    writeIntegrity(tmpDir, integrity, realFsOps(), systemClock);
 
     // Add an extra file after integrity was computed
     writeFile("extra-file.txt", "unexpected");
@@ -163,7 +164,7 @@ describe("Bundle integrity", () => {
     const integrity = computeIntegrity(tmpDir, realFsOps());
     expect(integrity.files[".DS_Store"]).toBeUndefined();
 
-    writeIntegrity(tmpDir, integrity, realFsOps());
+    writeIntegrity(tmpDir, integrity, realFsOps(), systemClock);
     const result = verifyIntegrity(tmpDir, { ...manifest, integrity }, realFsOps());
     expect(result.passed).toBe(true);
   });

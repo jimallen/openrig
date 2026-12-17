@@ -23,6 +23,7 @@ import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
 import { composeProfile } from "../src/domain/context-packs/profile-composer.js";
 import { nodeContextPackShelf, nodeReadFile } from "./helpers/context-pack-shelves.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const DAEMON_ROOT = resolve(import.meta.dirname, "..");
 const STATIC_ROOT = resolve(DAEMON_ROOT, "context-packs-src");
@@ -157,7 +158,7 @@ function writeRigFixture(options: {
   const fixturePath = mkdtempSync(join(tmpdir(), "public-world-rig-"));
   temporaryRoots.push(fixturePath);
   const installState = join(fixturePath, "installed-ref");
-  const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: STATIC_ROOT, sourceType: "builtin" }] });
+  const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: STATIC_ROOT, sourceType: "builtin" }], clock: systemClock });
   library.scan();
   const publicEntry = must(library.getByRef("world-public"));
   const exampleEntry = must(library.getByRef("world-example"));

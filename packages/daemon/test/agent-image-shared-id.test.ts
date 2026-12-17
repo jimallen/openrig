@@ -7,9 +7,11 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, renameSync }
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { AgentImageError } from "../src/domain/agent-images/agent-image-types.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const SHARED_ID = "agent-image:shared:1";
 
@@ -55,6 +57,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
       ],
+      clock: systemClock,
     });
     lib.scan();
   });
@@ -171,11 +174,11 @@ describe("an image id two library roots share (workspaces-p646)", () => {
   });
 
   it("recordConsumption(id) refuses the shared id and writes neither image's stats; given a root, it writes only that one", () => {
-    const now = () => new Date("2026-12-01T12:00:00.000Z");
-    expect(refusalOf(() => { lib.recordConsumption(SHARED_ID, { now }); })?.code).toBe("image_ambiguous");
+    const clock = { now: () => parseInstant("2026-12-01T12:00:00.000Z") };
+    expect(refusalOf(() => { lib.recordConsumption(SHARED_ID, { clock }); })?.code).toBe("image_ambiguous");
     expect(existsSync(join(userImage, "stats.json"))).toBe(false);
     expect(existsSync(join(workspaceImage, "stats.json"))).toBe(false);
-    lib.recordConsumption(SHARED_ID, { now, root: userRoot });
+    lib.recordConsumption(SHARED_ID, { clock, root: userRoot });
     expect(existsSync(join(userImage, "stats.json"))).toBe(true);
     expect(existsSync(join(workspaceImage, "stats.json"))).toBe(false);
   });

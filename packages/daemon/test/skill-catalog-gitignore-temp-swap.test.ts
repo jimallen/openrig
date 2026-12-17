@@ -6,6 +6,7 @@ import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as nodePath from "node:path";
 import * as os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const swap = vi.hoisted(() => ({ victim: "", fired: 0 }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -71,7 +72,7 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
 
     const first = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
     if (!first.ok) throw new Error("fixture: the first loadout did not resolve");
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: project, apply: true })).toMatchObject({ ok: true });
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: project, apply: true, clock: systemClock })).toMatchObject({ ok: true });
     const ignorePath = nodePath.join(project, ".agents", "skills", ".gitignore");
     fs.chmodSync(ignorePath, 0o644);
     // The outside file the attacker points the temp name at: the user's own, private.
@@ -82,7 +83,7 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
     const both = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed", "second"] });
     if (!both.ok) throw new Error("fixture: the second loadout did not resolve");
     swap.victim = victim;
-    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: both.loadout, runtime: "codex", cwd: project, apply: true });
+    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: both.loadout, runtime: "codex", cwd: project, apply: true, clock: systemClock });
     swap.victim = "";
 
     expect(swap.fired).toBeGreaterThan(0); // the swap really happened (not a row that passes because nothing was written)

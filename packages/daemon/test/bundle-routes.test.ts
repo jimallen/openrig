@@ -25,6 +25,7 @@ import { resolverIo, bundleIo } from "./helpers/bundle-io.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 const reader = createNodeFileIo().reader;
 
 interface BundleRoutingSummary {
@@ -243,7 +244,7 @@ describe("Bundle API routes", () => {
         return out;
       },
     };
-    setup.bootstrapOrchestrator["deps"].bundleSourceResolver = new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: resolverFs, ...resolverIo });
+    setup.bootstrapOrchestrator["deps"].bundleSourceResolver = new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: resolverFs, ...resolverIo, clock: systemClock });
   });
 
   afterEach(() => {
@@ -3081,6 +3082,7 @@ files:
         const { ContextPackLibraryService } = await import("../src/domain/context-packs/context-pack-library-service.js");
         const consumer = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
           roots: [{ path: configuredContextRoot, sourceType: "user_file" }],
+          clock: systemClock,
         });
         const scanResult = consumer.scan();
         expect(scanResult.count).toBeGreaterThanOrEqual(1);
@@ -3343,6 +3345,7 @@ files: []
         const { AgentImageLibraryService } = await import("../src/domain/agent-images/agent-image-library-service.js");
         const consumer = new AgentImageLibraryService({ shelf: nodeImageShelf,
           roots: [{ path: path.join(auditHome, "agent-images"), sourceType: "user_file" }],
+          clock: systemClock,
         });
         const scanResult = consumer.scan();
         expect(scanResult.count).toBeGreaterThanOrEqual(1);

@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { Hono } from "hono";
 import type {} from "../../daemon/src/routes/app-context.js";
 import { AgentImageLibraryService } from "../../daemon/src/domain/agent-images/agent-image-library-service.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { agentImagesRoutes } from "../../daemon/src/routes/agent-images.js";
 import { nodeImageShelf, nodeSpecLibrary } from "../../daemon/test/helpers/agent-image-shelves.js";
 import http from "node:http";
@@ -319,7 +320,7 @@ describe("rig agent-image preview — an id that becomes shared after the lookup
           "name: race\nversion: 1\nruntime: claude-code\nsource_seat: seat@rig\nsource_session_id: id\nsource_resume_token: token\nfiles: []\n");
       };
       write(a);
-      const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: a, sourceType: "user_file" }, { path: b, sourceType: "workspace" }] });
+      const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: a, sourceType: "user_file" }, { path: b, sourceType: "workspace" }], clock: systemClock });
       library.scan();
       const app = new Hono();
       app.use("*", async (c, next) => { c.set("agentImageLibrary", library); await next(); });

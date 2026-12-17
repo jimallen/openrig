@@ -13,6 +13,7 @@ import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
 import { vendoredRealPathOf } from "../src/adapters/node-vendored-read-answers.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("vendored-file-guard constants", () => {
   it("pins the caps the route rows hard-code (1 MiB per file, 8 MiB per folder) and the shared kind", () => {
@@ -118,7 +119,7 @@ describe("assembler seam over a real filesystem", () => {
     copyDir: () => { return; },
     listFiles: (dir: string) => walk(dir),
   });
-  const assemble = (withSeam: boolean) => new PodBundleAssembler({ fsOps: fsOps(withSeam) }).assemble({ rigRoot: tmp, rigSpecPath: path.join(tmp, "rig.yaml"), outputDir: path.join(tmp, "staged"), bundleName: "b", bundleVersion: "1.0.0" });
+  const assemble = (withSeam: boolean) => new PodBundleAssembler({ fsOps: fsOps(withSeam), clock: systemClock }).assemble({ rigRoot: tmp, rigSpecPath: path.join(tmp, "rig.yaml"), outputDir: path.join(tmp, "staged"), bundleName: "b", bundleVersion: "1.0.0" });
 
   it("with the seam wired a symlink to an outside file throws the typed VendoredFileRefused (the route maps it to 400)", () => {
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "vendored-guard-out-"));

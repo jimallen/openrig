@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
+import type { Clock } from "../time-values.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import type { BundleIntegrity } from "./bundle-types.js";
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializeLegacyBundleManifest as serializeBundleManifest } from "./bundle-types.js";
@@ -75,11 +76,11 @@ export function computeIntegrity(dir: string, fsOps: IntegrityFsOps): BundleInte
 /**
  * Write integrity section into bundle.yaml, then write bundle.yaml.sha256 digest.
  */
-export function writeIntegrity(dir: string, integrity: BundleIntegrity, fsOps: IntegrityFsOps): void {
+export function writeIntegrity(dir: string, integrity: BundleIntegrity, fsOps: IntegrityFsOps, clock: Clock): void {
   const manifestPath = nodePath.join(dir, "bundle.yaml");
   const yaml = fsOps.readFile(manifestPath);
   const raw = parseBundleManifest(yaml);
-  const manifest = normalizeBundleManifest(raw);
+  const manifest = normalizeBundleManifest(raw, clock);
   manifest.integrity = integrity;
   const updatedYaml = serializeBundleManifest(manifest);
   fsOps.writeFile(manifestPath, updatedYaml);

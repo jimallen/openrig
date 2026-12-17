@@ -17,6 +17,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 type PodInstantiatorArg = NonNullable<BootstrapDeps["podInstantiator"]>;
@@ -1565,6 +1566,7 @@ exports:
         writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
         copyDir: (s: string, d: string) => { fs.cpSync(s, d, { recursive: true }); },
       },
+      clock: systemClock,
     });
     assembler.assemble({
       specPath, outputDir: staging, bundleName: "test-bundle", bundleVersion: "0.1.0",
@@ -1580,14 +1582,14 @@ exports:
       walkFiles: (dir: string) => { const r: string[] = []; function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(path.join(d, e.name), pre ? `${pre}/${e.name}` : e.name); else r.push(pre ? `${pre}/${e.name}` : e.name); } } w(dir, ""); return r; },
     };
     const integrity = computeIntegrity(staging, integrityFsOps);
-    writeIntegrity(staging, integrity, integrityFsOps);
+    writeIntegrity(staging, integrity, integrityFsOps, systemClock);
 
     // Pack
     const bundlePath = path.join(tmpDir, "test.rigbundle");
     await pack(staging, bundlePath);
 
     // Bootstrap from bundle
-    const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
+    const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo, clock: systemClock });
     // workspaces-zl0: record the temp folder THIS bootstrap's resolver makes, so the cleanup check below judges only it
     // and never the shared os.tmpdir(), where another run's rigbundle-* folders may be (seen 2026-11-19: 11 of them).
     const madeByThisRun: string[] = [];
@@ -1662,6 +1664,7 @@ exports:
           writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
           copyDir: (s: string, d: string) => { fs.cpSync(s, d, { recursive: true }); },
         },
+        clock: systemClock,
       });
       assembler.assemble({
         specPath, outputDir: staging, bundleName: "test-bundle", bundleVersion: "0.1.0",
@@ -1674,7 +1677,7 @@ exports:
         exists: (p: string) => fs.existsSync(p),
         walkFiles: (dir: string) => { const r: string[] = []; function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(path.join(d, e.name), pre ? `${pre}/${e.name}` : e.name); else r.push(pre ? `${pre}/${e.name}` : e.name); } } w(dir, ""); return r; },
       };
-      writeIntegrity(staging, computeIntegrity(staging, integrityFsOps), integrityFsOps);
+      writeIntegrity(staging, computeIntegrity(staging, integrityFsOps), integrityFsOps, systemClock);
       const bundlePath = path.join(tmpDir, `collide-${existingState}.rigbundle`);
       await pack(staging, bundlePath);
 
@@ -1690,7 +1693,7 @@ exports:
         forceSessionStatus(sessions, session.id, "running");
       }
 
-      const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
+      const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo, clock: systemClock });
       const madeByThisRun: string[] = [];
       const resolveBundle = bundleResolver.resolve.bind(bundleResolver);
       bundleResolver.resolve = async (bundle: string) => { const resolved = await resolveBundle(bundle); madeByThisRun.push(resolved.tempDir); return resolved; };
@@ -1832,7 +1835,7 @@ ${integrityYaml}
 
     const podBundleResolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
     const { LegacyBundleSourceResolver: BundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
-    const legacyBundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
+    const legacyBundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo, clock: systemClock });
     const mockPodInstantiator = { db, instantiate: vi.fn() };
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),

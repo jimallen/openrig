@@ -24,6 +24,7 @@ import { buildProductionPackage } from "./helpers/eval-ref-resolution.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const PLUGIN_ROOT = join(REPO_ROOT, "packages/daemon/assets/plugins/openrig-core");
@@ -116,6 +117,7 @@ function pluginSkills(): string[] {
 function builtinLibrary(): ContextPackLibraryService {
   const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
     roots: [{ path: BUILT_PACKS.dir, sourceType: "builtin" }],
+    clock: systemClock,
   });
   const scan = library.scan();
   expect(scan.errors).toEqual([]);

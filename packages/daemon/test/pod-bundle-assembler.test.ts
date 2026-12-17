@@ -8,6 +8,7 @@ import { validatePodBundleManifest, parsePodBundleManifest, serializePodBundleMa
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { RigSpec } from "../src/domain/rigspec-types.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // -- Mock filesystem --
 
@@ -97,7 +98,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -131,7 +132,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/shared/agent.yaml`]: validAgentYaml("shared"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -149,7 +150,7 @@ describe("PodBundleAssembler", () => {
       [nodePath.join(rigRoot, "agents", "impl", "agent.yaml")]: validAgentYaml("impl"),
       [scriptPath]: "#!/bin/sh\necho hello\n",
     }, { [scriptPath]: mode });
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     assembler.assemble({
       rigRoot,
@@ -183,7 +184,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/rig.yaml`]: rigSpecYaml(spec),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -210,7 +211,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/lib-b/agent.yaml`]: validAgentYaml("lib-b"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -235,7 +236,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -255,7 +256,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -277,7 +278,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -303,7 +304,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -331,7 +332,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -351,7 +352,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -363,7 +364,7 @@ describe("PodBundleAssembler", () => {
     const spec = makeRigSpec({ cultureFile: "../rig-sibling/context.md" });
     const fs = mockFs({ [`${RIG_ROOT}/rig.yaml`]: rigSpecYaml(spec) });
     const realpath = vi.spyOn(fs, "realpath");
-    expect(() => new PodBundleAssembler({ fsOps: fs }).assemble({
+    expect(() => new PodBundleAssembler({ fsOps: fs, clock: systemClock }).assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
       outputDir: "/tmp/staging", bundleName: "test", bundleVersion: "1.0",
     })).toThrow('Invalid rig spec: culture_file: path traversal (..) is not allowed (got "../rig-sibling/context.md")');
@@ -394,7 +395,7 @@ describe("PodBundleAssembler", () => {
       const readFileBuffer = fs.readFileBuffer.bind(fs);
       fs.exists = (p) => exists(p) || nodeFs.existsSync(p);
       fs.readFileBuffer = (p) => nodeFs.existsSync(p) ? nodeFs.readFileSync(p) : readFileBuffer(p);
-      expect(() => new PodBundleAssembler({ fsOps: fs }).assemble({
+      expect(() => new PodBundleAssembler({ fsOps: fs, clock: systemClock }).assemble({
         rigRoot, rigSpecPath: `${rigRoot}/rig.yaml`, outputDir: `${root}/staging`,
         bundleName: "test", bundleVersion: "1.0",
       })).toThrow(`"${path}" resolves outside the rig root through a symlink; copy the file into the rig to bundle it`);
@@ -428,7 +429,7 @@ describe("PodBundleAssembler", () => {
       const read = vi.spyOn(fs, "readFileBuffer").mockImplementation((p) =>
         nodeFs.existsSync(p) ? nodeFs.readFileSync(p) : readFileBuffer(p));
       const mode = vi.spyOn(fs, "fileMode");
-      const result = new PodBundleAssembler({ fsOps: fs }).assemble({
+      const result = new PodBundleAssembler({ fsOps: fs, clock: systemClock }).assemble({
         rigRoot, rigSpecPath: `${rigRoot}/rig.yaml`, outputDir: `${root}/staging`,
         bundleName: "test", bundleVersion: "1.0",
       });
@@ -456,7 +457,7 @@ describe("PodBundleAssembler", () => {
       ["/external/agents/impl/agent.yaml"]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -485,7 +486,7 @@ describe("PodBundleAssembler", () => {
       ["/external/agents/impl/agent.yaml"]: validAgentYaml("impl"),
       ["/external/agents/impl/notes.md"]: "Source: substrate/shared-docs/rigs/private\n",
     });
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -507,7 +508,7 @@ describe("PodBundleAssembler", () => {
         "name: private-lore", 'version: "1"', "taxonomy: lore", "files: []",
       ].join("\n"),
     });
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -522,7 +523,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
       [`${RIG_ROOT}/SETUP.md`]: "Use substrate/shared-docs/rigs/private to continue.\n",
     });
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -537,7 +538,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
       [`${RIG_ROOT}/LORE.md`]: "---\ntaxonomy: lore\n---\n# A local situation\n",
     });
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -553,7 +554,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: 'name: impl\nversion: "1.0.0"\nimports:\n  - ref: "github:foo/bar"\nprofiles: {}',
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -570,7 +571,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -611,7 +612,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/assets/logo.png`]: binary,
     };
     const fs = mockFs(files);
-    new PodBundleAssembler({ fsOps: fs }).assemble({
+    new PodBundleAssembler({ fsOps: fs, clock: systemClock }).assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
       outputDir: "/tmp/staging", bundleName: "bytes", bundleVersion: "1.0.0",
     });
@@ -635,7 +636,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/skills/deep-pr-review`]: "skill content",
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -685,7 +686,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/lib/agent.yaml`]: validAgentYaml("lib"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -718,7 +719,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/shared-lib/agent.yaml`]: validAgentYaml("shared-lib"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT, rigSpecPath: `${RIG_ROOT}/rig.yaml`,
@@ -745,7 +746,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -778,7 +779,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const fixedCreatedAt = "2026-01-01T00:00:00Z";
     const result = assembler.assemble({
@@ -800,7 +801,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -820,7 +821,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -848,7 +849,7 @@ describe("PodBundleAssembler", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -1535,7 +1536,7 @@ describe("PodBundleSourceResolver", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     const result = assembler.assemble({
       rigRoot: RIG_ROOT,
@@ -1561,7 +1562,7 @@ describe("PodBundleSourceResolver", () => {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const fs = mockFs(files);
-    const assembler = new PodBundleAssembler({ fsOps: fs });
+    const assembler = new PodBundleAssembler({ fsOps: fs, clock: systemClock });
 
     expect(() => assembler.assemble({
       rigRoot: RIG_ROOT,

@@ -726,7 +726,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
-  const viewProjectorInstance = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { settings: daemonSettings, includeFixtures: process.env["OPENRIG_VIEW_INCLUDE_FIXTURES"] === "1" });
+  const viewProjectorInstance = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { clock: systemClock, settings: daemonSettings, includeFixtures: process.env["OPENRIG_VIEW_INCLUDE_FIXTURES"] === "1" });
   // PL-004 Phase B R1 (closes guard BLOCKER 2): wire the view event bridge
   // so queue/inbox/project mutations emit view.changed for affected built-in
   // views. SSE consumers on /api/views/:name/sse now receive change events
@@ -1355,7 +1355,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
   // The bundle context's file and archive I/O is built here, once (workspaces-egy6.1).
   const bundleIo = createNodeBundleIo(hostEnvironment);
-  const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
+  const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer, clock: systemClock });
   // Pod-aware instantiator (AgentSpec reboot)
   const { reconcileSkillLoadout } = await import("./domain/skill/skill-catalog.js");
   const { ClaudeCodeAdapter } = await import("./adapters/claude-code-adapter.js");
@@ -1525,7 +1525,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (fs.existsSync(builtinPacksRoot)) {
       roots.unshift({ path: builtinPacksRoot, sourceType: "builtin" });
     }
-    const lib = new ContextPackLibraryService({ roots, shelf: contextPackShelf });
+    const lib = new ContextPackLibraryService({ roots, shelf: contextPackShelf, clock: systemClock });
     lib.scan();
     return lib;
   })();
@@ -1552,7 +1552,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
   const agentImageLibrary = (() => {
     const { roots } = agentImageRootBuilder();
-    const lib = new AgentImageLibraryService({ roots, shelf: createNodeAgentImageShelf() });
+    const lib = new AgentImageLibraryService({ roots, shelf: createNodeAgentImageShelf(), clock: systemClock });
     lib.scan();
     return lib;
   })();
@@ -1562,6 +1562,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     resumeFacts: new SqliteResumeTokenFacts(db, sessionRecords.sessionNameLookup),
     agentImageLibrary,
     targetRoot: getDefaultOpenRigPath("agent-images"),
+    clock: systemClock,
   });
 
   const continuityPolicyMaterializer = new ContinuityPolicyMaterializer(
@@ -1628,7 +1629,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       });
     },
     // workspaces-vo33: the projection's git-ignore planning asks git through the same node adapter the judgement uses.
-    skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }),
+    skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock }),
   });
 
   const podBundleSourceResolver = new PodBundleSourceResolver({ host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
@@ -3243,6 +3244,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           pathSafety,
           io: fileIo,
           auditFilePath: nodePath.join(OPENRIG_HOME, "file-edit-audit.jsonl"),
+          clock: systemClock,
         })
       : null;
     // Slice 28 Checkpoint C-3 — SkillLibraryDiscoveryService. sharedSkillsDir
@@ -3284,6 +3286,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.activeLensStore = new ActiveLensStore({
       filePath: nodePath.join(OPENRIG_HOME, "active-workflow-lens.json"),
       files: nodeActiveLensFiles,
+      clock: systemClock,
     });
   }
 
@@ -3823,6 +3826,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               receipt,
               watchdogJobsRepoInstance,
               watchdogHistoryLogInstance,
+              systemClock,
             );
           },
         },
@@ -3911,7 +3915,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PermissionDriftObserver, ClaudePermissionModeCache, loadClaudePermissionModes } = await import("./domain/permission-drift-observer.js");
   const permissionModes = new ClaudePermissionModeCache(() => loadClaudePermissionModes(cliProbe));
   permissionModes.warm();
-  deps.permissionDriftObserver = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), fs: createNodePermissionDriftFs({ env: process.env, permissionModes }) });
+  deps.permissionDriftObserver = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), fs: createNodePermissionDriftFs({ env: process.env, permissionModes }), clock: systemClock });
 
   // S10 (OPR.0.5.5.10) — activate the gateway as an IN-DAEMON SUBSYSTEM at boot (M1 §3 as
   // amended: no child process, no connector wire — the shipped dispatcher + durable buffer

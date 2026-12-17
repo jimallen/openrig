@@ -14,6 +14,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
 
@@ -113,7 +114,7 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
     vi.stubEnv("OPENRIG_TOPOLOGY_ROOT", join(tmp, "topology"));
     vi.stubEnv("OPENRIG_WORKSPACE_ROOT", workspace);
     vi.stubEnv("OPENRIG_WORKSPACE_SLICES_ROOT", join(workspace, "missions"));
-    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {

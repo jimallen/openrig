@@ -49,6 +49,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const T0 = Date.parse("2026-12-08T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -348,7 +349,7 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
     });
 
     const ports = sqliteQueuePorts(db);
-    const projector = composeViewProjector(db, ports.transitions, ports.items);
+    const projector = composeViewProjector(db, ports.transitions, ports.items, { clock: systemClock });
 
     expect(projector.show("pickup", { rig: "openrig", limit: 1 }).rows.map((r) => r["qitem_id"])).toEqual(["q-current-active"]);
     expect(projector.show("pod-load", { rig: "openrig", limit: 10 }).rows).toEqual([

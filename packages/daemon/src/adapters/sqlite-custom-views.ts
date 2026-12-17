@@ -131,7 +131,7 @@ export function composeViewProjector(
   db: Database.Database,
   transitions: QueueTransitions,
   items: ViewProjectorQueueItems,
-  opts?: ViewProjectorOptions,
+  opts: ViewProjectorOptions,
 ): ViewProjector {
   if (!sqliteConnectionOf(items).sharesConnectionWith(db)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
   return new ViewProjector(

@@ -10,6 +10,7 @@
 import { extname, join, normalize, relative, resolve, sep } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { parseAddress } from "../markdown-address.js";
+import type { Clock } from "../time-values.js";
 import { assemblePlainFiles, type PlainFileAssembly } from "./bundle-assembler.js";
 import type { ContextPackShelf } from "./context-pack-ports.js";
 import { formatEscapingLibraryAtomGuidance, isPathWithinRoot } from "./pack-containment.js";
@@ -37,6 +38,8 @@ export interface ContextPackLibraryOpts {
   roots: ContextPackLibraryRoot[];
   /** Where packs live on disk (workspaces-egy6.1 S3): the only way this service reaches the file system. */
   shelf: ContextPackShelf;
+  /** Wall clock used when file mtime is unavailable. */
+  clock: Clock;
 }
 
 export interface ComposeContextPackSource {
@@ -113,10 +116,12 @@ export class ContextPackLibraryService {
   private entriesByRef: Map<string, ContextPackEntry> = new Map();
   private readonly roots: ContextPackLibraryRoot[];
   private readonly shelf: ContextPackShelf;
+  private readonly clock: Clock;
 
   constructor(opts: ContextPackLibraryOpts) {
     this.roots = opts.roots;
     this.shelf = opts.shelf;
+    this.clock = opts.clock;
   }
 
   /** Slice-03 Atom 2 — recursive path-addressed discovery: walk a root and
@@ -695,7 +700,7 @@ export class ContextPackLibraryService {
       sourceType: root.sourceType,
       sourcePath: packDir,
       relativePath: ref,
-      updatedAt: new Date(mostRecentMtime || Date.now()).toISOString(),
+      updatedAt: mostRecentMtime > 0 ? new Date(mostRecentMtime).toISOString() : this.clock.now(),
       manifestEstimatedTokens: typeof manifest.estimatedTokens === "number" ? manifest.estimatedTokens : null,
       derivedEstimatedTokens,
       files,

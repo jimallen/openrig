@@ -33,6 +33,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -74,7 +75,7 @@ describe("POST /api/review/freeze", () => {
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
     gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
-    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl"), clock: systemClock });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
@@ -339,7 +340,7 @@ describe("POST /api/review/freeze", () => {
     // Rebuild the app with an allowlist that does NOT cover the workspace.
     const otherRoot = fs.mkdtempSync(path.join(ws.root, "..", "other-"));
     const allowlist = [{ name: "elsewhere", canonicalPath: realpathSync(otherRoot) }];
-    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(otherRoot, "audit.jsonl") });
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(otherRoot, "audit.jsonl"), clock: systemClock });
     const narrowApp = new Hono();
     narrowApp.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
@@ -366,7 +367,7 @@ describe("POST /api/review/freeze", () => {
   it("uses the route's own file port for freeze containment", async () => {
     const dir = approvedSlice("route-port");
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
-    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl"), clock: systemClock });
     const routeApp = new Hono();
     routeApp.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
@@ -386,7 +387,7 @@ describe("POST /api/review/freeze", () => {
 
   it("refuses freeze if the route file port was not supplied", async () => {
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
-    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl"), clock: systemClock });
     const routeApp = new Hono();
     routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); c.set("fileWriteService", writeService); await next(); });
     routeApp.route("/api/review", reviewRoutes());
@@ -498,6 +499,7 @@ describe("POST /api/review/freeze", () => {
       pathSafety: new PathSafety(sliceOnlyAllowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS),
       io: createNodeFileIo(),
       auditFilePath: path.join(ws.root, "audit-slice-only.jsonl"),
+      clock: systemClock,
     });
     const sliceOnlyApp = new Hono();
     sliceOnlyApp.use("*", async (c, next) => {
@@ -529,6 +531,7 @@ describe("POST /api/review/freeze", () => {
       pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS),
       io: createNodeFileIo(),
       auditFilePath: path.join(ws.root, "audit-fail.jsonl"),
+      clock: systemClock,
     });
     const failingApp = new Hono();
     failingApp.use("*", async (c, next) => {

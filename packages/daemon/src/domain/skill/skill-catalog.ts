@@ -9,6 +9,7 @@ import type { CatalogTreeReads, TreeDirent } from "./skill-catalog-tree-reads.js
 import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 import { type NativeRuntime, type PluginType, vendorOf } from "../runtime.js";
+import type { Clock } from "../time-values.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
 const MANIFEST_SCHEMA = "openrig.skill-loadout/v1";
@@ -1075,6 +1076,8 @@ export function reconcileSkillLoadout(input: {
   /** The git questions the projection's ignore planning asks (workspaces-vo33); required, as the catalog judgement's port is (workspaces-jda9). */
   catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
+  /** Wall clock for ownership manifest updatedAt timestamps. */
+  clock: Clock;
 }): ReconcileSkillLoadoutResult {
   const ops = input.fileOps;
   const cwd = nodePath.resolve(input.cwd);
@@ -1442,7 +1445,7 @@ export function reconcileSkillLoadout(input: {
       schema: MANIFEST_SCHEMA,
       runtime: input.runtime,
       targetRoot,
-      updatedAt: new Date().toISOString(),
+      updatedAt: input.clock.now(),
       topologySelections: canonicalTopologySelections,
       projectSelection,
       skills: nextOwned,

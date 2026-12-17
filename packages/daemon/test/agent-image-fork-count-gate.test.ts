@@ -52,6 +52,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -149,7 +150,7 @@ function makeLibrary(rootNames: readonly string[] = ["user"]): { library: AgentI
     mkdirSync(join(root, "test-image"), { recursive: true });
     writeFileSync(join(root, "test-image", "manifest.yaml"), IMAGE_MANIFEST.replace("RESUME-TOKEN-XYZ", root === roots[0] ? "RESUME-TOKEN-XYZ" : `RESUME-TOKEN-${basename(root)}`));
   }
-  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: roots.map((path) => ({ path, sourceType: "user_file" as const })) });
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: roots.map((path) => ({ path, sourceType: "user_file" as const })), clock: systemClock });
   library.scan();
   return { library, roots, cleanup: () => { rmSync(tmp, { recursive: true, force: true }); } };
 }

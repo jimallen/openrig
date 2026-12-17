@@ -19,6 +19,7 @@ import { inspectBundleBehaviour } from "../src/domain/bundle/bundle-behaviour-in
 import { vendorProjectDir } from "../src/domain/bundle/bundle-carried-project.js";
 import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
 import { bundleIo } from "./helpers/bundle-io.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 interface Harness {
   put(path: string, content: string): void;
@@ -174,21 +175,21 @@ describe("R4: the domain sorts the files it hands the archive store", () => {
     const fake = new FakeBundleFs({ order: "reverse" });
     fake.seed("/s/zeta.txt", "z"); fake.seed("/s/alpha.txt", "a"); fake.seed("/s/mid/beta.txt", "b");
     expect([...fake.listFiles("/s")]).not.toEqual([...fake.listFiles("/s")].sort());
-    await new BundleArchive({ archive: fake, reader: fake, writer: fake }).pack("/s", "/out/demo.rigbundle");
+    await new BundleArchive({ archive: fake, reader: fake, writer: fake, clock: systemClock }).pack("/s", "/out/demo.rigbundle");
     expect(fake.lastCreateEntries).toEqual(["alpha.txt", "mid/beta.txt", "zeta.txt"]);
   });
 
   it("the domain fixes the archive time, so the caller's clock never reaches the store", async () => {
     const fake = new FakeBundleFs();
     fake.seed("/s/a.txt", "a");
-    await new BundleArchive({ archive: fake, reader: fake, writer: fake }).pack("/s", "/o/demo.rigbundle");
+    await new BundleArchive({ archive: fake, reader: fake, writer: fake, clock: systemClock }).pack("/s", "/o/demo.rigbundle");
     expect(fake.lastCreateTime?.toISOString()).toBe("2026-01-01T00:00:00.000Z");
   });
 
   it("the same staging packs to the same bytes and digest twice", async () => {
     const fake = new FakeBundleFs({ order: "reverse" });
     fake.seed("/s/b.txt", "b"); fake.seed("/s/a.txt", "a");
-    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake });
+    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake, clock: systemClock });
     expect(await archive.pack("/s", "/o/one.rigbundle")).toBe(await archive.pack("/s", "/o/two.rigbundle"));
   });
 });
@@ -198,7 +199,7 @@ describe("the bundle's own rules, through the fake", () => {
     const fake = new FakeBundleFs();
     podBundle(fake, "/s");
     fake.addLink("/s/evil", "/etc/passwd");
-    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake });
+    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake, clock: systemClock });
     await archive.pack("/s", "/o/demo.rigbundle");
     await expect(archive.unpack("/o/demo.rigbundle", "/x")).rejects.toThrow("Unsafe archive entries rejected: SymbolicLink: evil");
     expect(fake.exists("/x/rig.yaml")).toBe(false);
@@ -207,7 +208,7 @@ describe("the bundle's own rules, through the fake", () => {
   it("unpack verifies the digest and the content integrity", async () => {
     const fake = new FakeBundleFs();
     podBundle(fake, "/s");
-    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake });
+    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake, clock: systemClock });
     await archive.pack("/s", "/o/ok.rigbundle");
     await expect(archive.unpack("/o/ok.rigbundle", "/x")).resolves.toBeUndefined();
     fake.seed("/o/ok.rigbundle.sha256", "0".repeat(64));
@@ -222,7 +223,7 @@ describe("R1: the resolver's cleanup deletes only the directory it made, by iden
   async function resolved(): Promise<{ fake: FakeBundleFs; resolver: PodBundleSourceResolver; tempDir: string }> {
     const fake = new FakeBundleFs();
     podBundle(fake, "/s");
-    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake });
+    const archive = new BundleArchive({ archive: fake, reader: fake, writer: fake, clock: systemClock });
     await archive.pack("/s", "/o/demo.rigbundle");
     fake.ensureDirectory("/tmp/work");
     const resolver = new PodBundleSourceResolver({ host: { tempDir: () => "/tmp/work" }, archive, reader: fake, writer: fake });
@@ -344,7 +345,7 @@ describe("R3: every tar entry type reaches the domain as an ArchiveEntryKind, wi
     const listed = await new NodeBundleArchiveStore().listEntries(archive);
     expect(Object.fromEntries(listed.map((e) => [e.path, e.kind]))).toEqual({ "f.txt": "file", sym: "symlink", hard: "hardlink", pipe: "fifo" });
     const reader = new NodeBundleFileReader(); const writer = new NodeBundleFileWriter();
-    const collected = await new BundleArchive({ archive: new NodeBundleArchiveStore(), reader, writer }).collectUnsafeEntries(archive);
+    const collected = await new BundleArchive({ archive: new NodeBundleArchiveStore(), reader, writer, clock: systemClock }).collectUnsafeEntries(archive);
     expect(collected.sort()).toEqual(["FIFO: pipe", "Link: hard", "SymbolicLink: sym"]);
   });
 });

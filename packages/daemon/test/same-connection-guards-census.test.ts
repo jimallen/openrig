@@ -133,6 +133,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /**
  * workspaces-jtip (pocg.9, PR0 of the b5j3 plan): one mismatch row for every same-connection guard, before any guard moves. sharesConnectionWith
@@ -349,7 +350,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-watchdog-registration-facts.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
     act: (db, other) => composeWatchdogAutoRegistration(db, partial<Parameters<typeof composeWatchdogAutoRegistration>[1]>({ jobsRepo: on(other).watchdogJobs })) },
   { site: "adapters/sqlite-custom-views.ts", text: "ViewProjector: Queue items must use the same database connection as db",
-    act: (db, other) => composeViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items) },
+    act: (db, other) => composeViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items, { clock: systemClock }) },
 
 
   // ---- queue and outbox ports ----

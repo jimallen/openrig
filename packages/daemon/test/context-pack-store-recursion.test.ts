@@ -14,6 +14,7 @@ import { ContextPackError } from "../src/domain/context-packs/context-pack-types
 import { openRigContextLibraryRoots } from "../src/domain/instance-initialization.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function writePackAt(root: string, refPath: string, name: string, version = "1") {
   const dir = join(root, refPath);
@@ -43,7 +44,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  const lib = () => new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: root, sourceType: "user_file" }] });
+  const lib = () => new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: root, sourceType: "user_file" }], clock: systemClock });
 
   it("discovers the spec's OWN example refs — 2-level `packs/compaction-restore` and `as-built/queue-internals` (RED: one-level scan misses them)", () => {
     writePackAt(root, "packs/compaction-restore", "compaction-restore");
@@ -68,6 +69,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     writePackAt(root, "system/baseline", "system-baseline");
     const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: openRigContextLibraryRoots(root).map((path) => ({ path, sourceType: "user_file" })),
+      clock: systemClock,
     });
 
     const result = service.scan();
@@ -82,6 +84,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     writePackAt(root, "system/baseline", "system-baseline");
     const service = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: openRigContextLibraryRoots(root).map((path) => ({ path, sourceType: "user_file" })),
+      clock: systemClock,
     });
 
     const result = service.scan();
@@ -101,6 +104,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
         { path: root, sourceType: "user_file" },
         { path: alias, sourceType: "workspace" },
       ],
+      clock: systemClock,
     });
 
     expect(service.scan()).toMatchObject({ count: collision ? 2 : 1, errors: [] });
@@ -203,6 +207,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
         { path: root, sourceType: "builtin" },
         { path: rootB, sourceType: "user_file" },
       ],
+      clock: systemClock,
     });
     const result = service.scan();
     expect(result.count).toBe(1); // not two — precedence applies to the WHOLE index
@@ -222,6 +227,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
         { path: root, sourceType: "builtin" },
         { path: rootB, sourceType: "user_file" },
       ],
+      clock: systemClock,
     });
     service.scan();
     expect(must(service.getByRef("packs/dup")).version).toBe("2");
@@ -243,6 +249,7 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
         { path: root, sourceType: "builtin" },
         { path: rootB, sourceType: "user_file" },
       ],
+      clock: systemClock,
     });
     const result = service.scan();
     expect(result.count).toBe(2); // primary ref semantics unchanged

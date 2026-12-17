@@ -12,6 +12,7 @@
 // docs/as-built/architecture/adapters-and-runtimes.md § Resume
 // honesty (no fabricated tokens; no auto-fallback to fresh).
 
+import type { Clock } from "../time-values.js";
 import type { ResumeTokenFacts } from "./resume-token-facts.js";
 import {
   AgentImageError,
@@ -45,17 +46,17 @@ export interface SnapshotCapturerDeps {
   agentImageLibrary: AgentImageLibraryService;
   /** Target install root — typically ~/.openrig/agent-images/. */
   targetRoot: string;
-  /** Test seam — defaults to () => new Date(). */
-  now?: (() => Date) | undefined;
+  /** Wall clock for captured manifest createdAt timestamps. */
+  clock: Clock;
 }
 
 export class SnapshotCapturer {
   private readonly deps: SnapshotCapturerDeps;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
   constructor(deps: SnapshotCapturerDeps) {
     this.deps = deps;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
   }
 
   /** The library root where this capturer installs snapshots. */
@@ -110,7 +111,7 @@ export class SnapshotCapturer {
       // the source node has no recorded cwd (legacy fixture or seat
       // pre-cwd-capture); manifest field is omitted in that case.
       ...(nodeCwd ? { sourceCwd: nodeCwd } : {}),
-      createdAt: this.now().toISOString(),
+      createdAt: this.clock.now(),
       ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
       files: [],
       ...(opts.estimatedTokens !== undefined ? { estimatedTokens: opts.estimatedTokens } : {}),

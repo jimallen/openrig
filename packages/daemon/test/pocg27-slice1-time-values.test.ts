@@ -245,7 +245,7 @@ describe("workspaces-pocg.27 Slice 1 — SQLite adapters stay byte-identical on 
         ledger: { lastHash: () => null, forget: () => { return; } },
         claims,
         fs: { readFile: () => "", lstat: () => "file", removeFile: () => { return; } },
-        now: () => at,
+        clock: { now: () => at },
       });
       expect(spy).toHaveBeenCalledWith("/seat/.claude/plugins/p", "n1", new Set([target]), at);
     } finally {
