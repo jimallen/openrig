@@ -6,6 +6,7 @@ import type { ActivitySession, AgentActivitySessions } from "../src/domain/agent
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName, type SessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const rows: (ActivitySession & { archived: boolean })[] = [
   { sessionId: "A", rigId: rigId("live"), nodeId: nodeId("one"), sessionName: sessionName("seat@rig"), runtime: "omp", archived: false },
@@ -60,10 +61,10 @@ for (const [label, make] of [["SQLite", sqlite], ["fake", fake]] as const) {
     it("selects the newest binary id on the requested node and otherwise the newest live name", () => {
       const h = make();
       try {
-        expect(h.port.resolve({ nodeId: nodeId("one"), sessionName: "seat@rig" })).toEqual(withoutArchive(rows[1]!));
-        expect(h.port.resolve({ sessionName: "seat@rig" })).toEqual(withoutArchive(rows[1]!));
-        expect(h.port.resolve({ nodeId: nodeId("two"), sessionName: "seat@rig" })).toEqual(withoutArchive(rows[2]!));
-        expect(h.port.resolve({ nodeId: nodeId("missing"), sessionName: "seat@rig" })).toEqual(withoutArchive(rows[1]!));
+        expect(h.port.resolve({ nodeId: nodeId("one"), sessionName: "seat@rig" })).toEqual(withoutArchive(must(rows[1])));
+        expect(h.port.resolve({ sessionName: "seat@rig" })).toEqual(withoutArchive(must(rows[1])));
+        expect(h.port.resolve({ nodeId: nodeId("two"), sessionName: "seat@rig" })).toEqual(withoutArchive(must(rows[2])));
+        expect(h.port.resolve({ nodeId: nodeId("missing"), sessionName: "seat@rig" })).toEqual(withoutArchive(must(rows[1])));
         expect(h.port.resolve({ sessionName: "missing" })).toBeNull();
         expect(h.port.newestIdOnNode(sessionName("seat@rig"), nodeId("one"))).toBe("a");
         expect(h.port.newestIdOnNode(sessionName("missing"), nodeId("one"))).toBeNull();

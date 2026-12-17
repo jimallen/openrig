@@ -10,6 +10,7 @@ import {
   StubScriptTargetError,
   type StagedTopology,
 } from "./helpers/scenario-stage.js";
+import { must } from "./helpers/must.js";
 
 // 51-02 delta D1 (guard rev-3 bindings) — per-seat stub scripts.
 //
@@ -91,15 +92,15 @@ describe("D1 — staging copies a SELF-CONTAINED root (the relative closure trav
   it("authors a DISTINCT existing cwd per seat, inside the staged root", () => {
     const s = stage();
     const doc = parseYaml(readFileSync(s.topologyPath, "utf-8")) as { pods: { members: { cwd: string }[] }[] };
-    const members = doc.pods[0]!.members;
+    const members = must(doc.pods[0]).members;
     const cwds = members.map((m) => m.cwd);
     expect(new Set(cwds).size).toBe(2); // distinct
     for (const c of cwds) {
       expect(c.startsWith(s.root)).toBe(true);
       expect(existsSync(c)).toBe(true);
     }
-    expect(s.seatCwds["dev-alpha"]).toBe(members[0]!.cwd);
-    expect(s.seatCwds["dev-beta"]).toBe(members[1]!.cwd);
+    expect(s.seatCwds["dev-alpha"]).toBe(must(members[0]).cwd);
+    expect(s.seatCwds["dev-beta"]).toBe(must(members[1]).cwd);
   });
 
   it("is SEMANTICALLY equal to the source except cwd values (parse/serialize cannot promise bytes)", () => {
@@ -159,10 +160,10 @@ describe("D1 — delivery writes each script to ITS OWN seat cwd; unmapped seats
 
     deliverStubScripts(staged, { "dev-alpha": join(scriptsDir, "a.json") }, scriptsDir);
 
-    const alphaScript = join(staged.seatCwds["dev-alpha"]!, ".openrig", "stub", "script.json");
-    const betaScript = join(staged.seatCwds["dev-beta"]!, ".openrig", "stub", "script.json");
+    const alphaScript = join(must(staged.seatCwds["dev-alpha"]), ".openrig", "stub", "script.json");
+    const betaScript = join(must(staged.seatCwds["dev-beta"]), ".openrig", "stub", "script.json");
     expect(existsSync(alphaScript)).toBe(true);
-    expect((JSON.parse(readFileSync(alphaScript, "utf-8")) as { steps: { text: string }[] }).steps[0]!.text).toBe("[alpha]");
+    expect(must((JSON.parse(readFileSync(alphaScript, "utf-8")) as { steps: { text: string }[] }).steps[0]).text).toBe("[alpha]");
     // the unmapped seat has NO script file — 51-01's built-in default applies
     expect(existsSync(betaScript)).toBe(false);
   });

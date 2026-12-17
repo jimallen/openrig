@@ -5,6 +5,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { RigServicesSpec } from "../src/domain/rig-services-types.js";
+import { must } from "./helpers/must.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
   return (cmd: string) => {
@@ -65,9 +66,9 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
 
     expect(snapshot.data.envReceipt).toBeDefined();
-    expect(snapshot.data.envReceipt!.kind).toBe("compose");
-    expect(snapshot.data.envReceipt!.services).toHaveLength(1);
-    expect(snapshot.data.envReceipt!.services[0]!.name).toBe("vault");
+    expect(must(snapshot.data.envReceipt).kind).toBe("compose");
+    expect(must(snapshot.data.envReceipt).services).toHaveLength(1);
+    expect(must(must(snapshot.data.envReceipt).services[0]).name).toBe("vault");
   });
 
   // workspaces-pocg.15.3: the receipt's capture time is the daemon's clock reading, written as toISOString writes it; the services

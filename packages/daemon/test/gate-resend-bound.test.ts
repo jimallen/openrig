@@ -14,6 +14,7 @@ import { reconcileCodexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { promptMarkers, spooledNote } from "../src/adapters/seat-gate-marker.js";
 import { GAVE_UP_WINDOW_MS, GateUnconfirmedHealthSource } from "../src/domain/seat-messaging/gate-unconfirmed-health.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
@@ -37,7 +38,7 @@ describe("OF-243: the note of a resent part", () => {
     const prompt = `${spooledNote({ index: 2, total: 3 }, marker, true)}\n[openrig-msg m:${NONCE}]`;
     expect(prompt).toContain(`part 2 of 3${LABEL}.`);
     expect(promptMarkers(prompt)).toEqual([{ id: "m", nonce: NONCE, spooled: true }]);
-    const relay = /const SPOOLED_NOTE = (\/.*\/);/.exec(fs.readFileSync(RELAY, "utf8"))![1]!;
+    const relay = must(must(/const SPOOLED_NOTE = (\/.*\/);/.exec(fs.readFileSync(RELAY, "utf8")))[1]);
     const note = new RegExp(relay.slice(1, -1));
     expect(note.test(spooledNote(null, marker, true))).toBe(true);
     expect(note.test(spooledNote({ index: 1, total: 2 }, marker, true))).toBe(true);
@@ -84,12 +85,12 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
   it("after it gives up it stays given up, and counts nothing more", async () => {
     for (let i = 0; i < 3; i += 1) await cycle();
     await cycle();
-    const at = store().gaveUp(86_400_000)[0]!.at;
+    const at = must(store().gaveUp(86_400_000)[0]).at;
     clock += 500_000;
     for (let i = 0; i < 3; i += 1) expect(await cycle()).toBe("seen");
     expect(store().resentOf(SEAT, { id: "m", nonce: NONCE })).toBe(3);
     expect(store().gaveUp(86_400_000)).toHaveLength(1);
-    expect(store().gaveUp(86_400_000)[0]!.at).toBe(at);  // not rewritten
+    expect(must(store().gaveUp(86_400_000)[0]).at).toBe(at);  // not rewritten
   });
   it("the limit is the gate's own to set", async () => {
     expect(await cycle(gate(1))).toBe("not_seen");
@@ -170,7 +171,7 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
     for (let i = 0; i < 4; i += 1) await cycle();
     const rows = health.coverage();
     expect(rows).toHaveLength(1);
-    const first = rows[0]!;
+    const first = must(rows[0]);
     expect(first).toMatchObject({ source: "seat-gate-unconfirmed", status: "notice", partial: false });
     expect("reason" in first).toBe(true);
     if ("reason" in first) {

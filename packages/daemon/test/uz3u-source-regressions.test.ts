@@ -77,6 +77,7 @@ import { PluginVendorService, type PluginVendorFs } from "../src/domain/plugin-v
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { seatPersistence, testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const ASSETS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets");
 
@@ -211,7 +212,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       fs.writeFileSync(evidencePath, "verified bytes\n");
       fs.writeFileSync(outside, "verified bytes\n");
 
-      const item = (await import("../src/domain/proof/judgments.js")).readSliceReadiness(sliceDir, nodeProofFs).items[0]!;
+      const item = must((await import("../src/domain/proof/judgments.js")).readSliceReadiness(sliceDir, nodeProofFs).items[0]);
       recordNodeJudgment(
         path.join(ws, "missions"),
         {
@@ -239,7 +240,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       const beforeRes = await app.request("/api/scopes/slice?mission=m1&slice=01-thing");
       expect(beforeRes.status).toBe(200);
       const beforeBody = (await beforeRes.json()) as { readiness: { state: string; items: { state: string }[] } };
-      expect(beforeBody.readiness.items[0]!.state).toBe("accepted");
+      expect(must(beforeBody.readiness.items[0]).state).toBe("accepted");
       expect(beforeBody.readiness.state).toBe("ready");
 
       // Replace the evidence file with a symlink pointing outside the workspace with identical bytes.
@@ -249,7 +250,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       const res = await app.request("/api/scopes/slice?mission=m1&slice=01-thing");
       expect(res.status).toBe(200);
       const body = (await res.json()) as { readiness: { state: string; items: { state: string }[] } };
-      expect(body.readiness.items[0]!.state).toBe("unknown");
+      expect(must(body.readiness.items[0]).state).toBe("unknown");
       expect(body.readiness.state).toBe("unknown");
     });
   });
@@ -386,7 +387,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         checkReady: vi.fn(() => Promise.resolve({ ready: true })),
         launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "tok-r4", resumeType: "claude_id" as const })),
       });
-      const res = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
+      const res = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter } });
       expect(res.ok).toBe(true);
       expect(fs.existsSync(claudeMd)).toBe(true);
       expect(topLevelSpy).toHaveBeenCalled();
@@ -431,7 +432,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
 
       const projectReadiness = view["project_readiness"] as { missions?: { name: string }[] } | null;
       expect(projectReadiness).not.toBeNull();
-      expect(projectReadiness!.missions?.map((m) => m.name)).toContain("linked-mission");
+      expect(must(projectReadiness).missions?.map((m) => m.name)).toContain("linked-mission");
     });
   });
 

@@ -30,6 +30,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const BUILTIN_WORKFLOW_DIR = resolve(import.meta.dirname, "../src/builtins/workflow-specs");
 const CONVEYOR_SPEC = join(BUILTIN_WORKFLOW_DIR, "conveyor.yaml");
@@ -162,7 +163,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
       actorSession: "intake-lead@conveyor",
     });
     expect(projected.nextStepId).toBe("plan");
-    packetId = projected.nextQitemId!;
+    packetId = must(projected.nextQitemId);
 
     projected = await runtime.project({
       instanceId: created.instance.instanceId,
@@ -171,7 +172,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
       actorSession: "plan-planner@conveyor",
     });
     expect(projected.nextStepId).toBe("build");
-    packetId = projected.nextQitemId!;
+    packetId = must(projected.nextQitemId);
 
     projected = await runtime.project({
       instanceId: created.instance.instanceId,
@@ -180,7 +181,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
       actorSession: "build-builder@conveyor",
     });
     expect(projected.nextStepId).toBe("review");
-    packetId = projected.nextQitemId!;
+    packetId = must(projected.nextQitemId);
 
     projected = await runtime.project({
       instanceId: created.instance.instanceId,
@@ -190,7 +191,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
     });
     expect(projected.nextStepId).toBe("close");
     expect(projected.nextOwnerSession).toBe("intake-lead@conveyor");
-    packetId = projected.nextQitemId!;
+    packetId = must(projected.nextQitemId);
 
     await runtime.project({
       instanceId: created.instance.instanceId,

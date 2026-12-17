@@ -15,6 +15,7 @@ import { PHASE_D_POLICIES,
   WatchdogJobsError, } from "../src/domain/watchdog-jobs-repository.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
   let db: Database.Database;
@@ -344,9 +345,9 @@ describe("WatchdogJobsRepository — generation stamps (Class-B)", () => {
 
     const stopped = repo.dropArmedByRegisteringGeneration("gen-retired");
     expect(stopped).toBe(1);
-    expect(repo.getById(retired.jobId)!.state).toBe("stopped");
-    expect(repo.getById(retired.jobId)!.terminalReason).toContain("retired");
-    expect(repo.getById(live.jobId)!.state).toBe("active"); // NOT name-scoped — successor untouched
+    expect(must(repo.getById(retired.jobId)).state).toBe("stopped");
+    expect(must(repo.getById(retired.jobId)).terminalReason).toContain("retired");
+    expect(must(repo.getById(live.jobId)).state).toBe("active"); // NOT name-scoped — successor untouched
   });
 
   it("an empty generation is a no-op (never a catch-all drop)", () => {
@@ -358,7 +359,7 @@ describe("WatchdogJobsRepository — generation stamps (Class-B)", () => {
   it("NULL-generation jobs are never matched (UNKNOWN != retired)", () => {
     const job = repo.register(input({ registeredBySession: "unknown@rig" }));
     expect(repo.dropArmedByRegisteringGeneration("gen-anything")).toBe(0);
-    expect(repo.getById(job.jobId)!.state).toBe("active");
+    expect(must(repo.getById(job.jobId)).state).toBe("active");
   });
 
   it("pre-063 db (no gen column) degrades: register succeeds, gen NULL, drop no-ops (blast-radius containment)", () => {
@@ -401,14 +402,14 @@ describe("WatchdogJobsRepository — target-generation stamp (i-c, opt-in)", () 
   it("stamps + round-trips an opt-in target generation (generation-bound wake)", () => {
     const job = repo.register(input({ targetGenerationUuid: "gen-target-7" }));
     expect(job.targetGeneration).toBe("gen-target-7");
-    expect(repo.getById(job.jobId)!.targetGeneration).toBe("gen-target-7");
+    expect(must(repo.getById(job.jobId)).targetGeneration).toBe("gen-target-7");
   });
 
   it("role-bound stays role-bound alongside a generation-bound sibling (independent columns)", () => {
     const roleBound = repo.register(input());
     const genBound = repo.register(input({ targetGenerationUuid: "gen-9" }));
-    expect(repo.getById(roleBound.jobId)!.targetGeneration).toBeNull();
-    expect(repo.getById(genBound.jobId)!.targetGeneration).toBe("gen-9");
+    expect(must(repo.getById(roleBound.jobId)).targetGeneration).toBeNull();
+    expect(must(repo.getById(genBound.jobId)).targetGeneration).toBe("gen-9");
   });
 
   it("pre-066 db (no target-gen column) degrades: register succeeds, targetGeneration NULL", () => {

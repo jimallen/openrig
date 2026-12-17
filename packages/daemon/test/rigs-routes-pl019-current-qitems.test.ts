@@ -15,6 +15,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { loadCurrentQitemsForSessions } from "../src/routes/rigs.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { must } from "./helpers/must.js";
 
 function insertQitem(db: Database.Database, opts: {
   qitemId: string;
@@ -74,7 +75,7 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
 
     const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     expect(result.get("alpha@r")).toHaveLength(1);
-    expect(result.get("alpha@r")?.[0]!.qitemId).toBe("q-inprog");
+    expect(must(result.get("alpha@r")?.[0]).qitemId).toBe("q-inprog");
   });
 
   it("groups qitems by destination_session", () => {
@@ -108,14 +109,14 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
     const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     const entry = result.get("alpha@r")?.[0];
     expect(entry).toBeDefined();
-    expect(entry!.bodyExcerpt.length).toBeLessThanOrEqual(81); // 80 + ellipsis
-    expect(entry!.bodyExcerpt.endsWith("…")).toBe(true);
+    expect(must(entry).bodyExcerpt.length).toBeLessThanOrEqual(81); // 80 + ellipsis
+    expect(must(entry).bodyExcerpt.endsWith("…")).toBe(true);
   });
 
   it("preserves short bodies verbatim", () => {
     insertQitem(db, { qitemId: "q-short", source: "s@r", destination: "alpha@r", state: "in-progress", body: "tiny" });
     const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
-    expect(result.get("alpha@r")?.[0]!.bodyExcerpt).toBe("tiny");
+    expect(must(result.get("alpha@r")?.[0]).bodyExcerpt).toBe("tiny");
   });
 
   it("orders rows by ts_updated DESC (most-recently-touched first)", () => {

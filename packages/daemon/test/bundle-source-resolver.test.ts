@@ -10,6 +10,7 @@ import { pack, resolverIo } from "./helpers/bundle-io.js";
 import { LegacyBundleSourceResolver as BundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
 import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -182,8 +183,8 @@ describe("BundleSourceResolver", () => {
     const result = await resolver.resolve(bundlePath);
 
     expect(result.resolvedPackages).toHaveLength(1);
-    expect(result.resolvedPackages[0]!.sourceKind).toBe("local_path");
-    expect(result.resolvedPackages[0]!.manifest.name).toBe("review-kit");
+    expect(must(result.resolvedPackages[0]).sourceKind).toBe("local_path");
+    expect(must(result.resolvedPackages[0]).manifest.name).toBe("review-kit");
 
     resolver.cleanup(result.tempDir);
   });
@@ -247,8 +248,8 @@ describe("BundleSourceResolver", () => {
     // Both original sources should map to the same resolved package
     expect(result.packageRefMap["local:./a"]).toBeDefined();
     expect(result.packageRefMap["local:./b"]).toBeDefined();
-    expect(result.packageRefMap["local:./a"]!.manifest.name).toBe("review-kit");
-    expect(result.packageRefMap["local:./b"]!.manifest.name).toBe("review-kit");
+    expect(must(result.packageRefMap["local:./a"]).manifest.name).toBe("review-kit");
+    expect(must(result.packageRefMap["local:./b"]).manifest.name).toBe("review-kit");
     // Same resolved package object
     expect(result.packageRefMap["local:./a"]).toBe(result.packageRefMap["local:./b"]);
 
@@ -262,7 +263,7 @@ describe("BundleSourceResolver", () => {
 
     const result = await resolver.resolve(bundlePath);
 
-    expect(result.manifest.packages[0]!.originalSource).toBe("github:example/review-kit@v1");
+    expect(must(result.manifest.packages[0]).originalSource).toBe("github:example/review-kit@v1");
 
     resolver.cleanup(result.tempDir);
   });
@@ -363,7 +364,7 @@ describe("PodBundleSourceResolver", () => {
         expect(result.manifest.schemaVersion).toBe(2);
         expect(result.manifest.name).toBe("resolver-test");
         expect(result.manifest.agents).toHaveLength(1);
-        expect(result.manifest.agents[0]!.name).toBe("impl");
+        expect(must(result.manifest.agents[0]).name).toBe("impl");
         expect(fs.existsSync(result.specPath)).toBe(true);
         expect(result.specPath).toContain("rig.yaml");
       } finally {

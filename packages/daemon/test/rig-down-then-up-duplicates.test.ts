@@ -47,6 +47,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -74,9 +75,9 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   async function downThenUp(rigId: string) {
     const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(rigId));
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as { id: string; status: string; stopped: number }[]).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
-    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
-    const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-    const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
+    const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
+    const downSnap = must(h.snapshotRepo.getSnapshot(must(down.snapshotId)));
+    const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? must(down.snapshotId) : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
     const up = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     if (!up.ok) throw new Error(`restore failed: ${JSON.stringify(up)}`);
     const node = up.result.nodes.find((n) => n.logicalId === SEAT);
@@ -123,7 +124,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+    const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
 
     expect(node).toMatchObject({ status: "failed", errorCode: "duplicate_session" });
     expect(node.error).toContain(`a tmux session named '${seat.sessionName}' is already running`);
@@ -162,7 +163,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+    const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
     expect(node).toMatchObject({ status: "failed", errorCode: "duplicate_session" });
   });
 

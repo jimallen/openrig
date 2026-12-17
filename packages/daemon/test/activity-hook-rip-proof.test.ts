@@ -25,6 +25,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -39,7 +40,7 @@ function mockTmux(): TmuxAdapter {
 function mockClaudeFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -53,7 +54,7 @@ function mockClaudeFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _s
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -110,7 +111,7 @@ describe("Activity-hook injection rip-proof — Claude Code adapter", () => {
 
     // User's pre-existing Stop hook is still there (post-rip OpenRig doesn't
     // mutate the hooks block at all).
-    const after = JSON.parse(fs._store["/project/.claude/settings.local.json"]!) as { hooks?: unknown };
+    const after = JSON.parse(must(fs._store["/project/.claude/settings.local.json"])) as { hooks?: unknown };
     const hookJson = JSON.stringify(after.hooks);
     expect(hookJson).toContain("node ./my-stop-hook.cjs");
     // OpenRig-injected entries are NOT added

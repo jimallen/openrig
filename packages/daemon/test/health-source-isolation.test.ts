@@ -7,6 +7,7 @@ import { healthRoutes } from "../src/routes/health.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 const at = "2026-10-03T12:00:00.000Z";
 const working: HealthObservationSource = {
@@ -36,7 +37,7 @@ it("serves the remaining sources over HTTP and names a failed source without inv
 it("names the missing scope id when a source's finding has none (OF-78)", () => {
   const [finding] = working.read();
   const scope = JSON.parse('{"type":"instance"}') as NonNullable<typeof finding>["scope"];
-  const malformed = { ...working, name: "telemetry", read: () => [finding!, { ...finding!, scope }] };
+  const malformed = { ...working, name: "telemetry", read: () => [must(finding), { ...must(finding), scope }] };
   const result = new HealthProjectionService([malformed, working]).list();
   expect(result.records).toHaveLength(1);
   expect(result.coverage).toEqual([{ source: "telemetry", status: "unavailable", partial: true,
@@ -49,12 +50,12 @@ it.each([
 ])("a finding with scope %s is refused by name and a filtered list still serves the healthy source", (scopeJson, refusal) => {
   const [finding] = working.read();
   const scope = JSON.parse(scopeJson) as NonNullable<typeof finding>["scope"];
-  const malformed = { ...working, name: "telemetry", read: () => [finding!, { ...finding!, scope }] };
+  const malformed = { ...working, name: "telemetry", read: () => [must(finding), { ...must(finding), scope }] };
   const service = new HealthProjectionService([malformed, working]);
   for (const query of [{}, { scopeType: "seat" as const }, { scopeType: "seat" as const, scopeId: "seat" }]) {
     const result = service.list(query);
     expect(result.records).toHaveLength(1);
-    expect(result.records[0]!.scope).toEqual({ type: "seat", rigId: "rig", seatId: "seat" });
+    expect(must(result.records[0]).scope).toEqual({ type: "seat", rigId: "rig", seatId: "seat" });
     expect(result.coverage).toEqual([{ source: "telemetry", status: "unavailable", partial: true,
       evaluatedAt: expect.any(String) as unknown, reason: refusal }]);
   }

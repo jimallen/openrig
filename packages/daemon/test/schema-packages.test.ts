@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 function setupDb(): Database.Database {
@@ -96,8 +97,8 @@ describe("P4-T00: Package storage schema", () => {
       .all("pkg-1") as { id: string; status: string }[];
 
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.id).toBe("inst-1");
-    expect(rows[0]!.status).toBe("planned");
+    expect(must(rows[0]).id).toBe("inst-1");
+    expect(must(rows[0]).status).toBe("planned");
   });
 
   // Test 6: Insert journal entry → query by install_id
@@ -117,8 +118,8 @@ describe("P4-T00: Package storage schema", () => {
       .all("inst-1") as { id: string; action: string; after_hash: string }[];
 
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.action).toBe("copy");
-    expect(rows[0]!.after_hash).toBe("def456");
+    expect(must(rows[0]).action).toBe("copy");
+    expect(must(rows[0]).after_hash).toBe("def456");
   });
 
   // Test 7: UNIQUE constraint on packages(name, version)

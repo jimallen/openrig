@@ -14,6 +14,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // A seat's name is exact on hc: the terminal is found by the digest of the whole name (hcTerminalName), so a live seat whose
 // name merely starts with a missing seat's name can never stand in for it. tmux resolved `-t name` as a prefix unless
@@ -42,8 +43,8 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
   it("lists the exact seat's pane by every spelling of its target, and nothing for the missing prefix", async () => {
     const [pane] = await adapter.listPanes("worker@demo2");
     expect(pane).toBeDefined();
-    for (const target of ["worker@demo2:0", "=worker@demo2", "=worker@demo2:0", "worker@demo2:0.0", pane!.id]) {
-      expect((await adapter.listPanes(target)).map((p) => p.id), target).toEqual([pane!.id]);
+    for (const target of ["worker@demo2:0", "=worker@demo2", "=worker@demo2:0", "worker@demo2:0.0", must(pane).id]) {
+      expect((await adapter.listPanes(target)).map((p) => p.id), target).toEqual([must(pane).id]);
     }
     // tmux refused the missing target ("can't find window"); hc has no refusal to give, the terminal is not there.
     expect(await adapter.listPanes("worker@demo")).toEqual([]);
@@ -64,8 +65,8 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
       forceSessionStatus(registry, missing.id, "running"); forceSessionStatus(registry, live.id, "running");
       const reconciler = composeReconciler(db, { sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: adapter });
       expect(await reconciler.reconcile(rig.id)).toEqual({ checked: 1, detached: 1, errors: [] });
-      expect(registry.getSessionsForRig(rig.id)[0]!.status).toBe("detached");
-      expect(registry.getSessionsForRig(neighborRig.id)[0]!.status).toBe("running");
+      expect(must(registry.getSessionsForRig(rig.id)[0]).status).toBe("detached");
+      expect(must(registry.getSessionsForRig(neighborRig.id)[0]).status).toBe("running");
       expect((await adapter.probeSession("worker@demo2")).state).toBe("present");
     } finally { db.close(); }
   });

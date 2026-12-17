@@ -13,6 +13,7 @@ import { LOCAL_HOST_ID, hostsCovered } from "../src/domain/hosts/fanout-contract
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
+import { must } from "./helpers/must.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -127,9 +128,9 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
       }),
     );
     expect(res.hosts[1]).toMatchObject({ hostId: "ssh-1", status: "unsupported-transport" });
-    expect(res.hosts[1]!.error).toContain("http-transport");
-    expect(res.hosts[2]!.status).toBe("unreachable");
-    expect(res.hosts[2]!.error).toContain("unknown host id 'ghost'");
+    expect(must(res.hosts[1]).error).toContain("http-transport");
+    expect(must(res.hosts[2]).status).toBe("unreachable");
+    expect(must(res.hosts[2]).error).toContain("unknown host id 'ghost'");
     expect(hostsCovered(res, [LOCAL_HOST_ID, "ssh-1", "ghost"])).toBe(true);
   });
 
@@ -160,7 +161,7 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
       }),
     );
     expect(res.hosts[1]).toMatchObject({ hostId: "vps-b", status: "unreachable", failedStep: "remote-daemon-unreachable" });
-    expect(res.hosts[1]!.error).toContain("timed out");
+    expect(must(res.hosts[1]).error).toContain("timed out");
   });
 
   it("the read deadline class is the 5s poll bound, not the up-leaf budget", () => {

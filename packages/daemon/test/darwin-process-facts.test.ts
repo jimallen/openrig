@@ -23,6 +23,7 @@ import { defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-i
 import type { CommandRun } from "../src/adapters/darwin-lsof-cwds.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const PID = 4242;
 const IDENTITY = `${String(PID)}:501:1797265180:152901`;
@@ -491,7 +492,7 @@ describe.runIf(process.platform === "darwin")(
 
     afterEach(async () => {
       vi.restoreAllMocks();
-      while (children.length > 0) await stopChild(children.pop()!);
+      while (children.length > 0) await stopChild(must(children.pop()));
     });
 
     it("reads exact HOME and CODEX_HOME containing spaces, NAME=-shaped words, mixed-case neighbors, and empty argv entries from a spawned child without logging secrets", async () => {
@@ -521,7 +522,7 @@ describe.runIf(process.platform === "darwin")(
         vi.spyOn(console, "error").mockImplementation(record);
         vi.spyOn(console, "warn").mockImplementation(record);
 
-        const facts = await readDarwinProcessFacts(child.pid!);
+        const facts = await readDarwinProcessFacts(must(child.pid));
         expect(facts).toEqual({
           cwd: dir,
           exe: realpathSync(process.execPath),
@@ -542,7 +543,7 @@ describe.runIf(process.platform === "darwin")(
         const child = await spawnReadyChild({ cwd: dir, env: {} });
         children.push(child);
 
-        const facts = await readDarwinProcessFacts(child.pid!);
+        const facts = await readDarwinProcessFacts(must(child.pid));
         expect(facts).toEqual({
           cwd: dir,
           exe: realpathSync(process.execPath),
@@ -561,7 +562,7 @@ describe.runIf(process.platform === "darwin")(
       try {
         const dir = realpathSync(rawDir);
         const child = await spawnReadyChild({ cwd: dir, env: { HOME: "/Users/jim" } });
-        const deadPid = child.pid!;
+        const deadPid = must(child.pid);
         await stopChild(child);
         expect(await readDarwinProcessFacts(deadPid)).toBeNull();
       } finally {

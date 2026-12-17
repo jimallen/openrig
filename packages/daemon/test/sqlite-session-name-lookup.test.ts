@@ -6,6 +6,7 @@ import { findBindingNodeLiveFirst, findLatestSessionNameMatch, isNodeInArchivedR
 import { describeAmbiguousSessionName, findSessionNameMatches, type SessionNameMatch } from "./helpers/legacy-session-name-matches.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => { for (const db of opened.splice(0)) db.close(); });
@@ -59,7 +60,7 @@ describe("session-name lookup port parity", () => {
 
   it("retains partial-schema fallback and the old errors for missing topology", () => {
     const db = partial(), lookup = new SqliteSessionNameLookup(db);
-    expect(lookup.latest("partial")).toEqual(asDomain(findLatestSessionNameMatch(db, "partial")!));
+    expect(lookup.latest("partial")).toEqual(asDomain(must(findLatestSessionNameMatch(db, "partial"))));
     expect(lookup.latest("missing")).toBeNull();
     expect(lookup.bindingNode("partial")).toBe(findBindingNodeLiveFirst(db, "partial"));
     expect(lookup.running("partial")).toBe(isSessionNameRunning(db, "partial"));
@@ -67,8 +68,8 @@ describe("session-name lookup port parity", () => {
     expect(() => findSessionNameMatches(db, "partial")).toThrow();
     expect(() => lookup.matches("partial")).toThrow();
     expect(() => lookup.composedSeats("rig", "seat")).toThrow();
-    expect(() => describeAmbiguousSessionName(db, "partial", [findLatestSessionNameMatch(db, "partial")!])).toThrow();
-    expect(() => lookup.rigFacts([lookup.latest("partial")!])).toThrow();
+    expect(() => describeAmbiguousSessionName(db, "partial", [must(findLatestSessionNameMatch(db, "partial"))])).toThrow();
+    expect(() => lookup.rigFacts([must(lookup.latest("partial"))])).toThrow();
   });
 
   it.each(["rigs", "nodes"] as const)("falls back when only the %s topology table exists", (table) => {
@@ -124,7 +125,7 @@ describe("session-name lookup port parity", () => {
     expect(selectLiveSessionMatches([])).toBeNull();
     expect(selectNewestSessionMatch(live)?.id).toBe("b");
     expect(selectNewestSessionMatch([])).toBeNull();
-    expect(sessionNameRigIds([...live, live[0]!])).toEqual([rigId("r2"), rigId("r1")]);
+    expect(sessionNameRigIds([...live, must(live[0])])).toEqual([rigId("r2"), rigId("r1")]);
     expect(selectSessionBinding([{ nodeId: nodeId("old"), archived: true }, { nodeId: nodeId("live"), archived: false }])).toBe("live");
     expect(selectSessionBinding([{ nodeId: nodeId("new-old"), archived: true }, { nodeId: nodeId("old-old"), archived: true }])).toBe("new-old");
     expect(selectSessionBinding([])).toBeNull();

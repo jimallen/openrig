@@ -5,6 +5,7 @@ import {
   RESERVED_SURFACES,
   type ValidationResult,
 } from "./helpers/scenario-schema.js";
+import { must } from "./helpers/must.js";
 
 // 51-02 delta (guard-CLEAR packet rev-2/rev-3 + PM rulings) — schema increment:
 //   D4  proof surface → RESERVED (PM ruling qitem-20260811092250-a80735bc)
@@ -35,7 +36,7 @@ describe("D4 — proof surface is RESERVED (PM ruling a80735bc)", () => {
     const doc = { ...BASE, steps: [{ expect: { surface: "proof", match: {} } }] };
     const r = validateScenario(doc);
     expect(r.ok).toBe(false);
-    const e = errOf(r, "RESERVED_EXPECT_SURFACE")!;
+    const e = must(errOf(r, "RESERVED_EXPECT_SURFACE"));
     expect(e).toBeDefined();
     expect(e.message).toContain("no shipped read verb");
     expect(e.message).toContain("reserved");
@@ -67,7 +68,7 @@ describe("D1 — env.stub_scripts shape (per-seat script map)", () => {
     const r = validateScenario(doc);
     const codes = errCodes(r).filter((c) => c === "STUB_SCRIPT_PATH_INVALID");
     expect(codes).toHaveLength(2);
-    const first = errOf(r, "STUB_SCRIPT_PATH_INVALID")!;
+    const first = must(errOf(r, "STUB_SCRIPT_PATH_INVALID"));
     expect(first.path).toContain("stub_scripts");
   });
 });
@@ -78,7 +79,7 @@ describe("D3 — scope expects require env.scope_mission (rig scope audit --miss
   it("teaches when a scope expect exists and scope_mission is missing", () => {
     const doc = { ...BASE, steps: [scopeStep] };
     const r = validateScenario(doc);
-    const e = errOf(r, "SCOPE_MISSION_MISSING")!;
+    const e = must(errOf(r, "SCOPE_MISSION_MISSING"));
     expect(e).toBeDefined();
     expect(e.message).toContain("--mission");
   });
@@ -106,7 +107,7 @@ describe("D7 — env.tui opt-in gates the tui_socket surface", () => {
   it("teaches when a tui_socket expect exists without env.tui:true", () => {
     const doc = { ...BASE, steps: [tuiStep] };
     const r = validateScenario(doc);
-    const e = errOf(r, "TUI_NOT_DECLARED")!;
+    const e = must(errOf(r, "TUI_NOT_DECLARED"));
     expect(e).toBeDefined();
     expect(e.message).toContain("env.tui");
   });

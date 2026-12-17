@@ -47,7 +47,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
 
   function frontmatterOf(root: string): Record<string, unknown> {
     const m = /^---\s*\n([\s\S]*?)\n---/.exec(specOf(root));
-    return m ? (YAML.parse(m[1]!) as Record<string, unknown>) : {};
+    return m ? (YAML.parse(must(m[1])) as Record<string, unknown>) : {};
   }
 
   function service(): ScopeApproveService {
@@ -89,7 +89,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
 
     const rows = auditBrowse.query({ scopeId: "OPR.X.19" }).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.auditNotes).toMatchObject({
+    expect(must(rows[0]).auditNotes).toMatchObject({
       kind: "scope-approval",
       scope_path: SCOPE_PATH,
       missions_root: fs.realpathSync(namedRoot),
@@ -106,7 +106,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
 
     expect(frontmatterOf(namedRoot)["approved-by"]).toBe("human-review@kernel");
     expect(specOf(daemonRoot)).toBe(SPEC);
-    const notes = must(auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]!.auditNotes);
+    const notes = must(must(auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]).auditNotes);
     expect(notes["missions_root"]).toBe(fs.realpathSync(namedRoot));
     fs.rmSync(linkParent, { recursive: true, force: true });
   });
@@ -120,7 +120,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
 
       expect(frontmatterOf(daemonRoot)["approved-by"]).toBe("human-review@kernel");
       expect(specOf(namedRoot)).toBe(SPEC);
-      const notes = must(auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]!.auditNotes);
+      const notes = must(must(auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]).auditNotes);
       expect(notes["missions_root"]).toBe(fs.realpathSync(daemonRoot));
     }
   });

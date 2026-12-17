@@ -12,6 +12,7 @@ import type { Rig, Session } from "../src/domain/types.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 function partial<T>(members: Partial<T>): T {
   return members as T;
@@ -55,10 +56,10 @@ describe("RigRepository's policy over an in-memory RigRepositoryRecords (workspa
     repo.onRigCreated = (rig) => { seen.push(rig); };
     const rig = repo.createRig("alpha", "/install/root");
     expect(calls.insertRig).toHaveLength(1);
-    expect(calls.insertRig[0]!.name).toBe("alpha");
-    expect(calls.insertRig[0]!.installRoot).toBe("/install/root");
-    expect(String(calls.insertRig[0]!.id)).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
-    expect(rig.id).toBe(calls.insertRig[0]!.id);
+    expect(must(calls.insertRig[0]).name).toBe("alpha");
+    expect(must(calls.insertRig[0]).installRoot).toBe("/install/root");
+    expect(String(must(calls.insertRig[0]).id)).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(rig.id).toBe(must(calls.insertRig[0]).id);
     expect(seen).toEqual([rig]);
   });
 

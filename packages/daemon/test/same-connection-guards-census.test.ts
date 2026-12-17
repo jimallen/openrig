@@ -130,6 +130,7 @@ import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-jtip (pocg.9, PR0 of the b5j3 plan): one mismatch row for every same-connection guard, before any guard moves. sharesConnectionWith
@@ -704,7 +705,7 @@ async function refusal(row: Row): Promise<{ message: string; code: unknown }> {
 describe("every same-connection guard refuses a collaborator on another connection, with its own text", () => {
   // The row's index leads its name: two rows of one `A || B` guard assert the same text, and a name must say which row failed.
   it.each(ROWS.map((row, i) => [`#${String(i)} ${row.site}: ${row.message ?? row.text}`.slice(0, 160), i] as const))("%s", async (_name, i) => {
-    const row = ROWS[i]!;
+    const row = must(ROWS[i]);
     const got = await refusal(row);
     expect(got.message).toBe(row.message ?? row.text);
     if (row.code !== undefined) expect(got.code).toBe(row.code);
@@ -958,11 +959,11 @@ function guardsInSource(source: ts.SourceFile, site: string, vocab: Vocabulary):
         for (const c of calls) classified.add(c);
         const texts = (thrown.expression.arguments ?? []).map((a) => literalText(a, source)).filter((t): t is string => t !== undefined);
         guards.push(texts.length >= 2
-          ? { site, line: line(node), code: texts[0], text: texts[1]!, questions: calls.length, form: "if" }
+          ? { site, line: line(node), code: texts[0], text: must(texts[1]), questions: calls.length, form: "if" }
           : { site, line: line(node), text: texts[0] ?? "(no literal text)", questions: calls.length, form: "if" });
       } else if (calls.length > 0 && helperCall) {
         for (const c of calls) classified.add(c);
-        const message = helperCall.arguments[vocab.throwers.get(calleeName(helperCall)!)!];
+        const message = helperCall.arguments[must(vocab.throwers.get(must(calleeName(helperCall))))];
         guards.push({ site, line: line(node), text: (message && literalText(message, source)) ?? "(no literal text)", questions: calls.length, form: "helper" });
       }
     }

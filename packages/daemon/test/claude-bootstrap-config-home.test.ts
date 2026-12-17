@@ -41,6 +41,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { must } from "./helpers/must.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -170,7 +171,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const binding = { ...f.binding, permissionMode: undefined };
     await f.adapter.deliverStartup([], binding);
     expect(await f.adapter.launchHarness(binding, { name: mintSessionName("seat"), ...(mode === "resume" ? { resumeToken: "fixture-original" } : {}) })).toMatchObject({ ok: true });
-    const observed = f.launches[0]!;
+    const observed = must(f.launches[0]);
     expect(observed.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
     expect(observed.statePath).toBe(path.join(f.env["HOME"], ".claude.json"));
     expect(observed.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
@@ -207,8 +208,8 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       resolvedStartupFiles: [], startupActions: [], isRestore: false });
     expect(result).toMatchObject({ ok: true });
     expect(statuses).toEqual(["pending", "ready"]);
-    expect(f.launches[0]!.statePath).toBe(f.statePath);
-    expect(f.launches[0]!.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true,
+    expect(must(f.launches[0]).statePath).toBe(f.statePath);
+    expect(must(f.launches[0]).state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true,
       projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
     expect(new Set(f.writes)).toEqual(new Set([f.statePath]));
     for (const [file, before] of f.untouched) expect(fs.readFileSync(file, "utf8")).toBe(before);
@@ -311,7 +312,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       // The ordinary prelaunch delivery + launch seams, with no rigbundle involved.
       expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
       expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
-      const observed = f.launches[0]!;
+      const observed = must(f.launches[0]);
       if (process.env["BOOTSTRAP_FIXTURE_RECEIPTS"]) fs.appendFileSync(process.env["BOOTSTRAP_FIXTURE_RECEIPTS"], JSON.stringify({
         selection, separateHomes, populated, expected: f.statePath, reads: f.reads, writes: f.writes,
         launchSelection: observed.env, selectedStatePresent: observed.state !== null,
@@ -335,7 +336,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       ? { name: mintSessionName("seat"), resumeToken: "fixture-original" }
       : { name: mintSessionName("seat"), forkSource: { kind: "native_id", value: "fixture-original" } });
     expect(result).toMatchObject({ ok: true });
-    expect(f.launches[0]!.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
+    expect(must(f.launches[0]).state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
     expect(new Set(f.writes)).toEqual(new Set([f.statePath]));
     for (const [file, text] of f.untouched) expect(fs.readFileSync(file, "utf8")).toBe(text);
   });
@@ -362,7 +363,7 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     const binding = classicLaunch(f, { HOME: f.env["HOME"], CLAUDE_CONFIG_DIR: f.env["CLAUDE_CONFIG_DIR"] });
     await f.adapter.deliverStartup([], binding);
     expect(await f.adapter.launchHarness(binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
-    const observed = f.launches[0]!;
+    const observed = must(f.launches[0]);
     expect(observed.statePath).toBe(f.statePath);
     expect(observed.state).toMatchObject({ hasCompletedOnboarding: true, projects: { [f.cwd]: { hasTrustDialogAccepted: true } } });
   });

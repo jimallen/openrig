@@ -16,6 +16,7 @@ import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/cod
 import { SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -30,7 +31,7 @@ function mockTmux(): TmuxAdapter {
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -82,7 +83,7 @@ describe("Slice 3.5 — Codex feature flag (runtime.codex.hooks_enabled)", () =>
 
     adapter.ensureCodexFeatureFlag(true, { codexVersion: "0.120.0" });
 
-    const written = fs._store["/home/test/.codex/config.toml"]!;
+    const written = must(fs._store["/home/test/.codex/config.toml"]);
     expect(written).toContain('name = "openai"');
     expect(written).toContain('foo = "bar"');
     expect(written).toContain("[features]");
@@ -100,7 +101,7 @@ describe("Slice 3.5 — Codex feature flag (runtime.codex.hooks_enabled)", () =>
     adapter.ensureCodexFeatureFlag(true, { codexVersion: "0.120.0" });
     adapter.ensureCodexFeatureFlag(true, { codexVersion: "0.120.0" });
 
-    const written = fs._store["/home/test/.codex/config.toml"]!;
+    const written = must(fs._store["/home/test/.codex/config.toml"]);
     const matches = written.match(/codex_hooks = true/g) ?? [];
     expect(matches).toHaveLength(1);
     const featuresMatches = written.match(/\[features\]/g) ?? [];
@@ -114,7 +115,7 @@ describe("Slice 3.5 — Codex feature flag (runtime.codex.hooks_enabled)", () =>
 
     adapter.ensureCodexFeatureFlag(true, { codexVersion: "0.120.0" });
 
-    const written = fs._store["/home/test/.codex/config.toml"]!;
+    const written = must(fs._store["/home/test/.codex/config.toml"]);
     expect(written).toContain("other_flag = false");
     expect(written).toContain("codex_hooks = true");
   });

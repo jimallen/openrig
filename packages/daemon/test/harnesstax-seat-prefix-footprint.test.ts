@@ -16,6 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const SPECS_DIR = resolve(PACKAGE_DIR, "specs");
@@ -111,8 +112,8 @@ describe("HarnessTax 3E.1 (U5) — pure domain seat prefix token footprint estim
       .map((w, idx) => (w.includes("permission_policy") ? idx : -1))
       .filter((idx) => idx >= 0);
     expect(policyIndices.length).toBe(2);
-    expect(withFootprints.warnings[policyIndices[0]!]).toContain("dev.build");
-    expect(withFootprints.warnings[policyIndices[1]!]).toContain("dev.review");
+    expect(withFootprints.warnings[must(policyIndices[0])]).toContain("dev.build");
+    expect(withFootprints.warnings[must(policyIndices[1])]).toContain("dev.review");
 
     expect(withFootprints.seatFootprints?.map((f) => f.logicalId)).toEqual(["dev.build", "dev.review"]);
     for (const f of withFootprints.seatFootprints ?? []) {
@@ -232,8 +233,8 @@ describe("HarnessTax 3E.1 (U5) — pure domain seat prefix token footprint estim
     const seat = result.seatFootprints?.find((f) => f.logicalId === "dev.build");
     expect(seat).toBeDefined();
     // The 40,000-byte outside file (~10,000 tokens) MUST NOT be counted!
-    expect(seat!.guidanceAndStartupTokens).toBeLessThan(100);
-    expect(seat!.unmeasuredFiles.some((entry) => entry.includes("leaked.md") && entry.includes("escapes resolved spec sources"))).toBe(true);
-    expect(seat!.unmeasuredFiles.some((entry) => entry.includes("missing.md") && entry.includes("not_found"))).toBe(true);
+    expect(must(seat).guidanceAndStartupTokens).toBeLessThan(100);
+    expect(must(seat).unmeasuredFiles.some((entry) => entry.includes("leaked.md") && entry.includes("escapes resolved spec sources"))).toBe(true);
+    expect(must(seat).unmeasuredFiles.some((entry) => entry.includes("missing.md") && entry.includes("not_found"))).toBe(true);
   });
 });

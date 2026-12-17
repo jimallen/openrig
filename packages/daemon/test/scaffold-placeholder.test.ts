@@ -34,7 +34,7 @@ function checkboxTexts(body: string): string[] {
   const out: string[] = [];
   for (const line of body.split("\n")) {
     const m = /^\s*-?\s*\[(?:\s|x|X|~)\]\s+(.+)$/.exec(line);
-    if (m) out.push(m[1]!.trim());
+    if (m) out.push(must(m[1]).trim());
   }
   return out;
 }
@@ -43,7 +43,7 @@ function numberedTexts(body: string): string[] {
   const out: string[] = [];
   for (const line of body.split("\n")) {
     const m = /^\s*\d+[.)]\s+(.+)$/.exec(line);
-    if (m) out.push(m[1]!.trim());
+    if (m) out.push(must(m[1]).trim());
   }
   return out;
 }
@@ -65,7 +65,7 @@ describe("T1 — isScaffoldPlaceholderText unit vectors", () => {
       const content = fs.readFileSync(path.join(TEMPLATES_DIR, file), "utf8");
       const body = sectionBody(content, "Proof contract");
       expect(body, `${file} must have a ## Proof contract section`).not.toBeNull();
-      for (const text of checkboxTexts(body!)) {
+      for (const text of checkboxTexts(must(body))) {
         expect(isScaffoldPlaceholderText(text), `${file}: ${text}`).toBe(true);
         vectors++;
       }
@@ -79,7 +79,7 @@ describe("T1 — isScaffoldPlaceholderText unit vectors", () => {
       const content = fs.readFileSync(path.join(TEMPLATES_DIR, file), "utf8");
       const body = sectionBody(content, "Mini-requirements");
       expect(body, `${file} must have a ## Mini-requirements section`).not.toBeNull();
-      for (const text of numberedTexts(body!)) {
+      for (const text of numberedTexts(must(body))) {
         expect(isScaffoldPlaceholderText(text), `${file}: ${text}`).toBe(true);
         vectors++;
       }
@@ -140,6 +140,7 @@ import {
   hasAuthoredNumberedItem,
   isPlaceholderOnlyBlock,
 } from "../src/domain/scope/scaffold-placeholder.js";
+import { must } from "./helpers/must.js";
 
 describe("T-B2 — isPlaceholderOnlyBlock (block-level 'nothing authored here')", () => {
   it("null/empty → false (absence is its own state; callers keep null handling)", () => {

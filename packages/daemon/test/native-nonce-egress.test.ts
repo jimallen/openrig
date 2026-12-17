@@ -17,6 +17,7 @@ import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { must } from "./helpers/must.js";
 
 /**
  * A message's native nonce is what lets the seat gate tell a real message from a forged one (seat-gate-marker.ts). It never leaves the
@@ -88,11 +89,11 @@ describe("the native nonce never leaves the daemon", () => {
       ["POST /api/seat/retire-held-message/:seat/:id", 200], ["POST /api/queue/outbox/record", 201],
       ["GET /api/queue/outbox/list", 200], ["GET /api/seat/queued/:seat", 200], ["POST /api/transport/cancel-message/:seat/:id", expect.any(Number)],
     ]);
-    expect(responses[0]!.text).toContain("held body");
-    expect(responses[1]!.text).toContain("held body");
-    expect(responses[2]!.text).toContain("second held body");
-    expect(responses[4]!.text).toContain("recorded body");
-    expect(responses[5]!.text).toContain("open body");
+    expect(must(responses[0]).text).toContain("held body");
+    expect(must(responses[1]).text).toContain("held body");
+    expect(must(responses[2]).text).toContain("second held body");
+    expect(must(responses[4]).text).toContain("recorded body");
+    expect(must(responses[5]).text).toContain("open body");
     for (const r of responses) {
       expect(r.text, r.route).not.toContain(SENTINEL);
       expect(r.text, r.route).not.toMatch(/nonce/i);

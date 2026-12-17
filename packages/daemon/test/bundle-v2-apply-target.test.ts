@@ -51,6 +51,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { must } from "./helpers/must.js";
 
 type BootstrapOrchestratorDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 
@@ -207,7 +208,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
 
     expect(result.status).toBe("completed");
     expect(launches).toHaveLength(1);
-    const launch = launches[0]!;
+    const launch = must(launches[0]);
     console.log(`[lifetime] targetRoot=${target}`);
     console.log(`[lifetime] rigRoot handed to instantiate=${launch.rigRoot}`);
     console.log(`[lifetime] resolved member cwd (cwd: ".")=${launch.cwd} exists-after-bootstrap=${String(fs.existsSync(launch.cwd))}`);
@@ -255,8 +256,8 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     const result = await orchestrator().bootstrap({ mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle", targetRoot: target, cwdOverride: explicit });
 
     expect(result.status).toBe("completed");
-    expect(launches[0]!.cwd).toBe(explicit);
-    expect(fs.existsSync(launches[0]!.cwd)).toBe(true);
+    expect(must(launches[0]).cwd).toBe(explicit);
+    expect(fs.existsSync(must(launches[0]).cwd)).toBe(true);
   });
 
   it("workspaces-pocg.41 (F604): apply of rig_bundle without targetRoot fails with target_root_required and launches nothing", async () => {
@@ -306,7 +307,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     });
     expect(okRes.status).toBe(201);
     expect(launches).toHaveLength(1);
-    expect(fs.realpathSync(launches[0]!.rigRoot)).toBe(fs.realpathSync(target));
+    expect(fs.realpathSync(must(launches[0]).rigRoot)).toBe(fs.realpathSync(target));
   });
 
   it("workspaces-pocg.41 (F604): legacy v1 rig_bundle apply without targetRoot fails with target_root_required and cleans up temp dir", async () => {

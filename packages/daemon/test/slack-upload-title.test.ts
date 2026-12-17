@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { must } from "./helpers/must.js";
 
 const SECRET = "xoxb-1-2-abc";
 
@@ -12,7 +13,7 @@ function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -48,7 +49,7 @@ function uploadedTitle(body: string): string {
   let files: unknown;
   try { files = (JSON.parse(body) as { files: unknown }).files; } catch { files = new URLSearchParams(body).get("files"); }
   const list = (typeof files === "string" ? JSON.parse(files) : files) as { title: string }[];
-  return list[0]!.title;
+  return must(list[0]).title;
 }
 
 describe("#300 Slack file-upload title", () => {
@@ -69,8 +70,8 @@ describe("#300 Slack file-upload title", () => {
         sourceSession: "dev-driver@v-openrig-build", evidenceRef: "/tmp/shot.png" },
     });
     expect(out.ok).toBe(true);
-    const text = calls.find((c) => c.url.endsWith("chat.postMessage"))!.body;
-    const complete = calls.find((c) => c.url.endsWith("files.completeUploadExternal"))!.body;
+    const text = must(calls.find((c) => c.url.endsWith("chat.postMessage"))).body;
+    const complete = must(calls.find((c) => c.url.endsWith("files.completeUploadExternal"))).body;
     expect(text).not.toContain(SECRET); // the message text was already redacted
     const title = uploadedTitle(complete);
     expect(title).not.toContain(SECRET);

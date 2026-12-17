@@ -37,6 +37,7 @@ import {
   type TaskTokenSeatRef,
   type TaskTokenWindow,
 } from "./eval-ledger.js";
+import { must } from "./must.js";
 
 export const CODEX_LEDGER_SOURCE = "codex_rollout_jsonl";
 
@@ -122,7 +123,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
 
   const lines = jsonl.split("\n");
   for (let idx = 0; idx < lines.length; idx++) {
-    const raw = lines[idx]!.trim();
+    const raw = must(lines[idx]).trim();
     if (raw.length === 0) continue;
     let parsed: unknown;
     try {
@@ -250,7 +251,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
     if (b.tsMs === null) return 1;
     return a.tsMs - b.tsMs || a.lineNo - b.lineNo;
   });
-  const lastTurnContextModel = turnContexts.length > 0 ? turnContexts[turnContexts.length - 1]!.model : null;
+  const lastTurnContextModel = turnContexts.length > 0 ? must(turnContexts[turnContexts.length - 1]).model : null;
 
   const preWindow: CodexCumulativeSample[] = [];
   const inWindow: CodexCumulativeSample[] = [];
@@ -311,7 +312,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
     };
   }
 
-  const baselineSample = preWindow.length > 0 ? preWindow[preWindow.length - 1]! : null;
+  const baselineSample = preWindow.length > 0 ? must(preWindow[preWindow.length - 1]) : null;
   if (baselineSample?.infoMissing) {
     warnings.push(`codex_missing_baseline_info:line_${String(baselineSample.lineNo)}`);
     return unmeasuredResult(CODEX_LEDGER_SOURCE, warnings);
@@ -350,7 +351,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
   const baseCacheWrite = baselineSample ? baselineSample.cacheWrite : 0;
   const baseOutput = baselineSample ? baselineSample.output : 0;
 
-  const endSample = inWindow[inWindow.length - 1]!;
+  const endSample = must(inWindow[inWindow.length - 1]);
   const deltaRawInput = diffCumulative(endSample.rawInput, baseRawInput, "input_tokens", warnings);
   const deltaCached = diffCumulative(endSample.cachedInput, baseCached, "cached_input_tokens", warnings);
   const deltaCacheWrite = diffCumulative(endSample.cacheWrite, baseCacheWrite, "cache_write_input_tokens", warnings);
@@ -379,7 +380,7 @@ export function measureCodexRollout(jsonl: string, window: TaskTokenWindow): Tas
   const model = distinctCalls === 0
     ? null
     : inWindowModels.size === 1
-      ? [...inWindowModels][0]!
+      ? must([...inWindowModels][0])
       : inWindowModels.size === 0
         ? lastTurnContextModel
         : null;

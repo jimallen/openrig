@@ -19,6 +19,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { ScopeApproveService } from "../src/domain/scope/scope-approve.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { must } from "./helpers/must.js";
 
 // The 51-08 drift-instance shape: folded scalar, quoted strings, tab-free
 // deliberate spacing, metacharacter-laden values ($, backrefs, regex chars) —
@@ -146,7 +147,7 @@ describe("P15 — append-only approve stamping (writer-exceeds-its-ownership fix
   it("the stamped file parses to the merged view: readers unchanged, folded scalar byte-verbatim, Lever A lands", () => {
     service().approve(specInput);
     const after = fs.readFileSync(readmePath, "utf8");
-    const fm = YAML.parse(/^---\s*\n([\s\S]*?)\n---/.exec(after)![1]!) as Record<string, unknown>;
+    const fm = YAML.parse(must(must(/^---\s*\n([\s\S]*?)\n---/.exec(after))[1])) as Record<string, unknown>;
     expect(fm["approved-spec-by"]).toBe("dev50-planner@v-openrig-build");
     expect(fm["approved-spec-at"]).toBe("2026-08-07T08:36:50.598Z");
     expect(fm["id"]).toBe("OPR.0.5.1.8");
@@ -160,7 +161,7 @@ describe("P15 — append-only approve stamping (writer-exceeds-its-ownership fix
     service().approve(specInput);
     service().approve({ ...specInput, reApprove: true, reason: "amended after review" });
     const after = fs.readFileSync(readmePath, "utf8");
-    const fm = YAML.parse(/^---\s*\n([\s\S]*?)\n---/.exec(after)![1]!) as Record<string, unknown>;
+    const fm = YAML.parse(must(must(/^---\s*\n([\s\S]*?)\n---/.exec(after))[1])) as Record<string, unknown>;
     expect(fm["approved-spec-priors"]).toBe(1);
     const stripped = stripOwned(after).replace(/^approved-spec-priors:[^\n]*\n/m, "");
     expect(stripped).toBe(before);

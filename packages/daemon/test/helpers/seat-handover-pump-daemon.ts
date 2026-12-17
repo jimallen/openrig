@@ -13,6 +13,7 @@ import { messageId, type GateLookup, type LastHop, type LastHopResult, type Seat
 import { createDaemon } from "../../src/startup.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { gateRecordAt } from "./gate-record.js";
+import { must } from "./must.js";
 
 const { HPD_DB: db, HPD_DIR: dir, HPD_SEAT: seat, HPD_SEAT_COMMAND: seatCommand } = process.env;
 if (!db || !dir || !seat || !seatCommand) throw new Error("HPD_DB, HPD_DIR, HPD_SEAT and HPD_SEAT_COMMAND are required");
@@ -33,7 +34,7 @@ const gate: SeatGate = {
 const tmuxBox: { current?: TmuxAdapter } = {};
 const hop: LastHop = {
   attempt(message) {
-    return tmuxBox.current!.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
+    return must(must(tmuxBox.current).deliveryGuard).operation<LastHopResult>(message.seat, async () => {
       const id = message.ids[0];
       note(`claimed ${id}`);
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
@@ -54,18 +55,18 @@ tmuxBox.current = tmux;
 const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux }), {
   async launchHarness(binding: NodeBinding) {
     if (queued) {
-      const sent = await daemon.deps.sessionTransport!.send(seat, "queued text", { deliveryId: queued, actorSession: "lead@system" });
+      const sent = await must(daemon.deps.sessionTransport).send(seat, "queued text", { deliveryId: queued, actorSession: "lead@system" });
       note(`queued ${String(sent.reason)}`);
       await new Promise((resolve) => setTimeout(resolve, 300));  // long enough for a timer pass to reach the hop if nothing holds it
     }
-    const typed = await tmux.sendShellCommand(binding.tmuxSession!, seatCommand);
+    const typed = await tmux.sendShellCommand(must(binding.tmuxSession), seatCommand);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
   checkReady() {
     return Promise.resolve(existsSync(join(dir, "ready.successor")) ? { ready: true } : { ready: false, reason: "the stub has not started" });
   },
 });
-daemon.deps.runtimeAdapters!["stub"] = adapter;
+must(daemon.deps.runtimeAdapters)["stub"] = adapter;
 
 note("booted");
 const response = await daemon.app.request(`/api/seat/handover/${encodeURIComponent(seat)}`, {

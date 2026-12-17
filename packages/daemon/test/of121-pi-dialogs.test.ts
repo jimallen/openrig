@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
+import { must } from "./helpers/must.js";
 
 const SESSION = "devpi-a@some-rig";
 
@@ -86,11 +87,11 @@ describe("OF-121 Pi agent_end willRetry", () => {
     const r = pi();
     r.feed({ type: "agent_start" }, { type: "agent_end", messages: [], willRetry: true });
     expect(hooks(r.activity)).toEqual([["active", "agent_start"]]);
-    expect(r.sidecars.at(-1)!.busy).toBe(true);
+    expect(must(r.sidecars.at(-1)).busy).toBe(true);
     r.feed({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000 }, { type: "agent_start" },
       { type: "agent_end", messages: [], willRetry: false });
     expect(hooks(r.activity).filter(h => h[0] === "Stop")).toEqual([["Stop", "agent_end"]]);
-    expect(r.sidecars.at(-1)!.busy).toBe(false);
+    expect(must(r.sidecars.at(-1)).busy).toBe(false);
   });
 
   it("/abort during the retry backoff ends the run: agent_settled posts the one Stop and clears busy", () => {
@@ -99,11 +100,11 @@ describe("OF-121 Pi agent_end willRetry", () => {
     const r = pi();
     r.feed({ type: "agent_start" }, { type: "agent_end", messages: [], willRetry: true },
       { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000 });
-    expect(r.sidecars.at(-1)!.busy).toBe(true);
+    expect(must(r.sidecars.at(-1)).busy).toBe(true);
     r.feed({ type: "auto_retry_end", success: false, attempt: 1, finalError: "Retry cancelled" }, { type: "agent_settled", aborted: true });
     expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(1);
     expect(hooks(r.activity).at(-1)).toEqual(["Stop", "agent_end"]);
-    expect(r.sidecars.at(-1)!.busy).toBe(false);
+    expect(must(r.sidecars.at(-1)).busy).toBe(false);
   });
 
   it("a successful retry still gives exactly one Stop, and the trailing agent_settled adds none", () => {
@@ -113,7 +114,7 @@ describe("OF-121 Pi agent_end willRetry", () => {
       { type: "auto_retry_end", success: true, attempt: 1 }, { type: "agent_end", messages: [], willRetry: false },
       { type: "agent_settled", aborted: false });
     expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(1);
-    expect(r.sidecars.at(-1)!.busy).toBe(false);
+    expect(must(r.sidecars.at(-1)).busy).toBe(false);
   });
 
   it("retries exhausted: the final agent_end stops once; auto_retry_end{success:false} and agent_settled add no second Stop", () => {

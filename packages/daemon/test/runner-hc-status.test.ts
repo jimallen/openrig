@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { createRunnerHcStatusSink, hcAppNameForSeat, hcStateForActivity, hcStatusRecord, type RunnerHcState } from "../src/adapters/runner-hc-status.js";
+import { must } from "./helpers/must.js";
 
 // Restated here on purpose (not imported from the module): the wire form hc was measured to accept, spike-hc-1-2 section 2.3.
 const OSC = (state: string, app: string) => `\u001b]7501;state=${state}:app=${app}\u001b\\`;
@@ -74,12 +75,12 @@ describe("the sink", () => {
   });
   it("writes a state once, and again when it changes", () => {
     const out: string[] = [];
-    const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "pi-runner")!;
+    const sink = must(createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "pi-runner"));
     for (const s of ["idle", "idle", "working", "working", "idle"] as RunnerHcState[]) sink(s);
     expect(out).toEqual([OSC("idle", "pi-runner"), OSC("working", "pi-runner"), OSC("idle", "pi-runner")]);
   });
   it("survives a pane that throws on write", () => {
-    const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "pi-runner")!;
+    const sink = must(createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "pi-runner"));
     expect(() => { sink("idle"); }).not.toThrow();
   });
 });
@@ -89,7 +90,7 @@ describe("the Pi runner core", () => {
   function pi(runtime: "pi" = "pi") {
     // The production sink, writing to a string: the states are read back from the bytes the pane would get.
     const states: string[] = [];
-    const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, (text) => states.push(/state=(\w+)/.exec(text)![1]!), "pi-runner");
+    const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, (text) => states.push(must(must(/state=(\w+)/.exec(text))[1])), "pi-runner");
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
       postActivity: () => undefined, writeSidecar: () => undefined, reportHcStatus: sink, now: () => "2026-11-01T10:00:00Z",

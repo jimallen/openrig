@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { handleEnvelope, InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { DeadLetterStore, SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
@@ -32,8 +33,8 @@ function makeRouter(failCalls: number[] = [], waitToCreate?: () => Promise<void>
         calls++;
         if (failCalls.includes(calls)) throw new Error("queue unavailable");
         await waitToCreate?.();
-        rows.push({ qitemId: input.qitemId! });
-        return input.qitemId!;
+        rows.push({ qitemId: must(input.qitemId) });
+        return must(input.qitemId);
       },
     }),
     seen: new SeenStore("/seen.jsonl", fs),
@@ -79,7 +80,7 @@ describe("Slack inbound identity is channel-scoped", () => {
     expect((await deliver(router, event("C1"))).status).toBe("accepted");
     expect((await deliver(router, event("C2"))).status).toBe("accepted");
     expect(rows).toHaveLength(2);
-    expect(rows[0]!.qitemId).not.toBe(rows[1]!.qitemId);
+    expect(must(rows[0]).qitemId).not.toBe(must(rows[1]).qitemId);
 
     expect((await deliver(router, event("C1"))).status).toBe("ignored");
     expect(rows).toHaveLength(2);

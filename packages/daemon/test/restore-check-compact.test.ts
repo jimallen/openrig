@@ -5,6 +5,7 @@ import { testStateHost } from "./helpers/host-environment.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 function makeReadyNode(logicalId: string): NodeInventoryEntry {
   return {
@@ -87,7 +88,7 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
 
     const notReadyCheck = compact.checks.find((c) => c.status === "red" && c.check.includes("readiness"));
     expect(notReadyCheck).toBeDefined();
-    expect(notReadyCheck!.evidence).toContain("not running/ready");
+    expect(must(notReadyCheck).evidence).toContain("not running/ready");
   });
 
   it("AC-7: readiness classes derive from real enums", () => {
@@ -117,8 +118,8 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
     const result = service.check({});
 
     expect(result.rigs.length).toBe(1);
-    expect(result.rigs[0]!.rigName).toBe("test-rig");
-    expect(result.rigs[0]!.expectedNodes).toBe(2);
+    expect(must(result.rigs[0]).rigName).toBe("test-rig");
+    expect(must(result.rigs[0]).expectedNodes).toBe(2);
   });
 
   // OPR.0.4.0.29 FR-8 / AC-7 — ready-confidence breakdown by the 5 real-enum classes.
@@ -212,7 +213,7 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
     };
     const result = new RestoreCheckService(deps).check({ compact: true, includeReady: true });
 
-    const rig = result.rigs.find((r) => r.rigName === "test-rig")!;
+    const rig = must(result.rigs.find((r) => r.rigName === "test-rig"));
     expect(rig.status).toBe("ready_with_caveats");
     expect(rig.caveatNodes).toBe(1);
     expect(result.classCounts.ready_with_caveats).toBe(1);
@@ -238,7 +239,7 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
     };
     const result = new RestoreCheckService(deps).check({ compact: true });
 
-    const rig = result.rigs.find((r) => r.rigName === "test-rig")!;
+    const rig = must(result.rigs.find((r) => r.rigName === "test-rig"));
     expect(rig.status).toBe("ready_with_caveats");
     expect(rig.caveatNodes).toBe(1);
     expect(result.classCounts.ready_with_caveats).toBe(1);
@@ -271,7 +272,7 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
     const compact = new RestoreCheckService(deps).check({ compact: true });
     expect(compact.classCounts.ready).toBe(1);
     expect(compact.classCounts.ready_with_caveats).toBe(0);
-    expect(compact.rigs.find((r) => r.rigName === "test-rig")!.status).toBe("ready");
+    expect(must(compact.rigs.find((r) => r.rigName === "test-rig")).status).toBe("ready");
 
     // --ready/includeReady DOES assemble detail -> the missing attach command is
     // a yellow resume-path caveat -> ready_with_caveats. Proves the detail set is

@@ -35,6 +35,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { parseSeatPostureAnswers, waitForAnswersJson } from "./helpers/seat-posture-answers-io.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
 const SEAT = "build-arch@sps-rig";
@@ -65,7 +66,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
       name: hcTerminalName(SEAT), labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
     });
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
-    const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
     const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation }).ok).toBe(true);
@@ -88,7 +89,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     );
     expect(answers.hasReaderInDeps, "startup hands the reader to the server's deps").toBe(true);
     expect(answers.viaTransport, "startup hands the reader to the SessionTransport").toMatchObject({ kind: "busy", source: "hc_status" });
-    expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/); // workspaces-o9o.4: run-level hc, the call unended
+    expect(must(answers.viaTransport).line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/); // workspaces-o9o.4: run-level hc, the call unended
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", source: "hc_status" });
   }, 120_000 * MAX_LOAD_SCALE);
 
@@ -112,7 +113,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     });
     const got = await core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) });
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: codexSeat, terminalAddress: got.address ?? terminal.id });
-    const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
     const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) }), (t) => t.status?.state === "blocked", "codex seat to read blocked");
     const hookAt = new Date().toISOString();
@@ -132,7 +133,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
       await waitForAnswersJson(out, child, () => stderr.join(""), until, "codex daemon's answers", 90_000),
     );
     expect(answers.viaTransport, "rig send posture clears needs_input once hc reports working").toMatchObject({ kind: "busy", source: "hc_status" });
-    expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\)$/);
+    expect(must(answers.viaTransport).line).toMatch(/^busy: working since .*Z \(hc status\)$/);
     expect(answers.viaRoute, "node list posture clears needs_input once hc reports working").toMatchObject({ kind: "busy", source: "hc_status" });
   }, 120_000 * MAX_LOAD_SCALE);
 });

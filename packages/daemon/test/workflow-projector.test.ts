@@ -28,6 +28,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: pd-three-step
@@ -262,7 +263,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     // Prior packet closed.
     expect(queueRepo.getById(inst.entryQitemId)?.state).toBe("handed-off");
     // Next packet exists.
-    expect(queueRepo.getById(projected.nextQitemId!)?.state).toBe("pending");
+    expect(queueRepo.getById(must(projected.nextQitemId))?.state).toBe("pending");
     // Both events emitted.
     expect(events.filter((e) => e.type === "workflow.step_closed")).toHaveLength(1);
     expect(events.filter((e) => e.type === "workflow.next_qitem_projected")).toHaveLength(1);
@@ -324,7 +325,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
 
     const loopProjection = await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: qaProjection.nextQitemId!,
+      currentPacketId: must(qaProjection.nextQitemId),
       exit: "handoff",
       actorSession: "qa@rig",
       resultNote: "runtime signal ready for discovery",
@@ -336,7 +337,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     expect(loopProjection.instance.status).toBe("active");
     expect(loopProjection.instance.currentStepId).toBe("discovery");
     expect(loopProjection.instance.currentFrontier).toEqual([loopProjection.nextQitemId]);
-    expect(queueRepo.getById(qaProjection.nextQitemId!)?.closureTarget).toBe("discovery@rig");
+    expect(queueRepo.getById(must(qaProjection.nextQitemId))?.closureTarget).toBe("discovery@rig");
   });
 
   it("transactional-scribe ROLLBACK: if next-qitem creation fails, prior packet remains in-progress + no trail row + no orphan qitem", async () => {
@@ -397,13 +398,13 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     });
     projected = await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: projected.nextQitemId!,
+      currentPacketId: must(projected.nextQitemId),
       exit: "handoff",
       actorSession: "reviewer@rig",
     });
     projected = await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: projected.nextQitemId!,
+      currentPacketId: must(projected.nextQitemId),
       exit: "done",
       actorSession: "finalizer@rig",
       resultNote: "shipped",
@@ -553,7 +554,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       actorSession: "producer@rig",
     });
     expect(handed.nextStepId).toBe("review");
-    const reviewQitemId = handed.nextQitemId!;
+    const reviewQitemId = must(handed.nextQitemId);
 
     // current_step_id now bound to "review".
     const instAfterHandoff = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
@@ -589,7 +590,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
 
     // Last trail entry is for step "review", NOT "finalize".
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
-    const lastTrail = trail[0]!; // DESC order
+    const lastTrail = must(trail[0]); // DESC order
     expect(lastTrail.stepId).toBe("review");
     expect(lastTrail.closureReason).toBe("done");
     expect(lastTrail.priorQitemId).toBe(reviewQitemId);

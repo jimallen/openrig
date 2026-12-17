@@ -12,6 +12,7 @@ import { deriveRelayEvents } from "../src/domain/provider/claude/claude-activity
 import { ASYNC_PROMPT_CLEAR_SLACK_MS, hookEventState, latestHookMovedOn, pickLatestByOrdering } from "../src/domain/agent-activity-store.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { activityTimeOf, instantOf, parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const MANIFEST = resolve(fileURLToPath(new URL(".", import.meta.url)), "../assets/plugins/openrig-core/hooks/claude.json");
 const realFs = { exists: (p: string) => existsSync(p), readFile: (p: string) => readFileSync(p, "utf-8") };
@@ -33,16 +34,16 @@ describe("the shipped Claude hooks manifest relays the events that follow an ans
   // ran 0.69 s after the hook began), and the real relay costs a median 26 ms vs 21 ms with no hook (73 ms when synchronous).
   it("PreToolUse: one unscoped relay group, async, with the relay's 5 s timeout, beside the rig-body guard's Bash|REPL group (o9o.131)", () => {
     const hooks = (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, { matcher?: string; hooks: { command: string; timeout?: number; async?: boolean }[] }[]> }).hooks;
-    const relayGroups = hooks["PreToolUse"]!.filter((g) => g.hooks.some((h) => h.command.includes("activity-relay.cjs")));
+    const relayGroups = must(hooks["PreToolUse"]).filter((g) => g.hooks.some((h) => h.command.includes("activity-relay.cjs")));
     expect(relayGroups).toEqual([{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"', timeout: 5, async: true }] }]);
-    expect(hooks["PreToolUse"]!.find((g) => g.matcher === "Bash|REPL")!.hooks.map((h) => h.command)).toEqual(['node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/rig-body-guard.cjs"']);
+    expect(must(must(hooks["PreToolUse"]).find((g) => g.matcher === "Bash|REPL")).hooks.map((h) => h.command)).toEqual(['node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/rig-body-guard.cjs"']);
     expect(deriveRelayEvents(realFs, MANIFEST).filter((e) => e.event === "PreToolUse")).toEqual([{ event: "PreToolUse", timeout: 5, async: true }]);
   });
 
   it("each new event runs only the activity relay, async, with the relay's 5 s timeout", () => {
     const hooks = (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, { hooks: { command: string; timeout?: number; async?: boolean }[] }[]> }).hooks;
     for (const event of ["PostToolUse", "PostToolUseFailure"]) {
-      const commands = hooks[event]!.flatMap((g) => g.hooks);
+      const commands = must(hooks[event]).flatMap((g) => g.hooks);
       expect(commands).toEqual([{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"', timeout: 5, async: true }]);
     }
   });

@@ -6,6 +6,7 @@ import {
   type BundleAuditRecord,
 } from "../src/domain/bundle/bundle-audit.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 // Item 4 / slice-05 Checkpoint 5.1: bundle-audit unit tests.
 // Discriminator pattern: any test asserting append + read round-trip must
@@ -88,13 +89,13 @@ describe("BundleAuditWriter + BundleAuditReader", () => {
     const writer = makeWriter(fs);
     writer.append(record({ targetRigName: "rig-a" }));
     writer.append(record({ targetRigName: "rig-b" }));
-    const raw = fs._state.get(FIXTURE_PATH)!;
+    const raw = must(fs._state.get(FIXTURE_PATH));
     const lines = raw.split("\n");
     // Two records → two non-empty lines + a trailing empty (from trailing \n)
     expect(lines.length).toBe(3);
     expect(lines[2]).toBe("");
-    expect((JSON.parse(lines[0]!) as { targetRigName: string }).targetRigName).toBe("rig-a");
-    expect((JSON.parse(lines[1]!) as { targetRigName: string }).targetRigName).toBe("rig-b");
+    expect((JSON.parse(must(lines[0])) as { targetRigName: string }).targetRigName).toBe("rig-a");
+    expect((JSON.parse(must(lines[1])) as { targetRigName: string }).targetRigName).toBe("rig-b");
   });
 
   // A5: list returns records in append order
@@ -144,7 +145,7 @@ describe("BundleAuditWriter + BundleAuditReader", () => {
     writer.append(record({ installedAt: "2026-05-18T12:00:00Z", targetRigName: "alpha" }));
     const out = makeReader(fs).list({ rig: "alpha", since: "2026-05-18T11:00:00Z" });
     expect(out).toHaveLength(1);
-    expect(out[0]!.installedAt).toBe("2026-05-18T12:00:00Z");
+    expect(must(out[0]).installedAt).toBe("2026-05-18T12:00:00Z");
   });
 
   // A9: malformed lines are skipped silently (forward-compat)

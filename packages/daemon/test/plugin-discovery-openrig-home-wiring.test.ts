@@ -18,6 +18,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSyn
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { createDaemon } from "../src/startup.js";
+import { must } from "./helpers/must.js";
 
 let tmpHome: string;
 let savedHome: string | undefined;
@@ -95,7 +96,7 @@ describe("plugin discovery honors OPENRIG_HOME (HG-1, HG-3, HG-4)", () => {
     try {
       const service = deps.pluginDiscoveryService;
       expect(service).toBeDefined();
-      const plugins = service!.listPlugins({});
+      const plugins = must(service).listPlugins({});
       const ids = plugins.map((p) => p.id);
       expect(ids).toContain("example");
       expect(refocusProviders("claude")).toEqual(["openrig-core"]);
@@ -132,7 +133,7 @@ describe("plugin discovery honors OPENRIG_HOME (HG-1, HG-3, HG-4)", () => {
 
     const { deps, db } = await createDaemon({ dbPath: ":memory:" });
     try {
-      expect(deps.pluginDiscoveryService!.listPlugins().map((plugin) => plugin.id)).toContain("openrig-lab");
+      expect(must(deps.pluginDiscoveryService).listPlugins().map((plugin) => plugin.id)).toContain("openrig-lab");
       expect(JSON.parse(readFileSync(join(lab, ".claude-plugin", "plugin.json"), "utf8"))).not.toHaveProperty("hooks");
       expect(JSON.parse(readFileSync(join(lab, ".codex-plugin", "plugin.json"), "utf8"))).not.toHaveProperty("hooks");
       expect(JSON.parse(readFileSync(join(lab, "hooks", "claude.json"), "utf8"))).toEqual({ hooks: {} });
@@ -166,13 +167,13 @@ describe("plugin discovery honors OPENRIG_HOME (HG-1, HG-3, HG-4)", () => {
 
     const { deps, db } = await createDaemon({ dbPath: ":memory:" });
     try {
-      const plugins = deps.pluginDiscoveryService!.listPlugins({});
+      const plugins = must(deps.pluginDiscoveryService).listPlugins({});
       const entry = plugins.find((p) => p.id === uniqueId);
       expect(entry, `discovery should surface synthetic plugin ${uniqueId}`).toBeDefined();
-      expect(entry!.source).toBe("vendored");
+      expect(must(entry).source).toBe("vendored");
       // Path-startsWith proof: discovery resolved against tmpHome,
       // not the host's default ~/.openrig.
-      expect(entry!.path.startsWith(join(tmpHome, "plugins"))).toBe(true);
+      expect(must(entry).path.startsWith(join(tmpHome, "plugins"))).toBe(true);
     } finally {
       db.close();
     }

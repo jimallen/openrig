@@ -32,6 +32,7 @@ import { SEEN_RETENTION_MS } from "../src/domain/seat-messaging/seen-retention.j
 import { instantOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { fileRetiredTargetReceipts } from "./helpers/retired-target-receipts.js";
+import { must } from "./helpers/must.js";
 
 const databases: Database.Database[] = [];
 const roots: string[] = [];
@@ -60,18 +61,18 @@ describe("retired target settlement outcomes (43k2.20 pins)", () => {
   it("H1: proven absence for a foreign sender falls back to the established return path and leaves the row open", () => {
     const f = fixture(absent);
     f.accept("foreign", "lead@other@host");
-    expect(f.handler.settle(f.store.headOf("old@rig")!, null, { kind: "removed", reason: "replaced" })).toBe("fallback");
+    expect(f.handler.settle(must(f.store.headOf("old@rig")), null, { kind: "removed", reason: "replaced" })).toBe("fallback");
     expect(f.row("foreign")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
   });
 
   it("H3/H4: a replaced seat records target_replaced, a gone seat seat_gone, each with the fate's own reason", () => {
     const f = fixture(absent);
     f.accept("replaced", "lead@rig");
-    expect(f.handler.settle(f.store.headOf("old@rig")!, null, { kind: "removed", reason: "replaced by node-2" })).toBe("settled");
+    expect(f.handler.settle(must(f.store.headOf("old@rig")), null, { kind: "removed", reason: "replaced by node-2" })).toBe("settled");
     expect(f.row("replaced")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced", message_closed_reason: "replaced by node-2" });
     const g = fixture(absent);
     g.accept("gone", "lead@rig");
-    expect(g.handler.settle(g.store.headOf("old@rig")!, null, { kind: "gone", reason: "removed from rig-1", removedFromRig: "rig-1" })).toBe("settled");
+    expect(g.handler.settle(must(g.store.headOf("old@rig")), null, { kind: "gone", reason: "removed from rig-1", removedFromRig: "rig-1" })).toBe("settled");
     expect(g.row("gone")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone", message_closed_reason: "removed from rig-1" });
   });
 
@@ -79,7 +80,7 @@ describe("retired target settlement outcomes (43k2.20 pins)", () => {
     const f = fixture(absent);
     const item = await f.queue.create({ sourceSession: "lead@rig@foreign", destinationSession: "old@rig", body: "work", nudge: false });
     f.accept(`wake-intent-${item.qitemId}`, "lead@rig@foreign", item.qitemId);
-    expect(f.handler.settle(f.store.headOf("old@rig")!, null, { kind: "removed", reason: "replaced by node-2" })).toBe("settled");
+    expect(f.handler.settle(must(f.store.headOf("old@rig")), null, { kind: "removed", reason: "replaced by node-2" })).toBe("settled");
     expect(f.queue.listTransitions(item.qitemId).map((t) => t.transitionNote).filter((n) => n?.startsWith("Wake target replaced:")))
       .toEqual([`Wake target replaced: replaced by node-2; no authenticated origin is recorded for the host-qualified sender, so no return was sent. Wake: wake-intent-${item.qitemId}`]);
   });
@@ -87,7 +88,7 @@ describe("retired target settlement outcomes (43k2.20 pins)", () => {
   it("H6: an unwanted message is cancelled with the caller's reason", () => {
     const f = fixture(absent);
     f.accept("unwanted", "lead@rig");
-    expect(f.handler.settle(f.store.headOf("old@rig")!, "superseded by a newer reminder", { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(f.handler.settle(must(f.store.headOf("old@rig")), "superseded by a newer reminder", { kind: "removed", reason: "replaced" })).toBe("settled");
     expect(f.row("unwanted")).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded", message_closed_reason: "superseded by a newer reminder" });
   });
 
@@ -95,7 +96,7 @@ describe("retired target settlement outcomes (43k2.20 pins)", () => {
     for (const [family, version] of [["hook", HOOK_GATE_VERSION], ["pi", SEAT_GATE_VERSION]] as const) {
       const f = fixture({ receiptOf: (row) => ({ kind: "received", family, record: { id: row.id, nonce: "n", recordedAt: null, recordedAtText: "2026-12-11T00:00:00.000Z" } }) });
       f.accept(`seen-${family}`, "lead@rig");
-      expect(f.handler.settle(f.store.headOf("old@rig")!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+      expect(f.handler.settle(must(f.store.headOf("old@rig")), null, { kind: "removed", reason: "replaced" })).toBe("settled");
       expect(f.row(`seen-${family}`)).toMatchObject({ message_state: "received", message_gate_version: version });
     }
   });

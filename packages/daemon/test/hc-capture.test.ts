@@ -4,6 +4,7 @@ import { HcCapture, type ModeSource } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { FakeHc, notFound } from "./helpers/hc-fake-client.js";
 import { captureLaunchOutput } from "../src/domain/terminal/launch-output.js";
+import { must } from "./helpers/must.js";
 
 const reading = (text: string, extra: { complete?: boolean; how?: string } = {}) => ({ text, complete: true, how: "history", ...extra });
 const answering = (read: (params: Record<string, unknown>) => unknown) => new FakeHc({ "terminal.read": read });
@@ -117,7 +118,7 @@ describe("HcCapture.capturePanesContent", () => {
 
   it("maps each target as given to its text, newline-terminated", async () => {
     const out = await capturing(byTarget({ "a@r": "A1\nA2", "b@r": "B1" })).capturePanesContent(["a@r", "b@r"], 20, () => at);
-    expect([...out!]).toEqual([["a@r", { text: "A1\nA2\n", capturedAt: at }], ["b@r", { text: "B1\n", capturedAt: at }]]);
+    expect([...must(out)]).toEqual([["a@r", { text: "A1\nA2\n", capturedAt: at }], ["b@r", { text: "B1\n", capturedAt: at }]]);
   });
   it("asks each terminal once for the lines given, even when a target is repeated", async () => {
     const hc = byTarget({ "a@r": "A" });
@@ -137,7 +138,7 @@ describe("HcCapture.capturePanesContent", () => {
     const out = await capturing(byTarget({
       "a@r": "A", "slow@r": new HcOutcomeUnknownError("lost", "terminal.read"), "bad@r": new HcError("no", "invalid_params", -32602),
     })).capturePanesContent(["a@r", "slow@r", "bad@r"]);
-    expect([...out!.keys()]).toEqual(["a@r"]);
+    expect([...must(out).keys()]).toEqual(["a@r"]);
   });
   it("answers null when the core cannot be reached and nothing was read", async () => {
     await expect(capturing(answering(down)).capturePanesContent(["a@r", "b@r"])).resolves.toBeNull();
@@ -170,9 +171,9 @@ describe("HcCapture.capturePanesContent", () => {
     const targets = Array.from({ length: BATCH + 1 }, (_, i) => `s${String(i)}@r`);
     const times = [new Date("2026-03-04T05:00:00Z"), new Date("2026-03-04T05:00:09Z")];
     let call = 0;
-    const out = await capturing(answering(() => reading("x"))).capturePanesContent(targets, 20, () => times[call++]!);
-    expect(out?.get(targets[0]!)?.capturedAt).toEqual(times[0]);
-    expect(out?.get(targets[BATCH]!)?.capturedAt).toEqual(times[1]);
+    const out = await capturing(answering(() => reading("x"))).capturePanesContent(targets, 20, () => must(times[call++]));
+    expect(out?.get(must(targets[0]))?.capturedAt).toEqual(times[0]);
+    expect(out?.get(must(targets[BATCH]))?.capturedAt).toEqual(times[1]);
   });
   it("marks a tmux pane id as missing without asking the core", async () => {
     const hc = byTarget({});

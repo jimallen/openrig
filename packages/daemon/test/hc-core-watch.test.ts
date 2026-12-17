@@ -7,6 +7,7 @@ import { HcClient, type HcHello } from "../src/adapters/hc-client.js";
 import { EMPTY_HC_VIEW, HC_HEARTBEAT_INTERVAL_MS, HC_HEARTBEAT_TIMEOUT_MS, HcCoreRefusedError, HcCoreWatch, lossReason, pinCallsToCore, probeCore, reduceHcView, turnsCompleted, verifyHello, type HcNotice, type HcStreamMessage, type HcView, type HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { HC_TESTED_VERSION } from "../src/adapters/hc-version.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const T = (address: string, over: Partial<HcViewTerminal> = {}): HcViewTerminal => ({
   address, labels: { "openrig.seat": `seat-${address}` }, argv: ["sh"], cwd: "/", state: "live", created_ms: 0, screen: "exact", cols: 200, rows: 120, turn: 0, status: null, ...over,
@@ -93,9 +94,9 @@ describe("turns and loss", () => {
     const before = view.terminals.get("t1");
     // Coalesced: 20,000 reports reached a subscriber as a few events, and none of them is a turn count.
     view = apply(view, event(1, "status", "t1", { status: { state: "working" } }), event(2, "status", "t1", { status: { state: "idle" } }), event(3, "status", "t1", { status: { state: "working" } }));
-    expect(turnsCompleted(before, view.terminals.get("t1")!)).toBe(0);
+    expect(turnsCompleted(before, must(view.terminals.get("t1")))).toBe(0);
     view = apply(view, event(4, "turn", "t1", { state: "done", turn: 3 }));
-    expect(turnsCompleted(before, view.terminals.get("t1")!)).toBe(3);
+    expect(turnsCompleted(before, must(view.terminals.get("t1")))).toBe(3);
   });
   it("counts the difference between two readings, and never a negative one", () => {
     expect(turnsCompleted({ turn: 2 }, { turn: 5 })).toBe(3);
@@ -195,7 +196,7 @@ class FakeCore {
           if (message.method === "hello") {
             socket.write(`${JSON.stringify(this.helloError ? { jsonrpc: "2.0", id: message.id, error: this.helloError } : { jsonrpc: "2.0", id: message.id, result: this.helloReply() })}\n`);
           } else if (message.method in this.methodsAnswered) {
-            const answer = this.methodsAnswered[message.method]!("params" in message ? message.params : undefined);
+            const answer = must(this.methodsAnswered[message.method])("params" in message ? message.params : undefined);
             socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, ...answer })}\n`);
           } else if (message.method === "events.subscribe") {
             this.subscribes++;
@@ -206,7 +207,7 @@ class FakeCore {
         }
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(this.socketPath, resolve));
+    await new Promise<void>((resolve) => must(this.server).listen(this.socketPath, resolve));
   }
   push(message: Record<string, unknown>): void {
     for (const socket of this.connections) if (!socket.destroyed) socket.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -420,7 +421,7 @@ describe("HcCoreWatch against a scripted core", () => {
   // pins it. Every row below gives each handshake its own reply, in order: probe, stream, then reconnects or calls.
   const inOrder = (...replies: (() => Record<string, unknown>)[]) => {
     let next = 0;
-    return () => replies[Math.min(next++, replies.length - 1)]!();
+    return () => must(replies[Math.min(next++, replies.length - 1)])();
   };
   const withId = (id: string) => () => ({ ...hello({ core: { id, name: "n" } }) });
   it("an id first seen on the stream handshake is pinned (probe without an id, stream with one): a later call without an id is refused and runs nothing", async () => {

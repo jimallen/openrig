@@ -5,6 +5,7 @@ import { briefWriteMessage, freezeSlice, type ReviewFileWriter } from "../src/do
 import type { ReviewFiles } from "../src/domain/review/review-files.js";
 import type { ComposedMissionReview, ComposedSliceReview } from "../src/domain/review/types.js";
 import { FileWriteError, type AllowlistRoot } from "../src/domain/files/ports.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 const BRIEF_MTIME = "2026-07-01T08:30:00.000Z";
@@ -195,13 +196,13 @@ describe("review domain freezeSlice (workspaces-pocg.38 F601)", () => {
       actor: "approver@host",
       identityProvenance: "seat-credential:v1",
     });
-    expect(written[0]!.content).toContain("Hand-authored intent prose.");
-    expect(written[0]!.content).toContain("- hand-authored pointer");
-    expect(written[0]!.content).not.toContain("stale building line");
-    expect(written[0]!.content).toContain("01-alpha");
+    expect(must(written[0]).content).toContain("Hand-authored intent prose.");
+    expect(must(written[0]).content).toContain("- hand-authored pointer");
+    expect(must(written[0]).content).not.toContain("stale building line");
+    expect(must(written[0]).content).toContain("01-alpha");
 
     // Simulate the updated brief now on disk and run a second freeze (idempotent re-invoke).
-    currentBrief = written[0]!.content;
+    currentBrief = must(written[0]).content;
     const composeBeforeSecond = composeCalls;
     const targetBeforeSecond = targetCalls;
 
@@ -326,7 +327,7 @@ describe("review domain freezeSlice (workspaces-pocg.38 F601)", () => {
         missionBriefTarget: () => ({ briefPath: "/workspace/missions/m1/MISSION_BRIEF.md", content: WELL_FORMED_BRIEF }),
       },
     });
-    const upToDate = firstWritten[0]!.content;
+    const upToDate = must(firstWritten[0]).content;
 
     const { writer, written } = fakeWriter();
     const res = freezeSlice({

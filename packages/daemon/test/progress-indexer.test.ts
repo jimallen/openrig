@@ -21,6 +21,7 @@ import { setContextValue } from "./helpers/context.js";
 import { progressRoutes } from "../src/routes/progress.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { ProgressIndexer, decodeProgressScanRoots } from "../src/domain/progress/progress-indexer.js";
+import { must } from "./helpers/must.js";
 
 describe("UI Enhancement Pack v0 — decodeProgressScanRoots", () => {
   it("returns empty for an empty string", () => {
@@ -70,7 +71,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
       "# Test\n- [ ] active item\n- [x] done item\n- [~] blocked item\n");
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const result = indexer.scan();
-    const file = result.files[0]!;
+    const file = must(result.files[0]);
     const checkboxes = file.rows.filter((r) => r.kind === "checkbox");
     expect(checkboxes).toHaveLength(3);
     expect(checkboxes[0]?.status).toBe("active");
@@ -85,7 +86,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
       "# Title\n## Section A\n- [ ] item-a\n### Subsection\n- [ ] item-b\n");
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
     const result = indexer.scan();
-    const headings = result.files[0]!.rows.filter((r) => r.kind === "heading");
+    const headings = must(result.files[0]).rows.filter((r) => r.kind === "heading");
     expect(headings).toHaveLength(2);
     expect(headings[0]?.text).toBe("Section A");
     expect(headings[0]?.depth).toBe(0); // ## → depth 0
@@ -98,7 +99,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"),
       "- [ ] level0\n  - [ ] level1\n    - [ ] level2\n");
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
-    const checkboxes = indexer.scan().files[0]!.rows.filter((r) => r.kind === "checkbox");
+    const checkboxes = must(indexer.scan().files[0]).rows.filter((r) => r.kind === "checkbox");
     expect(checkboxes.map((r) => r.depth)).toEqual([0, 1, 2]);
   });
 
@@ -107,7 +108,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     writeFileSync(join(tempDir, "ws", "PROGRESS.md"),
       "---\nslice: foo\nstatus: active\n---\n# Title\n- [x] real-row\n");
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "ws", canonicalPath: join(tempDir, "ws") }] });
-    const file = indexer.scan().files[0]!;
+    const file = must(indexer.scan().files[0]);
     expect(file.title).toBe("Title");
     expect(file.counts.total).toBe(1);
   });
@@ -150,7 +151,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     expect(response.status).toBe(200);
     const result = (await response.json()) as { aggregate: unknown; files: { rows: unknown[] }[] };
     expect(result.aggregate).toEqual({ totalFiles: 1, totalRows: closed ? 2 : 1, totalDone: 1, totalBlocked: 0, totalActive: closed ? 1 : 0 });
-    expect(result.files[0]!.rows).toEqual([
+    expect(must(result.files[0]).rows).toEqual([
       { line: 2, depth: 0, status: "done", text: "shipped", kind: "checkbox" },
       ...(closed ? [{ line: content.split("\n").length - 1, depth: 0, status: "active", text: "actual remaining", kind: "checkbox" }] : []),
     ]);

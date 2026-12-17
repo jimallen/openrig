@@ -22,6 +22,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
 import { composeProfile } from "../src/domain/context-packs/profile-composer.js";
 import { nodeContextPackShelf, nodeReadFile } from "./helpers/context-pack-shelves.js";
+import { must } from "./helpers/must.js";
 
 const DAEMON_ROOT = resolve(import.meta.dirname, "..");
 const STATIC_ROOT = resolve(DAEMON_ROOT, "context-packs-src");
@@ -158,8 +159,8 @@ function writeRigFixture(options: {
   const installState = join(fixturePath, "installed-ref");
   const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: STATIC_ROOT, sourceType: "builtin" }] });
   library.scan();
-  const publicEntry = library.getByRef("world-public")!;
-  const exampleEntry = library.getByRef("world-example")!;
+  const publicEntry = must(library.getByRef("world-public"));
+  const exampleEntry = must(library.getByRef("world-example"));
   const sourcePath = publicEntry.sourcePath;
   const manifest = manifestAt(sourcePath);
   const profile = composeProfile({
@@ -340,15 +341,15 @@ describe("public world pack", () => {
       readFileSync(join(packDir, "manifest.yaml"), "utf8"),
       readFileSync(join(STATIC_ROOT, "world-example", "manifest.yaml"), "utf8"),
     ].join("\n");
-    const marked = [...prose.matchAll(/<!--\s*world-claim:\s*([a-z0-9-]+)\s*-->/g)].map((match) => match[1]!);
+    const marked = [...prose.matchAll(/<!--\s*world-claim:\s*([a-z0-9-]+)\s*-->/g)].map((match) => must(match[1]));
     const verifier = readFileSync(join(packDir, "verify-world.sh"), "utf8");
-    const passIds = new Set([...verifier.matchAll(/^\s*pass ([a-z0-9-]+) /gm)].map((match) => match[1]!));
-    const failIds = new Set([...verifier.matchAll(/^\s*fail ([a-z0-9-]+) /gm)].map((match) => match[1]!));
+    const passIds = new Set([...verifier.matchAll(/^\s*pass ([a-z0-9-]+) /gm)].map((match) => must(match[1])));
+    const failIds = new Set([...verifier.matchAll(/^\s*fail ([a-z0-9-]+) /gm)].map((match) => must(match[1])));
     const manifestClaims = [
       ...authoredManifestClaims(packDir, "public"),
       ...authoredManifestClaims(join(STATIC_ROOT, "world-example"), "example"),
     ];
-    const verifierManifestClaimIds = (/expected_manifest_claim_ids='([\s\S]*?)'/.exec(verifier))?.[1]!
+    const verifierManifestClaimIds = must((/expected_manifest_claim_ids='([\s\S]*?)'/.exec(verifier))?.[1])
       .split("\n")
       .filter(Boolean);
 

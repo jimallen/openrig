@@ -19,6 +19,7 @@ import {
   sortByDeliveryOrder,
   type DeliveryOrderSubject,
 } from "../src/domain/seat-messaging/delivery-order.js";
+import { must } from "./helpers/must.js";
 
 describe("domain delivery-order comparator (Invariant 5, F614)", () => {
   it("orders strictly by lane (0 < 1 < 2 = null), then attempted < urgent < routine, then ascending sequence", () => {
@@ -39,7 +40,7 @@ describe("domain delivery-order comparator (Invariant 5, F614)", () => {
     expect(deliveryPriorityRankOf({ attempts: 1, urgency: "routine" })).toBe(0);
     expect(deliveryPriorityRankOf({ attempts: 0, urgency: "urgent" })).toBe(1);
     expect(deliveryPriorityRankOf({ attempts: 0, urgency: "routine" })).toBe(2);
-    expect(deliveryOrderKey(items[1]!)).toEqual({ lane: 2, priority: 2, sequence: 2 });
+    expect(deliveryOrderKey(must(items[1]))).toEqual({ lane: 2, priority: 2, sequence: 2 });
 
     const sorted = sortByDeliveryOrder(items);
     expect(sorted.map((item) => item.id)).toEqual([
@@ -157,11 +158,11 @@ describe("SQLite DELIVERY_ORDER contract matches domain comparator (F614)", () =
       const domainHead = deliveryHeadOf(remaining);
       const sqlHead = store.headOf(seat);
       expect(sqlHead).not.toBeNull();
-      expect(sqlHead!.id).toBe(domainHead!.id);
-      observedHeads.push(sqlHead!.id);
+      expect(must(sqlHead).id).toBe(must(domainHead).id);
+      observedHeads.push(must(sqlHead).id);
 
-      db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = ?").run(sqlHead!.id);
-      const idx = remaining.findIndex((r) => r.id === sqlHead!.id);
+      db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = ?").run(must(sqlHead).id);
+      const idx = remaining.findIndex((r) => r.id === must(sqlHead).id);
       remaining.splice(idx, 1);
     }
 

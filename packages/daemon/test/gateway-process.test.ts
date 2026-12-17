@@ -9,6 +9,7 @@ import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { encodeGatewayMessage, decodeGatewayMessage, type CapabilityDescriptor, type OutboundDecision } from "../src/domain/gateway/protocol.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { dialConnectorSocket } from "../src/adapters/node-connector-socket.js";
+import { must } from "./helpers/must.js";
 
 // M1 A4a — the process BRAIN in-process (fast, fine-grained). This does NOT prove liveness
 // (a spawned process's silent-exit is masked by vitest's own event loop — that is proven by
@@ -59,7 +60,7 @@ describe("A4a runGatewayProcess (in-process brain)", () => {
     const sockPath = join(home, "g.sock");
     const stub = await startStub(sockPath, true);
     handle = runGatewayProcess({ bufferFiles: nodeDispatchBufferFiles, socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
-    await waitFor(() => handle!.connected() && handle!.connection()?.dispatcher.connectorId === "slack-1");
+    await waitFor(() => must(handle).connected() && must(handle).connection()?.dispatcher.connectorId === "slack-1");
     expect(handle.connected()).toBe(true);
     handle.stop();
     expect(handle.connected()).toBe(false);
@@ -73,8 +74,8 @@ describe("A4a runGatewayProcess (in-process brain)", () => {
     // round 1: connector never acks; dispatch d1 -> retained durably.
     const stub1 = await startStub(sockPath, false);
     handle = runGatewayProcess({ bufferFiles: nodeDispatchBufferFiles, socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
-    await waitFor(() => handle!.connection()?.dispatcher.connectorId === "slack-1");
-    const r = handle.connection()!.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
+    await waitFor(() => must(handle).connection()?.dispatcher.connectorId === "slack-1");
+    const r = must(handle.connection()).dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
     expect(r.ok).toBe(true);
     await waitFor(() => stub1.received.length === 1);
     expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending().map((x) => x.decisionId)).toEqual([r.ok ? r.decisionId : ""]);

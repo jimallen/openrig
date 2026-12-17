@@ -66,6 +66,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
 function fresh() {
@@ -73,7 +74,7 @@ function fresh() {
   opened.push(db);
   return { db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), registry: new SessionRegistry(new SqliteSessionRecords(db)), facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)), inventory: inventoryOver(db) };
 }
-afterEach(() => { while (opened.length) opened.pop()!.close(); vi.restoreAllMocks(); });
+afterEach(() => { while (opened.length) must(opened.pop()).close(); vi.restoreAllMocks(); });
 
 const seat = (rigRepo: RigRepository, rigId: ReturnType<RigRepository["createRig"]>["id"], logical: string) =>
   rigRepo.addNode(rigId, mintLogicalId(logical), { role: "worker", runtime: "codex", cwd: "/tmp" });
@@ -172,11 +173,11 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     const put = (type: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, datetime('now'))").run(rig.id, type === "restore.completed" ? null : n.id, type, payload);
     put("node.held", '{"reason":"first"}'); put("node.held", '{"reason":"second"}'); put("node.startup_failed", '{"error":"boom-1"}'); put("node.startup_failed", '{"error":"boom-2"}');
     put("restore.completed", '{"after":1}');
-    const held = facts.latestHeldEvent(n.id)!;
+    const held = must(facts.latestHeldEvent(n.id));
     expect(JSON.parse(held.payload)).toEqual({ reason: "second" });
     expect(facts.restoreReceiptsAfter(rig.id, held.seq).map((p): unknown => JSON.parse(p))).toEqual([{ after: 1 }]);
     expect(facts.restoreReceiptsAfter(rig.id, held.seq + 1000)).toEqual([]);
-    expect(JSON.parse(facts.latestStartupFailure(rig.id, n.id)!)).toEqual({ error: "boom-2" });
+    expect(JSON.parse(must(facts.latestStartupFailure(rig.id, n.id)))).toEqual({ error: "boom-2" });
     expect(facts.latestHeldEvent(mintNodeId("nobody"))).toBeNull();
     expect(facts.latestStartupFailure(rig.id, mintNodeId("nobody"))).toBeNull();
   });
@@ -347,7 +348,7 @@ describe("SeatInventory: detail, ofRigWithContext and detailWithContext are each
 
   it("ofRigWithContext and detailWithContext read their extra facts inside one snapshot too (mutations M2b, M2c)", () => {
     const { facts, rig, service } = watched();
-    const store = testContextUsageStore(opened[opened.length - 1]!, { host: fixedHostEnvironment(), stateDir: os.tmpdir() });
+    const store = testContextUsageStore(must(opened[opened.length - 1]), { host: fixedHostEnvironment(), stateDir: os.tmpdir() });
     facts.readDepths = [];
     service.ofRigWithContext(rig.id, store);
     const withContext = facts.readDepths.length;

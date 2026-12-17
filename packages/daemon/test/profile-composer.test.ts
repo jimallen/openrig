@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { makeProfileReadFile } from "../src/domain/context-packs/profile-source-resolver.js";
 import type { ContextPackAtom } from "../src/domain/context-packs/context-pack-types.js";
 import { composeProfile, ProfileComposeError } from "../src/domain/context-packs/profile-composer.js";
+import { must } from "./helpers/must.js";
 /** Library atoms through the node context-pack shelf (as the daemon wires it), tree atoms through the node profile shelf. */
 const nodeSources = () => ({ library: createLibraryProfileSource(createNodeContextPackShelf()), tree: createNodeProfileSourceShelf() });
 
@@ -78,7 +79,7 @@ describe("composeProfile — the situation algebra over ONE atom graph (mini-req
 
   it("pieces carry the resolved SPAN and a source label (Q2-Amendment 1 contract)", () => {
     const pc = composeProfile({ atoms: GRAPH, situation: "post-compaction", runtime: "claude", readFile });
-    const aff = pc.pieces.find((p) => p.atomId === "affordances")!;
+    const aff = must(pc.pieces.find((p) => p.atomId === "affordances"));
     expect(aff.text).toContain("what you can do");
     expect(aff.text).toContain("### Verbs"); // full span: children included (Q1)
     expect(aff.sourceKind).toBe("library"); // default; project/seat/mission label via sourceKindFor
@@ -86,7 +87,7 @@ describe("composeProfile — the situation algebra over ONE atom graph (mini-req
       atoms: GRAPH, situation: "post-compaction", runtime: "claude", readFile,
       sourceKindFor: (a) => (a.taxonomy === "lore" ? "seat" : "library"),
     });
-    expect(labelled.pieces.find((p) => p.atomId === "recap")!.sourceKind).toBe("seat");
+    expect(must(labelled.pieces.find((p) => p.atomId === "recap")).sourceKind).toBe("seat");
   });
 });
 
@@ -188,10 +189,10 @@ describe("composeProfile — budget at compose (mini-req 9, D2)", () => {
     const composed = composeProfile({ atoms: graph, situation: "fresh", runtime: "claude", readFile, budgetTokens: 1 });
     expect(composed.pieces).toHaveLength(3); // never silently truncated
     expect(composed.budget).toBeDefined();
-    expect(composed.budget!.limitTokens).toBe(1);
-    expect(composed.budget!.overageTokens).toBeGreaterThan(0);
+    expect(must(composed.budget).limitTokens).toBe(1);
+    expect(must(composed.budget).overageTokens).toBeGreaterThan(0);
     // Drop candidates: optional first, then recommended, then core.
-    expect(composed.budget!.dropCandidates.map((d) => d.atomId)).toEqual(["extra", "nice", "must"]);
+    expect(must(composed.budget).dropCandidates.map((d) => d.atomId)).toEqual(["extra", "nice", "must"]);
   });
 
   it("within budget: no budget report", () => {

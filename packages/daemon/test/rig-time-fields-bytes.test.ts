@@ -8,6 +8,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 const SQLITE_TEXT = "2026-01-02 03:04:05";
 const DAMAGED = "not a time";
@@ -33,7 +34,7 @@ describe("the six time fields keep their served and stored bytes (workspaces-yn3
     expect(res.status).toBe(200);
     const text = await res.text();
     const rows = JSON.parse(text) as Record<string, unknown>[];
-    const row = rows.find((r) => r["id"] === rig.id)!;
+    const row = must(rows.find((r) => r["id"] === rig.id));
     expect(row, "positive control: the rig is listed").toBeDefined();
     expect(row["latestSnapshotAt"]).toBe(DAMAGED);
     expect(row["archivedAt"]).toBe(SQLITE_TEXT);
@@ -44,7 +45,7 @@ describe("the six time fields keep their served and stored bytes (workspaces-yn3
   it("an unarchived rig with no snapshot serves both summary times as null", async () => {
     const rig = repo.createRig("bare-rig");
     const rows = await (await app.request("/api/rigs/summary")).json() as Record<string, unknown>[];
-    const row = rows.find((r) => r["id"] === rig.id)!;
+    const row = must(rows.find((r) => r["id"] === rig.id));
     expect(row["latestSnapshotAt"]).toBeNull();
     expect(row["archivedAt"]).toBeNull();
   });
@@ -53,7 +54,7 @@ describe("the six time fields keep their served and stored bytes (workspaces-yn3
     const rig = repo.createRig("node-rig");
     const node = repo.addNode(rig.id, mintLogicalId("seat"));
     db.prepare("UPDATE nodes SET created_at = ?, handover_at = ? WHERE id = ?").run(SQLITE_TEXT, DAMAGED, node.id);
-    const read = repo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const read = must(must(repo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
     const json = JSON.stringify(read);
     const parsed = JSON.parse(json) as Record<string, unknown>;
     expect(parsed["createdAt"]).toBe(SQLITE_TEXT);

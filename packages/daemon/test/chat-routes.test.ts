@@ -16,6 +16,7 @@ import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -119,9 +120,9 @@ describe("chat routes", () => {
       expect(stored).toEqual([expect.objectContaining({ ...expected, sender: "wire@rig" })]);
       expect(returned).toEqual({ ...stored[0], createdAt: stored[0]?.createdAt.text });
       expect(emitted).toEqual([expect.objectContaining({
-        type: "chat.message", rigId, messageId: stored[0]!.id,
-        sender: stored[0]!.sender, kind: stored[0]!.kind, body: stored[0]!.body,
-        ...(route === "topic" ? { topic: stored[0]!.topic } : {}),
+        type: "chat.message", rigId, messageId: must(stored[0]).id,
+        sender: must(stored[0]).sender, kind: must(stored[0]).kind, body: must(stored[0]).body,
+        ...(route === "topic" ? { topic: must(stored[0]).topic } : {}),
       })]);
     } finally {
       unsubscribe();
@@ -177,7 +178,7 @@ describe("chat routes", () => {
         expect(chunk.done).toBe(false);
         buffer += decoder.decode(chunk.value, { stream: true });
         const frames = buffer.split("\n\n");
-        buffer = frames.pop()!;
+        buffer = must(frames.pop());
         for (const frame of frames) {
           const data = frame.split("\n").find(line => line.startsWith("data: "));
           if (data) observed.push((JSON.parse(data.slice(6)) as { id: string }).id);

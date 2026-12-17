@@ -30,6 +30,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
 /** A fake tmux: `windows` answers list-windows -a, list-sessions names their sessions, a chain captures each listed pane. */
@@ -45,7 +46,7 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
     if (argv[1] === "list-sessions") return [...new Set(windows.map((w) => w.session))].join("\n") + "\n";
     let out = "";
     const cmds: string[][] = [[]];
-    for (const a of argv.slice(1)) { if (a === ";") cmds.push([]); else cmds[cmds.length - 1]!.push(a); }
+    for (const a of argv.slice(1)) { if (a === ";") cmds.push([]); else must(cmds[cmds.length - 1]).push(a); }
     for (const c of cmds) {
       const name = /^=(.*):$/.exec(c[c.indexOf("-t") + 1] ?? "")?.[1];
       if (name === undefined || !windows.some((w) => w.session === name)) throw new Error(`can't find session: ${name ?? "undefined"}`);
@@ -113,7 +114,7 @@ describe("the shared window snapshot (TmuxAdapter)", () => {
       { session: "c@r", active: true, stamp: "" },
       { session: "with|bar@r", active: true, stamp: "300" },
     ]);
-    const s = (await t.adapter.readSessionWindowSnapshot(0))!;
+    const s = must(await t.adapter.readSessionWindowSnapshot(0));
     expect([...s.sessions].sort()).toEqual(["a@r", "b@r", "c@r", "with|bar@r"]);
     expect([...s.activity].sort()).toEqual([["a@r", 100], ["with|bar@r", 300]]);
     expect(s.targets.get("a@r"), "the current window and its active pane").toBe("@1%1");
@@ -133,8 +134,8 @@ describe("the shared window snapshot (TmuxAdapter)", () => {
     await t.adapter.readSessionWindowSnapshot(0);
     const got = await t.adapter.capturePanesContent(["a@r", "gone@r", "b@r"], 20);
     expect(t.count("list-sessions"), "the shared snapshot was the listing").toBe(0);
-    expect(got!.get("gone@r")).toMatchObject({ text: null, missing: true });
-    expect(got!.get("a@r")?.text).toBe("a@r text\n");
+    expect(must(got).get("gone@r")).toMatchObject({ text: null, missing: true });
+    expect(must(got).get("a@r")?.text).toBe("a@r text\n");
     const cold = fakeTmux([{ session: "a@r", active: true, stamp: "100" }]);
     await cold.adapter.capturePanesContent(["a@r"], 20);
     expect(cold.count("list-sessions"), "no snapshot: its own listing, as before").toBe(1);
@@ -275,7 +276,7 @@ describe("SeatIdentityReconciler sweep", () => {
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);
-    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeIds["gone"]!))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(must(nodeIds["gone"])))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
   });
 });
 

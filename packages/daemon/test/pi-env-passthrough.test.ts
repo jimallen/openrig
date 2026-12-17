@@ -28,6 +28,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -135,7 +136,7 @@ describe("the spec member field", () => {
   it("a pi member with names is valid, and its names reach the normalised member", () => {
     const v = PodRigSpecSchema.validate(spec({ env_passthrough: NAMES }));
     expect(v.errors).toEqual([]);
-    expect(PodRigSpecSchema.normalize(spec({ env_passthrough: NAMES })).pods[0]!.members[0]!.envPassthrough).toEqual(NAMES);
+    expect(must(must(PodRigSpecSchema.normalize(spec({ env_passthrough: NAMES })).pods[0]).members[0]).envPassthrough).toEqual(NAMES);
   });
 
   it("round-trips through serialize and parse (a bundle or draft keeps the names)", () => {
@@ -200,7 +201,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
   const SESSION_FILE = `${STATE_ROOT}/${SESSION}/sessions/s.jsonl`;
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
     const dirs: Set<string> = new Set();
-    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
+    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return must(files[p]); },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   // A real TmuxAdapter whose exec is never reached: only the typed launch command is replaced (and recorded).
@@ -208,7 +209,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
     const tmux = new TmuxAdapter(() => Promise.reject(new Error("no tmux in this test")));
     vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
-      const launchId = /--launch-id '([^']+)'/.exec(text)![1];
+      const launchId = must(/--launch-id '([^']+)'/.exec(text))[1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-10-31T10:00:00Z" });
       return Promise.resolve({ ok: true });
     });
@@ -278,7 +279,7 @@ describe("instantiating a spec stores the names on the node, on both creation pa
   const stored = (logicalId: string): string[] => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeEnvPassthrough(mintNodeId(row!.id));
+    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeEnvPassthrough(mintNodeId(must(row).id));
   };
 
   it("materialize (createMemberNode)", async () => {

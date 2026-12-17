@@ -37,6 +37,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { objectOf, objectsOf, stringOf } from "./helpers/json-values.js";
+import { must } from "./helpers/must.js";
 
 interface SlicesVars { Variables: { sliceIndexer: SliceIndexer; sliceDetailProjector: SliceDetailProjector } }
 
@@ -294,9 +295,9 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       const res = await app.request("/api/slices/mc-action-test");
       const body = (await res.json()) as { decisions: { rows: { verb: string; actor: string; reason: string }[] } };
       expect(body.decisions.rows).toHaveLength(1);
-      expect(body.decisions.rows[0]!.verb).toBe("approve");
-      expect(body.decisions.rows[0]!.actor).toBe("human@r");
-      expect(body.decisions.rows[0]!.reason).toBe("looks good");
+      expect(must(body.decisions.rows[0]).verb).toBe("approve");
+      expect(must(body.decisions.rows[0]).actor).toBe("human@r");
+      expect(must(body.decisions.rows[0]).reason).toBe("looks good");
     });
 
     it("serves a decision's and a story action's time as the text the action log holds (workspaces-pocg.15)", async () => {
@@ -370,7 +371,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
         };
       };
 
-      expect(body.tests.proofPackets[0]!.passFailBadge).toBe("pass");
+      expect(must(body.tests.proofPackets[0]).passFailBadge).toBe("pass");
       expect(body.tests.aggregate).toEqual({ passCount: 1, failCount: 0 });
     });
   });

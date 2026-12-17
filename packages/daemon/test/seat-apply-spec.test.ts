@@ -31,6 +31,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const NEW_ENV = ["OPENAI_API_KEY"];
 const wins = (w: number) => ({ "openai-codex": { "gpt-6-luna": { contextWindow: w } } });
@@ -357,7 +358,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = seat("eztrack");
       writeFileSync(specPath, "version: [unterminated");
       expect(await apply(s.ref)).toMatchObject({ ok: false, code: "apply_spec_source_unavailable" });
-      writeSpec(envLines(NEW_ENV).replace(NEW_ENV[0]!, "not a name!"));
+      writeSpec(envLines(NEW_ENV).replace(must(NEW_ENV[0]), "not a name!"));
       const invalidDry = await apply(s.ref); // a dry run refuses it too: the diff is never shown for a spec the load would refuse
       expect(invalidDry).toMatchObject({ ok: false });
       expect(!invalidDry.ok && invalidDry.message).toContain("not a name!");
@@ -455,7 +456,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(mintNodeId(nodeId));
     /** What every launch other than `rig up` reads: the node as the repository hands it to seat launch and restore. */
     const launchView = (rigId: string, nodeId: string) => {
-      const n = rigRepo.getRig(mintRigId(rigId))!.nodes.find((x) => x.id === nodeId)!;
+      const n = must(must(rigRepo.getRig(mintRigId(rigId))).nodes.find((x) => x.id === nodeId));
       return { remoteControl: n.remoteControl === true, askInModal: n.askInModal === true, codeMode: n.codeMode === true, chrome: n.chrome === true };
     };
 
@@ -518,7 +519,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "builders run in Code Mode" });
       expect(result).toMatchObject({ ok: true, written: true, changed: true });
       expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: true, chrome: false });
-      expect(rigRepo.getRig(s.rig.id)!.nodes.find((x) => x.id === s.node.id)!.codeMode).toBe(true);
+      expect(must(must(rigRepo.getRig(s.rig.id)).nodes.find((x) => x.id === s.node.id)).codeMode).toBe(true);
       expect(events()).toMatchObject([{ type: "node.spec_fields_applied", fields: ["code_mode"] }]);
       expect(tmuxCalls).toEqual([]);
     });
@@ -817,7 +818,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const dry = await apply(s.ref);
       expect(dry.ok && dry.identity.every((f) => !f.changed)).toBe(true);
       await apply(s.ref, { yes: true, actor: "jim@host" });
-      expect(Object.keys(events()[0]!)).not.toContain("identity");
+      expect(Object.keys(must(events()[0]))).not.toContain("identity");
     });
 
     // workspaces-o9o.12 (c): a drifted kernel Claude seat is realigned like its Pi siblings (o9o.20 moves the kernel spec's refs

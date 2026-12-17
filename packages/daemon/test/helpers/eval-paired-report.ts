@@ -14,6 +14,7 @@
 
 import type { LedgerMeasureValue, TaskTokenMeasurement } from "./eval-ledger.js";
 import type { PairedEdgRole, PairedEvalArmId, PairedEvalRuntime } from "./eval-paired-schema.js";
+import { must } from "./must.js";
 
 export interface PairedGraphFacts {
   readonly graphRuns: number;
@@ -203,8 +204,8 @@ export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 1) return sorted[mid]!;
-  return (sorted[mid - 1]! + sorted[mid]!) / 2;
+  if (sorted.length % 2 === 1) return must(sorted[mid]);
+  return (must(sorted[mid - 1]) + must(sorted[mid])) / 2;
 }
 
 function summarizePairedColumn(
@@ -635,8 +636,8 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
       );
       for (const k of pairedKeys) {
-        const offCell = offCellsByKey.get(k)!;
-        const onCell = onCellsByKey.get(k)!;
+        const offCell = must(offCellsByKey.get(k));
+        const onCell = must(onCellsByKey.get(k));
         const fmtPair = (a: number | null, b: number | null): string =>
           a === null || b === null ? `${fmtNum(a)} -> ${fmtNum(b)} (unmeasured)` : `${fmtNum(a)} -> ${fmtNum(b)} (${fmtDiff(b - a)})`;
         lines.push(

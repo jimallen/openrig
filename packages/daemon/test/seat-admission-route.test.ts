@@ -11,6 +11,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-gy8r PR-B (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task"). The add_member gate: an added seat names the
 // task it is for (`rig add --task <ref>`), the ref is recorded on the node (nodes.task_ref, migration 139), and the add is refused when the ref is
@@ -71,7 +72,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members: seat admission (gy8r
   const taskRefOf = (rigId: string, logicalId: string) =>
     (db.prepare("SELECT task_ref FROM nodes WHERE rig_id = ? AND logical_id = ?").get(rigId, logicalId) as { task_ref: string | null } | undefined)?.task_ref;
 
-  const known = (...refs: string[]) => (): Promise<SeatTasksReading> => Promise.resolve({ kind: "known", tasks: refs.map((r) => taskRef(r)!) });
+  const known = (...refs: string[]) => (): Promise<SeatTasksReading> => Promise.resolve({ kind: "known", tasks: refs.map((r) => must(taskRef(r))) });
 
   // THE DEFINING TEST (bead note 2026-12-01): RED at 7e18c1f0c, where the add is 201 and the node is created.
   it("an add with no task is refused task_required and creates no node", async () => {
@@ -210,7 +211,7 @@ describe("RigRepository.addNode: task_ref storage (gy8r, migration 139)", () => 
       migrate(before139, ALL_MIGRATIONS.filter((m) => m.name !== "139_node_task_ref.sql"));
       const repo = new RigRepository(new SqliteRigRepositoryRecords(before139));
       const rig = repo.createRig("r");
-      expect(() => repo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "terminal", taskRef: taskRef("workspaces-gy8r")! })).toThrow(/task_ref is missing/);
+      expect(() => repo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "terminal", taskRef: must(taskRef("workspaces-gy8r")) })).toThrow(/task_ref is missing/);
       expect(() => repo.addNode(rig.id, mintLogicalId("dev.b"), { runtime: "terminal" })).not.toThrow();
     } finally { before139.close(); }
     const db = createDb();
@@ -218,7 +219,7 @@ describe("RigRepository.addNode: task_ref storage (gy8r, migration 139)", () => 
       migrate(db, ALL_MIGRATIONS);
       const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("r");
-      const node = repo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "terminal", taskRef: taskRef("workspaces-gy8r")! });
+      const node = repo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "terminal", taskRef: must(taskRef("workspaces-gy8r")) });
       expect((db.prepare("SELECT task_ref FROM nodes WHERE id = ?").get(node.id) as { task_ref: string | null }).task_ref).toBe("workspaces-gy8r");
     } finally { db.close(); }
   });
@@ -282,7 +283,7 @@ describe("seats added to an existing rig by expand and import --target-rig: seat
 
   it("an expand with a task the tracker reports open for every new seat is admitted, each seat asked about by name, and the task recorded on each node", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    trackerAnswer = () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-gy8r")!] });
+    trackerAnswer = () => Promise.resolve({ kind: "known", tasks: [must(taskRef("workspaces-gy8r"))] });
     const res = await expand(rig.id, { task: "workspaces-gy8r" });
     expect(res.status).toBe(201);
     expect(asked.map((s) => s.sessionName).sort()).toEqual(["extra-helper@test-rig", "extra-worker@test-rig"]);
@@ -291,7 +292,7 @@ describe("seats added to an existing rig by expand and import --target-rig: seat
 
   it("an expand is refused task_not_open when the tracker reports the task open for one new seat but not the other, and no node is created", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    trackerAnswer = (seat) => Promise.resolve({ kind: "known", tasks: seat.sessionName === "extra-worker@test-rig" ? [taskRef("workspaces-gy8r")!] : [] });
+    trackerAnswer = (seat) => Promise.resolve({ kind: "known", tasks: seat.sessionName === "extra-worker@test-rig" ? [must(taskRef("workspaces-gy8r"))] : [] });
     const res = await expand(rig.id, { task: "workspaces-gy8r" });
     expect(res.status).toBe(409);
     const body = await res.json() as { code: string; error: string };
@@ -328,7 +329,7 @@ describe("seats added to an existing rig by expand and import --target-rig: seat
 
   it("an import into an existing rig with an open task is admitted, the seat asked about by name, and the task recorded on the node", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    trackerAnswer = () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-gy8r")!] });
+    trackerAnswer = () => Promise.resolve({ kind: "known", tasks: [must(taskRef("workspaces-gy8r"))] });
     const res = await importInto(rig.id, "workspaces-gy8r");
     expect(res.status).toBe(201);
     expect(asked.map((s) => s.sessionName)).toEqual(["crew-a@test-rig"]);
