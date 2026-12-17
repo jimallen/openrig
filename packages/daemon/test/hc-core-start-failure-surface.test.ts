@@ -9,11 +9,12 @@ import { connectHcCore } from "../src/adapters/hc-core-watch.js";
 import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusal-health.js";
 import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { parseInstant, type Clock } from "../src/domain/time-values.js";
 
 // A refused core start (no named runtime location) was a daemon.log line and nothing else (review of 6f813a07, F4): `rig health` showed no cause,
 // and the log line was written once per reason for the life of the daemon, so a second outage with the same cause was silent. The fake `hc`
 // stands for the real one. Far-from-wall-clock T0, as in hc-core-refusal-health.test.ts.
-const T0 = new Date("2031-03-04T05:00:00.000Z");
+const T0: Clock = { now: () => parseInstant("2031-03-04T05:00:00.000Z") };
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");
 const dir = mkdtempSync(join(tmpdir(), "hc-core-start-failure-"));
 const ran = join(dir, "ran.txt");
@@ -33,11 +34,11 @@ async function until(check: () => boolean, what: string, timeoutMs = 8_000): Pro
 
 describe("HcCoreRefusalHealthSource, core start failures", () => {
   it("says nothing while the core starts", () => {
-    expect(new HcCoreRefusalHealthSource(() => null, () => T0, () => null).coverage()).toEqual([]);
+    expect(new HcCoreRefusalHealthSource(() => null, T0, () => null).coverage()).toEqual([]);
   });
   it("shows one notice with the cause and the operator once a core start is refused, and clears when it is not", () => {
     let why: string | null = "refusing to start an hc core: neither XDG_RUNTIME_DIR nor HC_SOCKET is set";
-    const source = new HcCoreRefusalHealthSource(() => null, () => T0, () => why);
+    const source = new HcCoreRefusalHealthSource(() => null, T0, () => why);
     const rows = source.coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "hc-core-start-refused", status: "notice", partial: false, evaluatedAt: "2031-03-04T05:00:00.000Z" });
@@ -48,7 +49,7 @@ describe("HcCoreRefusalHealthSource, core start failures", () => {
     expect(source.coverage()).toEqual([]);
   });
   it("shows a refused core and a refused core start as two rows", () => {
-    const rows = new HcCoreRefusalHealthSource(() => "swapped", () => T0, () => "no location").coverage();
+    const rows = new HcCoreRefusalHealthSource(() => "swapped", T0, () => "no location").coverage();
     expect(rows.map((r) => r.source).sort()).toEqual(["hc-core-refused", "hc-core-start-refused"]);
   });
 });
@@ -118,6 +119,6 @@ describe("the daemon wires the failure into `rig health` (startup.ts is read: cr
     expect(startup).toMatch(/connectHcCore\(\{[^\n]*onCoreStartFailure: \(why\) => \{ hcCoreStartFailure = why; \}/);
   });
   it("hands the health source the stored cause as its third argument", () => {
-    expect(startup).toContain("new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, () => new Date(systemClock.now()), () => hcCoreStartFailure)");
+    expect(startup).toContain("new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, systemClock, () => hcCoreStartFailure)");
   });
 });

@@ -1726,7 +1726,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionRecords,
     contextUsageStore,
     resolveContextPressurePolicy: () => healthSettingsStore.resolveContextPressurePolicy(),
-    now: () => new Date(systemClock.now()),
+    clock: systemClock,
   });
   const healthPolicy = new HealthPolicyStore(() => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME), systemClock);
   // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
@@ -1743,7 +1743,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       }));
     } };
   const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths);
-  const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, () => systemClock.now(), healthSettingsStore.resolveOne("workspace.root").value as string);
+  const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, systemClock, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   logStartupPhase("files context assembly");
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
@@ -1756,7 +1756,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const operatingPosture = new OperatingPostureService(operatingPostureRecords, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string, sessionRecords.sessionNameLookup,
     nodeOperatingPostureFiles, configuredCatalogPath(healthSettingsStore));
-  const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, () => systemClock.now(), healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
+  const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, systemClock, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
   const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");
   const { RetentionSweepService } = await import("./domain/retention/retention-sweep-service.js");
   const { SqliteStorageRetentionAdapter } = await import("./adapters/sqlite-storage-retention.js");
@@ -1771,17 +1771,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Coverage-only, read-only: says so in `rig health` when an item addressed to human@kernel has waited over 24 h.
   const humanInboxWaiting = await import("./domain/health/human-inbox-waiting-health.js");
   const { sqliteInboxWaitingRows } = await import("./adapters/sqlite-human-inbox-waiting-rows.js");
-  const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db), () => new Date(systemClock.now()));
+  const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db), systemClock);
   // Coverage-only, read-only: says so in `rig health` when a send to an hc seat has stayed unsettled for over 15 minutes (it is never resent).
   const { HcUnsettledHealthSource, outboxHcUnsettledRows } = await import("./domain/terminal/hc-unsettled-health.js");
-  const hcUnsettledHealth = new HcUnsettledHealthSource(outboxHcUnsettledRows(outboxHandlerInstance), () => new Date(systemClock.now()));
+  const hcUnsettledHealth = new HcUnsettledHealthSource(outboxHcUnsettledRows(outboxHandlerInstance), systemClock);
   // Coverage-only: says so in `rig health` when the core watch refused the core (the client then fails every call, closed, until a restart).
   const { HcCoreRefusalHealthSource } = await import("./domain/terminal/hc-core-refusal-health.js");
-  const hcCoreRefusalHealth = new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, () => new Date(systemClock.now()), () => hcCoreStartFailure);
+  const hcCoreRefusalHealth = new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, systemClock, () => hcCoreStartFailure);
   const { HcLaunchBlockedHealthSource } = await import("./domain/terminal/hc-launch-blocked-health.js");
-  const hcLaunchBlockedHealth = new HcLaunchBlockedHealthSource(() => hcClient?.launchBlockedBecause ?? null, () => new Date(systemClock.now()));
+  const hcLaunchBlockedHealth = new HcLaunchBlockedHealthSource(() => hcClient?.launchBlockedBecause ?? null, systemClock);
   const { HcUntestedVersionHealthSource } = await import("./domain/terminal/hc-untested-version-health.js");
-  const hcUntestedVersionHealth = new HcUntestedVersionHealthSource(() => hcCoreVersion, () => new Date(systemClock.now()));
+  const hcUntestedVersionHealth = new HcUntestedVersionHealthSource(() => hcCoreVersion, systemClock);
   /** A Codex seat's rollout: its current conversation (seat-conversation-selection.ts currentCodexConversation), the one lookup for the seat's
    *  message gate, which then falls back to the gate.json its current occupant declared, and for its open-call read (o9o.31, o9o.87, 43k2.59). */
   const currentSessionCodexRollout = (seat: string): string | null => currentCodexConversation(seat, codexConversationSources);

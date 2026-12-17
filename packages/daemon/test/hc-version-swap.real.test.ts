@@ -85,8 +85,8 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
 
   it("between two accepted releases (0.1.15 -> 0.1.16 -> 0.1.15): the same core id, the terminal kept, no latch, and the untested notice follows the version", async () => {
     const seat = await begin("0.1.15");
-    const untested = new HcUntestedVersionHealthSource(() => coreVersion, () => new Date(systemClock.now()));
-    const refusal = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => new Date(systemClock.now()));
+    const untested = new HcUntestedVersionHealthSource(() => coreVersion, systemClock);
+    const refusal = new HcCoreRefusalHealthSource(() => client.refusedBecause, systemClock);
     expect(must(watch).state()).toBe("streaming");
     expect(lastVersion()).toBe("0.1.15");
     expect(untested.coverage()).toHaveLength(1);              // 0.1.15 is accepted, not tested
@@ -116,8 +116,8 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
 
   it("to a release outside the accepted band (0.1.16 -> 0.1.14): refused, named in health, calls fail closed, the terminal keeps running", async () => {
     const seat = await begin("0.1.16");
-    const untested = new HcUntestedVersionHealthSource(() => coreVersion, () => new Date(systemClock.now()));
-    const refusal = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => new Date(systemClock.now()));
+    const untested = new HcUntestedVersionHealthSource(() => coreVersion, systemClock);
+    const refusal = new HcCoreRefusalHealthSource(() => client.refusedBecause, systemClock);
     expect(must(watch).state()).toBe("streaming");
     expect(refusal.coverage()).toEqual([]);
 

@@ -2,6 +2,7 @@ import { setOff, shellWord } from "../active-occupant.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
 import type { OutboxEntry, OutboxCustody } from "../outbox-handler.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
+import type { Clock } from "../time-values.js";
 
 /**
  * hc cutover (QA N7): a send to an hc seat that is not settled is never resent, and the sweep (hc-unsettled-sweep.ts) only moves
@@ -23,11 +24,11 @@ export interface HcUnsettledRow { outboxId: string; destination: string; since: 
 
 export class HcUnsettledHealthSource implements HealthObservationSource {
   private readonly listUnsettled: () => HcUnsettledRow[];
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   readonly name = "hc-unsettled-sends";
   constructor(
     listUnsettled: () => HcUnsettledRow[],
-    clock: () => Date,
+    clock: Clock,
   ) {
     this.listUnsettled = listUnsettled;
     this.clock = clock;
@@ -36,8 +37,8 @@ export class HcUnsettledHealthSource implements HealthObservationSource {
   read(): readonly HealthDetectorObservation[] { return []; }
 
   coverage(): readonly HealthSourceCoverage[] {
-    const now = this.clock();
-    const nowMs = now.getTime();
+    const now = this.clock.now();
+    const nowMs = Date.parse(now);
     const overdue = this.listUnsettled()
       .map((r) => ({ ...r, sinceMs: parseSqliteUtcMs(r.since) }))
       .filter((r) => Number.isFinite(r.sinceMs) && nowMs - r.sinceMs > HC_UNSETTLED_ESCALATE_AFTER_MS)
@@ -48,7 +49,7 @@ export class HcUnsettledHealthSource implements HealthObservationSource {
     const minutes = Math.floor((nowMs - oldest.sinceMs) / 60_000);
     return [{
       source: this.name,
-      evaluatedAt: now.toISOString(),
+      evaluatedAt: now,
       status: "notice",
       partial: false,
       reason: `${String(overdue.length)} message(s) to hc seats are still not confirmed delivered or lost after more than ${String(Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000))} min `

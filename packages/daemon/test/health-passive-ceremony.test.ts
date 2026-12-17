@@ -60,9 +60,9 @@ async function setup(count = 30) {
   db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(now, row.qitemId);
   for (let i = 1; i < count; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run(row.qitemId, new Date(Date.parse(now) + i * 1000).toISOString(), "in-progress", "builder@rig");
   now = new Date(Date.parse(now) + count * 1000).toISOString();
-  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, queue, policy, new SqliteCeremonyEvidence(db), () => now);
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, queue, policy, new SqliteCeremonyEvidence(db), clock);
   const projection = new HealthProjectionService(source, () => policy.read(), delegatedPostureFixture, clock);
-  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now, workspace);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, clock, workspace);
   let ready = false;
   const readiness = vi.fn(() => Promise.resolve({ ready, reason: "isolated fixture readiness" }));
   const service = new HealthDiagnosisService({ queue, projection, policy, clock, humanReadiness: readiness,
@@ -567,7 +567,7 @@ it.each(["health_checkpoint_source_limit", "health_checkpoint_too_large"])("#613
   if (reason === "health_checkpoint_source_limit") {
     for (let i = 0; i < 201; i++) writeFileSync(join(dir, `${i.toString(16).padStart(64, "0")}.json`), "{}");
   } else writeFileSync(join(dir, `${"0".repeat(64)}.json`), "x".repeat(1048577));
-  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => systemClock.now());
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, systemClock);
   expect(() => source.read()).toThrow(reason);
   const checkpointCoverage = new HealthProjectionService(source, undefined, undefined, systemClock).list().coverage;
   expect(typeof checkpointCoverage?.[0]?.evaluatedAt).toBe("string");
@@ -590,7 +590,7 @@ it("#613 additional: disabled real checkpoint source never opens malformed files
   writeFileSync(join(dir, `${"0".repeat(64)}.json`), "malformed");
   const p = t.policy.read().policy;
   t.policy.apply({ ...p, disabledDetectors: ["process.ceremony-amplification"] }, "operator@rig");
-  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => systemClock.now());
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, systemClock);
   const read = vi.spyOn(source, "read");
   expect(new HealthProjectionService(source, () => t.policy.read(), undefined, systemClock).list().records).toEqual([]);
   expect(read).not.toHaveBeenCalled();

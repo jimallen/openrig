@@ -38,7 +38,7 @@ new SqliteSelfHostIdentityRecords(db).mint("fixture-host", parseInstant("2026-09
 const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
 const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), systemClock);
 const evidenceFiles = nodeHealthEvidenceFiles({ files: [], folders: [] });
-const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), evidenceFiles, home, queue, policy, () => systemClock.now());
+const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), evidenceFiles, home, queue, policy, systemClock);
 const delegatedPosture = () => ({ posture: "delegated", source: "binding", context: { rigId: "fixture", phase: { value: "planning", source: "fixture" }, sources: ["fixture"] },
   binding: { id: "rig:fixture", scope: "rig", setAt: "2026-09-05T00:00:00Z", evidence: "explicit isolated journey fixture" },
   reason: "Explicit delegated journey fixture", grantsAuthority: false });

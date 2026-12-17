@@ -216,9 +216,10 @@ async function checkpointSetup() {
     productOutcomes: [{ id: "closure", observedAt: now, evidenceRef: evidencePath }],
     productCensusRef: evidencePath, sdlc: { expectation: "Keep the graph moving; wait on named live boundaries", evidenceRef: evidencePath }, boundedAuthority: { applies: false, evidenceRef: evidencePath },
     authorityPaths: { project: [], mission: [], slice: [] } };
-  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => now);
-  const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture, { now: () => instantOf(new Date(now)) });
-  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock: { now: () => instantOf(new Date(now)) }, authority: () => [] });
+  const checkpointClock = { now: () => instantOf(new Date(now)) };
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, checkpointClock);
+  const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture, checkpointClock);
+  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock: checkpointClock, authority: () => [] });
   return { ...t, source, projection, service, cp, time: (value: string) => { now = value; } };
 }
 

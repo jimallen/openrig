@@ -60,8 +60,8 @@ for (const test of replay.cases) {
   const clock = { now };
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), clock); const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'diagnoser@fixture', cooldownSeconds: 60 }, human: { address: 'fixture@external', conditions: ['confirmed ceremony'] } }, 'operator@fixture');
-  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, now, workspace);
-  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, workspace, queue, policy, new SqliteCeremonyEvidence(db), now, checkpoints);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, clock, workspace);
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, workspace, queue, policy, new SqliteCeremonyEvidence(db), clock, checkpoints);
   const projection = new HealthProjectionService(source, () => policy.read(), undefined, clock);
   let wakes = 0; let readiness = 0; queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
   const diagnosis = new HealthDiagnosisService({ queue, projection, policy, clock, authority: (f) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, f), resolveEvidence: (path) => readHealthArtifact(nodeHealthEvidenceFiles, workspace, path), humanReadiness: async () => { readiness++; return { ready: true, reason: 'isolated fixture; no external transport' }; } });

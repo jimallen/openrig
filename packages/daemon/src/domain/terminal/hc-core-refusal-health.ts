@@ -1,4 +1,5 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
+import type { Clock } from "../time-values.js";
 
 /**
  * hc cutover (Jim, 2026-11-01): when the core watch refuses a core (a version outside the accepted band or a generation this build was not written for, or
@@ -10,14 +11,14 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
  */
 export class HcCoreRefusalHealthSource implements HealthObservationSource {
   private readonly refusal: () => string | null;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   /** The cause of the latest core start that was refused or failed (connectHcCore's `onCoreStartFailure`), null while starts go through. */
   private readonly startFailure: () => string | null;
   readonly name = "hc-core-refused";
   /** `refusal` is the daemon's client's `refusedBecause`: null while no core has been refused. */
   constructor(
     refusal: () => string | null,
-    clock: () => Date,
+    clock: Clock,
     startFailure: () => string | null = () => null,
   ) {
     this.refusal = refusal;
@@ -33,7 +34,7 @@ export class HcCoreRefusalHealthSource implements HealthObservationSource {
     if (why !== null) {
       rows.push({
         source: this.name,
-        evaluatedAt: this.clock().toISOString(),
+        evaluatedAt: this.clock.now(),
         status: "notice",
         partial: false,
         reason: `The hc core is refused, so every call to an hc seat fails as an unavailable core until the daemon restarts (a seat is not gone, and nothing is ended): ${why}. `
@@ -45,7 +46,7 @@ export class HcCoreRefusalHealthSource implements HealthObservationSource {
     if (startWhy !== null) {
       rows.push({
         source: "hc-core-start-refused",
-        evaluatedAt: this.clock().toISOString(),
+        evaluatedAt: this.clock.now(),
         status: "notice",
         partial: false,
         reason: `The daemon has no hc core and could not start one, so seats read transport_unavailable until it can (nothing is ended, and the watch keeps trying): ${startWhy}. `

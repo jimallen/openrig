@@ -12,18 +12,19 @@ import type { HealthSourceCoverage } from "../src/domain/health/health-detectors
 import { createDaemon } from "../src/startup.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
+import { parseInstant, type Clock } from "../src/domain/time-values.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock shows up.
-const T0 = new Date("2031-03-04T05:00:00.000Z");
+const T0: Clock = { now: () => parseInstant("2031-03-04T05:00:00.000Z") };
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");
 
 describe("HcCoreRefusalHealthSource", () => {
   it("says nothing while no core is refused", () => {
-    expect(new HcCoreRefusalHealthSource(() => null, () => T0).coverage()).toEqual([]);
+    expect(new HcCoreRefusalHealthSource(() => null, T0).coverage()).toEqual([]);
   });
 
   it("shows one plain notice with the reason and the fix once a core is refused", () => {
-    const rows = new HcCoreRefusalHealthSource(() => "the running core is hc 9.9.9; this build is pinned to 0.1.15", () => T0).coverage();
+    const rows = new HcCoreRefusalHealthSource(() => "the running core is hc 9.9.9; this build is pinned to 0.1.15", T0).coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "hc-core-refused", status: "notice", partial: false, evaluatedAt: "2031-03-04T05:00:00.000Z" });
     const reason = reasonOf(rows[0]);
@@ -36,7 +37,7 @@ describe("HcCoreRefusalHealthSource", () => {
 
   it("reads the refusal each time, so it appears when the refusal arrives and never flaps", () => {
     let why: string | null = null;
-    const source = new HcCoreRefusalHealthSource(() => why, () => T0);
+    const source = new HcCoreRefusalHealthSource(() => why, T0);
     expect(source.coverage()).toEqual([]);
     why = "swapped";
     expect(source.coverage()).toHaveLength(1);
@@ -44,7 +45,7 @@ describe("HcCoreRefusalHealthSource", () => {
   });
 
   it("is a coverage-only source: no observation, so no finding and no RSI record", () => {
-    expect(new HcCoreRefusalHealthSource(() => "x", () => T0).read()).toEqual([]);
+    expect(new HcCoreRefusalHealthSource(() => "x", T0).read()).toEqual([]);
   });
 });
 
@@ -108,7 +109,7 @@ describe("the notice follows the real client's refusal", () => {
     cores.push(core);
     await core.listen();
     const client = new HcClient(core.socketPath);
-    const source = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => T0);
+    const source = new HcCoreRefusalHealthSource(() => client.refusedBecause, T0);
     watches.push(await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => { return; } }));
     expect(source.coverage()).toEqual([]);  // control: a core on the pinned version shows nothing
     core.helloReply = hello({ version: "9.9.9" });
@@ -123,7 +124,7 @@ describe("the notice follows the real client's refusal", () => {
     cores.push(core);
     await core.listen();
     const client = new HcClient(core.socketPath);
-    const source = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => T0);
+    const source = new HcCoreRefusalHealthSource(() => client.refusedBecause, T0);
     const watch = await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => { return; } });
     watches.push(watch);
     await core.close();

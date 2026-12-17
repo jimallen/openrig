@@ -14,6 +14,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { HcUnsettledHealthSource, outboxHcUnsettledRows } from "../src/domain/terminal/hc-unsettled-health.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";
 import { must } from "./helpers/must.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock would see every row as long past or future.
 const T0 = Date.parse("2031-03-04T05:00:00.000Z");
@@ -33,7 +34,7 @@ describe("HcUnsettledHealthSource", () => {
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(T0 - agoMin * MIN), id);
     outbox.markIndeterminate(id, labelForTmuxSend({ ok: false, path: "hc", reason, hcPending: PENDING }));
   }
-  const source = (nowMs = T0) => new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), () => new Date(nowMs));
+  const source = (nowMs = T0) => new HcUnsettledHealthSource(outboxHcUnsettledRows(outbox), { now: () => instantOf(new Date(nowMs)) });
 
   it("is silent while every open row is younger than the bound (15 min, restated here)", () => {
     unsettled("a", 14);
@@ -118,7 +119,7 @@ describe("HcUnsettledHealthSource", () => {
     if (notice?.status !== "notice") throw new Error("expected a notice row");
     expect(notice.reason).toContain("2 message(s)");
     expect(notice.reason).toContain("1 of them (lost-1 to b@rig) were proved lost with a core restart: nothing resends them");
-    const none = new HcUnsettledHealthSource(() => [{ outboxId: "x", destination: "a@rig", since: sqliteStamp(T0 - 40 * MIN) }], () => new Date(T0)).coverage()[0];
+    const none = new HcUnsettledHealthSource(() => [{ outboxId: "x", destination: "a@rig", since: sqliteStamp(T0 - 40 * MIN) }], { now: () => instantOf(new Date(T0)) }).coverage()[0];
     if (none?.status !== "notice") throw new Error("expected a notice row");
     expect(none.reason).not.toContain("proved lost");
   });
@@ -149,12 +150,12 @@ describe("across a restart", () => {
       before.record({ messageClass: "content", outboxId: "waiting", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: "waiting", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       first.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = 'waiting'").run(sqliteStamp(T0 - 16 * MIN));
       before.markIndeterminate("waiting", labelForTmuxSend({ ok: false, path: "hc", reason: "waiting_on_person", hcPending: PENDING }));
-      expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(before), () => new Date(T0)).coverage()).toHaveLength(1);
+      expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(before), { now: () => instantOf(new Date(T0)) }).coverage()).toHaveLength(1);
       first.close();  // the daemon is gone
       const second = createDb(file);  // a new process: nothing carried over but the file
       const after = new OutboxHandler(second);
-      expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(after), () => new Date(T0)).coverage()).toHaveLength(1);
-      expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(after), () => new Date(T0 - 2 * MIN)).coverage()).toEqual([]);  // and the age is the row's, not the process's
+      expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(after), { now: () => instantOf(new Date(T0)) }).coverage()).toHaveLength(1);
+      expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(after), { now: () => instantOf(new Date(T0 - 2 * MIN)) }).coverage()).toEqual([]);  // and the age is the row's, not the process's
       second.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

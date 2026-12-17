@@ -64,6 +64,31 @@ function scanAmbientHostCalls(filePath: string, sourceText: string): string[] {
   return hits;
 }
 
+function scanRawClockCallbackParams(filePath: string, sourceText: string): string[] {
+  const sf = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);
+  const hits: string[] = [];
+  const checkNode = (nameNode: ts.PropertyName | ts.BindingName, typeNode: ts.TypeNode | undefined, startPos: number): void => {
+    if (!typeNode || !ts.isFunctionTypeNode(typeNode)) return;
+    const name = nameNode.getText(sf);
+    if (name === "now" || name === "clock") {
+      const { line } = sf.getLineAndCharacterOfPosition(startPos);
+      hits.push(`${filePath}:${String(line + 1)}:${name}: ${typeNode.getText(sf)}`);
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isParameter(node)) {
+      checkNode(node.name, node.type, node.getStart(sf));
+    } else if (ts.isPropertySignature(node)) {
+      checkNode(node.name, node.type, node.getStart(sf));
+    } else if (ts.isPropertyDeclaration(node)) {
+      checkNode(node.name, node.type, node.getStart(sf));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hits;
+}
+
 function makeMemoryPolicyFiles(): { files: HealthPolicyFiles; audits: string[]; current: () => string | undefined } {
   let live: string | undefined;
   const audits: string[] = [];
@@ -190,23 +215,33 @@ describe("workspaces-43k2.76.10 (C9): AST census & composition-root wiring acros
     expect(hits).toEqual([]);
   });
 
-  it("positive control: AST scanner catches re-added default = () => new Date() and Date.now()", () => {
-    const synthetic = "class X { constructor(clock = () => new Date()) {} f() { return Date.now(); } }";
+  it("all 11 C9 domain files use the shared Clock port with zero raw now/clock function callbacks", () => {
+    const hits = C9_DOMAIN_FILES.flatMap((rel) =>
+      scanRawClockCallbackParams(rel, readFileSync(resolve(ROOT, rel), "utf8")),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("positive control: AST scanner catches re-added default = () => new Date(), Date.now(), and raw clock callbacks", () => {
+    const synthetic = "class X { constructor(clock: () => Date = () => new Date()) {} f() { return Date.now(); } }";
     expect(scanAmbientHostCalls("synthetic.ts", synthetic)).toEqual([
       "synthetic.ts:1:new Date()",
       "synthetic.ts:1:Date.now()",
     ]);
+    expect(scanRawClockCallbackParams("synthetic.ts", synthetic)).toEqual([
+      "synthetic.ts:1:clock: () => Date",
+    ]);
   });
 
-  it("startup.ts wires systemClock into every C9 health source, service, and terminal caller (never undefined)", () => {
+  it("startup.ts wires systemClock directly into every C9 health source, service, and terminal caller", () => {
     const startupPath = resolve(ROOT, "packages/daemon/src/startup.ts");
     const startup = readFileSync(startupPath, "utf8");
     const sf = ts.createSourceFile("startup.ts", startup, ts.ScriptTarget.Latest, true);
-    const argsOf = (name: string): string[][] => {
-      const found: string[][] = [];
+    const argsOf = (name: string): ts.Expression[][] => {
+      const found: ts.Expression[][] = [];
       const visit = (node: ts.Node): void => {
         if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.getText(sf).endsWith(name)) {
-          found.push((node.arguments ?? []).map((arg) => arg.getText(sf)));
+          found.push([...(node.arguments ?? [])]);
         }
         ts.forEachChild(node, visit);
       };
@@ -228,15 +263,23 @@ describe("workspaces-43k2.76.10 (C9): AST census & composition-root wiring acros
       const calls = argsOf(name);
       expect(calls, `${name} constructed once in startup.ts`).toHaveLength(1);
       const arg = must(calls[0])[expectedIndex];
-      expect(arg, `${name} clock arg is wired from systemClock`).toContain("systemClock");
-      expect(arg, `${name} clock arg is never undefined`).not.toBe("undefined");
+      expect(arg?.getText(sf), `${name} passes systemClock directly`).toBe("systemClock");
     }
 
-    for (const name of ["LiveContextHealthSource", "HealthDiagnosisService", "composeNodeLauncher", "composeSessionReconciler"] as const) {
+    for (const [name, objArgIndex] of [
+      ["LiveContextHealthSource", 0],
+      ["HealthDiagnosisService", 0],
+      ["composeNodeLauncher", 1],
+      ["composeSessionReconciler", 1],
+    ] as const) {
       const calls = argsOf(name);
       expect(calls, `${name} called once in startup.ts`).toHaveLength(1);
-      const joined = must(calls[0]).join(", ");
-      expect(joined, `${name} wires systemClock in startup.ts`).toContain("systemClock");
+      const arg = must(calls[0])[objArgIndex];
+      expect(arg && ts.isObjectLiteralExpression(arg), `${name} receives options object`).toBe(true);
+      const clockProp = arg && ts.isObjectLiteralExpression(arg)
+        ? arg.properties.find((prop) => ts.isPropertyAssignment(prop) && prop.name.getText(sf) === "clock")
+        : undefined;
+      expect(clockProp && ts.isPropertyAssignment(clockProp) ? clockProp.initializer.getText(sf) : undefined, `${name} wires clock: systemClock directly`).toBe("systemClock");
     }
   });
 });

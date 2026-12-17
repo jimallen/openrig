@@ -14,8 +14,9 @@ import { explainLaunchUnavailable } from "../src/adapters/hc-launch-refusal.js";
 import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { HcLaunchBlockedHealthSource } from "../src/domain/terminal/hc-launch-blocked-health.js";
 import { must } from "./helpers/must.js";
+import { parseInstant, type Clock } from "../src/domain/time-values.js";
 
-const T0 = new Date("2031-03-04T05:00:00.000Z");
+const T0: Clock = { now: () => parseInstant("2031-03-04T05:00:00.000Z") };
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");
 // The core's real text for this refusal (measured on hc 0.1.15 and 0.1.16), plus a marker that stands for anything the call carried.
 const coreText = "no holder: holder build elf:aaaa differs from core build elf:bbbb s3cret-marker";
@@ -119,11 +120,11 @@ describe("a launch refused as unavailable by a core with no holder", () => {
 
 describe("HcLaunchBlockedHealthSource", () => {
   it("says nothing while no launch is blocked", () => {
-    expect(new HcLaunchBlockedHealthSource(() => null, () => T0).coverage()).toEqual([]);
+    expect(new HcLaunchBlockedHealthSource(() => null, T0).coverage()).toEqual([]);
   });
   it("shows one notice with the message, read each time so it clears with the client's state", () => {
     let why: string | null = "hc cannot launch x: no holder. Fix: run hc server restart";
-    const source = new HcLaunchBlockedHealthSource(() => why, () => T0);
+    const source = new HcLaunchBlockedHealthSource(() => why, T0);
     const rows = source.coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "hc-launch-blocked", status: "notice", partial: false, evaluatedAt: "2031-03-04T05:00:00.000Z" });

@@ -10,6 +10,7 @@ import { createDaemon } from "../src/startup.js";
 import { HumanInboxWaitingHealthSource } from "../src/domain/health/human-inbox-waiting-health.js";
 import { sqliteInboxWaitingRows } from "../src/adapters/sqlite-human-inbox-waiting-rows.js";
 import { must } from "./helpers/must.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // Nothing here can post a macOS notification: the banner path is retired, and the last test below pins that no
 // banner program is named anywhere in the daemon source.
@@ -46,7 +47,7 @@ function insert(db: Database.Database, id: string, o: { state: string; destinati
   ).run(id, o.created, o.updated ?? o.created, "dev-a@some-rig", o.destination ?? "human@kernel", o.state, "[]", o.blockedOn ?? null, "body", "summary");
 }
 
-const sourceOver = (db: Database.Database, nowMs = T0) => new HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db), () => new Date(nowMs));
+const sourceOver = (db: Database.Database, nowMs = T0) => new HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db), { now: () => instantOf(new Date(nowMs)) });
 
 describe("which rows wait on the inbox", () => {
   it("selects pending rows addressed to human@kernel and rows blocked on it, and nothing else", () => {

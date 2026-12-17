@@ -1,5 +1,6 @@
 import { judgeHcVersion } from "./hc-version.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
+import type { Clock } from "../time-values.js";
 
 /**
  * hc cutover (Jim, 2026-11-01): OpenRig accepts an hc core of the tested minor line from the oldest accepted release up, because
@@ -10,12 +11,12 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
  */
 export class HcUntestedVersionHealthSource implements HealthObservationSource {
   private readonly coreVersion: () => string | null;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   readonly name = "hc-untested-version";
   /** `coreVersion` is the version of the core the watch last connected to (HcCoreWatch's `connected` notice): null while none. */
   constructor(
     coreVersion: () => string | null,
-    clock: () => Date,
+    clock: Clock,
   ) {
     this.coreVersion = coreVersion;
     this.clock = clock;
@@ -30,7 +31,7 @@ export class HcUntestedVersionHealthSource implements HealthObservationSource {
     if (judged.verdict !== "untested") return [];
     return [{
       source: this.name,
-      evaluatedAt: this.clock().toISOString(),
+      evaluatedAt: this.clock.now(),
       status: "notice",
       partial: false,
       reason: `Untested hc version: ${judged.warning}. Seats keep running on it. `

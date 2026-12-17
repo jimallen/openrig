@@ -1,4 +1,5 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
+import type { Clock } from "../time-values.js";
 
 /**
  * hc cutover (W42, 2026-11-01): a launch refused because the hc core has no holder (its program file was replaced while it ran) used to
@@ -8,11 +9,11 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
  */
 export class HcLaunchBlockedHealthSource implements HealthObservationSource {
   private readonly blocked: () => string | null;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   readonly name = "hc-launch-blocked";
   constructor(
     blocked: () => string | null,
-    clock: () => Date,
+    clock: Clock,
   ) {
     this.blocked = blocked;
     this.clock = clock;
@@ -23,6 +24,6 @@ export class HcLaunchBlockedHealthSource implements HealthObservationSource {
   coverage(): readonly HealthSourceCoverage[] {
     const why = this.blocked();
     if (why === null) return [];
-    return [{ source: this.name, evaluatedAt: this.clock().toISOString(), status: "notice", partial: false, reason: `The last seat launch on the hc core was refused. ${why}` }];
+    return [{ source: this.name, evaluatedAt: this.clock.now(), status: "notice", partial: false, reason: `The last seat launch on the hc core was refused. ${why}` }];
   }
 }
