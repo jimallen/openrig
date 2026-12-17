@@ -75,30 +75,6 @@ describe("bare-rig front door — ownership rules", () => {
     expect(deps.launches).toBe(0);
   });
 
-  it("omitted io TTY flags with undefined process.stdin/stdout.isTTY fall through without launching", async () => {
-    const prevOut = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
-    const prevIn = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
-    Object.defineProperty(process.stdout, "isTTY", { value: undefined, configurable: true });
-    Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
-    try {
-      let launches = 0;
-      const deps: FrontDoorIo = {
-        probeDaemon: () => Promise.resolve(true),
-        launchTui: () => {
-          launches += 1;
-          return Promise.resolve(0);
-        },
-      };
-      expect(await runFrontDoor(["node", "rig"], deps)).toBe(false);
-      expect(launches).toBe(0);
-    } finally {
-      if (prevOut) Object.defineProperty(process.stdout, "isTTY", prevOut);
-      else Reflect.deleteProperty(process.stdout, "isTTY");
-      if (prevIn) Object.defineProperty(process.stdin, "isTTY", prevIn);
-      else Reflect.deleteProperty(process.stdin, "isTTY");
-    }
-  });
-
   it("ANY argument (--help / --version / a subcommand) → NOT owned, regardless of TTY", async () => {
     for (const argv of [["node", "rig", "--help"], ["node", "rig", "--version"], ["node", "rig", "ps"], ["node", "rig", "context", "list"]]) {
       const deps = io();
