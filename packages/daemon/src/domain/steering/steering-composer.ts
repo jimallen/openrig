@@ -109,14 +109,15 @@ const ENV_ROADMAP_PATH = "OPENRIG_ROADMAP_PATH";
 const ENV_DELIVERY_READY_DIR = "OPENRIG_DELIVERY_READY_DIR";
 
 export function steeringOptsFromEnv(env: NodeJS.ProcessEnv): Omit<SteeringComposerOpts, "reader"> {
-  // Use || (not ??) so an empty-string env var falls through to the next
-  // candidate. Same precedent as the UI Enhancement Pack v0 env helpers.
-  const workspaceRoot = (env[ENV_WORKSPACE] || env[ENV_LEGACY_WORKSPACE] || "").trim() || null;
+  // Preserve empty-string env var fallthrough explicitly (equivalent to ||).
+  // Same precedent as the UI Enhancement Pack v0 env helpers.
+  const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+  const workspaceRoot = nonEmpty((nonEmpty(env[ENV_WORKSPACE]) ?? nonEmpty(env[ENV_LEGACY_WORKSPACE]) ?? "").trim()) ?? null;
   return {
     workspaceRoot,
-    steeringPath: (env[ENV_STEERING_PATH] || "").trim() || null,
-    roadmapPath: (env[ENV_ROADMAP_PATH] || "").trim() || null,
-    deliveryReadyDir: (env[ENV_DELIVERY_READY_DIR] || "").trim() || null,
+    steeringPath: nonEmpty((env[ENV_STEERING_PATH] ?? "").trim()) ?? null,
+    roadmapPath: nonEmpty((env[ENV_ROADMAP_PATH] ?? "").trim()) ?? null,
+    deliveryReadyDir: nonEmpty((env[ENV_DELIVERY_READY_DIR] ?? "").trim()) ?? null,
   };
 }
 
@@ -159,10 +160,10 @@ export class SteeringComposer {
    *  decide between 200 (with possibly-empty unavailableSources) and
    *  503 (no sources at all). */
   isReady(): boolean {
-    return Boolean(
-      this.resolveSteeringPath() ||
-      this.resolveRoadmapPath() ||
-      this.resolveDeliveryReadyDir(),
+    return (
+      Boolean(this.resolveSteeringPath()) ||
+      Boolean(this.resolveRoadmapPath()) ||
+      Boolean(this.resolveDeliveryReadyDir())
     );
   }
 

@@ -83,8 +83,9 @@ function parseArgs(argv: string[]) {
   if (mode && out["only"] !== undefined) fail(`--${mode} needs the whole scan, so it does not take --only`);
   if (mode && "all-rules" in out) fail(`--${mode} judges axe's default rules, so it does not take --all-rules`, 2);
   if ("accept-new" in out && mode !== "update") fail("--accept-new only goes with --update");
+  const chromeArg = out["chrome"];
   return {
-    out: path.resolve(out["out"]), chrome: out["chrome"] || undefined, noSandbox: "no-sandbox" in out, only: out["only"] ? out["only"].split(",") : null,
+    out: path.resolve(out["out"]), chrome: chromeArg !== undefined && chromeArg.length > 0 ? chromeArg : undefined, noSandbox: "no-sandbox" in out, only: out["only"] ? out["only"].split(",") : null,
     allRules: "all-rules" in out,
     startTimeoutMs: ms("start-timeout-ms", 20_000), surfaceTimeoutMs: ms("surface-timeout-ms", 120_000), buildTimeoutMs: ms("build-timeout-ms", 600_000),
     mode, acceptNew: "accept-new" in out, baseline: out["baseline"] ? path.resolve(out["baseline"]) : DEFAULT_BASELINE,
@@ -97,7 +98,7 @@ function resolveChrome(override?: string): string {
     if (c && existsSync(c)) return c;
   }
   const found = spawnSync("bash", ["-lc", "command -v google-chrome chromium chrome 2>/dev/null | head -1"], { encoding: "utf8" }).stdout.trim().split("\n")[0];
-  return found || fail("no headless Chrome found (set --chrome or CHROME_BIN)");
+  return found !== undefined && found.length > 0 ? found : fail("no headless Chrome found (set --chrome or CHROME_BIN)");
 }
 
 /** A minimal DevTools-protocol client over Node's built-in WebSocket. */
@@ -247,7 +248,8 @@ async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: stri
     if (crashMessage(text) === null) return null;
     await ev("[...document.querySelectorAll('button')].find((b) => /show error/i.test(b.textContent || ''))?.click(); true");
     await sleep(300);
-    return crashMessage(await ev<string>("document.body.innerText")) || "(no message shown)";
+    const crashed = crashMessage(await ev<string>("document.body.innerText"));
+    return crashed !== null && crashed.length > 0 ? crashed : "(no message shown)";
   };
   try {
     await s("Page.enable"); await s("Runtime.enable");

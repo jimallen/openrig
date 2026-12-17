@@ -46,7 +46,7 @@ export function CompactStatusRow({
   const damaged = damagedColumns(row);
   const summary = row.qitemSummary ?? summarizeQitemBody(row.qitemBody);
   const fullBody = row.qitemBody?.trim() ?? "";
-  const hasDetails = Boolean(fullBody || row.qitemId || row.rawSourceRef);
+  const hasDetails = Boolean(fullBody) || Boolean(row.qitemId) || Boolean(row.rawSourceRef);
   const [isExpanded, setIsExpanded] = useState(highlighted);
 
   const toggleDetails = () => {

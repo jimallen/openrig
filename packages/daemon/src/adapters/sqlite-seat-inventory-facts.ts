@@ -268,7 +268,8 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   workspaceJson(rig: RigId): string | null {
     try {
       const row = this.db.prepare("SELECT workspace_json FROM rigs WHERE id = ?").get(rig) as { workspace_json: string | null } | undefined;
-      return row?.workspace_json ? row.workspace_json : null;
+      const workspaceJson = row?.workspace_json;
+      return workspaceJson !== null && workspaceJson !== undefined && workspaceJson.length > 0 ? workspaceJson : null;
     } catch {
       return null;
     }

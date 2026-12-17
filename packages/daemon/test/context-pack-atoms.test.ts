@@ -315,13 +315,13 @@ ${over}`);
       const yaml = withAtoms(`
   - id: x
     address: 04-ontology.md
-    ${good["taxonomy"]}
-    ${good["situations"]}
-    ${good["purpose"]}
-    ${good["runtime"]}
-    ${good["order"]}
-    ${good["priority"]}
-    ${good["probe"]}
+    ${good.taxonomy}
+    ${good.situations}
+    ${good.purpose}
+    ${good.runtime}
+    ${good.order}
+    ${good.priority}
+    ${good.probe}
 `);
       expect(() => parseManifest(yaml, "m.yaml"), `case: ${line}`).toThrow(want);
     }

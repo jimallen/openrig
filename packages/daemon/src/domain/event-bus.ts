@@ -75,8 +75,9 @@ export class EventBus {
   }
 
   /** Request delivery of committed log rows after the delivered-through watermark. */
-  notifySubscribers(_event: PersistedEvent): void {
-    void _event; // A notification requests a drain; the supplied token is not delivered directly.
+  notifySubscribers(event: PersistedEvent): void;
+  notifySubscribers(): void {
+    // A notification requests a drain; the supplied token is not delivered directly.
     if (this.log.isInTransaction?.()) {
       this.scheduleDrainAfterTransaction();
       return;

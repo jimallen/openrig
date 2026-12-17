@@ -273,17 +273,22 @@ export function resolveStubRestoreBridgePath(env: NodeJS.ProcessEnv = process.en
  *  (OPENRIG_URL, or OPENRIG_HOST:OPENRIG_PORT; no token since workspaces-06u5 D3), then
  *  the <OPENRIG_HOME>/activity-endpoint.json fallback. Returns null when neither is
  *  available — activity POSTs then no-op (the sidecar + pane still work). */
+function nonEmptyTrimmed(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function resolveStubActivityEndpoint(env: NodeJS.ProcessEnv): { baseUrl: string } | null {
-  let baseUrl = env["OPENRIG_URL"]?.trim() || null;
+  let baseUrl = nonEmptyTrimmed(env["OPENRIG_URL"]) ?? null;
   if (!baseUrl && env["OPENRIG_PORT"]) {
     // workspaces-06u5: with no OPENRIG_HOST, the daemon on this host listens on its tailnet address (none yet: no URL).
-    const rawHost = env["OPENRIG_HOST"]?.trim() || tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
+    const rawHost = nonEmptyTrimmed(env["OPENRIG_HOST"]) ?? tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
     if (rawHost) baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env["OPENRIG_PORT"].trim()}`;
   }
   if (!baseUrl) {
     // workspaces-o9o.151: the file is read under the credential rule; absent, malformed or refused gives nothing, and activity
     // POSTs no-op (the sidecar + mirror still work).
-    const home = env["OPENRIG_HOME"]?.trim() || nodePath.join(env["HOME"] ?? "", ".openrig");
+    const home = nonEmptyTrimmed(env["OPENRIG_HOME"]) ?? nodePath.join(env["HOME"] ?? "", ".openrig");
     const fallback = readActivityEndpointFallback(home);
     if (!baseUrl && fallback.baseUrl !== undefined) baseUrl = fallback.baseUrl;
   }
@@ -388,7 +393,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   // default) and EXECUTE its steps against the real IO seam. `emit compaction` fires
   // the exact shipped precompact seam (arch R3: TRIGGER, never fabricate). A broken
   // scenario script fails LOUDLY on the pane rather than silently no-opping.
-  const openrigHome = process.env["OPENRIG_HOME"]?.trim() || nodePath.join(process.env["HOME"] ?? "", ".openrig");
+  const openrigHome = nonEmptyTrimmed(process.env["OPENRIG_HOME"]) ?? nodePath.join(process.env["HOME"] ?? "", ".openrig");
   // The stub compacts its OWN authored transcript (never a foreign one discovered
   // under ~/.claude/projects) — authored below from the resolved script.
   const transcriptPath = nodePath.join(args.cwd, ".openrig", "stub", "transcript.jsonl");

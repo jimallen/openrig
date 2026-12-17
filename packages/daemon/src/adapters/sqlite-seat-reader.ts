@@ -176,8 +176,8 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
   }
 
   hasNativeIdentityOrAppliedLaunch(node: NodeId): boolean {
-    return !!(this.db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id = ? AND native_session_id_at_boot IS NOT NULL").get(node)
-      || this.db.prepare("SELECT 1 FROM applied_launch_observations a JOIN occupant_tenures t USING (generation_uuid) WHERE t.node_id = ?").get(node));
+    return Boolean(this.db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id = ? AND native_session_id_at_boot IS NOT NULL").get(node))
+      || Boolean(this.db.prepare("SELECT 1 FROM applied_launch_observations a JOIN occupant_tenures t USING (generation_uuid) WHERE t.node_id = ?").get(node));
   }
 
   agentReferenceOf(node: NodeId): string | null {

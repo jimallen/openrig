@@ -194,7 +194,7 @@ export function analyzeHeartbeat(input: {
   const items = entries
     .map((entry) => classifyQueueEntry(entry, { now, firstProofSeconds, heartbeatSeconds }))
     .filter((item): item is HeartbeatItem => item !== null)
-    .filter((item) => input.includeDone || item.executionState !== "done")
+    .filter((item) => Boolean(input.includeDone) || item.executionState !== "done")
     .sort(compareHeartbeatItems);
 
   return {
@@ -568,7 +568,8 @@ function defaultSend(session: string, text: string, json = false): Promise<{ ok:
     execFile(process.execPath, args, { timeout: 10_000 }, (error, stdout, stderr) => {
       const refusal = parseSubprocessGuidedRefusal(stdout, stderr);
       if (refusal) {
-        resolve({ ok: false, message: (stderr || stdout || error?.message || "daemon_refusal").trim(), refusal });
+        const rawMessage = stderr.length > 0 ? stderr : stdout.length > 0 ? stdout : error?.message !== undefined && error.message.length > 0 ? error.message : "daemon_refusal";
+        resolve({ ok: false, message: rawMessage.trim(), refusal });
         return;
       }
       if (error) {

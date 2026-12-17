@@ -1047,7 +1047,7 @@ export class SeatLifecycleService {
         identityChanged ? { agentRef: member.agentRef, profile: member.profile } : null, {
           type: "node.spec_fields_applied", rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
           fields: fields.filter((f) => f.changed).map((f) => f.field), envAdded, envRemoved,
-          actor: input.actor.trim(), reason: input.reason?.trim() || null, declaredIn: specPath, specSource: base.specSource, specSha256,
+          actor: input.actor.trim(), reason: input.reason !== undefined && input.reason.trim().length > 0 ? input.reason.trim() : null, declaredIn: specPath, specSource: base.specSource, specSha256,
           ...(identityChanged ? { identity: identity.filter((f) => f.changed).map((f) => ({ field: f.field, from: f.retained, to: f.spec })) } : {}),
           ...(surgeOf ? { surgeOf } : {}),
         });
@@ -1884,7 +1884,7 @@ export class SeatLifecycleService {
   private async launchFreshFrom(input: Parameters<SeatLifecycleService["launchFresh"]>[0], launchBeganAt: string): Promise<LaunchFreshResult> {
     const required = this.requireReason(input.reason);
     if (required) return required;
-    if (input.fresh !== true) {
+    if (!input.fresh) {
       return {
         ok: false,
         code: "fresh_required",
@@ -2604,7 +2604,8 @@ export class SeatLifecycleService {
   }
 
   private sessionResumeToken(sessionId: string): string | null {
-    return this.sessionRecords.resumeTokenOf(sessionId)?.trim() || null;
+    const token = this.sessionRecords.resumeTokenOf(sessionId)?.trim();
+    return token !== undefined && token.length > 0 ? token : null;
   }
 
   private readStartupContext(nodeId: NodeId, cwd: string) {

@@ -434,7 +434,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
     .description("Explain one health finding from its canonical bounded record")
     .option("--json", "Emit the canonical daemon health record as JSON")
     .action(async (findingId: string, options: { json?: boolean }) => {
-      const json = Boolean(options.json || command.opts()["json"]);
+      const json = Boolean(options.json) || Boolean(command.opts()["json"]);
       const client = await readyClient(deps, json);
       if (!client) return;
       const response = await guardedRequest(
@@ -453,7 +453,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
 
   async function diagnosisRequest(path: string, options: { json?: boolean; full?: boolean }, payload?: unknown, writeRecheck?: string) {
     const parentOpts = command.opts<{ json?: boolean; actor?: string }>();
-    const json = Boolean(options.json || parentOpts.json);
+    const json = Boolean(options.json) || Boolean(parentOpts.json);
     const client = await readyClient(deps, json);
     if (!client) return;
     const response = await guardedRequest(() => payload === undefined ? client.get(`/api/health-diagnosis${path}`) : client.post(`/api/health-diagnosis${path}`, { ...(payload as object), actor: parentOpts.actor }, { timeoutMs: transportWakingWriteBudgetMs() }), json, payload === undefined ? undefined : writeRecheck);

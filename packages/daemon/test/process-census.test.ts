@@ -51,8 +51,7 @@ describe("ProcessCensus", () => {
   it("cycleLister: at most one underlying census for the cycle, lazily — an idle cycle spawns nothing", async () => {
     const list = vi.fn(() => Promise.resolve(ROWS));
     const census = new ProcessCensus({ list, freshnessMs: 0, now: (() => { let t = 0; return () => (t += 10_000); })() });
-    const idle = census.cycleLister();
-    void idle; // never invoked — no census
+    census.cycleLister(); // never invoked — no census
     expect(list).toHaveBeenCalledTimes(0);
     const cycle = census.cycleLister();
     await cycle();

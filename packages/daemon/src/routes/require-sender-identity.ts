@@ -291,7 +291,8 @@ export const RELAY_HEADER = "x-openrig-relay";
 export function relayedActorRefusal(c: Context, selfId: string | null = getSelfHostId()): Response | null {
   const relayHost = c.req.header(RELAY_HEADER)?.trim();
   if (!relayHost) return null;
-  const verdict = relayedActorReceived({ actor: c.req.header(SENDER_IDENTITY_HEADER)?.trim() || undefined, relayHost, receiverSelfHostId: selfId });
+  const rawActor = c.req.header(SENDER_IDENTITY_HEADER)?.trim();
+  const verdict = relayedActorReceived({ actor: rawActor !== undefined && rawActor.length > 0 ? rawActor : undefined, relayHost, receiverSelfHostId: selfId });
   if (verdict.kind === "accepted") return null;
   return c.json({ error: verdict.code, message: verdict.message }, verdict.code === "relay_receiver_unresolved" ? 503 : 400);
 }

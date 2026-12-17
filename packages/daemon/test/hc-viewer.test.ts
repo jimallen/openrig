@@ -800,7 +800,7 @@ describe("the tmux adapter's viewer methods", () => {
     const { opener, viewer } = rig();
     const result = await viewer.startPipePane(mintSessionName("dev@rig"), "/tmp/out.log");
     expect(result).toMatchObject({ ok: false, code: "unsupported" });
-    expect(result.ok === false && result.message).toMatch(/terminal\.attach/);
+    expect(!result.ok && result.message).toMatch(/terminal\.attach/);
     expect(opener.asked).toEqual([]);
   });
 

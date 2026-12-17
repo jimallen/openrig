@@ -821,7 +821,7 @@ export class SqliteSessionRecords implements SessionRecords {
       const lastOrdinal = ((this.db.prepare("SELECT MAX(generation_ordinal) AS m FROM occupant_tenures WHERE node_id = ?").get(seat) as { m: number | null }).m) ?? 0;
       const nextOrdinal = safeSqliteInteger(safeSqliteInteger(lastOrdinal, "generation_ordinal") + 1, "generation_ordinal");
       const id = ulid();
-      const generationUuid = reservedGeneration || randomUUID();
+      const generationUuid = reservedGeneration !== null && reservedGeneration !== undefined && reservedGeneration.length > 0 ? reservedGeneration : randomUUID();
       this.db
         .prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind, native_session_id_at_boot) VALUES (?, ?, ?, ?, ?, ?)")
         .run(id, seat, nextOrdinal, generationUuid, kind, nativeSessionIdAtBoot ?? null);
@@ -1041,15 +1041,17 @@ export class SqliteSessionRecords implements SessionRecords {
 
   /** The resume launch armed for this row and not yet consumed by a hook, if any. */
   armedResumeLaunch(sessionId: string): string | null {
-    return (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
-      { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
+    const trimmed = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as
+      { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim();
+    return trimmed !== undefined && trimmed.length > 0 ? trimmed : null;
   }
 
   /** Arm the launch about to resume `token` in this row's Claude process (null for a fresh launch).
    *  Recorded before the launch, since the SessionStart hook can land before the launch returns. It
    *  certifies nothing: it only lets the first hook after this launch name the token it replaced. */
   recordResumeLaunch(sessionId: string, token: string | null): void {
-    this.db.prepare("UPDATE sessions SET resume_launch_token = ?, resume_launch_process = NULL WHERE id = ?").run(token?.trim() || null, sessionId);
+    const trimmed = token?.trim();
+    this.db.prepare("UPDATE sessions SET resume_launch_token = ?, resume_launch_process = NULL WHERE id = ?").run(trimmed !== undefined && trimmed.length > 0 ? trimmed : null, sessionId);
   }
 
   /** The process the launch path observed starting on `token`, right after that launch succeeded
@@ -1168,7 +1170,8 @@ export class SqliteSessionRecords implements SessionRecords {
           }
         }
       }
-      const armed = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(query.session) as { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim() || null;
+      const trimmedArmed = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(query.session) as { resume_launch_token: string | null } | undefined)?.resume_launch_token?.trim();
+      const armed = trimmedArmed !== undefined && trimmedArmed.length > 0 ? trimmedArmed : null;
       return { tenure, forkClaimsHeldToken, tokenHeldByAnotherRow, armedLaunch: armed };
     })();
   }

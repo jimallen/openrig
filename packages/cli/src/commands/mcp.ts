@@ -32,7 +32,8 @@ export function mcpCommand(depsOverride?: StatusDeps): Command {
           return;
         }
         // workspaces-06u5: this host's daemon on that port listens on its own endpoint (the tailnet address), not loopback.
-        const endpoint = ownDaemonEndpoint({ port: daemonPort, bindHost: process.env["OPENRIG_BIND_HOST"]?.trim() || undefined });
+        const envBindHost = process.env["OPENRIG_BIND_HOST"]?.trim();
+        const endpoint = ownDaemonEndpoint({ port: daemonPort, bindHost: envBindHost !== undefined && envBindHost.length > 0 ? envBindHost : undefined });
         if (endpoint.kind === "none") {
           console.error(endpoint.reason);
           process.exitCode = 1;

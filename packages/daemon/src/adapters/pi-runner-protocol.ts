@@ -180,7 +180,7 @@ export function buildPendingRunnerState(
 /** workspaces-d7l: the record a launch writes (buildPendingRunnerState) and that its runner has not yet replaced: every runner write carries
  *  `aliveAt` (OF-119) or `exited`. The runner is not reading its input yet, so nothing may be typed into the seat. */
 export function piLaunchPending(state: PiRunnerState): boolean {
-  return state.ready === false && state.exited === undefined && state.aliveAt === undefined;
+  return !state.ready && state.exited === undefined && state.aliveAt === undefined;
 }
 
 function isPiRunnerState(value: unknown): value is PiRunnerState {

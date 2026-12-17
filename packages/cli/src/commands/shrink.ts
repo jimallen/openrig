@@ -101,7 +101,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
       }
 
       if (isDaemonResponseError(res)) {
-        console.error(res.data["error"] ?? `Shrink failed (HTTP ${String(res.status)})`);
+        console.error(res.data.error ?? `Shrink failed (HTTP ${String(res.status)})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;

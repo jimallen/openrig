@@ -30,13 +30,13 @@ export class SqliteReplacementReturns implements ReplacementReturns {
       if (!existing) this.db.prepare("INSERT INTO replacement_returns(cohort_key, sender, seal, state) VALUES (?, ?, ?, 'open')").run(key, member.sender, next);
       this.db.prepare("INSERT OR IGNORE INTO replacement_return_members(message_id, cohort_key, sender, seal, verdict) VALUES (?, ?, ?, ?, ?)").run(member.id, key, member.sender, next, member.verdict);
       this.sealIfReady({ cohort_key: key, sender: member.sender, seal: next }, createAtSeal);
-    })();
+    }).immediate();
   }
 
   sweep(createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {
     this.db.transaction(() => {
       this.sealOpenCohorts(createAtSeal);
-    })();
+    }).immediate();
   }
 
   settleWithoutReturn(id: ReplacementReturnMember["id"], settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): boolean {
@@ -44,7 +44,7 @@ export class SqliteReplacementReturns implements ReplacementReturns {
       if (!settleRow()) return false;
       this.sealForMessage(id, createAtSeal);
       return true;
-    })();
+    }).immediate();
   }
 
   sealForMessage(id: string, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {

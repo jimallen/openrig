@@ -113,9 +113,9 @@ export function completed(run: GraphRun): GraphRun {
   if (run.steps.length === 0 || run.steps.some((s) => s.state !== "ran")) {
     throw new Error("EDG: a run is complete only when every step has ran");
   }
-  const { halt: _dropped, ...rest } = run;
-  void _dropped;
-  return brandRun({ ...rest, status: "complete" });
+  const rest = { ...run, status: "complete" as const };
+  Reflect.deleteProperty(rest, "halt");
+  return brandRun(rest);
 }
 
 export function withCertificate(run: GraphRun, certificate: SubstitutionCertificate): GraphRun {
@@ -144,9 +144,9 @@ export function resumedFrom(spec: GraphSpec, run: GraphRun, from: StepId, now: I
   const rerun = descendantsOf(spec, from);
   rerun.add(from);
   const steps = run.steps.map((r): StepRecord => (r.state === "ran" && !rerun.has(r.stepId)) ? r : { stepId: r.stepId, state: "pending" });
-  const { halt: _dropped, ...rest } = run;
-  void _dropped;
-  return brandRun({ ...rest, attempt: run.attempt + 1, status: "running", attemptStartedAt: now, steps });
+  const rest = { ...run, attempt: run.attempt + 1, status: "running" as const, attemptStartedAt: now, steps };
+  Reflect.deleteProperty(rest, "halt");
+  return brandRun(rest);
 }
 
 function replace(run: GraphRun, step: StepId, record: StepRecord): GraphRun {

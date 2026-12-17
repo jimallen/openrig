@@ -103,7 +103,7 @@ function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSel
     seatGuard: edgSeatGuard({ readSetting: () => new ConfigStore(join(openRigHome, "config.json")).resolveRawStrict(EDG_PRE_TOOL_USE_GUARD_KEY).raw }),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => ulid() as GraphId },
-    ...(reporter ? { reporter, reportOwner: resolveSenderSession()?.trim() || null,
+    ...(reporter ? { reporter, reportOwner: (() => { const owner = resolveSenderSession()?.trim(); return owner !== undefined && owner.length > 0 ? owner : null; })(),
       reportFailure: () => { stderr("graph: daemon report unavailable; local run was saved\n"); } } : {}),
     ...(selector ? { selector } : {}),
   });

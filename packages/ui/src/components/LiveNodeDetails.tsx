@@ -504,19 +504,15 @@ function OverviewTab({ data, activityVisual }: { data: NodeDetailData; activityV
 // spec/topology group (AgentSpec + Edges + Peers + Context usage
 // detail), then Transcript at the bottom.
 function DetailsTab({
-  rigId,
-  logicalId,
   data,
   isAgent,
 }: {
-  rigId: string;
-  logicalId: string;
   data: NodeDetailData;
   isAgent: boolean;
 }) {
   return (
     <div data-testid="live-details-section" className="space-y-4">
-      <StartupContent rigId={rigId} logicalId={logicalId} data={data} />
+      <StartupContent data={data} />
       {isAgent ? <AgentSpecSection data={data} /> : null}
       <EdgesSection data={data} />
       <PeersSection data={data} />
@@ -575,8 +571,7 @@ function InlineTerminal({ data }: { data: NodeDetailData }) {
   );
 }
 
-function StartupContent({ rigId: _rigId, logicalId: _logicalId, data }: { rigId: string; logicalId: string; data: NodeDetailData }) {
-  void _rigId; void _logicalId;
+function StartupContent({ data }: { data: NodeDetailData }) {
   return (
     <div data-testid="live-startup-section" className="space-y-4">
       <StatusSection data={data} />
@@ -779,7 +774,7 @@ export function LiveNodeDetails({ rigId, logicalId }: LiveNodeDetailsProps): JSX
             <div data-testid="live-node-tab-body" className="space-y-4">
               {activeTab === "overview" && <OverviewTab data={data} activityVisual={activityVisual} />}
               {activeTab === "details" && (
-                <DetailsTab rigId={rigId} logicalId={logicalId} data={data} isAgent={isAgent} />
+                <DetailsTab data={data} isAgent={isAgent} />
               )}
             </div>
           </>

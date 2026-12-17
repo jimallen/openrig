@@ -77,8 +77,8 @@ export function cursorOfPaint(paint: string): { x: number; y: number } | null {
   let last: RegExpMatchArray | null = null;
   for (const match of paint.matchAll(CURSOR_POSITION)) last = match;
   if (!last) return null;
-  const row = Number(last[1] || "1");
-  const column = Number(last[2] || "1");
+  const row = Number(last[1] !== undefined && last[1].length > 0 ? last[1] : "1");
+  const column = Number(last[2] !== undefined && last[2].length > 0 ? last[2] : "1");
   return { x: Math.max(0, column - 1), y: Math.max(0, row - 1) };
 }
 
@@ -399,14 +399,14 @@ export class HcViewer {
   /** tmux: `pipe-pane -t <pane> 'cat >> file'`. DECISION: not provided. The one caller was the terminal session broker (four
    *  sites), which now reads the stream itself; a file sink would hide the gaps a slow reader leaves (spike 3), and what
    *  needs every byte reads `terminal.read` or the runtime's files. */
-  startPipePane(sessionName: SessionName, outputPath: string): Promise<TmuxResult> {
-    void outputPath;
+  startPipePane(sessionName: SessionName, outputPath: string): Promise<TmuxResult>;
+  startPipePane(sessionName: SessionName): Promise<TmuxResult> {
     return Promise.resolve({ ok: false, code: "unsupported", message: `hc has no pipe-pane: watch ${sessionName} with the viewer (terminal.attach as an observer)` });
   }
 
   /** tmux: `pipe-pane -t <pane>` with no command stops the pipe. No pipe is ever started here, so stopping succeeds. */
-  stopPipePane(sessionName: SessionName): Promise<TmuxResult> {
-    void sessionName;
+  stopPipePane(sessionName: SessionName): Promise<TmuxResult>;
+  stopPipePane(): Promise<TmuxResult> {
     return Promise.resolve({ ok: true });
   }
 
@@ -433,8 +433,7 @@ export class HcViewer {
   }
 
   /** tmux: `switch-client -c <client> -t <target>`. DECISION: not provided, for the reason `listClients` gives. */
-  switchClient(client: string, target: string): Promise<TmuxResult> {
-    void client;
+  switchClient(...[, target]: [client: string, target: string]): Promise<TmuxResult> {
     return Promise.resolve({ ok: false, code: "unsupported", message: `hc has no client to retarget to ${target}; the Herdr app shows seats by label` });
   }
 }

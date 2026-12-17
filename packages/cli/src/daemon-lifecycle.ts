@@ -664,7 +664,8 @@ export function resolveBindIntent(input: {
   configHost: string;
 }): { explicit: boolean; host: string | undefined } {
   if (input.flagHost !== undefined) return { explicit: true, host: input.flagHost };
-  const envBind = input.envBindHost?.trim() || undefined;
+  const trimmedBind = input.envBindHost?.trim();
+  const envBind = trimmedBind !== undefined && trimmedBind.length > 0 ? trimmedBind : undefined;
   if (envBind) return { explicit: true, host: envBind };
   if (input.configSource === "file") return { explicit: true, host: input.configHost };
   // "env"-sourced daemon.host is the overloaded routing channel — never intent;
@@ -794,9 +795,10 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   // so the probes go where the daemon's own bind plan puts the listener (ownDaemonEndpoint), and a plan with no listener (no tailnet
   // address, D6) or a refused bind (D1, D2) refuses here, before anything is started.
   const explicitHost = opts.host;
+  const trimmedEnvBind = process.env["OPENRIG_BIND_HOST"]?.trim();
   const endpoint = (deps.ownDaemonEndpoint ?? ownDaemonEndpoint)({
     port,
-    bindHost: explicitHost ?? (process.env["OPENRIG_BIND_HOST"]?.trim() || undefined),
+    bindHost: explicitHost ?? (trimmedEnvBind !== undefined && trimmedEnvBind.length > 0 ? trimmedEnvBind : undefined),
   });
   if (endpoint.kind === "none") throw new Error(`${endpoint.reason} Nothing was started.`);
   const probeHost = endpoint.host;
@@ -866,7 +868,8 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       transcriptsPollIntervalSeconds: opts.transcriptsPollIntervalSeconds,
       skipKernelBoot: opts.skipKernelBoot,
     });
-  const transcriptsRoot = daemonEnv["OPENRIG_TRANSCRIPTS_PATH"] || daemonEnv["RIGGED_TRANSCRIPTS_PATH"] || getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER);
+  const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+  const transcriptsRoot = nonEmpty(daemonEnv["OPENRIG_TRANSCRIPTS_PATH"]) ?? nonEmpty(daemonEnv["RIGGED_TRANSCRIPTS_PATH"]) ?? getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER);
   const logFd = deps.openForAppend(LOG_FILE);
   let child: ChildProcess;
   try {
@@ -1552,8 +1555,8 @@ export async function fetchSelfHostIdentity(
 }
 
 /** Resolve this instance's persisted identity even during an outage; never read it from the target. */
-export function resolveOriginSelfHostId(deps: LifecycleDeps): Promise<string | undefined> {
-  void deps;
+export function resolveOriginSelfHostId(deps: LifecycleDeps): Promise<string | undefined>;
+export function resolveOriginSelfHostId(): Promise<string | undefined> {
   return Promise.resolve(readLocalOrigin());
 }
 

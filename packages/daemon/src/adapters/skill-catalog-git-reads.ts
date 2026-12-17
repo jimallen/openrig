@@ -32,7 +32,8 @@ export function gitDirectoriesFromRevParse(stdout: string): GitDirectoryAnswer {
 export function gitDirectoryFailure(err: unknown): GitDirectoryAnswer {
   const failure = err as { status?: unknown; stderr?: unknown; message?: unknown };
   const stderr = typeof failure.stderr === "string" ? failure.stderr.trim() : "";
-  const reason = stderr.split("\n")[0] || (typeof failure.message === "string" ? failure.message : "git failed without a diagnostic");
+  const firstLine = stderr.split("\n")[0];
+  const reason = firstLine !== undefined && firstLine.length > 0 ? firstLine : (typeof failure.message === "string" ? failure.message : "git failed without a diagnostic");
   return failure.status === 128 && /^fatal: not a git repository\b/.test(stderr)
     ? { kind: "not_repository", reason }
     : { kind: "failed", reason };

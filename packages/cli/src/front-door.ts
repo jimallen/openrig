@@ -101,7 +101,10 @@ export interface FrontDoorIo {
 }
 
 function envValue(env: NodeJS.ProcessEnv, current: string, legacy: string): string | undefined {
-  return env[current]?.trim() || env[legacy]?.trim() || undefined;
+  const currentValue = env[current]?.trim();
+  if (currentValue !== undefined && currentValue.length > 0) return currentValue;
+  const legacyValue = env[legacy]?.trim();
+  return legacyValue !== undefined && legacyValue.length > 0 ? legacyValue : undefined;
 }
 
 /**
@@ -278,8 +281,8 @@ export async function openMissionControl(io: FrontDoorIo = {}): Promise<void> {
  */
 export async function runFrontDoor(argv: readonly string[], io: FrontDoorIo = {}): Promise<boolean> {
   if (argv.length > 2) return false; // any arg → the normal CLI, unchanged
-  const stdinIsTTY = io.stdinIsTTY ?? process.stdin.isTTY === true;
-  const stdoutIsTTY = io.stdoutIsTTY ?? process.stdout.isTTY === true;
+  const stdinIsTTY = io.stdinIsTTY ?? Boolean(process.stdin.isTTY);
+  const stdoutIsTTY = io.stdoutIsTTY ?? Boolean(process.stdout.isTTY);
   if (!stdinIsTTY || !stdoutIsTTY) return false; // script involved → usage path, fast exit
 
   await openMissionControl(io);

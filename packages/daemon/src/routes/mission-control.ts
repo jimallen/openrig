@@ -322,22 +322,23 @@ export function missionControlRoutes(): Hono {
     const maybeDep = <T>(value: T): T | undefined => value;
     const audit = maybeDep(getAuditBrowse(c));
     if (!audit) return c.json({ error: "audit_browse_unavailable" }, 500);
-    const qitemId = c.req.query("qitem_id") || undefined;
-    const actionVerb = c.req.query("action_verb") || undefined;
-    const actorSession = c.req.query("actor_session") || undefined;
-    const rawSince = c.req.query("since") || undefined;
-    const rawUntil = c.req.query("until") || undefined;
+    const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+    const qitemId = nonEmpty(c.req.query("qitem_id"));
+    const actionVerb = nonEmpty(c.req.query("action_verb"));
+    const actorSession = nonEmpty(c.req.query("actor_session"));
+    const rawSince = nonEmpty(c.req.query("since"));
+    const rawUntil = nonEmpty(c.req.query("until"));
     const since = rawSince ? timeTextOf(rawSince) : undefined;
     const until = rawUntil ? timeTextOf(rawUntil) : undefined;
     const rawLimit = c.req.query("limit");
     const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
-    const beforeId = c.req.query("before_id") || undefined;
+    const beforeId = nonEmpty(c.req.query("before_id"));
     // OPR.0.4.4.19 FR-9 — scope-approval target filters (pinned
     // audit_notes_json read path).
-    const scopeTier = c.req.query("scope_tier") || undefined;
-    const scopeId = c.req.query("scope_id") || undefined;
-    const scopePath = c.req.query("scope_path") || undefined;
-    const approvalScope = c.req.query("approval_scope") || undefined;
+    const scopeTier = nonEmpty(c.req.query("scope_tier"));
+    const scopeId = nonEmpty(c.req.query("scope_id"));
+    const scopePath = nonEmpty(c.req.query("scope_path"));
+    const approvalScope = nonEmpty(c.req.query("approval_scope"));
     try {
       const result = audit.query({ qitemId, actionVerb, actorSession, since, until, limit, beforeId, scopeTier, scopeId, scopePath, approvalScope });
       return c.json(auditQueryView(result));
@@ -402,7 +403,8 @@ export function missionControlRoutes(): Hono {
         404,
       );
     }
-    const operatorSession = c.req.query("operatorSession") || undefined;
+    const rawOperatorSession = c.req.query("operatorSession");
+    const operatorSession = rawOperatorSession !== undefined && rawOperatorSession.length > 0 ? rawOperatorSession : undefined;
     try {
       const result = await getReadLayer(c).readView(viewName, { operatorSession });
       return c.json(result);

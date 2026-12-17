@@ -117,7 +117,6 @@ describe("the frame's writes", () => {
   });
   it("wrap: a stream's write (with its encoding and callback) is the text emitted in that place", () => {
     const { stream, log, frame } = rig();
-    const original = stream.write;
     const seen: unknown[][] = [];
     stream.write = (...a: unknown[]): boolean => { seen.push(a); log.push("EMIT"); return true; };
     frame.start(); frame.wrap(stream); log.length = 0;
@@ -128,7 +127,6 @@ describe("the frame's writes", () => {
     expect(log[1]).toBe("EMIT");
     expect(must(log[2]).startsWith(`RAW ${JSON.stringify(`${ESC}7${ESC}[?7l`).slice(0, -1)}`)).toBe(true);
     expect(log).toHaveLength(3);
-    void original;
   });
   it("setInput: the input row shows the text and the cursor sits where the editor's cursor is", () => {
     const { log, frame } = rig();

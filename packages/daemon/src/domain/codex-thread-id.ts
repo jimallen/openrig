@@ -298,10 +298,10 @@ export class CodexThreadIdResolver {
 // ungated class — its Parameters gain an optional slot, `ResolveRequiresIdentity` resolves to `never`,
 // `true` is no longer assignable, and `tsc --noEmit` on packages/daemon FAILS. resolveUngatedLegacy is
 // the ONLY identity-less read path. Acceptance (r1): re-open resolve() to optional identity -> tsc fails.
+type AssertTrue<T extends true> = T;
 type ResolveRequiresIdentity =
-  Parameters<CodexThreadIdResolver["resolve"]> extends [pid: number, identity: string] ? true : never;
-const _resolveRequiresIdentityPin: ResolveRequiresIdentity = true;
-void _resolveRequiresIdentityPin;
+  Parameters<CodexThreadIdResolver["resolve"]> extends [pid: number, identity: string] ? true : false;
+export type ResolveRequiresIdentityPin = AssertTrue<ResolveRequiresIdentity>;
 
 function uniqueHomes(candidateHomes: (string | undefined)[], host: Pick<HostEnvironment, "accountHomeDir">): string[] {
   const homes = candidateHomes.filter((home): home is string => Boolean(home));
@@ -364,7 +364,7 @@ export function lstartToMinTs(identity: string | undefined): number | undefined 
 }
 
 export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", files: CodexDbFiles, codexHome?: string): string[] {
-  const codexDir = codexHome || nodePath.join(homeDir, ".codex");
+  const codexDir = codexHome !== undefined && codexHome.length > 0 ? codexHome : nodePath.join(homeDir, ".codex");
   const discovered: { version: number; path: string }[] = [];
 
   try {

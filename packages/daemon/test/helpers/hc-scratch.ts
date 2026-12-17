@@ -234,7 +234,8 @@ export function hcServerUntilUp(hc: string, env: NodeJS.ProcessEnv, verb: "start
   if (r.status === 0) return;
   const said = `${spawnText(r.stderr)}${spawnText(r.stdout)}`.trim();
   const exit = r.status === null ? r.signal ?? "null" : String(r.status);
-  throw new Error(`hc ${args.join(" ")} failed (exit ${exit}, attempt ${String(attempt)}): ${said || r.error?.message || "no output"}`);
+  const detail = (said.length > 0 ? said : undefined) ?? (r.error?.message !== undefined && r.error.message.length > 0 ? r.error.message : undefined) ?? "no output";
+  throw new Error(`hc ${args.join(" ")} failed (exit ${exit}, attempt ${String(attempt)}): ${detail}`);
 }
 
 export function mkHcTestRoot(prefix: string): string {

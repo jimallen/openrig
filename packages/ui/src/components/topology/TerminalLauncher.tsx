@@ -142,7 +142,7 @@ export function resolveLauncherRigName(input: {
   const nodeName = input.nodes
     ?.find((node) => node.rigId === input.rigId && typeof node.rigName === "string" && node.rigName.trim())
     ?.rigName.trim();
-  return nodeName || RIG_NAME_UNAVAILABLE;
+  return nodeName ?? RIG_NAME_UNAVAILABLE;
 }
 
 // Boot open/provider/view from the URL — the ratified deep-link capture method

@@ -1099,7 +1099,7 @@ export function formatRemoteUpFailure(
       if (consequence) lines.push(consequence);
       if (action) lines.push(action);
       if (message) lines.push(message);
-      detailAdded = Boolean(fact || consequence || action || message);
+      detailAdded = Boolean(fact) || Boolean(consequence) || Boolean(action) || Boolean(message);
     }
   }
 

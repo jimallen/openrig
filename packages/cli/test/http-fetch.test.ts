@@ -5,7 +5,7 @@ import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { DaemonClient, DaemonConnectionError } from "../src/client.js";
 import { FETCH_HEADERS_TIMEOUT_MS, fetchForBudget, httpFetch } from "../src/http-fetch.js";
-import { FetchTimeoutError, fetchWithTimeout } from "../src/fetch-with-timeout.js";
+import { fetchWithTimeout } from "../src/fetch-with-timeout.js";
 
 const servers: http.Server[] = [];
 async function serve(handler: http.RequestListener): Promise<string> {
@@ -102,7 +102,6 @@ describe("through fetchWithTimeout and DaemonClient, for a budget that needs it"
     const aborted = fetchWithTimeout(globalThis.fetch, slow, { signal: external.signal }, { timeoutMs: 301_000, timeoutMessage: "t" });
     setTimeout(() => { external.abort(new Error("caller cancelled")); }, 100);
     await expect(aborted).rejects.toThrow("caller cancelled");
-    void FetchTimeoutError;
   });
   it("the route taken is observable: a budget past 300 s goes out on its own connection (Connection: close), a shorter one on the global fetch's keep-alive", async () => {
     const connections: (string | undefined)[] = [];

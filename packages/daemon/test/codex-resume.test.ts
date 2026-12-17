@@ -61,8 +61,8 @@ describe("CodexResumeAdapter", () => {
 
   describe("resume", () => {
     it("codex_id: sendText then sendKeys Enter", async () => {
-      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
-      const sendKeys = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -77,8 +77,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("0.5.2-07: a SPEC-pinned model threads -m onto the legacy codex resume command", async () => {
-      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -88,8 +88,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("#75: reasoning effort threads -c model_reasoning_effort onto the legacy codex resume command", async () => {
-      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -99,8 +99,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("codex_last: sendText posture-preserving codex -s workspace-write resume --last", async () => {
-      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -140,8 +140,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("shell-sensitive token is quoted in command", async () => {
-      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
       await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid; rm -rf /", "/repo");
@@ -150,8 +150,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("profile-bearing resume uses -p flag after preflight passes", async () => {
-      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const exec = vi.fn(() => Promise.resolve("[my-profile]\n"));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { exec });
 
@@ -162,8 +162,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("profile preflight failure blocks resume before sendText", async () => {
-      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const exec = vi.fn(() => { return Promise.reject(new Error("codex not found")); });
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { exec });
 
@@ -189,7 +189,7 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("sendKeys(Enter) fails after sendText -> C-c sent to clear buffer", async () => {
-      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const sendKeys = vi.fn()
         .mockResolvedValueOnce({ ok: false as const, code: "session_not_found", message: "err" })
         .mockResolvedValueOnce({ ok: true as const });
@@ -205,7 +205,7 @@ describe("CodexResumeAdapter", () => {
 
     it("sendText fails -> NO C-c attempt", async () => {
       const sendText = vi.fn(() => Promise.resolve({ ok: false as const, code: "session_not_found", message: "err" }));
-      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
       await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");

@@ -23,7 +23,12 @@ export interface ForkImageNames {
 }
 
 export function chooseForkImageNames(member: string, name: string | undefined, version: string | undefined): ForkImageNames {
-  return { name: (name && name.trim()) || `fork-${member}`, version: (version && version.trim()) || "1" };
+  const trimmedName = name?.trim();
+  const trimmedVersion = version?.trim();
+  return {
+    name: trimmedName !== undefined && trimmedName.length > 0 ? trimmedName : `fork-${member}`,
+    version: trimmedVersion !== undefined && trimmedVersion.length > 0 ? trimmedVersion : "1",
+  };
 }
 
 export type ForkConvergenceOutcome = { ok: true } | { ok: false; code: string };

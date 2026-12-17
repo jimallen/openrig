@@ -310,7 +310,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
           ...seat.obligations.held.map((h) => h.qitemId),
         ].filter((v, i, a) => a.indexOf(v) === i);
 
-        if (seat.parked === false) {
+        if (!seat.parked) {
           // The episode ends when the seat reads not-parked: close every open
           // reserve key on the seat's rows, durably, on this pass (bounded —
           // one close note per open key, never a write per clean scan).
@@ -326,7 +326,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
         // Whole diagnosis inherited: open items PLUS unhealthy HELD rows.
         const ids = [
           ...seat.obligations.items.map((r) => r.qitemId),
-          ...seat.obligations.held.filter((h) => h.healthy === false).map((h) => h.qitemId),
+          ...seat.obligations.held.filter((h) => !h.healthy).map((h) => h.qitemId),
         ]
           .filter((v, i, a) => a.indexOf(v) === i)
           .sort();

@@ -24,7 +24,7 @@ export function prepareWatchdogRegistration(input: {
   const specThresholdBytes = typeof input.context["threshold_bytes"] === "number" ? input.context["threshold_bytes"] : null;
   const specRequiresJobId = typeof input.context["requires"] === "string" ? input.context["requires"] : null;
   let watchedFilePath = input.watchedFilePath ?? specWatchedFile;
-  if (!watchedFilePath) watchedFilePath = sources.transcriptOfCurrent(input.targetSession);
+  if (watchedFilePath === null || watchedFilePath.length === 0) watchedFilePath = sources.transcriptOfCurrent(input.targetSession);
   try {
     if (!watchedFilePath || !sources.isRegularFile(watchedFilePath)) throw new Error("not a file");
   } catch {

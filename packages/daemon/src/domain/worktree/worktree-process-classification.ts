@@ -183,7 +183,7 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
     if (!node || node.pid !== curPid) {
       return { kind: "unclassified", reason: `ancestry unreadable at pid ${String(curPid)}` };
     }
-    if (leafCommand === null) leafCommand = node.command;
+    leafCommand ??= node.command;
 
     if (node.uid === input.currentUid && !KNOWN_NON_SEAT_SYSTEM_COMMANDS.has(node.command)) {
       return { kind: "unclassified", reason: `same-uid ancestor ${String(node.pid)} (${node.command}) is not a known non-seat system daemon` };

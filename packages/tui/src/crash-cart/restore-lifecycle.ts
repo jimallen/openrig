@@ -68,7 +68,7 @@ export function buildRestoreLifecycleVM(frame: RestoreFrame): RestoreLifecycleVM
     remediationSafe: false,
   }));
   const notAttemptedRows: TriageRow[] = frame.rollup.sequence
-    .filter((r) => r.outcome === "not_attempted" && (r.remediation || r.reason))
+    .filter((r) => r.outcome === "not_attempted" && (Boolean(r.remediation) || Boolean(r.reason)))
     .map((r) => ({
       seat: rigLabel(r),
       check: "snapshot",

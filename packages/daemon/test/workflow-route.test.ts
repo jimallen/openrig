@@ -28,7 +28,6 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { WorkflowProjectorError } from "../src/domain/workflow/workflow-projector.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -257,7 +256,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
   });
 
   it("(6) routing_table_changed emits with the ADDITIVE re-route detail", async () => {
-    const { instanceId, entryPacket } = await instantiate();
+    const { instanceId } = await instantiate();
     const seen: Record<string, unknown>[] = [];
     bus.subscribe((e) => {
       if (e.type === "workflow.routing_table_changed") seen.push(Object.fromEntries(Object.entries(e)));
@@ -271,7 +270,6 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
       from: "producer@rig",
       to: "producer2@rig",
     });
-    void entryPacket;
   });
 
   it("rejection matrix: completed instance → instance_not_active; empty-frontier handled; HTTP mapping 409/400", async () => {
@@ -477,7 +475,6 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
       body: JSON.stringify({ toSession: "x@rig", actorSession: "orch@rig" }),
     });
     expect(res.status).toBe(404);
-    void WorkflowProjectorError;
   });
 
   // OPR.0.5.1 slice-51-06 D2 bounded correction (terminal NOT-CLEAR regression). RED before the

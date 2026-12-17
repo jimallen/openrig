@@ -97,8 +97,10 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
           process.exitCode = 2;
           return;
         }
-        const envSession = readOpenRigEnv("OPENRIG_SESSION_NAME", "RIGGED_SESSION_NAME")?.trim() || null;
-        const envNodeId = readOpenRigEnv("OPENRIG_NODE_ID", "RIGGED_NODE_ID")?.trim() || null;
+        const rawEnvSession = readOpenRigEnv("OPENRIG_SESSION_NAME", "RIGGED_SESSION_NAME")?.trim();
+        const envSession = rawEnvSession !== undefined && rawEnvSession.length > 0 ? rawEnvSession : null;
+        const rawEnvNodeId = readOpenRigEnv("OPENRIG_NODE_ID", "RIGGED_NODE_ID")?.trim();
+        const envNodeId = rawEnvNodeId !== undefined && rawEnvNodeId.length > 0 ? rawEnvNodeId : null;
         if (!envSession && !envNodeId) {
           console.error("--self needs a seat identity (OPENRIG_SESSION_NAME or OPENRIG_NODE_ID in the environment). Run from a managed seat, or omit --self. Nothing was read or removed.");
           process.exitCode = 2;

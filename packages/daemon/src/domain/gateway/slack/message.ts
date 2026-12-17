@@ -95,6 +95,13 @@ export function attributionFromSession(sourceSession: string | null | undefined)
 
 const SLACK_ALT_TEXT_CAP = 2000; // Slack image alt_text hard limit.
 
+/** Base-parity String(v || fallback) coercion without triggering prefer-nullish-coalescing or no-base-to-string. */
+function nonEmptyOrFallback(v: unknown, fallback: string): string {
+  if (!v) return fallback;
+  const raw: unknown = v;
+  return String(raw);
+}
+
 /** M1 A5b — turn media refs into Block Kit `image` blocks. Item-7 hygiene: a secret-bearing
  *  image_url (e.g. a webhook URL smuggled as an image) is REFUSED, never forwarded. Alt text is
  *  redacted and validated without clipping. Returns only the well-formed, secret-free image blocks. */
@@ -102,16 +109,14 @@ export function buildImageBlocks(mediaRefs: readonly SlackMediaRef[] | undefined
   if (!mediaRefs?.length) return [];
   const blocks: unknown[] = [];
   for (const m of mediaRefs) {
-    const rawUrl: unknown = m.imageUrl || "";
-    const url = String(rawUrl);
+    const url = nonEmptyOrFallback(m.imageUrl, "");
     // Only forward a clean https URL that carries no secret (defense-in-depth, item 7).
     if (!isSafeHttpsUrl(url)) continue;
-    const rawAlt: unknown = m.altText || "attachment";
     blocks.push({
       type: "image",
       image_url: url,
       // R2 B1: alt text is row-carried → the same inert pipeline (redact + neutralize).
-      alt_text: bounded(inert(String(rawAlt)), SLACK_ALT_TEXT_CAP, "image description"),
+      alt_text: bounded(inert(nonEmptyOrFallback(m.altText, "attachment")), SLACK_ALT_TEXT_CAP, "image description"),
     });
   }
   return blocks;
@@ -354,8 +359,7 @@ export function buildGateContextLine(tags: readonly string[], instanceOnly = fal
 /** Pure, deterministic rendering. Queue metadata stays in the durable request;
  * the human sees one subject, complete body and one sender attribution. */
 export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): SlackMessagePayload {
-  const rawSummary: unknown = q.summary || "(no summary)";
-  const summary = inert(String(rawSummary));
+  const summary = inert(nonEmptyOrFallback(q.summary, "(no summary)"));
   // #1013 — a gate parked on a human renders from the structured fields: the headline IS
   // the ask (gate.summary) and the evidenceRef rides the evidence link/media path. When
   // that path won't carry it (a local path, not an https ref), the body falls to a single
@@ -376,15 +380,14 @@ export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): S
   // without it the human cannot find the referenced document.
   const gateEvidenceCarried = Boolean(opts.evidenceLink)
     || (opts.mediaRefs ?? []).some((m) => m.imageUrl === gateEvidence);
-  const rawBody: unknown = q.body || "";
   const body = humanGate
     ? (!gateEvidence || gateEvidenceCarried
       ? ""
       : bounded(`Evidence: ${inert(gateEvidence)}`, SLACK_SECTION_CAP, "body"))
-    : bounded(inert(String(rawBody)), SLACK_SECTION_CAP, "body");
+    : bounded(inert(nonEmptyOrFallback(q.body, "")), SLACK_SECTION_CAP, "body");
   const mention = opts.mentionUserId ? `<@${opts.mentionUserId}> :rotating_light: ` : "";
   const headline = bounded(`${mention}*${summary}*`, SLACK_SECTION_CAP, "subject");
-  const attr = bounded(`from ${inert(opts.attribution?.session || opts.sourceLabel)}`, 2000, "sender");
+  const attr = bounded(`from ${inert(nonEmptyOrFallback(opts.attribution?.session, opts.sourceLabel))}`, 2000, "sender");
   const imageBlocks = buildImageBlocks(opts.mediaRefs);
   const attachmentText = imageBlocks.map((b) => `Image: ${(b as { alt_text: string }).alt_text}`).join("\n");
   const evidence = buildEvidenceLink(opts.evidenceLink);

@@ -714,7 +714,7 @@ describe("Restore check routes", () => {
     expect(check.evidence).toContain(supportPath);
     expect(body.hostInfra.status).toBe("declared");
     expect(body.repairPacket.some((step: { command: string; safe: boolean; blocking: boolean }) => (
-      step.command.includes(supportPath) && step.safe === false && step.blocking === false
+      step.command.includes(supportPath) && !step.safe && !step.blocking
     ))).toBe(true);
   });
 

@@ -70,9 +70,13 @@ export type BindPlanResult = { ok: true; plan: BindPlan } | { ok: false; reason:
 export const WAITING_FOR_TAILNET_REASON: typeof NO_TAILNET_ADDRESS_REASON = NO_TAILNET_ADDRESS_REASON;
 
 export function resolveBindPlan(input: BindPlanInput): BindPlanResult {
-  const bindHost = input.bindHostEnv?.trim() || undefined;
-  const routingHost = input.routingHostEnv?.trim() || undefined;
-  const testListener = input.testListenerEnv?.trim() || undefined;
+  const nonEmptyTrimmed = (v: string | undefined): string | undefined => {
+    const trimmed = v?.trim();
+    return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+  };
+  const bindHost = nonEmptyTrimmed(input.bindHostEnv);
+  const routingHost = nonEmptyTrimmed(input.routingHostEnv);
+  const testListener = nonEmptyTrimmed(input.testListenerEnv);
   const tailscaleDetected = input.tailscaleIp !== null;
   if (testListener !== undefined) {
     if (testListener !== TEST_LISTENER_LOOPBACK) {

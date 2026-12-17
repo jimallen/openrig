@@ -543,7 +543,7 @@ export class SeatActivityService {
     const entry = seat.promotion.get(evidence.rung) ?? { agreements: 0, firstAgreementAtMs: null };
     if (authority.activity === evidence.activity) {
       entry.agreements += 1;
-      if (entry.firstAgreementAtMs === null) entry.firstAgreementAtMs = this.now().getTime();
+      entry.firstAgreementAtMs ??= this.now().getTime();
       const spanMs = this.now().getTime() - entry.firstAgreementAtMs;
       if (entry.agreements >= RUNG_PROMOTION_AGREEMENT_COUNT && spanMs >= RUNG_PROMOTION_MIN_WINDOW_MS) {
         seat.trust.set(evidence.rung, "authoritative");

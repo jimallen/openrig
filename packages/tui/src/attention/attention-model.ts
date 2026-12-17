@@ -27,7 +27,8 @@ export function composeHumanUpdates(attention: AttentionRead | null, updates: De
     const projects = [...new Set((q.tags ?? []).filter(t => t.startsWith("project:")).map(t => t.slice(8)))];
     const damaged = damagedColumns(q);
     const [onlyProject] = projects;
-    const item: AttentionItem = { id: `human-update:${q.qitemId}`, kind: "update", summary: `${damaged.length > 0 ? `[${damagedPhrase(q)}] ` : ""}${q.summary || q.body.trim().split(/\r?\n/).find(Boolean) || "Delivered update"}`,
+    const summaryText = (q.summary !== null && q.summary.length > 0 ? q.summary : undefined) ?? q.body.trim().split(/\r?\n/).find(Boolean) ?? "Delivered update";
+    const item: AttentionItem = { id: `human-update:${q.qitemId}`, kind: "update", summary: `${damaged.length > 0 ? `[${damagedPhrase(q)}] ` : ""}${summaryText}`,
       recipient: q.destinationSession, urgency: "update", unblocks: null, at: q.deliveredAt,
       scope: onlyProject !== undefined && projects.length === 1 ? `project ${onlyProject} (queue tag)` : damaged.length > 0 ? `project unknown (saved ${damaged.join(", ")} unreadable)` : "instance · project unknown", project: null,
       source: `/api/queue/${encodeURIComponent(q.qitemId)}` };

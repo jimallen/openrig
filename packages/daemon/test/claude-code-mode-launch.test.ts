@@ -403,7 +403,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
     expect(error).toHaveBeenCalledWith(expect.stringContaining("state unreadable"));
     error.mockRestore();
     expect(must(tmux.sendText.mock.calls[0])[1]).toContain(CM);
-    expect(result.ok === true || result.code !== "resume_failed").toBe(true);
+    expect(result.ok || result.code !== "resume_failed").toBe(true);
   });
 
   it("restore: the pre-answer's warnings reach the restore result (a kept answer is visible, not only logged)", async () => {

@@ -225,10 +225,8 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const pane = explorerPane(screen.lines);
     const folder = must(pane.find((l) => l.includes("vault/")), "vault folder");
     const child = must(pane.find((l) => l.includes("vault-specialist")), "vault-specialist child");
-    const indentOf = (l: string) => (/^\s*(?:┃ )*/.exec(l)?.[0] ?? "").length + ((/┣━|┗━/.exec(l))?.index ?? 0);
     const branchCol = (l: string) => l.search(/┣━|┗━/);
     expect(branchCol(child)).toBeGreaterThan(branchCol(folder)); // child branch sits deeper
-    void indentOf;
     // PIN-1 untouched: the child's action is still the spec drill from the row model
     const rows = computeExplorerRows(s.get(), nsSnap);
     const childRow = must(rows.find((r) => r.key === "spec:agent:vault-specialist"), "childRow");

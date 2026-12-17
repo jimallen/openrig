@@ -646,6 +646,19 @@ export class PodRigInstantiator {
     };
   }
 
+  /** Read-only view of the instantiator's runtime/preflight ports needed by bootstrap and preflight routes (workspaces-oi4t.23.92). */
+  runtimePorts(): {
+    readonly fsOps: GuardedRigSpecFsOps;
+    readonly tmuxAdapter?: SeatTerminal;
+    readonly probeSeatRuntime?: import("./rigspec-preflight.js").SeatRuntimeProbe | undefined;
+  } {
+    return {
+      fsOps: this.deps.fsOps,
+      ...(this.deps.tmuxAdapter !== undefined ? { tmuxAdapter: this.deps.tmuxAdapter } : {}),
+      ...(this.deps.probeSeatRuntime !== undefined ? { probeSeatRuntime: this.deps.probeSeatRuntime } : {}),
+    };
+  }
+
   private systemWorldResolutionContext(): { systemSkills?: string[]; systemWorldError?: string } {
     const resolution = this.deps.systemWorldResolver?.();
     if (!resolution) return {};
@@ -2674,10 +2687,11 @@ export class PodRigInstantiator {
     config: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
     member: { remoteControl?: boolean | undefined; chrome?: boolean | undefined; askInModal?: boolean | undefined; codeMode?: boolean | undefined },
   ): { ok: true; warning: string | null } | { ok: false; error: string } {
-    const authoredEffort = config.effort || null;
+    const authoredEffort = config.effort !== undefined && config.effort.length > 0 ? config.effort : null;
     const before = this.deps.seatEffortReads.savedEffortOf(nodeId);
+    const trimmedEffort = config.effort?.trim();
     const clears = before?.choice ? effortPrecedence.specRefreshChoice({
-      choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
+      choice: before.choice, authoredBefore: before.authored, authoredAfter: trimmedEffort !== undefined && trimmedEffort.length > 0 ? trimmedEffort : null,
     }) === "clear" : false;
     let written: ReturnType<SeatWriter["recordSpecLaunchConfig"]>;
     try {

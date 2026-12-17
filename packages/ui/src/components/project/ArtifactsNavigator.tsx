@@ -281,8 +281,9 @@ export function ArtifactsNavigator({ scopePath, scopeLabel, remoteGated }: { sco
       <EmptyState
         label="FILES UNAVAILABLE"
         description={
-          rootsQuery.data?.hint ||
-          "No allowlist files root is configured, so the artifact navigator can't list files. Configure a workspace files root to browse artifacts."
+          rootsQuery.data?.hint !== undefined && rootsQuery.data.hint.length > 0
+            ? rootsQuery.data.hint
+            : "No allowlist files root is configured, so the artifact navigator can't list files. Configure a workspace files root to browse artifacts."
         }
         variant="card"
         testId="artifacts-navigator-unavailable"

@@ -116,7 +116,7 @@ export class SqliteChatMessages implements ChatMessages {
 
     params.push(limit);
     // With a starting point, page forward from it; without one, keep the newest rows.
-    const forward = Boolean(after || since);
+    const forward = Boolean(after) || Boolean(since);
     const sql = `SELECT * FROM chat_messages WHERE ${conditions.join(" AND ")} ORDER BY id ${forward ? "ASC" : "DESC"} LIMIT ?`;
     const rows = this.db.prepare(sql).all(...params) as ChatMessageRow[];
     if (!forward) rows.reverse();

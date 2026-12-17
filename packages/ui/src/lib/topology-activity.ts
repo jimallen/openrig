@@ -412,7 +412,7 @@ export function applyHotPotatoEdges(
 }
 
 function decorateHotPotatoEdge(edge: Edge, packet: HotPotatoPacket | null, reducedMotion: boolean): Edge {
-  const crossRig = packet?.crossRig || (edge.style as { strokeDasharray?: string } | undefined)?.strokeDasharray === HYBRID_CROSS_RIG_STROKE_DASH;
+  const crossRig = Boolean(packet?.crossRig) || (edge.style as { strokeDasharray?: string } | undefined)?.strokeDasharray === HYBRID_CROSS_RIG_STROKE_DASH;
   const data = {
     ...(edge.data ?? {}),
     hotPotatoPacket: packet,

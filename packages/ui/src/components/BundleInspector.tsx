@@ -123,7 +123,7 @@ export function BundleInspector(): JSX.Element {
                     )}
                   </div>
                 )}
-                {(result.manifest.provenance.daemonVersion || result.manifest.provenance.cliVersion) && (
+                {(Boolean(result.manifest.provenance.daemonVersion) || Boolean(result.manifest.provenance.cliVersion)) && (
                   <div className="text-label-sm font-mono" data-testid="provenance-versions">
                     <span className="text-foreground-muted-on-dark">Built with: </span>
                     {result.manifest.provenance.daemonVersion && <>daemon {result.manifest.provenance.daemonVersion}</>}

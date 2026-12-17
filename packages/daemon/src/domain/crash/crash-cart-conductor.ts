@@ -346,7 +346,9 @@ export function attentionRowsFromNodes(rigId: RigId, nodes: RestoreNodeLite[]): 
         // carries its text in `error`, and calling it a live prompt would send the operator to the wrong fix.
         need: n.attentionEvidence
           ? `live runtime prompt — ${n.attentionEvidence}`
-          : n.error || "live runtime prompt (resume selection / auth) — needs operator",
+          : n.error !== null && n.error !== undefined && n.error.length > 0
+            ? n.error
+            : "live runtime prompt (resume selection / auth) — needs operator",
       });
     } else if (n.status === "awaiting-decision") {
       // BLOCKER 3 — preserve the shipped orchestrator's EXACT error/remediation (it carries the concrete
@@ -355,7 +357,9 @@ export function attentionRowsFromNodes(rigId: RigId, nodes: RestoreNodeLite[]): 
       rows.push({
         rigId,
         seat: n.logicalId,
-        need: n.error ? n.error : "original session not resumable and no --fresh — choose fresh-prime or skip",
+        need: n.error !== null && n.error !== undefined && n.error.length > 0
+          ? n.error
+          : "original session not resumable and no --fresh — choose fresh-prime or skip",
       });
     } else if (n.status === "failed") {
       rows.push({ rigId, seat: n.logicalId, need: n.error ? `restore failed: ${n.error}` : "restore failed" });

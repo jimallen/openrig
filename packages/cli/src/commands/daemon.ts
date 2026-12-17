@@ -297,7 +297,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             getDaemonStatus: () => getDaemonStatus(getDeps()),
             openrigHome: OPENRIG_DIR,
           });
-        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? loadedJob.options.host : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
+        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? loadedJob.options.host : effectiveHost, portExplicit: Boolean(job) || Boolean(loadedJob) || Boolean(opts.port) });
         if (preflightResult.healthRefusal && printHumanHealthRefusal({ healthRefusal: preflightResult.healthRefusal })) {
           return;
         }
@@ -325,7 +325,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
               ...(opts.kernel === false ? { skipKernelBoot: true } : {}),
             },
             superviseChild: opts.supervised ? (child) => { supervised.completion = observeDaemonChild(child); } : undefined,
-            portExplicit: Boolean(job || loadedJob || opts.port),
+            portExplicit: Boolean(job) || Boolean(loadedJob) || Boolean(opts.port),
             host: hostForDaemon,
             db: job?.options.db ?? opts.db ?? config.db.path,
             transcriptsEnabled: config.transcripts.enabled,

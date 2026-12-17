@@ -113,7 +113,8 @@ export class CodexResumeAdapter implements CodexSeatResume {
           })
         );
       });
-      const probeResult = await verifyCodexProfileLoads(codexConfigProfile, execFn, undefined, this.options.codexHome ?? (process.env["CODEX_HOME"] || "~/.codex"));
+      const envCodexHome = process.env["CODEX_HOME"];
+      const probeResult = await verifyCodexProfileLoads(codexConfigProfile, execFn, undefined, this.options.codexHome ?? (envCodexHome !== undefined && envCodexHome.length > 0 ? envCodexHome : "~/.codex"));
       if (!probeResult.ok) {
         return {
           ok: false,
@@ -152,7 +153,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
       kernelAuthority,
       teamPermissionDefault,
       nonInterruptive,
-      codexProfile: codexConfigProfile?.trim() || null,
+      codexProfile: codexConfigProfile !== null && codexConfigProfile !== undefined && codexConfigProfile.trim().length > 0 ? codexConfigProfile.trim() : null,
     });
     const workspaceArg = permissionPosture.codexWorkspaceRootsGrant
       ? codexTeamWorkspaceArg(this.options.prepareTeamWorkspace, tmuxSessionName)

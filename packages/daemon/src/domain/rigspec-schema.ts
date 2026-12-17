@@ -805,7 +805,7 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
   errors.push(...validatePiRetainedMemberFields(member, prefix));
   if (member["chrome"] !== undefined) {
     if (typeof member["chrome"] !== "boolean") errors.push(`${prefix}.chrome: must be a boolean (true or false)`);
-    else if (member["chrome"] === true && member["runtime"] !== "claude-code") errors.push(`${prefix}.chrome: only valid when runtime is "claude-code"`);
+    else if (member["chrome"] && member["runtime"] !== "claude-code") errors.push(`${prefix}.chrome: only valid when runtime is "claude-code"`);
   }
   // Claude Code Remote Control: `remote_control: true` makes every claude launch of this seat carry
   // `--remote-control <session name>`. A non-boolean is an error (never silently dropped: the operator
@@ -814,7 +814,7 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
   if (member["remote_control"] !== undefined) {
     if (typeof member["remote_control"] !== "boolean") {
       errors.push(`${prefix}.remote_control: must be a boolean (true or false)`);
-    } else if (member["remote_control"] === true && member["runtime"] !== "claude-code") {
+    } else if (member["remote_control"] && member["runtime"] !== "claude-code") {
       errors.push(`${prefix}.remote_control: only valid when runtime is "claude-code"`);
     }
   }
@@ -825,7 +825,7 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
   if (member["ask_in_modal"] !== undefined) {
     if (typeof member["ask_in_modal"] !== "boolean") {
       errors.push(`${prefix}.ask_in_modal: must be a boolean (true or false)`);
-    } else if (member["ask_in_modal"] === true && member["runtime"] !== "claude-code") {
+    } else if (member["ask_in_modal"] && member["runtime"] !== "claude-code") {
       errors.push(`${prefix}.ask_in_modal: only valid when runtime is "claude-code"`);
     }
   }
@@ -836,11 +836,11 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
   if (member["code_mode"] !== undefined) {
     if (typeof member["code_mode"] !== "boolean") {
       errors.push(`${prefix}.code_mode: must be a boolean (true or false)`);
-    } else if (member["code_mode"] === true && !supportsCodeMode(typeof member["runtime"] === "string" ? member["runtime"] : undefined)) {
+    } else if (member["code_mode"] && !supportsCodeMode(typeof member["runtime"] === "string" ? member["runtime"] : undefined)) {
       errors.push(`${prefix}.code_mode: only valid when runtime is one of ${CODE_MODE_SUPPORTED_RUNTIMES.map((r) => `"${r}"`).join(", ")}`);
-    } else if (member["code_mode"] === true && member["runtime"] === "claude-code" && member["remote_control"] === true) {
+    } else if (member["code_mode"] && member["runtime"] === "claude-code" && member["remote_control"] === true) {
       errors.push(`${prefix}.code_mode: cannot be combined with remote_control: true (Claude Code turns Code Mode off under Remote Control)`);
-    } else if (member["code_mode"] === true && member["runtime"] === "claude-code" && member["claude_config_dir"] === undefined) {
+    } else if (member["code_mode"] && member["runtime"] === "claude-code" && member["claude_config_dir"] === undefined) {
       // verify-sec2's review of o9o.123: the launch records Code Mode's one-time answer only in the seat's own Claude home, never the
       // daemon's default or selected one, so a seat without its own home would stop at the picker.
       errors.push(`${prefix}.code_mode: requires the member's own claude_config_dir (OpenRig records Code Mode's one-time answer only in a seat's own Claude home)`);

@@ -175,9 +175,13 @@ function runtimeShort(runtime: string): string {
   return runtime.slice(0, 2) || "—";
 }
 
+function nonEmpty(value: string | null | undefined): string | undefined {
+  return value !== null && value !== undefined && value.length > 0 ? value : undefined;
+}
+
 /** Tables optimize for glance width; details retain the canonical model id. */
 function tableModel(model: string | null | undefined): string {
-  return model?.replace(/^claude-/i, "") || "—";
+  return nonEmpty(model?.replace(/^claude-/i, "")) ?? "—";
 }
 
 function contextCompact(value: number | null, narrow: boolean): string {
@@ -272,7 +276,7 @@ function queueFacts(snap: FleetSnapshot, session: string | null | undefined): { 
   const work = damaged && !slice ? "unknown" : slice?.match(/^OPR(?:\.\d+){3}\.(\d+)$/)?.[1]
     ? `S${slice.slice(slice.lastIndexOf(".") + 1)}`
     : slice ?? "—";
-  const summary = primary.row.summary?.trim() || primary.row.body.split("\n").find((line) => line.trim())?.trim() || primary.row.qitemId;
+  const summary = nonEmpty(primary.row.summary?.trim()) ?? primary.row.body.split("\n").find((line) => line.trim())?.trim() ?? primary.row.qitemId;
   const now = `${damaged ? `${damaged} · ` : ""}${primary.role === "working" ? summary : `${primary.role} · ${summary}`}`;
   return { count: rows.length, work, now };
 }
@@ -333,7 +337,7 @@ function rowsForAgent(session: string, sources: FleetSnapshot["attention"][]): F
 function workRows(rows: FleetSnapshot["attention"], width: number, incomplete = false): ContentLine[] {
   if (rows.length === 0) return [fieldLine({ label: "rows", value: incomplete ? "not in sample; work unknown" : "none in the served bounded lists" })];
   return rows.flatMap((row) => {
-    const summary = row.summary?.trim() || row.body.split("\n").find((line) => line.trim())?.trim() || "no summary served";
+    const summary = nonEmpty(row.summary?.trim()) ?? row.body.split("\n").find((line) => line.trim())?.trim() ?? "no summary served";
     const damaged = damagedPhrase(row);
     return [
       ...wrapDetailValue("qitem", `${row.qitemId} · ${row.state}`, width),
@@ -482,7 +486,7 @@ function agentDetailLines(
       },
       { title: `UP NEXT · ${String(pending)}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
       // workspaces-0xml (verify-screen3): the count follows the rows: a hold is one thing to answer, as a blocked launch is
-      { title: `NEEDS YOU · ${String(needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? agent.activity?.needsInput?.count || 1 : 0))}`, lines: needsRows },
+      { title: `NEEDS YOU · ${String(needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? ((agent.activity?.needsInput?.count ?? 0) > 0 ? agent.activity?.needsInput?.count ?? 1 : 1) : 0))}`, lines: needsRows },
       ...(recentRows.length ? [{ title: "RECENTLY FINISHED · bounded window", lines: workRows(recentRows, contentWidth) }] : []),
       {
         title: "SEAT",
@@ -546,10 +550,10 @@ function queueRows(snap: FleetSnapshot): FleetSnapshot["attention"] {
 
 function recentWorkText(snap: FleetSnapshot, row: RecentTransitionSnap): string {
   const qitem = queueRows(snap).find((candidate) => candidate.qitemId === row.qitemId);
-  const work = qitem?.summary?.trim() || qitem?.body.split("\n").find((line) => line.trim())?.trim();
+  const work = nonEmpty(qitem?.summary?.trim()) ?? qitem?.body.split("\n").find((line) => line.trim())?.trim();
   // The recent row carries its own marker (the item may be older than any queue lane the snapshot holds), so either one marks it.
   const damaged = damagedPhrase(qitem) || damagedPhrase(row);
-  return `${damaged ? `${damaged} · ` : ""}${row.summary?.trim() || work || "no work served"}`;
+  return `${damaged ? `${damaged} · ` : ""}${nonEmpty(row.summary?.trim()) ?? nonEmpty(work) ?? "no work served"}`;
 }
 
 function agentDrillForSession(snap: FleetSnapshot, session: string): Action | undefined {
@@ -950,8 +954,6 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     return [...(state.project ? wrapDetailLines([{ text: `Project ${state.project.id} · ${state.project.root}` }], contentWidth) : []), ...fileLines(read, state.file, contentWidth)];
   }
   if (state.externalUrl) return externalLines(state.externalUrl, contentWidth);
-  const contentWidthForGraph = contentWidth;
-  void contentWidthForGraph;
   const lines: ContentLine[] = [];
   if (state.timeZoneHelp) return timeZoneLines(state, contentWidth);
   if (state.recentOpen) return recentDetailLines(state.recentOpen, state.timeZone, snap, contentWidth);
@@ -1382,8 +1384,8 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     const spec = selected?.type === "drill" && selected.resource === "spec" ? findSpec(snap, selected.name, selected.specKind) : null;
     if (spec) {
       lines.push({ text: `${spec.name} · ${spec.kind} · ${sourceProvenance(spec)}` });
-      lines.push({ text: "" }, { text: spec.description?.trim() || "Purpose not declared in the available source." });
-      if (spec.kind === "rig") lines.push(fieldLine({ label: "contents", value: `${count(spec.pods?.length ?? 0, "pod")} · ${count(spec.pods?.reduce((n, p) => n + p.members.length, 0) ?? spec.legacyNodes?.length ?? 0, "member")} · ${spec.agentRefs?.join(", ") || "no member references served"}` }));
+      lines.push({ text: "" }, { text: nonEmpty(spec.description?.trim()) ?? "Purpose not declared in the available source." });
+      if (spec.kind === "rig") lines.push(fieldLine({ label: "contents", value: `${count(spec.pods?.length ?? 0, "pod")} · ${count(spec.pods?.reduce((n, p) => n + p.members.length, 0) ?? spec.legacyNodes?.length ?? 0, "member")} · ${nonEmpty(spec.agentRefs?.join(", ")) ?? "no member references served"}` }));
       else if (spec.kind === "agent") lines.push(fieldLine({ label: "contents", value: `${spec.runtime ?? "runtime not declared"} · ${count((spec.skills ?? []).length, "skill")} · ${count((spec.startupFiles ?? []).length, "startup file")}` }));
       else lines.push(fieldLine({ label: "contents", value: `${spec.rolesCount == null ? "unknown roles" : count(spec.rolesCount, "role")} · ${spec.stepsCount == null ? "unknown steps" : count(spec.stepsCount, "step")}` }));
       lines.push({ text: "" }, listItem("Read details · Enter", { type: "drill", resource: "spec", name: spec.name, specKind: spec.kind }), ...specSourceLines(spec, snap));
@@ -1536,8 +1538,7 @@ function spliceMarkerIntoSegs(
   return out;
 }
 
-function paneRule(cols: number, explW: number, joint: "top" | "bottom", leftTitle?: string, rightTitle?: string): string {
-  void joint;
+function paneRule(cols: number, explW: number, leftTitle?: string, rightTitle?: string): string {
   const left = leftTitle ? `━ ${leftTitle} ` : "";
   const right = rightTitle ? `━ ${rightTitle} ` : "";
   const leftPart = (left + "━".repeat(explW)).slice(0, explW);
@@ -1714,7 +1715,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
 
   const explorerTitle = state.focusedPane === "explorer" ? "{ EXPLORER }" : "EXPLORER";
   const contentTitle = state.focusedPane === "content" ? "{ PULSE }" : "PULSE";
-  lines.push(paneRule(cols, explW, "top", explorerTitle, contentTitle));
+  lines.push(paneRule(cols, explW, explorerTitle, contentTitle));
 
   const contentWidth = Math.max(cols - explW - 2, 0);
   const model = buildPulseModel(snap, nowMs);
@@ -1805,7 +1806,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
   }
 
   if (footer) lines.push(pad(footer, cols));
-  lines.push(paneRule(cols, explW, "bottom"));
+  lines.push(paneRule(cols, explW));
   lines.push(pad(fitHints(keybindHints(state), cols), cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const [firstReadError] = snap.readErrors;
@@ -1913,7 +1914,7 @@ function crashCartShell(
   const hitMap: Screen["hitMap"] = [];
   lines.push(pad(`cmd ▸ ${inputLine}▊`, cols));
   lines.push(...commandErrorLines(opts?.error, cols));
-  lines.push(paneRule(cols, explW, "top", "{ EXPLORER }", contentTitle));
+  lines.push(paneRule(cols, explW, "{ EXPLORER }", contentTitle));
 
   // The explorer's source note, then any discovered rigs (name + seat count).
   const leftRows: string[] = [led.note, "", ...led.rows.map((r) => `${r.label} (${String(r.seatCount)})`)];
@@ -1934,7 +1935,7 @@ function crashCartShell(
     lines.push(pad(`${left}┃ ${contentText}`, cols));
     if (citem?.segs) segRows[y] = truncateSegs(citem.segs, contentWidth);
   }
-  lines.push(paneRule(cols, explW, "bottom"));
+  lines.push(paneRule(cols, explW));
   lines.push(pad("", cols));
   const scrollHint = contentMaxOffset > 0 ? ` · ↑↓ scroll (${String(scroll)}/${String(contentMaxOffset)})` : "";
   lines.push(pad(`[crash-cart] ${led.note}${scrollHint}`, cols));
@@ -2092,7 +2093,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   // active-pane emphasis (k9s-class chrome): the focused pane's title is bracketed
   const explorerTitle = state.focusedPane === "explorer" ? "{ EXPLORER }" : "EXPLORER";
   const contentTitle = noticeDetail ? "{ ACTION RESULT }" : state.focusedPane === "content" ? `{ ${sectionTitle} }` : sectionTitle;
-  lines.push(fullReading ? pad(`━ ${state.file ? "READ" : state.externalUrl ? "EXTERNAL URL" : "SPECS"} · Esc / ← Back `, cols) : paneRule(cols, explW, "top", explorerTitle, contentTitle));
+  lines.push(fullReading ? pad(`━ ${state.file ? "READ" : state.externalUrl ? "EXTERNAL URL" : "SPECS"} · Esc / ← Back `, cols) : paneRule(cols, explW, explorerTitle, contentTitle));
 
   // Slice-17: the file-tree re-skin is a DISPLAY transform only — rows, keys,
   // actions, and the hit-map all keep resolving against the row model above.
@@ -2206,7 +2207,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const [firstReadError] = snap.readErrors;
   const readWarn = firstReadError !== undefined ? `  ⚠ ${String(snap.readErrors.length)} read(s) failed: ${firstReadError}` : "";
-  lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW, "bottom"));
+  lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW));
   lines.push(pad(fullReading ? "↑↓ scroll / links · → links · Enter open · Esc Back · refresh · v copy" : fitHints(keybindHints(state), cols), cols));
   lines.push(
     pad(

@@ -127,8 +127,10 @@ export function TerminalPreviewPopover({
   const updatePosition = useCallback(() => {
     if (!open) return;
     const nextAnchor = rectFromElement(rootRef.current);
-    const width = popoverRef.current?.offsetWidth || FALLBACK_POPOVER_WIDTH;
-    const height = popoverRef.current?.offsetHeight || FALLBACK_POPOVER_HEIGHT;
+    const rawWidth = popoverRef.current?.offsetWidth;
+    const rawHeight = popoverRef.current?.offsetHeight;
+    const width = rawWidth !== undefined && rawWidth > 0 ? rawWidth : FALLBACK_POPOVER_WIDTH;
+    const height = rawHeight !== undefined && rawHeight > 0 ? rawHeight : FALLBACK_POPOVER_HEIGHT;
     setPosition(computeTerminalPopoverPosition(nextAnchor, width, height));
   }, [open]);
 

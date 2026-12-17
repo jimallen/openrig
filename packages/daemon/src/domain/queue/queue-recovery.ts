@@ -48,7 +48,7 @@ export function findQueueRecovery(items: RecoveryItems, transitions: Pick<QueueT
     const changed = transitions.lastMeaningfulOf(qitemId);
     const disposition = transitions.lastMeaningfulOf(candidate.qitemId);
     // workspaces-8vpk S16: times compare as Instants read through the mint; a time it cannot read is never "after" (as NaN was).
-    return !((changed && disposition && changed.id > disposition.id) || laterThan(changed?.at.text, candidate.updatedAt.text) || laterThan(items.failedWakeAttemptOf(qitemId)?.text, candidate.updatedAt.text));
+    return !(Boolean(changed && disposition && changed.id > disposition.id) || laterThan(changed?.at.text, candidate.updatedAt.text) || laterThan(items.failedWakeAttemptOf(qitemId)?.text, candidate.updatedAt.text));
   };
   if (row && OPEN_STATES.includes(row.state)) return { qitemId: row.qitemId, state: row.state };
   if (damaged && current(damaged)) return { qitemId: damaged.qitemId, state: damaged.state, unreadable: true };

@@ -247,7 +247,8 @@ export class HcIdentity {
   async getPaneCommand(paneId: string): Promise<string | null> {
     try {
       const terminal = await this.find(paneId);
-      return terminal && terminal.state === "live" ? terminal.foreground?.name.trim() || null : null;
+      const trimmedName = terminal && terminal.state === "live" ? terminal.foreground?.name.trim() : undefined;
+      return trimmedName !== undefined && trimmedName.length > 0 ? trimmedName : null;
     } catch (err) {
       if (isHcFailure(err)) return null;
       throw err;
@@ -272,7 +273,8 @@ export class HcIdentity {
       const out: Map<string, { pid: number; command: string | null }> = new Map();
       for (const terminal of await this.listLive()) {
         if (terminal.pid == null || terminal.pid <= 0) continue;
-        out.set(terminal.address, { pid: terminal.pid, command: terminal.foreground?.name.trim() || null });
+        const trimmedCmd = terminal.foreground?.name.trim();
+        out.set(terminal.address, { pid: terminal.pid, command: trimmedCmd !== undefined && trimmedCmd.length > 0 ? trimmedCmd : null });
       }
       return out;
     } catch (err) {
@@ -365,7 +367,8 @@ export class HcIdentity {
     try {
       const terminal = await this.find(sessionName);
       if (terminal === null) return { ok: false, error: `can't find session: ${sessionName}` };
-      return { ok: true, value: terminal.labels[label] || null };
+      const rawLabel = terminal.labels[label];
+      return { ok: true, value: rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : null };
     } catch (err) {
       if (isHcFailure(err)) return { ok: false, error: err.message };
       throw err;
@@ -389,7 +392,8 @@ export class HcIdentity {
       throw err;
     }
     if (terminal === null) throw new Error("Cannot read the session's launch environment.");
-    return terminal.labels[`${SESSION_ENV_LABEL_PREFIX}${key}`] || undefined;
+    const rawEnv = terminal.labels[`${SESSION_ENV_LABEL_PREFIX}${key}`];
+    return rawEnv !== undefined && rawEnv.length > 0 ? rawEnv : undefined;
   }
 
   /** Whether the launch recorded a nonblank value for the name, never the value; null when it cannot be asked. */
@@ -397,7 +401,7 @@ export class HcIdentity {
     try {
       const terminal = await this.find(sessionName);
       if (terminal === null) return null;
-      return Boolean(terminal.labels[`${SESSION_ENV_LABEL_PREFIX}${varName}`]?.trim() || terminal.labels[`${SESSION_ENV_PRESENT_PREFIX}${varName}`]);
+      return Boolean(terminal.labels[`${SESSION_ENV_LABEL_PREFIX}${varName}`]?.trim()) || Boolean(terminal.labels[`${SESSION_ENV_PRESENT_PREFIX}${varName}`]);
     } catch (err) {
       if (isHcFailure(err)) return null;
       throw err;

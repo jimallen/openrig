@@ -876,7 +876,6 @@ describe("SettingsStore (User Settings v0)", () => {
     }
   });
 
-  void existsSync;
 });
 
 describe("parseNamedPairs (daemon copy)", () => {

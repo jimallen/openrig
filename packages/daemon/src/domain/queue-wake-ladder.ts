@@ -457,10 +457,8 @@ function readSuspension(
 ): { reason: string; until: string } | null {
   if (override) {
     for (const entry of override.split(",")) {
-      const idx = entry.lastIndexOf(":");
       const session = entry.slice(0, entry.indexOf(":"));
       const untilIso = entry.slice(entry.indexOf(":") + 1);
-      void idx;
       if (session === destination) {
         const until = Date.parse(untilIso);
         if (!Number.isNaN(until) && now.getTime() < until) {
@@ -514,8 +512,8 @@ export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | 
   if (recovery && !["pending", "in-progress", "blocked"].includes(recovery.state)) return recoveryBackstop(recovery, disposition);
   if (recovery && disposition && (readStoredJsonStrings(disposition.tags) ?? []).includes(PROMPT_ALERT_TAG)) return recoveryBackstop(recovery, disposition);
   const mode = unclaimedWakeMode(row);
-  const eligible = (row.state === "pending" && !row.claimedAt && row.handedOffFrom)
-    || (row.state === "in-progress" && row.claimedAt && mode === "failed" && transitions.hasParkedOwnerWakeFailure(qitemId));
+  const eligible = Boolean(row.state === "pending" && !row.claimedAt && row.handedOffFrom)
+    || Boolean(row.state === "in-progress" && row.claimedAt && mode === "failed" && transitions.hasParkedOwnerWakeFailure(qitemId));
   if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(transitions, row))) return recovery ? recoveryBackstop(recovery, disposition) : null;
   const ladder = readLadder(transitions, qitemId);
   if (ladder.exhausted) return recovery ? recoveryBackstop(recovery, disposition) : {

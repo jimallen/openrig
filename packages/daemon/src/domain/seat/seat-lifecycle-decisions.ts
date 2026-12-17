@@ -11,7 +11,8 @@ type FreshLaunched = Extract<RigEvent, { type: "seat.fresh_launched" }>;
 /** seat.fresh_launched with the native session id the new row holds (blank is none, and a missing one says why), in the base's key order: the
  *  stored payload is the JSON of this object, so the order is part of the record. */
 export function freshLaunchedEvent(base: Omit<FreshLaunched, "nativeSessionId" | "nativeSessionIdReason">, storedResumeToken: string | null): FreshLaunched {
-  const nativeSessionId = storedResumeToken?.trim() || null;
+  const trimmedToken = storedResumeToken?.trim();
+  const nativeSessionId = trimmedToken !== undefined && trimmedToken.length > 0 ? trimmedToken : null;
   const { type, rigId, nodeId, logicalId, sessionName, sessionId, supersededSessionIds, retiringGeneration, newGeneration, ...rest } = base;
   return {
     type, rigId, nodeId, logicalId, sessionName, sessionId, supersededSessionIds, retiringGeneration, newGeneration,

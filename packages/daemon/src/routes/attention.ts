@@ -55,8 +55,9 @@ export function attentionRoutes(): Hono {
         const tags = [...new Set((q.tags ?? []).filter(t => t.startsWith("project:")).map(t => t.slice(8)))];
         const p = tags.length === 1 ? projects.find(p => p.id === tags[0] && !p.error) : undefined;
         const deps = queue.itemReads.openDependentsOf(q.qitemId);
-        const unblocks = isHumanSeatSessionRef(q.blockedOn ?? "") ? q.summary || "The blocked task (inspect the request)" : deps.length ? deps.slice(0, 100).map(d => d.summary || "An unnamed dependent task").join("; ") + (deps.length > 100 ? "; more dependents omitted" : "") : "No dependent task recorded; inspect the request for its intended outcome.";
-        const item: AttentionItem = { id: `queue:${q.qitemId}`, kind: "action", recipient: isHumanSeatSessionRef(q.destinationSession) ? q.destinationSession : q.blockedOn, summary: q.summary || q.body.trim().split(/\r?\n/).find(Boolean) || "Request summary unavailable", urgency: q.priority, unblocks, at: q.tsUpdated, scope: p ? `project ${p.id}` : "instance · project unknown", project: p ? { id: p.id, root: p.root } : null, source: `/api/queue/${encodeURIComponent(q.qitemId)}` };
+        const nonEmpty = (v: string | null | undefined): string | undefined => (v !== null && v !== undefined && v.length > 0 ? v : undefined);
+        const unblocks = isHumanSeatSessionRef(q.blockedOn ?? "") ? nonEmpty(q.summary) ?? "The blocked task (inspect the request)" : deps.length ? deps.slice(0, 100).map(d => nonEmpty(d.summary) ?? "An unnamed dependent task").join("; ") + (deps.length > 100 ? "; more dependents omitted" : "") : "No dependent task recorded; inspect the request for its intended outcome.";
+        const item: AttentionItem = { id: `queue:${q.qitemId}`, kind: "action", recipient: isHumanSeatSessionRef(q.destinationSession) ? q.destinationSession : q.blockedOn, summary: nonEmpty(q.summary) ?? q.body.trim().split(/\r?\n/).find(Boolean) ?? "Request summary unavailable", urgency: q.priority, unblocks, at: q.tsUpdated, scope: p ? `project ${p.id}` : "instance · project unknown", project: p ? { id: p.id, root: p.root } : null, source: `/api/queue/${encodeURIComponent(q.qitemId)}` };
         add(item, () => {
           const mode = posture?.resolve({ qitemId: q.qitemId });
           return ["Request:", q.body, ...(q.humanDetail ? ["Supplemental detail:", q.humanDetail] : []), `State: ${q.state}`, `To: ${q.destinationSession}`, `From: ${q.sourceSession}`, `Blocked on: ${q.blockedOn ?? "none"}`, `Posture: ${mode?.posture ?? "unknown"} · ${mode?.reason ?? "posture source unavailable"}`, `Evidence reference: ${q.evidenceRef ?? "none recorded"}`, `Decision route: follow the correlated human request in Slack. Inspect: rig queue show ${q.qitemId} --full`, "Queue history (read/delivery is not approval):", ...queue.listTransitions(q.qitemId).map(t => JSON.stringify(t))];
@@ -101,7 +102,8 @@ export function attentionRoutes(): Hono {
           continue;
         }
         if (w.kind !== "needs-input") {
-          const error = w.latestError?.trim() || null;
+          const trimmedErr = w.latestError?.trim();
+          const error = trimmedErr !== undefined && trimmedErr.length > 0 ? trimmedErr : null;
           const said = {
             "failed": { state: "launch failed", urgency: "failed", unblocks: "launch; the seat does not run until it is launched again" },
             "launch-blocked": { state: "launch is blocked", urgency: "blocked", unblocks: "launch; the seat does not run until its cause is fixed" },

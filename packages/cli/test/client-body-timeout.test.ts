@@ -22,7 +22,7 @@ async function slowBodyServer(delayMs: number) {
   let markHeadersWritten: () => void;
   const headersWritten: Promise<void> = new Promise((resolve) => { markHeadersWritten = resolve; });
   const activeServer = http.createServer((req, res) => { void (async () => {
-    for await (const chunk of req) { void chunk; /* consume the actual request body */ }
+    await new Promise<void>((resolve) => { req.on("end", resolve); req.resume(); }); /* consume the actual request body */
     requests++;
     response = res;
     res.writeHead(200, { "Content-Type": "application/json" });

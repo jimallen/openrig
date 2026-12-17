@@ -263,8 +263,6 @@ describe("F2 — materialize-time provenance writes are LOAD-BEARING", () => {
     const setup = createTestApp(db, { podInstantiatorFsOps: fsOps() });
     // Inject a REAL write failure (not a missing legacy column): break the UPDATE by
     // dropping the provenance column AFTER migration, simulating a hard SQLite failure.
-    const original = setup.rigRepo.setNodePolicyProvenance.bind(setup.rigRepo);
-    void original;
     vi.spyOn(setup.rigRepo, "setNodePolicyProvenance").mockImplementation(() => {
       throw new Error("SQLITE_IOERR: disk I/O error (injected)");
     });

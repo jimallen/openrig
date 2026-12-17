@@ -78,7 +78,7 @@ describe("bootstrap error statuses cannot certify readiness", () => {
   it.each([400, 409, 500].flatMap((status) => [false, true].flatMap((json) => ["requirements", "bootstrap"].map((command) => ({ status, json, command })))))("$command HTTP$status json=$json exits with the failure", async ({ status, json, command }) => {
       const body = { status: "failed", stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "file_not_found" } }], errors: ["Spec file not found"] };
       const srv = http.createServer((req, res) => { void (async () => {
-        for await (const chunk of req) { void chunk; /* actual wire request */ }
+        await new Promise<void>((resolve) => { req.on("end", resolve); req.resume(); }); /* actual wire request */
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       })(); });

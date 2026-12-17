@@ -10,5 +10,5 @@ export function resolveSharedCodexHome(selection: string | undefined, homeDir: s
   if (!selection && !path.isAbsolute(homeDir)) {
     throw new InvalidSharedCodexHomeError(`The home directory must be an absolute path for the shared Codex home: ${homeDir}`);
   }
-  return selection || path.join(homeDir, ".codex");
+  return selection !== null && selection !== undefined && selection.length > 0 ? selection : path.join(homeDir, ".codex");
 }

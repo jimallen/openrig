@@ -136,7 +136,7 @@ export function sqliteQueuePorts(db: Database.Database): QueuePorts {
     recoveryOwner: new SqliteWaitingRecoveryOwner(db),
     proofFs: nodeProofFs,
     unitOfWork: {
-      execute: <T>(work: () => T): T => db.transaction(work)(),
+      execute: <T>(work: () => T): T => db.transaction(work).immediate(),
       executeSavepoint: <T>(work: () => T): T => db.transaction(work)(),
     },
   };

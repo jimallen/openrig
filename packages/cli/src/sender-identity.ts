@@ -31,7 +31,7 @@ export function resolveRelayedShellOrigin(): { host: string; label: string | und
   const host = process.env[RELAYED_ORIGIN_HOST_ENV]?.trim();
   if (!host || !HOST_ID.test(host)) return undefined;
   const label = process.env[RELAYED_ORIGIN_LABEL_ENV]?.trim();
-  return { host, label: label ? label : undefined };
+  return { host, label: label !== undefined && label.length > 0 ? label : undefined };
 }
 
 /**

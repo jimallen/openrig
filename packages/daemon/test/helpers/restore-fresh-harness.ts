@@ -174,8 +174,10 @@ export function createRestoreHarness(): RestoreHarness {
       options.get(name)?.clear();
       return Promise.resolve();
     }),
-    readSessionOption: vi.fn((name: string, key: string) =>
-      Promise.resolve(alive.has(name) ? { ok: true as const, value: options.get(name)?.get(key) || null } : { ok: false as const, error: `can't find session: ${name}` })),
+    readSessionOption: vi.fn((name: string, key: string) => {
+      const raw = options.get(name)?.get(key);
+      return Promise.resolve(alive.has(name) ? { ok: true as const, value: raw !== undefined && raw.length > 0 ? raw : null } : { ok: false as const, error: `can't find session: ${name}` });
+    }),
   });
   const delivered: ResolvedStartupFile[][] = [];
   const adapter: RuntimeAdapter = {

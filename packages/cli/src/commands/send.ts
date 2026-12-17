@@ -636,7 +636,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       // stamps, so the client-side From: + the body actor stay consistent with the daemon's derived actor.
       const senderSession = seatSender; // P18: seat env identity, or undefined → delivers-and-labels (unknown marker, null actor).
       // --raw (and --dangerously-interact, which implies it) send EXACT text with no messaging envelope.
-      const raw = Boolean(opts.raw || opts.dangerouslyInteract);
+      const raw = Boolean(opts.raw) || Boolean(opts.dangerouslyInteract);
 
       // Atom 6b: --context resolves a pack ref to its whole content (all-or-nothing
       // — a missing member aborts before any send) and delivers it. A message +
@@ -1393,7 +1393,7 @@ async function runHttpHostSend(
     senderSession && selfHostId && senderSession.split("@").length === 2
       ? `${senderSession}@${selfHostId}`
       : senderSession;
-  const raw = Boolean(opts.raw || opts.dangerouslyInteract);
+  const raw = Boolean(opts.raw) || Boolean(opts.dangerouslyInteract);
   const outboundText = raw ? text : wrapSendBody(originSender ?? resolveOperatorLabel(), session, text, stampMeta(opts.id));
 
   // S4h: a plain send goes through this host's daemon, whose pump owns the hop. `verify`, `force`, `wait-for-idle` and raw text ask for what only
@@ -1557,7 +1557,7 @@ async function runFanOutSend(params: {
   // MARKER (its presence, not its value). So the origin is the seat env, never --from (deprecated +
   // ignored). Env == the stamped X-OpenRig-Session, so the body actor matches the derived actor.
   const senderSession = seatSender; // P18: seat env identity, or undefined → delivers-and-labels (unknown marker, null actor).
-  const raw = Boolean(opts.raw || opts.dangerouslyInteract);
+  const raw = Boolean(opts.raw) || Boolean(opts.dangerouslyInteract);
 
   const body: Record<string, unknown> & { deliveryId?: string; urgent?: boolean; sessions?: string[]; pod?: string; rig?: string; envelopeSender?: string } = {
     text: message,

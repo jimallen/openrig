@@ -138,7 +138,7 @@ function detailLines(seat: Seat, timeZone: string): ContentLine[] {
   } else if (seat["runtime"] === "claude-code" || seat["runtime"] === "codex") {
     const since = w["since"] ? ` · since ${servedTime(w["since"], timeZone)}` : "";
     lines.push({ text: `    window: native session ${str(w["nativeSessionId"], "not reported")}${since} · as of ${servedTime(w["asOf"], timeZone, "not reported")}` });
-    if (seat["status"] === "reported") {
+    if (seat.status === "reported") {
       lines.push({ text: `    resets in this session: ${str(seat["resets"], "0")} · ${seat["stale"] ? `stale: ${str(seat["ageSeconds"], "?")}s old, kept as history` : `fresh (${str(seat["ageSeconds"], "?")}s old)`}` });
     }
   }

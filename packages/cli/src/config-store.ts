@@ -792,9 +792,10 @@ export class ConfigStore {
       throw new Error(`Unknown config key "${key}". Valid keys: ${VALID_KEYS.join(", ")}`);
     }
     const fileConfig = this.readConfigFile();
-    const workspaceRoot = (getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined)
-      || readOpenRigEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy)
-      || DEFAULT_WORKSPACE_ROOT;
+    const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+    const workspaceRoot = nonEmpty(getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined)
+      ?? nonEmpty(readOpenRigEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy))
+      ?? DEFAULT_WORKSPACE_ROOT;
     const coerced = coerceAndValidate(key, value, workspaceRoot);
     setNestedValue(fileConfig, KEY_TO_PATH[key], coerced);
     if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
@@ -856,9 +857,10 @@ export class ConfigStore {
       // The config is serialized after validation; undefined removes the JSON member.
       parent[leaf] = undefined;
       if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
-        const workspaceRoot = (getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined)
-          || readOpenRigEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy)
-          || DEFAULT_WORKSPACE_ROOT;
+        const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+        const workspaceRoot = nonEmpty(getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined)
+          ?? nonEmpty(readOpenRigEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy))
+          ?? DEFAULT_WORKSPACE_ROOT;
         const warning = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.warning_percent"])
           ?? getDefaultValue("health.context_pressure.warning_percent", workspaceRoot)) as number;
         const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])

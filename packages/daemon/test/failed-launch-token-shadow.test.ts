@@ -323,7 +323,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
         { id: "03", nodeId: mintNodeId("n"), status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
       ];
       expect(resolveActiveOccupantRow(rows, { n: "03" }, mintNodeId("n"))).toMatchObject({ session: { resumeToken: null } });
-      const older = rows.map(({ freshStart: _drop, ...r }) => { void _drop; return r; });
+      const older = rows.map((r) => { const copy = { ...r }; Reflect.deleteProperty(copy, "freshStart"); return copy; });
       expect(resolveActiveOccupantRow(older, { n: "03" }, mintNodeId("n"))).toMatchObject({ session: { resumeToken: "t" } });
     });
   });

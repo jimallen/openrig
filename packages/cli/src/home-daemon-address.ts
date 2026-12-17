@@ -71,9 +71,10 @@ export function resolveHomeDaemon(input: HomeDaemonInput = {}): HomeDaemon {
     hostNamed = false;
   }
   if (hostNamed) return { kind: "configured", host: daemon.host, port: daemon.port };
+  const envBindHost = process.env["OPENRIG_BIND_HOST"]?.trim();
   const endpoint = (input.ownDaemonEndpoint ?? ownDaemonEndpoint)({
     port: daemon.port,
-    bindHost: process.env["OPENRIG_BIND_HOST"]?.trim() || undefined,
+    bindHost: envBindHost !== undefined && envBindHost.length > 0 ? envBindHost : undefined,
   });
   return endpoint.kind === "none" ? { kind: "none", reason: endpoint.reason, noListener: true } : { kind: "configured", host: endpoint.host, port: daemon.port };
 }

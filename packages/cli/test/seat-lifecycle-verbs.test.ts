@@ -618,7 +618,7 @@ describe("fresh launch preview", () => {
     const data = { ok: true, planOnly: true, complete: launchable !== null, launchable,
       sessionName: "dev@fixture", currentOccupant: launchable === null ? "unknown" : "present",
       startup: { projectionCount: 2, fileCount: 1, actionCount: 0 },
-      stopRequired: launchable === null ? null : true, wouldStop: launchable === null ? null : launchable,
+      stopRequired: launchable === null ? null : true, wouldStop: launchable ?? null,
       blockers: launchable === false ? [{ code: "session_live", message: "Needs --stop" }] : [], warnings: [],
       siblings: [{ logicalId: "qa", effect: "unchanged" }] };
     const calls: { path: string; body: unknown }[] = [];

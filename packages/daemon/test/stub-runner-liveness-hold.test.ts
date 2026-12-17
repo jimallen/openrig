@@ -144,7 +144,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
   });
 
   it("a held 'working' hook on a tmux stub seat whose pane stays quiet still degrades by contradiction (AM-1), past the 15 s window", async () => {
-    const { svc, clock, health } = harness("stub", (now) => alive(now - 1_000));
+    const { clock, health } = harness("stub", (now) => alive(now - 1_000));
     // A tmux seat: the sampler answers. The pane prints until t0+14 s and is quiet after, so sampling reads idle only from
     // about t0+17 s: the contradiction can complete only after the hook's plain 15 s window has passed.
     const t0 = clock.now;
@@ -162,7 +162,6 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
       runnerLivenessReader: () => alive(clock.now - 1_000),
     });
     quiet.onRungHealth((e) => health.push(e));
-    void svc; // the hc harness above is not used by this row
     await quiet.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     quiet.reportEvidence(hook(1, clock.now, { activity: "working", needsInput: { count: 0, reason: null } }));
     for (let s = 1; s <= 32; s++) { // one sweep a second, past the 15 s hook window and the 10 s contradiction window after it

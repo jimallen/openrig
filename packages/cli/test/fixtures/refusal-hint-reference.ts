@@ -3,7 +3,7 @@ import { runRemoteHttpOp, runRemoteHttpOp as remoteAlias } from "../../src/remot
 import * as remote from "../../src/remote-host-ops.js";
 
 export function observe(client: DaemonClient): unknown[] {
-  return [client.get.bind(client), client.post.bind(client), client["getText"].bind(client), client.homeFetch.bind(client), runRemoteHttpOp];
+  return [client.get.bind(client), client.post.bind(client), client.getText.bind(client), client.homeFetch.bind(client), runRemoteHttpOp];
 }
 
 export function observeNamespace(): unknown {

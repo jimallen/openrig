@@ -158,7 +158,8 @@ describe.skipIf(!canRunTuiHarness())("workspaces-ztzw: real TUI shows relayed Mi
     // Drill into the local host from topology and open the RECENT tab.
     const healthRes = await fetch(`${h.daemon.baseUrl}/healthz`);
     const health = await healthRes.json() as { selfHostId?: string };
-    const hostName = health.selfHostId?.trim() || "local";
+    const selfHostId = health.selfHostId?.trim();
+    const hostName = selfHostId !== undefined && selfHostId.length > 0 ? selfHostId : "local";
     command(h, `host ${hostName}`);
     await h.waitForScreen(/^(?![\s\S]*Opening topology)[\s\S]*Relayed handoff/, SCREEN_MS, "the settled host view with Relayed handoff");
     command(h, "tab recent");

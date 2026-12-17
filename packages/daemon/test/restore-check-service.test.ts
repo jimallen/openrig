@@ -1765,7 +1765,7 @@ describe("RestoreCheckService", () => {
       status: "not_ready",
     }));
     expect(must(result.rigs[0]).blockingChecks.some((check: { check: string }) => check.check.includes("readiness"))).toBe(true);
-    expect(result.repairPacket?.some((step: { blocking: boolean; safe: boolean }) => step.blocking && step.safe === false)).toBe(true);
+    expect(result.repairPacket?.some((step: { blocking: boolean; safe: boolean }) => step.blocking && !step.safe)).toBe(true);
   });
 
   it("running infrastructure node counts ready while transcript-exempt", () => {

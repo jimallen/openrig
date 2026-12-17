@@ -170,7 +170,7 @@ function currentDisagreements(usage: ProviderUsageAllowance[]): Map<string, Set<
     return set;
   };
   for (const row of usage) {
-    if (row.provider !== "claude" || row.latestFromSource === false) continue;
+    if (row.provider !== "claude" || !row.latestFromSource) continue;
     for (const window of row.windows) {
       if (!window.seatSession || window.freshness !== "fresh") continue;
       const own = touch(window.seatSession);

@@ -646,7 +646,7 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
     ["seats", withCodexRow((r) => ({ ...r, seats: TRAP })), "rows"],
     ["identity label (plan)", withCodexRow((r) => ({ ...r, identity: { ...(r["identity"] as Body), planType: TRAP } })), "rows"],
     ["window reason", firstWindow((w) => ({ ...w, levelReason: TRAP })), "rows"],
-    ["window remaining percent missing", firstWindow(({ remainingPercent: _r, ...w }) => { void _r; return w; }), "rows"],
+    ["window remaining percent missing", firstWindow((w) => { const copy = { ...w }; Reflect.deleteProperty(copy, "remainingPercent"); return copy; }), "rows"],
     ["disagreeing seat", firstWindow((w) => ({ ...w, disagreeingSeats: [{ seatSession: TRAP, usedPercent: 1, resetsAt: null, observedAt: NOW }] })), "rows"],
     ["seat account label", withSeat((x) => ({ ...x, configured: { ...(x["configured"] as Body), profileRef: TRAP } })), "seats"],
     ["seat registryNotes not a list", withSeat((x) => ({ ...x, registryNotes: 5 })), "seats"],

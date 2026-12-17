@@ -218,7 +218,7 @@ function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopes
       care: care.find((item) => item["slice_id"] === id) ?? null,
       scope,
       lane,
-      work: Array.isArray(seq[seqIndex]?.["work_rows"]) ? seq[seqIndex]["work_rows"] as Record<string, unknown>[] : lane ? [lane] : [],
+      work: Array.isArray(seq[seqIndex]?.work_rows) ? seq[seqIndex].work_rows as Record<string, unknown>[] : lane ? [lane] : [],
       plannedOwners: (seq[seqIndex]?.["planned_owners"] ?? []) as { component: string; owner: string; source: string }[],
       park: lane ? parks.find((item) => item["qitem_id"] === lane["qitem_id"]) ?? null : null,
     };
@@ -240,13 +240,17 @@ function blockerText(rows: unknown, lead: "blocker" | "row" = "row"): string {
     .join("; ");
 }
 
+function nonEmpty(value: string | null | undefined): string | undefined {
+  return value !== null && value !== undefined && value.length > 0 ? value : undefined;
+}
+
 function stageText(slice: SliceFacts): string {
-  return slice.scope?.stage?.trim().toLowerCase() || "";
+  return slice.scope?.stage?.trim().toLowerCase() ?? "";
 }
 
 /** Declared work state — the slice file's own status word, verbatim. */
 function declaredText(slice: SliceFacts): string {
-  return slice.scope?.status?.trim().toLowerCase() || "no declared status";
+  return nonEmpty(slice.scope?.status?.trim().toLowerCase()) ?? "no declared status";
 }
 
 function seatShort(seat: unknown): string {
@@ -323,8 +327,7 @@ function waveOf(slice: SliceFacts): string {
 
 // ---- rows ----------------------------------------------------------------------
 
-function sliceAction(execution: ExecutionViewSnap, slice: SliceFacts): Action {
-  void execution;
+function sliceAction(slice: SliceFacts): Action {
   return open(`slice:${slice.id}`);
 }
 
@@ -370,7 +373,7 @@ function graphNode(slice: SliceFacts, width: number): ContentLine[] {
   ];
 }
 
-function graphChunk(execution: ExecutionViewSnap, members: SliceFacts[], width: number): ContentLine[] {
+function graphChunk(members: SliceFacts[], width: number): ContentLine[] {
   const gap = 2;
   const perRow = width >= 108 ? 3 : width >= 70 ? 2 : 1;
   const nodeWidth = Math.floor((width - gap * (Math.min(perRow, members.length) - 1)) / Math.min(perRow, members.length));
@@ -378,7 +381,7 @@ function graphChunk(execution: ExecutionViewSnap, members: SliceFacts[], width: 
   for (let start = 0; start < members.length; start += perRow) {
     const chunk = members.slice(start, start + perRow);
     const boxes = chunk.map(slice => graphNode(slice, nodeWidth));
-    const zones = chunk.map((slice, index) => ({ start: index * (nodeWidth + gap), end: index * (nodeWidth + gap) + nodeWidth, action: sliceAction(execution, slice) }));
+    const zones = chunk.map((slice, index) => ({ start: index * (nodeWidth + gap), end: index * (nodeWidth + gap) + nodeWidth, action: sliceAction(slice) }));
     for (let line = 0; line < 6; line++) {
       const segs = boxes.flatMap((box, index) => {
         const rowLine = box[line];
@@ -440,7 +443,7 @@ function waveRows(execution: ExecutionViewSnap, wave: string, members: SliceFact
     { text: ` ${"━".repeat(width)}`, token: "chrome" },
   ], width);
   return [
-    { text: "" }, { ...header, zones: [{ start: 0, end: width, action: open(`group:wave:${wave}`) }] }, ...graphChunk(execution, members, width),
+    { text: "" }, { ...header, zones: [{ start: 0, end: width, action: open(`group:wave:${wave}`) }] }, ...graphChunk(members, width),
     ...(expanded ? planningLines(execution, width, wave, true) : []),
   ];
 }
@@ -466,7 +469,7 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
     if (first) add(RUNG_WORD[first], slice.id, slice.cells[first].basis);
   }
   for (const lane of list(execution.q1_lanes)) {
-    const activity = record(lane["activity"]);
+    const activity = record(lane.activity);
     if (activity["activity"] === INDETERMINATE) add("activity", str(lane["slice"] ?? lane["qitem_id"], "lane"), activity["basis"]);
   }
   return [...groups.values()].sort((a, b) => b.members.length - a.members.length);
@@ -545,7 +548,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   const [firstActive] = active;
   if (firstActive) {
     const detail = problemText(firstActive) ?? str(firstActive.work[0]?.["summary"], "Open the slice for queue and activity evidence");
-    lines.push(semanticAction([{ text: "  " + detail, token: problemText(firstActive) ? "warn" : "bright" }], sliceAction(execution, firstActive), width));
+    lines.push(semanticAction([{ text: "  " + detail, token: problemText(firstActive) ? "warn" : "bright" }], sliceAction(firstActive), width));
   }
   lines.push(fact("NEXT", nextValue, next ? "accentBright" : "dim"));
   lines.push(fact("PROGRESS", progress, "bright"));
@@ -556,7 +559,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
     lines.push(semanticAction([
       { text: "  ⚑ NEEDS HUMAN ", token: "warn", bold: true },
       { text: `${needsHuman.map((slice) => slice.id).join(", ")} · ${humanProblem}`, token: "bright" },
-    ], sliceAction(execution, firstNeedingHuman), width));
+    ], sliceAction(firstNeedingHuman), width));
   }
   const waves: Map<string, SliceFacts[]> = new Map();
   for (const slice of slices) waves.set(waveOf(slice), [...(waves.get(waveOf(slice)) ?? []), slice]);
@@ -763,7 +766,7 @@ function sliceDetail(
   ];
 
   const source = record(slice.sequencing?.["source"]);
-  const supersededBy = record(execution.sources["wave_map"])["superseded_by"];
+  const supersededBy = record(execution.sources.wave_map)["superseded_by"];
   const waveMapSource = typeof supersededBy === "string" && supersededBy
     ? `superseded by ${supersededBy}` : str(source["wave_map_row"], "not named");
   const sourceRows = [
@@ -807,7 +810,7 @@ function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | 
   const lane = list(execution.q1_lanes).find((item) => laneKey(item) === key);
   const park = list(execution.q5_park).find((item) => `lane:${str(item["qitem_id"])}` === key || `park:${str(item["qitem_id"])}` === key);
   if (!lane && !park) return null;
-  const activity = record(lane?.["activity"]);
+  const activity = record(lane?.activity);
   const needs = record(activity["needs_input"]);
   const sections: Section[] = [];
   if (lane) {
@@ -926,7 +929,7 @@ export function executionSliceStripLines(
   const unconfirmed = unconfirmedRungs.map((rung) => RUNG_WORD[rung]);
   const evidence = `${evidenceText(slice.cells, slice.rank)}${firstUnconfirmed ? ` · ${unconfirmed.join(" / ")} unconfirmed (${slice.cells[firstUnconfirmed].basis})` : ""}`;
   const liveWord = slice.lane ? str(activity["activity"], "claimed") : "no claimed lane";
-  const declaredWord = declared?.trim().toLowerCase() || "no declared status";
+  const declaredWord = nonEmpty(declared?.trim().toLowerCase()) ?? "no declared status";
   const next = (DECLARED_DONE.has(declaredWord) || declaredWord === "retired" || declaredWord === "deferred" || declaredWord === "closed-deferred") && !slice.lane
     ? `none — declared ${declaredWord}`
     : nextText(slice) ?? (slice.lane ? "in progress on the lane above" : "nothing the projection can sequence");

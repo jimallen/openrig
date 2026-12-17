@@ -583,7 +583,10 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
   // OPR.0.3.4.7 — Codex profile-LOAD probe, integrated into preflight.
   // Runs only when exec is provided and the sync checks passed.
   if (errors.length === 0 && preflightCtx.probeExec) {
-    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.probeExec.run, () => preflightCtx.host.environment()["CODEX_HOME"] || "~/.codex");
+    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.probeExec.run, () => {
+      const codexHome = preflightCtx.host.environment()["CODEX_HOME"];
+      return codexHome !== undefined && codexHome.length > 0 ? codexHome : "~/.codex";
+    });
     errors.push(...profileErrors);
     // The daemon's PATH may differ from the pane's login-shell PATH.
     const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.probeExec, warnings, preflightCtx.probeSeatRuntime);

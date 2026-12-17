@@ -164,7 +164,7 @@ function qitemViewerDataFromItem(card: FeedCardModel, item: QueueItemDetail | un
     state: item.state,
     tags: item.tags ?? undefined,
     createdAt: item.tsCreated,
-    body: item.body || fallback?.body || card.body,
+    body: (item.body.length > 0 ? item.body : undefined) ?? (fallback?.body !== undefined && fallback.body.length > 0 ? fallback.body : undefined) ?? card.body,
   };
 }
 
@@ -421,7 +421,7 @@ export function FeedCard({
   };
   const damaged = damagedColumns(card);
   const qitemViewerData = qitemViewerDataFromItem(card, queueItem);
-  const body = compactQueueBody(queueItem?.body || card.body);
+  const body = compactQueueBody((queueItem?.body !== undefined && queueItem.body.length > 0 ? queueItem.body : undefined) ?? card.body);
   const tags = queueItem?.tags ?? qitemViewerData?.tags ?? [];
   const source = qitemViewerData?.source ?? card.authorSession;
   const destination = qitemViewerData?.destination;

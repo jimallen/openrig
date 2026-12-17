@@ -16,9 +16,14 @@ import {
 } from "../domain/user-settings/settings-store.js";
 import { readOwnFile } from "./node-credential-file-reader.js";
 
+function nonEmptyEnv(name: string): string | undefined {
+  const value = process.env[name];
+  return value !== undefined && value.length > 0 ? value : undefined;
+}
+
 /** The instance home: OPENRIG_HOME, else the legacy RIGGED_HOME, else ~/.openrig. Read once, when this module loads, as the
  *  store's defaults always were. */
-export const DEFAULT_OPENRIG_HOME: string = process.env["OPENRIG_HOME"] || process.env["RIGGED_HOME"] || path.join(os.homedir(), ".openrig");
+export const DEFAULT_OPENRIG_HOME: string = nonEmptyEnv("OPENRIG_HOME") ?? nonEmptyEnv("RIGGED_HOME") ?? path.join(os.homedir(), ".openrig");
 export const DEFAULT_CONFIG_PATH: string = path.join(DEFAULT_OPENRIG_HOME, "config.json");
 
 export class NodeSettingsFile implements SettingsFile {

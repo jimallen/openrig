@@ -293,7 +293,7 @@ export function SpecsTreeView(): JSX.Element {
             );
           }
 
-          const skillsExpanded = expanded["skills"] || !!activeSkill;
+          const skillsExpanded = Boolean(expanded["skills"]) || Boolean(activeSkill);
           const Chevron = skillsExpanded ? ChevronDown : ChevronRight;
           return (
             <li key={def.id} data-testid="specs-section-skills">

@@ -99,7 +99,7 @@ exit 0
 
   const env = {
     ...process.env,
-    PATH: `${bin}:${process.env["PATH"] || ""}`,
+    PATH: `${bin}:${process.env["PATH"] ?? ""}`,
     OPENRIG_HOME: home,
     OPENRIG_SESSION_NAME: "seat@test",
     OPENRIG_REFOCUS_CONTENT_REF: options.ref,
@@ -120,11 +120,13 @@ exit 0
     ...options.extraEnv,
   } as NodeJS.ProcessEnv;
 
-  const result = spawnSync(process.execPath, [HOOK, "--runtime", options.runtime || "claude"], {
+  const runtime = options.runtime !== undefined && options.runtime.length > 0 ? options.runtime : "claude";
+  const eventName = options.event !== undefined && options.event.length > 0 ? options.event : "UserPromptSubmit";
+  const result = spawnSync(process.execPath, [HOOK, "--runtime", runtime], {
     input: JSON.stringify({
-      hook_event_name: options.event || "UserPromptSubmit",
+      hook_event_name: eventName,
       session_id: "refocus-context-ref-fixture",
-      transcript_path: transcript || "",
+      transcript_path: transcript ?? "",
     }),
     encoding: "utf8",
     env,
@@ -163,7 +165,7 @@ describe("openrig-core refocus hook — context library refs", () => {
   it("puts an unresolvable REF failure banner at the payload head and still delivers generic context", () => {
     const reason = `Context pack '${REF}' not found in library.`;
     const result = runHook({ ref: REF, rigStderr: `${reason}\n`, rigStatus: 1 });
-    const context = result.payload?.hookSpecificOutput.additionalContext || "";
+    const context = result.payload?.hookSpecificOutput.additionalContext ?? "";
 
     expect(result.status).toBe(0);
     expect(context.startsWith(`REFOCUS CONTENT REF FAILED: ${REF} — ${reason}`)).toBe(true);
@@ -262,7 +264,7 @@ describe("openrig-core refocus hook — S18 trigger and event contract", () => {
 
   it("ships self-teaching defaults that cite, rather than copy, the S15 onboarding pack", () => {
     const result = runHook({});
-    const context = result.payload?.hookSpecificOutput.additionalContext || "";
+    const context = result.payload?.hookSpecificOutput.additionalContext ?? "";
     expect(context).toContain("OPENRIG_REFOCUS_CONTENT_REF");
     expect(context).toContain("OPENRIG_REFOCUS_CONTENT_FILE");
     expect(context).toContain("$OPENRIG_HOME/refocus/REFOCUS.md");
@@ -323,7 +325,7 @@ exit 1
     chmodSync(rig, 0o755);
     const env = {
       ...process.env,
-      PATH: `${bin}:${process.env["PATH"] || ""}`,
+      PATH: `${bin}:${process.env["PATH"] ?? ""}`,
       OPENRIG_TEST_TOPOLOGY_ROOT: topology,
       OPENRIG_TEST_WORKSPACE_ROOT: workspace,
       RIG_CALL_LOG: callLog,
@@ -963,7 +965,7 @@ describe("openrig-core refocus hook — current-work binding (OPR.0.5.8.14)", ()
       whoamiStdout: answer(null, NO_BATON),
       extraEnv: { OPENRIG_REFOCUS_WORK_NODE: undefined },
     });
-    const context = result.payload?.hookSpecificOutput.additionalContext || "";
+    const context = result.payload?.hookSpecificOutput.additionalContext ?? "";
     expect(result.status).toBe(0);
     expect(context).toContain(`FALLBACK — no current typed baton (${NO_BATON})`);
     expect(context).not.toContain("current work node is unresolved");

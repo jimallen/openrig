@@ -298,7 +298,6 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     expect(ev?.payload["reason"]).toBe("higher_rank_present");
     // Must NOT falsely report a captured adoption write.
     expect(ev?.payload["provenance"]).toBeUndefined();
-    void node;
   });
 
   // ---- reconcileSession() path ----

@@ -357,8 +357,8 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   });
 
   it("finding 6: the process table is read only through the service's process-lister port", async () => {
-    const { listProcesses: _unused, ...withoutLister } = deps;
-    void _unused;
+    const withoutLister = { ...deps };
+    Reflect.deleteProperty(withoutLister, "listProcesses");
     const unwired = new SeatLifecycleService(testLifecycleDeps(withoutLister));
     const plan = await unwired.planFresh({ seatRef: SEAT, fresh: true, stop: true });
     expect(plan).toMatchObject({ ok: true, relaunchChecks: { children: { verdict: "unknown", cause: "this daemon has no process lister wired" } } });

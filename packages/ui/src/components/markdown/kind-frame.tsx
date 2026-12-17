@@ -34,7 +34,7 @@ export function KindFrame({ kind, frontmatter, children }: KindFrameProps): Reac
   const title = frontmatter.title;
   const status = frontmatter.status;
   const author = frontmatter.author;
-  const date = frontmatter.authored || frontmatter.date;
+  const date = frontmatter.authored !== undefined && frontmatter.authored.length > 0 ? frontmatter.authored : frontmatter.date;
   const tldr = frontmatter.tldr;
   const summary = frontmatter.summary;
 
@@ -52,7 +52,7 @@ export function KindFrame({ kind, frontmatter, children }: KindFrameProps): Reac
             {title}
           </h1>
         )}
-        {(status || author || date) && (
+        {(Boolean(status) || Boolean(author) || Boolean(date)) && (
           <div data-testid="kind-frame-meta" className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[9px] uppercase tracking-[0.10em] text-on-surface-variant">
             {status && <span data-testid="kind-frame-meta-status">status: {status}</span>}
             {author && <span data-testid="kind-frame-meta-author">{author}</span>}

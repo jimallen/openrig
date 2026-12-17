@@ -45,7 +45,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
   it("precheck for an unknown/absent target fails CLOSED (target_auth_unknown), never safe", async () => {
     const r = await makeSvc().precheck({ seat: "dev-driver@rig", toAccount: "no-such-account" });
     expect(r.safe).toBe(false);
-    if (r.safe === false) expect(r.reasons).toContain("target_auth_unknown");
+    if (!r.safe) expect(r.reasons).toContain("target_auth_unknown");
   });
 
   it("switchAccount precheck-gates to failed_safely (never fabricates succeeded)", async () => {

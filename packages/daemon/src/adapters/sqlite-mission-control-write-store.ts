@@ -126,7 +126,7 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
         this.queueRepo.assertTerminalClosureHasIntent(plan.qitemId, createdQitemId, createdNudge);
       }
       return { ok: true, applied: { action, createdQitemId, createdDestination, createdNudge, evaluatedAt: plan.evaluatedAt } };
-    })();
+    }).immediate();
     for (const e of persistedEvents) this.eventBus.notifySubscribers(e);
     return outcome;
   }

@@ -255,12 +255,13 @@ export function resolveKeyAction(
 /** Route a wheel notch using the pane actually under the pointer. Clicks keep
  * using the renderer hit-map in the caller; this function only owns wheels. */
 export function resolveMouseAction(
-  event: Extract<InputEvent, { type: "mouse" }>,
-  state: ViewState,
-  screen: Screen,
-  explorerCount: number,
+  ...[event, , screen, explorerCount]: [
+    event: Extract<InputEvent, { type: "mouse" }>,
+    state: ViewState,
+    screen: Screen,
+    explorerCount: number,
+  ]
 ): Action | null {
-  void state;
   if ((event.button & 64) === 0) return null;
   const delta = (event.button & 1) !== 0 ? 3 : -3;
   return event.x <= screen.explorerWidth

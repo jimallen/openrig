@@ -658,7 +658,7 @@ describe("OF-208 SimulatorLifecycle", () => {
     });
 
     it("planOverCap shows claimed, and the sweep leaves the claim dirs byte-for-byte as they were", async () => {
-      const a = seedRig();
+      seedRig();
       fs.mkdirSync(path.join(claims, UD(1)));
       fs.writeFileSync(path.join(claims, UD(1), "owner"), "ui-run-sim v1\n");
       fs.writeFileSync(path.join(queue, "7.sim"), UD(2));
@@ -675,7 +675,6 @@ describe("OF-208 SimulatorLifecycle", () => {
       ]);
       await sim.sweepOverCap();
       expect(snap()).toBe(before);
-      void a;
     });
 
     it("the claim_dirs setting defaults to empty, takes absolute paths, and refuses a relative one", () => {

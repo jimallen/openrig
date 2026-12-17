@@ -62,15 +62,13 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
     let rootPidsPromise: Promise<ReadonlySet<number> | null> | null = null;
 
     const getRootPids = (): Promise<ReadonlySet<number> | null> => {
-      if (!rootPidsPromise) {
-        rootPidsPromise = (async () => {
-          try {
-            return io.openrigRootPids ? await io.openrigRootPids() : new Set<number>();
-          } catch {
-            return null;
-          }
-        })();
-      }
+      rootPidsPromise ??= (async () => {
+        try {
+          return io.openrigRootPids ? await io.openrigRootPids() : new Set<number>();
+        } catch {
+          return null;
+        }
+      })();
       return rootPidsPromise;
     };
 

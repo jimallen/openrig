@@ -333,7 +333,7 @@ export function projectsRoutes(): Hono {
         taxonomyVersion: c.req.query("taxonomyVersion") ?? "",
         evidenceEpoch: c.req.query("evidenceEpoch") ?? "",
         limit: Number.isFinite(limit) ? limit : undefined,
-        afterSortKey: c.req.query("afterSortKey") || undefined,
+        afterSortKey: (() => { const v = c.req.query("afterSortKey"); return v !== undefined && v.length > 0 ? v : undefined; })(),
       }));
     } catch (err) {
       return errorResponse(c, err);
@@ -356,11 +356,12 @@ export function projectsRoutes(): Hono {
   // GET /list — list classifications with filters.
   // MUST precede /:projectId so the literal path wins.
   app.get("/list", (c) => {
-    const classifierSession = c.req.query("classifierSession") || undefined;
-    const classificationDestination = c.req.query("classificationDestination") || undefined;
-    const area = c.req.query("area") || undefined;
-    const scopeRef = c.req.query("scopeRef") || undefined;
-    const needsHumanRaw = c.req.query("needsHuman") || undefined;
+    const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+    const classifierSession = nonEmpty(c.req.query("classifierSession"));
+    const classificationDestination = nonEmpty(c.req.query("classificationDestination"));
+    const area = nonEmpty(c.req.query("area"));
+    const scopeRef = nonEmpty(c.req.query("scopeRef"));
+    const needsHumanRaw = nonEmpty(c.req.query("needsHuman"));
     if (needsHumanRaw && !["true", "false", "unknown"].includes(needsHumanRaw)) {
       return c.json({ error: "needsHuman filter must be true, false or unknown" }, 400);
     }

@@ -160,8 +160,8 @@ export function armOrderForRepetition(
   if (!Number.isSafeInteger(repetition) || repetition < 1) {
     throw new Error(`Paired eval: repetition must be a positive integer (>= 1), got ${String(repetition)}`);
   }
-  const offArm = arms.find((a) => a.id === "edg_off" && a.includeEdgSkill === false);
-  const onArm = arms.find((a) => a.id === "edg_on" && a.includeEdgSkill === true);
+  const offArm = arms.find((a) => a.id === "edg_off" && !a.includeEdgSkill);
+  const onArm = arms.find((a) => a.id === "edg_on" && a.includeEdgSkill);
   if (!offArm || !onArm) {
     throw new Error("Paired eval: arms must contain distinct edg_off (includeEdgSkill:false) and edg_on (includeEdgSkill:true)");
   }
@@ -584,7 +584,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
               edgRole: evalCase.edgRole ?? null,
               runtime,
               codeMode,
-              pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+              pinnedModel: pinnedModels[runtime] !== undefined && pinnedModels[runtime].trim().length > 0 ? pinnedModels[runtime].trim() : "not_run",
             }),
           );
           continue;
@@ -615,7 +615,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     if (!activeRuntimes.has(runtime) || !pf) {
       budgets.push({
         runtime,
-        pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
+        pinnedModel: pinnedModels[runtime] !== undefined && pinnedModels[runtime].trim().length > 0 ? pinnedModels[runtime].trim() : "not_run",
         ceilingTokens: budget.ceilingTokensByRuntime?.[runtime] ?? null,
         projectedTokens: null,
         measuredPhysicalTokens: null,

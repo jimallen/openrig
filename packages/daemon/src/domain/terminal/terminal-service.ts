@@ -178,7 +178,7 @@ export class TerminalService {
    *  the herdr provider. */
   private providerNameFor(req: OpenViewRequest): { name: string } {
     const named = req.provider?.trim();
-    return { name: named || DEFAULT_PROVIDER };
+    return { name: named !== undefined && named.length > 0 ? named : DEFAULT_PROVIDER };
   }
 
   /** Open a view in the chosen provider. Always returns the one shared result shape. */

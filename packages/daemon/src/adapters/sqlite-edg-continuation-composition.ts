@@ -199,7 +199,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         updatedAt: nowText,
       });
       return { txResult, bound };
-    })();
+    }).immediate();
 
     // Strictly post-commit event publish + durable wake-intent delivery.
     this.queueRepo.publishCommittedEventsAndWake(committed.txResult.persistedEvents, committed.txResult.wakeIntentOutboxId);
@@ -339,7 +339,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         events: [created.persistedEvent],
         wakeOutboxId: wakeIntentIdOf(created.qitemId),
       };
-    })();
+    }).immediate();
 
     this.queueRepo.publishCommittedEventsAndWake(committed.events, committed.wakeOutboxId);
     return { qitemId: committed.qitemId };
@@ -362,7 +362,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       postCommitEvents = fb.events;
       postCommitWake.outboxId = fb.wakeOutboxId;
       return true;
-    })();
+    }).immediate();
 
     if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
       this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);
@@ -642,7 +642,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
           ...(remoteContext ? { remoteSnapshot: remoteContext.snapshot } : {}),
         },
       };
-    })();
+    }).immediate();
 
     if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
       this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);
@@ -676,7 +676,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       postCommitEvents = fb.events;
       postCommitWake.outboxId = fb.wakeOutboxId;
       return true;
-    })();
+    }).immediate();
 
     if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
       this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);

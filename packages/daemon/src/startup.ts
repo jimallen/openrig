@@ -518,7 +518,8 @@ export function logStartupPhase(phase: string): void {
 export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> {
   logStartupPhase("create begin");
   const daemonHome = os.homedir();
-  const configuredCodexHome = process.env["CODEX_HOME"] || undefined;
+  const nonEmptyEnv = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+  const configuredCodexHome = nonEmptyEnv(process.env["CODEX_HOME"]);
   const defaultCodexHome = resolveSharedCodexHome(undefined, daemonHome);
   const codexHome = resolveSharedCodexHome(configuredCodexHome, daemonHome);
   // Only the explicit selection overrides a pane rc or the legacy PID-home
@@ -788,7 +789,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const resolveCodexHomeByPid = codexHomeResolverOf(processTable);
   // The generation receipts' census (coalesces concurrent receipts, rechecks each later read) and thread-id resolver (its cache outlives a request; CODEX_HOME is read once, as it was at load).
   const generationCensus = new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) });
-  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: process.env["CODEX_HOME"] || undefined, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore });
+  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: nonEmptyEnv(process.env["CODEX_HOME"]), resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, logStore: sqliteCodexThreadLogStore });
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
@@ -865,10 +866,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // Read transcript config from env (passed by CLI via PNS-T02 config surface)
   const transcriptsEnabled = readOpenRigEnv("OPENRIG_TRANSCRIPTS_ENABLED", "RIGGED_TRANSCRIPTS_ENABLED") !== "false";
-  const transcriptsPath = readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH") || undefined;
-  const activityHookUrl = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL") || undefined;
-  const openRigPort = readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT") || undefined;
-  const openRigHost = readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST") || undefined;
+  const transcriptsPath = nonEmptyEnv(readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH"));
+  const activityHookUrl = nonEmptyEnv(readOpenRigEnv("OPENRIG_URL", "RIGGED_URL"));
+  const openRigPort = nonEmptyEnv(readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT"));
+  const openRigHost = nonEmptyEnv(readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST"));
   // OPR.0.4.3.28 B2 — self-provision the activity URL so launched seats reach the ingest endpoint without operator shell seeding (the
   // confirmed live break); snapshotted to activity-endpoint.json for the relay file-discovery fallback used by reconcile/restored seats
   // (B3). workspaces-06u5 D3: no activity token; the daemon trusts a report by the address it came from.
@@ -2309,7 +2310,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       removeDir: (p: string) => { removeOwnedTemp(p); },
       sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       now: () => Date.now(),
-      shell: () => process.env["SHELL"] || "/bin/sh",
+      shell: () => nonEmptyEnv(process.env["SHELL"]) ?? "/bin/sh",
       redact: redactPaneText,
     },
   });
@@ -3006,8 +3007,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // scaffold. Keep the existing proof-packet reader usable for old
     // workspaces and explicit legacy relocations without exposing a second
     // project-workspace setting.
-    const resolvedDogfoodRoot = readOpenRigEnv("OPENRIG_DOGFOOD_EVIDENCE_ROOT")
-      || (resolvedWorkspaceRoot ? nodePath.join(resolvedWorkspaceRoot, "dogfood-evidence") : "");
+    const resolvedDogfoodRoot = nonEmptyEnv(readOpenRigEnv("OPENRIG_DOGFOOD_EVIDENCE_ROOT"))
+      ?? (resolvedWorkspaceRoot ? nodePath.join(resolvedWorkspaceRoot, "dogfood-evidence") : "");
     // S27 (OPR.0.5.6.27) — wire the execution view once the slices root is
     // resolved; the thunk re-reads nothing (path resolution stays startup's).
     viewProjectorInstance.setExecutionDeps({
@@ -3276,7 +3277,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // function scope). Registry loads through the shipped loader.
   const lateGatewayDispatch: { fn?: (op: string, ref: string, payload: unknown, opts?: { decisionId?: string }) => { ok: boolean; error?: string } } = {};
   const { loadHumanRegistry: loadHumanRegistryForDelivery } = await import("./domain/gateway/human-registry.js");
-  void loadHumanRegistryForDelivery; // consumed inside the sessionTransport block below
+  // loadHumanRegistryForDelivery is consumed inside the sessionTransport block below
 
   const sessionTransport = deps.sessionTransport;
   if (sessionTransport) {

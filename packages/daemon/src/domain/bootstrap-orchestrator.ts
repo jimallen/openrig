@@ -37,10 +37,6 @@ import {
 /** Bootstrap mode */
 export type BootstrapMode = "plan" | "apply";
 
-function optionalValue<T>(value: T): T | undefined {
-  return value;
-}
-
 /** Bootstrap options */
 export interface BootstrapOptions {
   mode: BootstrapMode;
@@ -321,7 +317,7 @@ export class BootstrapOrchestrator {
             const parsedSpecName = typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "";
             const context = this.bundleInstallFacts.contextOf(parsedSpecName, {
               name: podSource.manifest.name, version: podSource.manifest.version, source: sourceRef,
-            }, lifecycleHeldOf(this.deps.podInstantiator?.["deps"]?.tmuxAdapter));
+            }, lifecycleHeldOf(typeof this.deps.podInstantiator?.runtimePorts === "function" ? this.deps.podInstantiator.runtimePorts().tmuxAdapter : undefined));
             // The refusal's own ways forward replace the context's "retry to replace the stopped team" for a crashed team (plan and apply).
             let goneResolutions: string[] | null = null;
             let goneRigIds: ReadonlySet<string> = new Set();
@@ -336,7 +332,8 @@ export class BootstrapOrchestrator {
               // replaced by a plain import. Apply refuses here, before any install file is touched, with the instantiator's own
               // text and only its own ways forward (the context's "retry to replace the stopped team" would refuse again);
               // plan says the same thing as a warning, so it does not promise a replacement apply will refuse.
-              const requestedTargetRoot = opts.targetRoot?.trim() || undefined;
+              const trimmedTargetRoot = opts.targetRoot?.trim();
+              const requestedTargetRoot = trimmedTargetRoot !== undefined && trimmedTargetRoot.length > 0 ? trimmedTargetRoot : undefined;
               if (opts.onExisting !== "fresh") {
                 const repo = this.deps.rigRepo;
                 const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, parsedSpecName,
@@ -379,7 +376,7 @@ export class BootstrapOrchestrator {
               }
               const targetRoot = nodePath.resolve(trimmedTargetRoot);
               const replacingOwnTarget = isExistingBundleTarget(this.deps.bundleIo.reader, context, targetRoot, this.deps.rigRepo);
-              const tmux = this.deps.podInstantiator?.["deps"]?.tmuxAdapter;
+              const tmux = typeof this.deps.podInstantiator?.runtimePorts === "function" ? this.deps.podInstantiator.runtimePorts().tmuxAdapter : undefined;
               if (replacingOwnTarget && tmux?.probeSession) {
                 // The instantiator repeats this under its name lock. This early
                 // read keeps a known-live or uncertain old session's files intact.
@@ -550,7 +547,7 @@ export class BootstrapOrchestrator {
       const context = this.bundleInstallFacts.contextOf(
         spec.name,
         { name: bundleSource.manifest.name, version: bundleSource.manifest.version, source: opts.sourceRef },
-        lifecycleHeldOf(this.deps.podInstantiator?.["deps"]?.tmuxAdapter),
+        lifecycleHeldOf(typeof this.deps.podInstantiator?.runtimePorts === "function" ? this.deps.podInstantiator.runtimePorts().tmuxAdapter : undefined),
       );
       const refusal = refuseLegacyBundleBeforeInstall(opts.bundleInstallPolicy ?? "local_bootstrap", mode, context);
       if (refusal === "rig_name_running") {
@@ -915,7 +912,7 @@ export class BootstrapOrchestrator {
       opts = { ...opts, cwdOverride: undefined };
       // Only stopped rigs: a running one meets the instantiator's running-name refusal.
       const repo = this.deps.rigRepo;
-      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(optionalValue(podInstantiator["deps"])?.tmuxAdapter));
+      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(typeof podInstantiator.runtimePorts === "function" ? podInstantiator.runtimePorts().tmuxAdapter : undefined));
       const existing = repo.findUnarchivedRigsByName(projectRig.rigName);
       if (existing.length > 0 && existing.every((rig) => countRunning(rig.id) === 0)) {
         // A same-named rig whose seats work elsewhere belongs to another project: neither
@@ -1001,12 +998,12 @@ export class BootstrapOrchestrator {
           cwdOverride: opts.cwdOverride,
           // The apply path creates a project rig's workspace folders before its own preflight; a plan has not.
           ...(projectRig.kind === "project_rig" ? { cwdsCreatedByLaunch: projectRig.workspaceDirs } : {}),
-          fsOps: podInstantiator["deps"].fsOps,
+          fsOps: podInstantiator.runtimePorts().fsOps,
           skillsRoot: typeof podInstantiator.resolveSkillsRoot === "function" ? podInstantiator.resolveSkillsRoot() : undefined,
           ...podInstantiator.catalogJudge(),
           hostSelector,
           probeExec: this.deps.preflightExec,
-          probeSeatRuntime: optionalValue(podInstantiator["deps"])?.probeSeatRuntime,
+          probeSeatRuntime: typeof podInstantiator.runtimePorts === "function" ? podInstantiator.runtimePorts().probeSeatRuntime : undefined,
         });
 
         stages.push({

@@ -185,7 +185,8 @@ export function materializeContinuityPolicy(
   }
   const density = input.tokensPerMegabyte ?? DEFAULT_DENSE_SESSION_TOKENS_PER_MB;
   const prepareThreshold = thresholdBytes(PREPARE_TARGET_TOKENS, density);
-  const watchedFilePath = input.watchedFilePath?.trim() || null;
+  const trimmedWatched = input.watchedFilePath?.trim();
+  const watchedFilePath = trimmedWatched !== undefined && trimmedWatched.length > 0 ? trimmedWatched : null;
   const common = {
     policy: "context-usage-threshold",
     targetSession: input.targetSession,
@@ -347,10 +348,10 @@ export function armContinuityPolicy(
     const requiresJobId = job.requiresKey
       ? registered.get(job.requiresKey)?.jobId ?? null
       : null;
-    const { key: _key, requiresKey: _requiresKey, ...registration } = job;
-    void _key;
-    void _requiresKey;
-    const result = registrar.register({ ...registration, requiresJobId });
+    const registration: RegisterWatchdogJobInput = { ...job, requiresJobId };
+    Reflect.deleteProperty(registration, "key");
+    Reflect.deleteProperty(registration, "requiresKey");
+    const result = registrar.register(registration);
     registered.set(job.key, result);
   }
   return [...registered.values()];

@@ -18,12 +18,12 @@ import type { SessionSourceSpec } from "./session-source-types.js";
 // round-trip to undefined (the silent-erasure class this slice closes).
 type SessionSourceRefKeys<T> = T extends { ref: infer R } ? (R extends unknown ? keyof R : never) : never;
 type SessionSourceOptionalRefKey = Exclude<SessionSourceRefKeys<SessionSourceSpec>, "kind">;
-const SESSION_SOURCE_OPTIONAL_REF_FIELDS = ["value", "version"] as const satisfies readonly SessionSourceOptionalRefKey[];
+const SESSION_SOURCE_OPTIONAL_REF_FIELDS: readonly ["value", "version"] & readonly SessionSourceOptionalRefKey[] = ["value", "version"];
 type UnenumeratedRefField = Exclude<SessionSourceOptionalRefKey, (typeof SESSION_SOURCE_OPTIONAL_REF_FIELDS)[number]>;
 // If a union arm gains an optional ref field that is not enumerated above,
 // this line fails to compile and NAMES the missing field in its type.
-const _sessionSourceEnumerationComplete: UnenumeratedRefField extends never ? true : ["unserialized sessionSource ref field:", UnenumeratedRefField] = true;
-void _sessionSourceEnumerationComplete;
+type AssertNever<T extends never> = T;
+export type SessionSourceEnumerationComplete = AssertNever<UnenumeratedRefField>;
 
 function serializeSessionSource(ss: SessionSourceSpec): Record<string, unknown> {
   const srcRef = ss.ref as Record<string, unknown>;

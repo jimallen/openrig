@@ -518,13 +518,13 @@ export class ClaudeCompactionEnforcer {
     const manual = this.manualCompactionState.get(sessionName) ?? null;
     const attempt = this.pendingPreCompactPrep.get(sessionName);
     if (!stage && !manual && !attempt) { this.stageStore.remove(sessionName); return; }
-    const { controller: _controller, ...preparation } = attempt ?? { controller: null };
-    void _controller;
+    const preparation = attempt ? { ...attempt } : null;
+    if (preparation) Reflect.deleteProperty(preparation, "controller");
     this.stageStore.save({
       sessionName, stage, manual,
       stageGeneration: this.pendingStageGeneration.get(sessionName) ?? null,
       stageCycle: this.pendingStageCycle.get(sessionName) ?? null,
-      preparation: attempt ? preparation as NonNullable<Parameters<CompactionStageStore["save"]>[0]["preparation"]> : null,
+      preparation,
     });
   }
 
@@ -1206,10 +1206,10 @@ export class ClaudeCompactionEnforcer {
     this.reconcilePreparations();
     const attempt = this.pendingPreCompactPrep.get(session);
     if (!attempt) return null;
-    const { controller: _controller, sends: _sends, policyWasEnabled: _enabled, ...state } = attempt;
-    void _controller;
-    void _sends;
-    void _enabled;
+    const state: PreparationState = { ...attempt };
+    Reflect.deleteProperty(state, "controller");
+    Reflect.deleteProperty(state, "sends");
+    Reflect.deleteProperty(state, "policyWasEnabled");
     return state;
   }
 

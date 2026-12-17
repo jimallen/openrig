@@ -212,11 +212,11 @@ export function parseSubprocessGuidedRefusal(stdout: string, stderr: string): Re
   const match = /^what to do:\s*(.+)$/m.exec(stderr);
   if (match?.[1]?.trim()) {
     const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
-    return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
+    return { error: firstLine ?? "daemon_refusal", what_to_do: match[1].trim() };
   }
   if (stderr.includes(WITHHELD_CROSS_ORIGIN_SENTENCE)) {
     const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && l !== WITHHELD_CROSS_ORIGIN_SENTENCE && !l.startsWith("what to do:"));
-    return { error: firstLine || "daemon_refusal", withheld_reason: "cross-origin-redirect" };
+    return { error: firstLine ?? "daemon_refusal", withheld_reason: "cross-origin-redirect" };
   }
   return undefined;
 }

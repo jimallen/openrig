@@ -98,7 +98,8 @@ export function streamRoutes(): Hono {
     const parsed = queryLimit(c);
     if (!parsed.ok) return parsed.response;
     const limit = parsed.limit;
-    const afterSortKey = c.req.query("afterSortKey") || undefined;
+    const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+    const afterSortKey = nonEmpty(c.req.query("afterSortKey"));
     const direction = c.req.query("direction");
     if (direction && direction !== "chronological" && direction !== "latest") {
       return c.json({ error: "direction must be chronological or latest" }, 400);
@@ -107,11 +108,11 @@ export function streamRoutes(): Hono {
       return c.json({ error: "direction=latest cannot be combined with afterSortKey" }, 400);
     }
     const parsedDirection = direction === "latest" || direction === "chronological" ? direction : undefined;
-    const sourceSession = c.req.query("sourceSession") || undefined;
-    const hintDestination = c.req.query("hintDestination") || undefined;
-    const hintTag = c.req.query("hintTag") || undefined;
-    const sinceInput = c.req.query("since") || undefined;
-    const untilInput = c.req.query("until") || undefined;
+    const sourceSession = nonEmpty(c.req.query("sourceSession"));
+    const hintDestination = nonEmpty(c.req.query("hintDestination"));
+    const hintTag = nonEmpty(c.req.query("hintTag"));
+    const sinceInput = nonEmpty(c.req.query("since"));
+    const untilInput = nonEmpty(c.req.query("until"));
     let since: TimeText | undefined;
     let until: TimeText | undefined;
     if (sinceInput) {

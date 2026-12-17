@@ -595,7 +595,7 @@ export function findOpenFileHoldersWithLsof(paths: string[], scope: "files" | "t
   if (scope === "tree" && pids.length > 0) return { kind: "found", pids };
   if (run.error) return { kind: "unavailable", reason: run.error.message };
   if (run.signal !== null || (run.status !== 0 && run.status !== 1)) {
-    const detail = run.signal !== null ? run.signal : run.status !== null ? `status ${String(run.status)}` : "unknown status";
+    const detail = run.signal ?? (run.status !== null ? `status ${String(run.status)}` : "unknown status");
     return { kind: "unavailable", reason: `lsof ended with ${detail}` };
   }
   if (scope === "tree" && run.stderr.trim()) return { kind: "unavailable", reason: run.stderr.trim() };

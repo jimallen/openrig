@@ -213,7 +213,7 @@ function HybridAgentNodeInner({ data }: { data: HybridAgentNodeData }): JSX.Elem
           />
           {!runtimeTitle && (data.resolvedSpecName || data.profile) ? (
             <span className="ml-1 font-mono text-[7px] uppercase tracking-[0.12em] text-on-surface-variant">
-              {data.resolvedSpecName || data.profile}
+              {data.resolvedSpecName !== null && data.resolvedSpecName !== undefined && data.resolvedSpecName.length > 0 ? data.resolvedSpecName : data.profile}
             </span>
           ) : null}
         </div>

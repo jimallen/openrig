@@ -1280,17 +1280,19 @@ export function queueRoutes(): Hono {
     return c.json({ items: rows.slice(0, raw), limit: raw, truncated: rows.length > raw });
   });
 
+  const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
+
   app.get("/list", (c) => {
-    const destinationSession = c.req.query("destinationSession") || undefined;
-    const sourceSession = c.req.query("sourceSession") || undefined;
-    const stateRaw = c.req.query("state") || undefined;
-    const targetRepo = c.req.query("targetRepo") || undefined;
+    const destinationSession = nonEmpty(c.req.query("destinationSession"));
+    const sourceSession = nonEmpty(c.req.query("sourceSession"));
+    const stateRaw = nonEmpty(c.req.query("state"));
+    const targetRepo = nonEmpty(c.req.query("targetRepo"));
     const parsedLimit = queryLimit(c);
     if (!parsedLimit.ok) return parsedLimit.response;
     const userLimit = parsedLimit.limit;
-    const asSession = c.req.query("as") || undefined;
+    const asSession = nonEmpty(c.req.query("as"));
     const compact = c.req.query("compact") === "1";
-    const rig = c.req.query("rig") || undefined;
+    const rig = nonEmpty(c.req.query("rig"));
     const activeOnly = c.req.query("activeOnly") === "1";
     const attention = c.req.query("attention") === "1";
 
@@ -1352,7 +1354,7 @@ export function queueRoutes(): Hono {
     // Slice 15 (finding 2): rig-scoped + bounded + compact-by-default, mirroring
     // /list — so `rig queue overdue` no longer dumps every rig's full bodies.
     const q: AttentionQuery = c.req.query();
-    const rig = q.rig || undefined;
+    const rig = nonEmpty(q.rig);
     const limitRaw = q.limit !== undefined ? Number.parseInt(q.limit, 10) : undefined;
     const limit = limitRaw !== undefined && Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : undefined;
     const compact = q.compact === "1" || q.compact === "true";
@@ -1366,7 +1368,7 @@ export function queueRoutes(): Hono {
   // MUST precede /:qitemId. READ-only (no retry — DR-2 is PM-gated on this surface's measurement).
   app.get("/undelivered", (c) => {
     const q: AttentionQuery = c.req.query();
-    const rig = q.rig || undefined;
+    const rig = nonEmpty(q.rig);
     const limitRaw = q.limit !== undefined ? Number.parseInt(q.limit, 10) : undefined;
     const limit = limitRaw !== undefined && Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : undefined;
     const compact = q.compact === "1" || q.compact === "true";
