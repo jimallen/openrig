@@ -189,7 +189,7 @@ export function readTrustedSeatSpec(input: {
   hostSelector?: SpecHostSelector;
 }): TrustedSeatSpecRead {
   const operator = input.operatorSpecFile !== undefined;
-  const specSource = input.operatorSpecFile !== undefined ? input.operatorSpecFile : input.specSource;
+  const specSource = input.operatorSpecFile ?? input.specSource;
   if (!specSource) {
     return { ok: false, kind: "unrecorded", message: "This rig has no recorded spec source (it was launched before OpenRig recorded one, or from text). Name the reviewed spec file with --spec <file>, or relaunch the rig from its spec file." };
   }

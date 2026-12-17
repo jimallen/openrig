@@ -135,9 +135,7 @@ export function workspaceRoutes(): Hono {
         typeof body.filesAllowlistOverride === "string" && body.filesAllowlistOverride.length > 0
           ? body.filesAllowlistOverride
           : undefined;
-      const allowlistValue = allowlistOverride !== undefined
-        ? allowlistOverride
-        : (allowlistResolved.value as string);
+      const allowlistValue = allowlistOverride ?? (allowlistResolved.value as string);
       const allowlistSource: WorkspaceRootSource = allowlistOverride !== undefined
         ? "env"
         : (allowlistResolved.source);

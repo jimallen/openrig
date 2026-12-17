@@ -20,7 +20,7 @@ export function scopeApproveRoutes(): Hono {
       scopeTier?: string;
       scopePath?: string;
       missionsRoot?: string;
-      approvalScope?: string;
+      approvalScope?: unknown;
       actorSession?: string;
       onBehalfOf?: string | null;
       reApprove?: boolean;

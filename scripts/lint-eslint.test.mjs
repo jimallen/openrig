@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -1620,201 +1620,36 @@ test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed o
   assert.ok(!testPrivateRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must allow private bracket access in test`);
 });
 
-test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+test("oi4t.23.465: prefer-nullish-coalescing is enabled at error across all typed files, off on JS, and detects a logical-or fallback", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 144);
-  const slice_workspaces_oi4t_23_99_files = [
-    "packages/cli/src/commands/daemon.ts",
-    "packages/cli/src/commands/ps.ts",
-    "packages/cli/src/commands/queue.ts",
-    "packages/cli/src/commands/send.ts",
-    "packages/cli/src/commands/up.ts",
-    "packages/cli/src/config-store.ts",
-    "packages/cli/src/daemon-lifecycle.ts",
-    "packages/daemon/src/adapters/codex-runtime-adapter.ts",
-    "packages/daemon/src/adapters/hc-client.ts",
-    "packages/daemon/src/adapters/hc-identity.ts",
-    "packages/daemon/src/adapters/runner-pane-io.ts",
-    "packages/daemon/src/adapters/sqlite-mission-control-audit-search.ts",
-    "packages/daemon/src/adapters/sqlite-session-records.ts",
-    "packages/daemon/src/adapters/stub-runner.ts",
-    "packages/daemon/src/domain/gateway/slack/message.ts",
-    "packages/daemon/src/domain/network/bind-plan.ts",
-    "packages/daemon/src/domain/seat-effort.ts",
-    "packages/daemon/src/domain/seat-handover-service.ts",
-    "packages/daemon/src/domain/steering/steering-composer.ts",
-    "packages/daemon/src/routes/attention.ts",
-    "packages/daemon/src/routes/bundles.ts",
-    "packages/daemon/src/routes/mission-control.ts",
-    "packages/daemon/src/routes/projects.ts",
-    "packages/daemon/src/routes/queue.ts",
-    "packages/daemon/src/routes/stream.ts",
-    "packages/daemon/src/routes/telemetry.ts",
-    "packages/daemon/src/startup.ts",
-    "packages/daemon/test/private-instance-account-core.test.ts",
-    "packages/daemon/test/refocus-context-ref.test.ts",
-    "packages/tui/src/render.ts",
+  const typedSamples = [
+    "packages/daemon/src/server.ts",
+    "packages/daemon/test/example.test.ts",
+    "packages/cli/src/index.ts",
+    "packages/cli/test/example.test.ts",
+    "packages/ui/src/App.tsx",
+    "packages/ui/test/example.test.tsx",
+    "packages/ui/twin/example.ts",
+    "packages/tui/src/index.ts",
+    "packages/tui/test/example.test.ts",
+    "scripts/example.mts",
   ];
-  for (const relPath of slice_workspaces_oi4t_23_99_files) {
-    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.99 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
+  for (const rel of typedSamples) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
   }
-  const slice_workspaces_oi4t_23_232_files = [
-    "packages/cli/src/commands/health.ts",
-    "packages/cli/src/commands/heartbeat.ts",
-    "packages/cli/src/commands/worktree.ts",
-    "packages/cli/src/daemon-refusal.ts",
-    "packages/cli/src/front-door.ts",
-    "packages/daemon/src/adapters/codex-resume.ts",
-    "packages/daemon/src/adapters/hc-lifecycle.ts",
-    "packages/daemon/src/adapters/hc-viewer.ts",
-    "packages/daemon/src/adapters/node-settings-file.ts",
-    "packages/daemon/src/domain/agent-images/fork-image-decision.ts",
-    "packages/daemon/src/domain/crash/crash-cart-conductor.ts",
-    "packages/daemon/src/domain/queue-repository.ts",
-    "packages/daemon/src/domain/rig-mode/operating-posture.ts",
-    "packages/daemon/src/domain/rig-spec-source-service.ts",
-    "packages/daemon/src/domain/rigspec-instantiator.ts",
-    "packages/daemon/src/domain/scope/scope-view-projection.ts",
-    "packages/daemon/src/domain/seat-handover-planner.ts",
-    "packages/daemon/src/domain/seat-lifecycle-service.ts",
-    "packages/daemon/src/domain/seat-pending-renewal.ts",
-    "packages/daemon/src/domain/seat-startup-source.ts",
-    "packages/daemon/src/routes/activity.ts",
-    "packages/daemon/src/routes/views.ts",
-    "packages/daemon/test/helpers/eval-paired-runner.ts",
-    "packages/daemon/test/seat-fresh-reread.test.ts",
-    "packages/tui/src/attention/attention-model.ts",
-    "packages/tui/src/execution/execution-model.ts",
-    "packages/tui/src/hydrate.ts",
-    "packages/ui/src/components/markdown/kind-frame.tsx",
-    "packages/ui/twin/capture/a11y-scan.ts",
-    "packages/ui/twin/capture/twin-capture.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_232_files) {
-    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.232 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_233_files = [
-    "packages/cli/src/commands/bundle.ts",
-    "packages/cli/src/commands/context.ts",
-    "packages/cli/src/commands/down.ts",
-    "packages/cli/src/commands/graph.ts",
-    "packages/cli/src/commands/mcp.ts",
-    "packages/cli/src/commands/seat.ts",
-    "packages/cli/src/commands/whoami.ts",
-    "packages/cli/src/destroy-helpers.ts",
-    "packages/cli/src/home-daemon-address.ts",
-    "packages/cli/src/sender-identity.ts",
-    "packages/cli/test/seat-lifecycle-verbs.test.ts",
-    "packages/daemon/src/adapters/claude-code-adapter.ts",
-    "packages/daemon/src/adapters/hc-adapter.ts",
-    "packages/daemon/src/adapters/hc-host.ts",
-    "packages/daemon/src/adapters/linux-proc-cwds.ts",
-    "packages/daemon/src/adapters/pi-tui-runner.ts",
-    "packages/daemon/src/adapters/skill-catalog-git-reads.ts",
-    "packages/daemon/src/adapters/sqlite-chat-messages.ts",
-    "packages/daemon/src/adapters/sqlite-outbox-entries.ts",
-    "packages/daemon/src/adapters/sqlite-provider-seat-homes.ts",
-    "packages/daemon/src/adapters/sqlite-seat-inventory-facts.ts",
-    "packages/daemon/src/adapters/sqlite-seat-reader.ts",
-    "packages/daemon/src/domain/agent-images/resume-token-discovery.ts",
-    "packages/daemon/src/domain/bootstrap-orchestrator.ts",
-    "packages/ui/src/components/dashboard/HostConfigCard.tsx",
-    "packages/ui/src/components/feed/cards/storytelling-cards.tsx",
-    "packages/ui/src/components/for-you/FeedCard.tsx",
-    "packages/ui/src/components/terminal/LiveTerminalProvider.tsx",
-    "packages/ui/src/components/topology/TerminalPreviewPopover.tsx",
-    "packages/ui/src/components/workflow/WorkflowTopologyGraph.tsx",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_233_files) {
-    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.233 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_234_files = [
-    "packages/daemon/src/domain/codex-thread-id.ts",
-    "packages/daemon/src/domain/continuity-policy-materializer.ts",
-    "packages/daemon/src/domain/execution-view.ts",
-    "packages/daemon/src/domain/health/health-checkpoints.ts",
-    "packages/daemon/src/domain/health/health-detectors.ts",
-    "packages/daemon/src/domain/host-memory-kill.ts",
-    "packages/daemon/src/domain/mission-control/mission-control-fleet-cli-capability.ts",
-    "packages/daemon/src/domain/profile-resolver.ts",
-    "packages/daemon/src/domain/queue-transition-log.ts",
-    "packages/daemon/src/domain/queue-wake-ladder.ts",
-    "packages/daemon/src/domain/queue/queue-handoff-successor.ts",
-    "packages/daemon/src/domain/queue/queue-recovery.ts",
-    "packages/daemon/src/domain/rigspec-preflight.ts",
-    "packages/daemon/src/domain/seat-activity-service.ts",
-    "packages/daemon/src/domain/seat-prefix-footprint.ts",
-    "packages/daemon/src/domain/seat-question-policy.ts",
-    "packages/daemon/src/domain/seat/seat-lifecycle-decisions.ts",
-    "packages/daemon/src/domain/shared-codex-home.ts",
-    "packages/daemon/src/domain/skill/skill-catalog.ts",
-    "packages/daemon/src/domain/terminal/terminal-service.ts",
-    "packages/daemon/src/domain/watchdog-registration.ts",
-    "packages/daemon/src/domain/worktree/worktree-process-classification.ts",
-    "packages/daemon/src/index.ts",
-    "packages/daemon/src/routes/env.ts",
-    "packages/daemon/src/routes/graph-snapshot-input.ts",
-    "packages/daemon/src/routes/require-sender-identity.ts",
-    "packages/daemon/src/terminal/TerminalSessionBroker.ts",
-    "packages/daemon/test/claude-activity-hook-delivery.test.ts",
-    "packages/daemon/test/hc-adapter.test.ts",
-    "packages/daemon/test/helpers/eval-paired-live-arm.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_234_files) {
-    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.234 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_235_files = [
-    "packages/daemon/test/helpers/fixture-optional-text.ts",
-    "packages/daemon/test/helpers/hc-scratch.ts",
-    "packages/daemon/test/helpers/restore-fresh-harness.ts",
-    "packages/daemon/test/helpers/scoped-delete-census.ts",
-    "packages/daemon/test/refocus-work-packet.test.ts",
-    "packages/daemon/test/scope-audit-parity-census.test.ts",
-    "packages/daemon/test/stream-store-ports.test.ts",
-    "packages/daemon/test/tmux-exact-target.test.ts",
-    "packages/tui/src/crash-cart/restore-lifecycle.ts",
-    "packages/tui/src/main.ts",
-    "packages/tui/test/ztzw-relayed-provenance-real.test.ts",
-    "packages/ui/src/components/BundleInspector.tsx",
-    "packages/ui/src/components/RigEnvPanel.tsx",
-    "packages/ui/src/components/SpecsWorkspace.tsx",
-    "packages/ui/src/components/graphics/RuntimeMark.tsx",
-    "packages/ui/src/components/markdown/MarkdownViewer.tsx",
-    "packages/ui/src/components/mission-control/components/CompactStatusRow.tsx",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_235_files) {
-    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.235 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_100_files = [
-    "packages/ui/src/components/project/ArtifactsNavigator.tsx",
-    "packages/ui/src/components/slices/tabs/TimelineTab.tsx",
-    "packages/ui/src/components/specs/SpecsTreeView.tsx",
-    "packages/ui/src/components/topology/HybridTopologyNodes.tsx",
-    "packages/ui/src/components/topology/TerminalLauncher.tsx",
-    "packages/ui/src/components/ui/vellum-card.tsx",
-    "packages/ui/src/lib/topology-activity.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_100_files) {
-    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.100 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
-  }
-  for (const rel of PREFER_NULLISH_COALESCING_FILES) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
-  }
-  const probeFile = join(ROOT, PREFER_NULLISH_COALESCING_FILES[0]);
+  const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
     `${original}\nexport function oi4tPncProbe(x: { a: number } | undefined, y: { a: number }): { a: number } { return x || y; }\n`,
     { filePath: probeFile },
   );
-  assert.ok(
-    result.messages.some((m) => m.ruleId === ruleName),
-    `${ruleName} control must fire on logical-or fallback for nullable object`,
-  );
+  assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on logical-or fallback for nullable object`);
 });
+
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
   assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 2234, "cohort positive scope must list at least the 2234 enrolled files");
