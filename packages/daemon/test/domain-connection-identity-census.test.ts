@@ -1341,7 +1341,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       );
 
       const setup = createTestApp(db, { tmux });
-      const unknownPsService = new PsProjectionService({ now: Date.now, facts: unknownPsFacts, inventory: validInventory });
+      const unknownPsService = new PsProjectionService({ now: () => Date.now(), facts: unknownPsFacts, inventory: validInventory });
       expect(() => createApp({ ...setup.appDependencies, psProjectionService: unknownPsService })).toThrow(
         "createApp: psProjectionService must share the same db handle",
       );

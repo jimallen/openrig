@@ -426,7 +426,7 @@ describe("daemon startServer", () => {
       if (kind === "transcripts") {
         const { TranscriptStore } = await import("../src/domain/transcript-store.js");
         const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-        const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled) });
+        const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled) });
         expect(store.getTranscriptPath("rig", "worker@rig")).toBe(path.join(lexical, "rig", "worker@rig.log"));
       }
       vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", configured);

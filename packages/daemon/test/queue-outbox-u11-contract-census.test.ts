@@ -707,7 +707,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     expect("isConnectionSharedBy" in QueueRepository.prototype).toBe(false);
 
     const rig = makeInMemoryQueueRig();
-    const repo = new QueueRepository(rig.journal, rig.ports, { validateRig: () => true, now: Date.now });
+    const repo = new QueueRepository(rig.journal, rig.ports, { validateRig: () => true, now: () => Date.now() });
     repo.attachOutbox(rig.throwingOutbox, rig.seatDirectory);
 
     // Best-effort stageWakeIntent failure rolls back only the savepoint; create() still succeeds.

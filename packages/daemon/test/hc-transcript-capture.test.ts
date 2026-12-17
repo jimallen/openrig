@@ -53,7 +53,7 @@ function seatHost(seats: Record<string, TerminalModes>) {
 const live = { lines: 1000, pollIntervalMs: POLL };
 const file = (seat: string) => path.join(root, `${seat}.log`);
 const startAll = async (host: TranscriptHost, seats: string[]) => {
-  for (const seat of seats) startTranscriptRotation(nodeTranscriptFiles(), host, seat, file(seat), { ...live }, nodeLoopYield, () => live, { pid: process.pid, now: Date.now });
+  for (const seat of seats) startTranscriptRotation(nodeTranscriptFiles(), host, seat, file(seat), { ...live }, nodeLoopYield, () => live, { pid: process.pid, now: () => Date.now() });
   await advance(0);
 };
 

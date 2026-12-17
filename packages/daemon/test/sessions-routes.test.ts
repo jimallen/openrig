@@ -1025,7 +1025,7 @@ describe("Session routes", () => {
     fs.mkdirSync(tmpDir, { recursive: true });
 
     const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-    const transcriptStore = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
+    const transcriptStore = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
     const { createApp } = await import("../src/server.js");
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("test-rig");

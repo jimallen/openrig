@@ -56,7 +56,7 @@ function start(t: ReturnType<typeof fakeTmux>, names: string[]) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-steady-"));
   roots.push(root);
   const live = { lines: 1000, pollIntervalMs: 2000 };
-  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, () => live, { pid: process.pid, now: Date.now });
+  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, () => live, { pid: process.pid, now: () => Date.now() });
   return (n: string) => fs.readFileSync(path.join(root, n), "utf8");
 }
 

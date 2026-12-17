@@ -237,7 +237,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       expect(verdictRows()).toHaveLength(0);
       // The EFFECT, not just the indicator (proof item 4): the live seat stays
       // projected as running after the blip.
-      const entry = must(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
+      const entry = must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(1);
       expect(entry.status).toBe("running");
     });
@@ -246,7 +246,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       seedSeat();
       await transportOver(SOCKET_GONE).capture(SEAT);
       expect(verdictRows()).toHaveLength(0);
-      const entry = must(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
+      const entry = must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(1);
       expect(entry.status).toBe("running");
     });
@@ -260,7 +260,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       expect(rows).toHaveLength(1);
       expect(must(rows[0]).reason).toBe("session_missing");
       // Opposite discriminator: positive absence DOES change the projection.
-      const entry = must(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
+      const entry = must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(0);
       expect(entry.status).not.toBe("running");
     });

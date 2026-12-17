@@ -63,7 +63,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
   it("ensureVendored copies vendored asset tree to user plugin dir on first launch", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -92,7 +92,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     const origWrite = fs.writeFile;
     fs.writeFile = (p: string, c: string) => { writeCounts[p] = (writeCounts[p] ?? 0) + 1; origWrite(p, c); };
 
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -116,7 +116,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       [installedSkill]: "# newer installed canon",
     });
     const logger = vi.fn();
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -140,7 +140,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       "/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json": '{"name":"openrig-core","version":"0.1.0"}',
       [installedSkill]: "# same-version installed authority",
     });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -163,7 +163,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       "/home/test/.openrig/plugins/openrig-core/skills/openrig-skills/SKILL.md": "# installed 0.1.0",
     };
     const fs = mockFs(source);
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -192,7 +192,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       [`${target}/.codex-plugin/plugin.json`]: '{"name":"openrig-core","version":"0.1.5"}',
       [`${target}/${skill}`]: "Old instruction: atomically rename the map yourself.",
     });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root", userPluginsDir: "/home/test/.openrig/plugins",
       fs, httpClient: vi.fn(),
     });
@@ -221,7 +221,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       [`${target}/.codex-plugin/plugin.json`]: '{"name":"openrig-core","version":"0.1.8"}',
       [`${target}/${relay}`]: "// 0.1.8 relay: session id only",
     });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root", userPluginsDir: "/home/test/.openrig/plugins",
       fs, httpClient: vi.fn(),
     });
@@ -232,7 +232,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
   it("ensureVendored skips silently when vendored asset doesn't exist (no source to copy)", async () => {
     const fs = mockFs({});
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -246,7 +246,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
   it("projects a plugin seed skill into both harness-global skill roots", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -272,7 +272,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       "/home/test/.agents/skills/openrig-skills/SKILL.md": "# externally managed newer canon",
     });
     const logger = vi.fn();
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -299,7 +299,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       [marker]: "0.1.0\n",
       [skill]: "# projected 0.1.0",
     });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -326,7 +326,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       [marker]: "0.2.0\n",
       [skill]: "# projected 0.2.0",
     });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -342,7 +342,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
   it("fails loudly when the required global seed is missing from the vendored plugin", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -360,7 +360,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
   // The person-facing rigs skill installs from its packaged folder under OpenRig's own version.
   const RIGS = "/pkg/daemon/assets/skills/rigs";
-  const service = (fs: ReturnType<typeof mockFs>, logger = vi.fn()) => new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+  const service = (fs: ReturnType<typeof mockFs>, logger = vi.fn()) => new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
     vendoredAssetsDir: "/asset-root",
     userPluginsDir: "/home/test/.openrig/plugins",
     fs,
@@ -472,7 +472,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
     const logger = vi.fn();
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -489,7 +489,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockRejectedValue(new Error("ENOTFOUND github.com"));
     const logger = vi.fn();
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -503,7 +503,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
   it("attemptAutoFetch tolerates 5s timeout silently (slow network)", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockImplementation(() => new Promise((_, reject) => setTimeout(() => { reject(new Error("timeout")); }, 100)));
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -518,7 +518,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
     const logger = vi.fn();
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -537,7 +537,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
   it("attemptAutoFetch hits the github.com/mvschwarz/openrig-plugins URL (or release tarball pattern)", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -555,7 +555,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
   it("attemptAutoFetch passes timeoutMs=5000 to httpClient (per IMPL-PRD §2.5 5s timeout)", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -585,7 +585,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
     });
     // Mock a successful 200 response (normally repo returns 404 today)
     const httpClient = vi.fn().mockResolvedValue({ ok: true, status: 200, body: "would-be-tarball-bytes" });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -606,7 +606,7 @@ describe("PluginVendorService — ensureLatest orchestration", () => {
   it("ensureLatest calls ensureVendored first then attemptAutoFetch (vendored fallback ALWAYS available)", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,
@@ -625,7 +625,7 @@ describe("PluginVendorService — ensureLatest orchestration", () => {
   it("ensureLatest returns successfully even when fetch 404s + vendored exists", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
     const httpClient = vi.fn().mockResolvedValue({ ok: false, status: 404 });
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",
       fs,

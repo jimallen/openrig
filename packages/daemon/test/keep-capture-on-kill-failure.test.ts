@@ -67,7 +67,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
       const orchestrator = new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
       const outputPath = path.join(temp, "transcript.log");
-      startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, undefined, { pid: process.pid, now: Date.now });
+      startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, undefined, { pid: process.pid, now: () => Date.now() });
       const firstCapture = waitBound(5_000);
       while (getLastCaptureAt(sessionName) === undefined) {
         if (firstCapture.expired()) throw waitTimedOut("timed out waiting for the first transcript capture", firstCapture);

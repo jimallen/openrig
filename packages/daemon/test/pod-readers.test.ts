@@ -140,7 +140,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
     const podRepo = portOf(db, { getPod: (podId) => { asked.push(podId); return answers[podId] ?? null; } });
     const svc = new WhoamiService({
       sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), rigRepo, sessionRegistry,
-      transcriptStore: new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
+      transcriptStore: new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
       seatReader: new SqliteSeatReader(db), podRepo,
     });
     const result = svc.resolve({ nodeId: me.id });

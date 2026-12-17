@@ -782,7 +782,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
           throw rawFault;
         },
       });
-      const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+      const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
         vendoredAssetsDir: tmpRoot,
         userPluginsDir: tmpRoot,
         fs: throwingFs,

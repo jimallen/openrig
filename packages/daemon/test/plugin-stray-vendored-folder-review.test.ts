@@ -36,7 +36,7 @@ function plugin(dir: string, name: string, command = REFOCUS): void {
 
 function service(plugins: string, warnings: string[]): discovery.PluginDiscoveryService {
   const spare = path.join(path.dirname(plugins), "spare");
-  return new discovery.PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+  return new discovery.PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir: plugins, claudeCacheDir: path.join(spare, "c"), codexCacheDir: path.join(spare, "x"),
     specLibraryDir: path.join(spare, "s"), warn: (m) => warnings.push(m),
   });

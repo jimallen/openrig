@@ -18,7 +18,7 @@ describe("TranscriptStore unsafe fallback path", () => {
   it("contains POSIX traversal in the _unsafe directory", () => {
     const root = mkdtempSync(join(tmpdir(), "transcript-path-posix-"));
     try {
-      const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+      const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
       const path = store.getTranscriptPath("..", "../../escape");
 
       expect(path).toBe(join(root, "_unsafe", ".._.._escape.log"));
@@ -31,7 +31,7 @@ describe("TranscriptStore unsafe fallback path", () => {
   it("flattens POSIX separators in an unsafe session name", () => {
     const root = mkdtempSync(join(tmpdir(), "transcript-path-posix-sep-"));
     try {
-      const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+      const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
       const path = store.getTranscriptPath("..", "nested/session");
 
       expect(path).toBe(join(root, "_unsafe", "nested_session.log"));
@@ -44,7 +44,7 @@ describe("TranscriptStore unsafe fallback path", () => {
   it("contains Windows-style traversal in the _unsafe directory", () => {
     const root = mkdtempSync(join(tmpdir(), "transcript-path-win-"));
     try {
-      const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+      const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
       const path = store.getTranscriptPath("..", "..\\..\\escape");
 
       expect(path).toBe(join(root, "_unsafe", ".._.._escape.log"));
@@ -57,7 +57,7 @@ describe("TranscriptStore unsafe fallback path", () => {
   it("flattens Windows separators in an unsafe session name", () => {
     const root = mkdtempSync(join(tmpdir(), "transcript-path-win-sep-"));
     try {
-      const store = new TranscriptStore({ processId: process.pid, now: Date.now, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+      const store = new TranscriptStore({ processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
       const path = store.getTranscriptPath("..", "nested\\session");
 
       expect(path).toBe(join(root, "_unsafe", "nested_session.log"));

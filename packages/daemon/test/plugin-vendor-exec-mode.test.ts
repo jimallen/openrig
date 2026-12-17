@@ -68,7 +68,7 @@ describe("PluginVendorService preserves executable mode during vendor staging (Q
     const assets = nodePath.join(base, "assets", "plugins");
     const rel = seedAssets(assets);
     const userPlugins = nodePath.join(base, "home", "plugins");
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now }, vendoredAssetsDir: assets, userPluginsDir: userPlugins, fs: realVendorFs(), httpClient });
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() }, vendoredAssetsDir: assets, userPluginsDir: userPlugins, fs: realVendorFs(), httpClient });
 
     await svc.ensureVendored("openrig-core");
 
@@ -84,7 +84,7 @@ describe("PluginVendorService preserves executable mode during vendor staging (Q
     const assets = nodePath.join(base, "assets", "plugins");
     const rel = seedAssets(assets);
     const userPlugins = nodePath.join(base, "home", "plugins");
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now }, vendoredAssetsDir: assets, userPluginsDir: userPlugins, fs: realVendorFs(), httpClient });
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() }, vendoredAssetsDir: assets, userPluginsDir: userPlugins, fs: realVendorFs(), httpClient });
 
     await svc.ensureVendored("openrig-core");
 
@@ -106,7 +106,7 @@ describe("PluginVendorService preserves executable mode during vendor staging (Q
     seedAssets(assets);
     const userPlugins = nodePath.join(base, "home", "plugins");
     const logs: string[] = [];
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: assets,
       userPluginsDir: userPlugins,
       fs: realVendorFs(),
@@ -140,7 +140,7 @@ describe("PluginVendorService preserves executable mode during vendor staging (Q
     fs.mkdirSync(targetDir, { recursive: true });
     fs.writeFileSync(nodePath.join(targetDir, "SKILL.md"), "# projected 0.0.1\n");
     fs.writeFileSync(nodePath.join(targetDir, ".openrig-vendor-version"), "0.0.1\n");
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: assets,
       userPluginsDir: userPlugins,
       fs: realVendorFs(),
@@ -175,7 +175,7 @@ describe("PluginVendorService release-version authority", () => {
       sha256(fs.readFileSync(installedHook)),
     );
 
-    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const svc = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: assets,
       userPluginsDir: userPlugins,
       fs: realVendorFs(),

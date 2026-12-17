@@ -582,9 +582,9 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("ATTN counts flagged Pi seats once each, and a seat with no flag not at all", () => {
     const { db } = world();
-    const ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "verify-sec@eztrack": flag() }) });
+    const ps = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "verify-sec@eztrack": flag() }) });
     expect(must(ps.getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(2);
-    expect(must(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(0);
+    expect(must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(0);
     db.close();
   });
 
@@ -607,7 +607,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("a seat that is no longer running is not counted, whatever its sidecar says", () => {
     const { db } = world();
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = 'verify-qa@eztrack'").run();
-    const ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
+    const ps = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
     expect(must(ps.getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(0);
     db.close();
   });

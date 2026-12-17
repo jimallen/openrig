@@ -85,7 +85,7 @@ describe("workspaces-xuy: a test daemon never asks GitHub for the plugin release
 
   it("PluginVendorService with no client makes no request and logs nothing", async () => {
     const logged: unknown[][] = [];
-    const service = new PluginVendorService({ processIdentity: { pid: process.pid, now: Date.now },
+    const service = new PluginVendorService({ processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir: "/nonexistent/assets",
       userPluginsDir: "/nonexistent/plugins",
       fs: {} as PluginVendorFs,

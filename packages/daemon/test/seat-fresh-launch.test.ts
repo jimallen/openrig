@@ -725,7 +725,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(inventoryOver(db).ofRig(seat.rig.id).find((entry) => entry.nodeId === seat.node.id)).toMatchObject({
       sessionStatus: "exited", intentionallyStopped: false,
     });
-    expect(new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === seat.rig.id)).toMatchObject({
+    expect(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === seat.rig.id)).toMatchObject({
       lifecycleState: "degraded", status: "partial", nodeCount: 2, runningCount: 1,
     });
   });

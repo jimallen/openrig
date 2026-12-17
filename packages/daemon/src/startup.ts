@@ -695,7 +695,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // pocg.9.10 Q1: the Queue aggregate's persistence ports, one pair over the daemon's connection.
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = composeQueueRepositoryFromPorts(db, eventBus, queuePorts, {
-    now: Date.now,
+    now: () => Date.now(),
     settings: daemonSettings,
     loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
@@ -899,7 +899,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const compatibleTranscriptsRoot = nodePath.resolve(hostEnvironment.statePath(TRANSCRIPTS_FOLDER));
   const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : nodePath.resolve(transcriptsPath);
   const transcriptStore = new TranscriptStore({
-    now: Date.now,
+    now: () => Date.now(),
     processId: process.pid,
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
@@ -1464,7 +1464,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       ? opts.pluginReleaseClient
       : process.env["OPENRIG_NO_PLUGIN_FETCH"] === "1" ? null : fetchClient;
     const vendorService = new PluginVendorService({
-      processIdentity: { pid: process.pid, now: Date.now },
+      processIdentity: { pid: process.pid, now: () => Date.now() },
       vendoredAssetsDir,
       userPluginsDir,
       fs: realFs,
@@ -1711,7 +1711,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Also threaded through WhoamiService + routes below (same single instance).
   const { ContextUsageStore } = await import("./domain/context-usage-store.js");
   const contextUsageOpts = {
-    now: Date.now,
+    now: () => Date.now(),
     healthSamples: new SqliteContextUsageSamples(db),
     host: hostEnvironment,
     stateDir: OPENRIG_HOME,
@@ -2484,7 +2484,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     backgroundHeldSeatNotifier,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
-    psProjectionService: new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
+    psProjectionService: new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
     upRouter: new UpCommandRouter({
       fsOps: {
         exists: (p: string) => fs.existsSync(p),
@@ -2564,7 +2564,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     askService: (() => {
       // P19 A5 (finding graduated): inject seatActivity like the attention path
       // (line ~919) — one terminalActive truth, never two divergent projections.
-      const psProjectionService = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
+      const psProjectionService = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
       const chatRepoForAsk = opts?.chatMessages ?? new SqliteChatMessages(db);
       const historyQuery = new HistoryQuery({
         host: hostEnvironment,
@@ -2633,7 +2633,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // slice 22 populated-VM-env story both depend on this symmetry.
     // Provider caches belong to their selected provider homes, not OPENRIG_HOME.
     pluginDiscoveryService: new PluginDiscoveryService({
-      processIdentity: { pid: process.pid, now: Date.now },
+      processIdentity: { pid: process.pid, now: () => Date.now() },
       files: nodePluginDiscoveryFiles,
       guardedRead: nodeGuardedReadOps,
       openrigPluginsDir: getDefaultOpenRigPath("plugins"),

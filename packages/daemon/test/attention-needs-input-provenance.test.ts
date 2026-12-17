@@ -55,7 +55,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     svc.onRungHealth((e) => health.push(e));
     // Production auto-declares the runtime's inventory on the first sampler tick or hook.
     svc.declareRungInventory({ seatNodeId: mintNodeId(nodeId), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
-    ps = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity: svc });
+    ps = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity: svc });
   });
 
   afterEach(() => {
@@ -153,7 +153,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
   it("a positive arbitrated count still counts, with no hook store at all", () => {
     hook("Notification", "permission_prompt");
     expect(observe().signal).toBe(true);
-    const oracleOnly = new PsProjectionService({ now: Date.now, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: svc });
+    const oracleOnly = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: svc });
     expect(must(oracleOnly.getEntries().find((e) => e.rigId === rigId)).attentionCount).toBe(1);
   });
 

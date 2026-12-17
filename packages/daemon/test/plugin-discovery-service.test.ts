@@ -115,7 +115,7 @@ describe("PluginDiscoveryService", () => {
     });
 
     it("returns empty list when no plugin sources contain plugins", () => {
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -157,7 +157,7 @@ describe("PluginDiscoveryService", () => {
         ]),
       ));
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -186,7 +186,7 @@ describe("PluginDiscoveryService", () => {
         ] }],
       });
 
-      expect(() => new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      expect(() => new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -212,7 +212,7 @@ describe("PluginDiscoveryService", () => {
       writeHookManifest(rogue, "claude", "Stop", 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/refocus.cjs"');
 
       const warnings: string[] = [];
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -234,7 +234,7 @@ describe("PluginDiscoveryService", () => {
       writeHookManifest(rogue, "codex", "Stop", 'node "${PLUGIN_ROOT}/hooks/scripts/refocus.cjs"');
 
       const warnings: string[] = [];
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -260,7 +260,7 @@ describe("PluginDiscoveryService", () => {
         description: "OpenRig canonical skills and hooks",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -286,7 +286,7 @@ describe("PluginDiscoveryService", () => {
         description: "GitHub integration",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -311,7 +311,7 @@ describe("PluginDiscoveryService", () => {
         description: "Codex tools",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -348,7 +348,7 @@ describe("PluginDiscoveryService", () => {
         description: "codex-cache",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -368,7 +368,7 @@ describe("PluginDiscoveryService", () => {
         "Not a plugin",
       );
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -400,7 +400,7 @@ describe("PluginDiscoveryService", () => {
         description: "Rig-bundled codex tool",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -432,7 +432,7 @@ describe("PluginDiscoveryService", () => {
         description: "dynamic",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -458,7 +458,7 @@ describe("PluginDiscoveryService", () => {
         description: "x",
       });
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -475,7 +475,7 @@ describe("PluginDiscoveryService", () => {
 
   describe("getPlugin", () => {
     it("returns null when plugin not found", () => {
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -500,7 +500,7 @@ describe("PluginDiscoveryService", () => {
           "linear-mcp": { command: "linear-mcp", transport: "http" },
         },
       });
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -521,7 +521,7 @@ describe("PluginDiscoveryService", () => {
         version: "0.1.0",
         description: "no mcp",
       });
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -546,7 +546,7 @@ describe("PluginDiscoveryService", () => {
         version: "1.0.0",
         description: "rig-bundled tool",
       });
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -572,7 +572,7 @@ describe("PluginDiscoveryService", () => {
         version: "2.0.0",
         description: "rig-bundled codex tool",
       });
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -588,7 +588,7 @@ describe("PluginDiscoveryService", () => {
 
     it("slice 3.3 fix-iteration — getPlugin returns null for malformed rig-cwd: ids", () => {
       // Negative: garbled prefix or unresolvable cwd → null (not throw).
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -619,7 +619,7 @@ describe("PluginDiscoveryService", () => {
         hooks: { SessionStart: [{ type: "command", command: "echo hi" }] },
       }));
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -644,7 +644,7 @@ describe("PluginDiscoveryService", () => {
 
   describe("findUsedBy", () => {
     it("returns empty list when no agent specs reference the plugin", () => {
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -710,7 +710,7 @@ startup:
 `,
       );
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -750,7 +750,7 @@ startup:
 `,
       );
 
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: dirs.openrigPluginsDir,
         claudeCacheDir: dirs.claudeCacheDir,
         codexCacheDir: dirs.codexCacheDir,
@@ -765,7 +765,7 @@ startup:
     describe("guarded plugin JSON reads (OF-111)", () => {
       const OVER_CAP = "x".repeat(300 * 1024);
       function service() {
-        return new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+        return new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
           openrigPluginsDir: dirs.openrigPluginsDir,
           claudeCacheDir: dirs.claudeCacheDir,
           codexCacheDir: dirs.codexCacheDir,
@@ -849,7 +849,7 @@ resources:
     - id: openrig-core
 `;
       function service() {
-        return new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
+        return new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
           openrigPluginsDir: dirs.openrigPluginsDir,
           claudeCacheDir: dirs.claudeCacheDir,
           codexCacheDir: dirs.codexCacheDir,

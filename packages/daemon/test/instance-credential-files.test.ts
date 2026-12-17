@@ -313,7 +313,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       writeFileSync(join(pluginDir, "README.md"), "# p1\n");
       writeFileSync(join(pluginDir, "activity-hook-token"), "secret-in-plugin");
       for (const sub of ["claude-cache", "codex-cache", "specs"]) mkdirSync(join(dir, sub), { recursive: true });
-      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: Date.now }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps, openrigPluginsDir: pluginsDir, claudeCacheDir: join(dir, "claude-cache"), codexCacheDir: join(dir, "codex-cache"), specLibraryDir: join(dir, "specs") });
+      const service = new PluginDiscoveryService({ processIdentity: { pid: process.pid, now: () => Date.now() }, files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps, openrigPluginsDir: pluginsDir, claudeCacheDir: join(dir, "claude-cache"), codexCacheDir: join(dir, "codex-cache"), specLibraryDir: join(dir, "specs") });
       const app: Hono<{ Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("pluginDiscoveryService", service);

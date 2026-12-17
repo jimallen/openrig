@@ -61,7 +61,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
         });
       }
       for (const n of names) await expect.poll(async () => (await adapter.capturePaneContent(n, 1000)) ?? "", { timeout: 15_000 }).toContain(`${n} line 39`);
-      for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), rotation, n, file(n), { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: Date.now });
+      for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), rotation, n, file(n), { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() });
       expect(await converged(names, 15_000)).toEqual([]);
 
       // Busy rounds: every session prints. A session is read once per 2 s cadence step, so the reads in the window stay within

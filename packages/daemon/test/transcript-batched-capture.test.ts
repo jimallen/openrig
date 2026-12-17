@@ -98,7 +98,7 @@ let root: string;
 const live = { lines: 1000, pollIntervalMs: 2000 };
 const resolve = () => live;
 const file = (name: string) => path.join(root, `${name}.log`);
-const start = (t: ReturnType<typeof fakeTmux>, name: string) => { startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, nodeLoopYield, resolve, { pid: process.pid, now: Date.now }); };
+const start = (t: ReturnType<typeof fakeTmux>, name: string) => { startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, nodeLoopYield, resolve, { pid: process.pid, now: () => Date.now() }); };
 const names = (n: number, prefix = "seat") => Array.from({ length: n }, (_, i) => `${prefix}-${String(i)}@rig`);
 
 beforeEach(() => {
@@ -201,7 +201,7 @@ describe("batched transcript capture (#161)", () => {
     t.hold();
     await advance(2000);
     const replaced = path.join(root, "replaced.log");
-    startTranscriptRotation(nodeTranscriptFiles(), t.adapter, first, replaced, { ...live }, nodeLoopYield, resolve, { pid: process.pid, now: Date.now });
+    startTranscriptRotation(nodeTranscriptFiles(), t.adapter, first, replaced, { ...live }, nodeLoopYield, resolve, { pid: process.pid, now: () => Date.now() });
     await advance(3000);
     expect(fs.existsSync(replaced)).toBe(false);
     t.write(first, `${first} new\n`);
@@ -492,7 +492,7 @@ describe("batched transcript capture: generative", () => {
           for (const n of all) {
             const roll = random();
             if (roll < 0.08) { stopTranscriptRotation(n); running.delete(n); }
-            else if (roll < 0.2 && !running.has(n)) { startTranscriptRotation(nodeTranscriptFiles(), adapter, n, file(n), { ...live }, nodeLoopYield, resolve, { pid: process.pid, now: Date.now }); running.add(n); }
+            else if (roll < 0.2 && !running.has(n)) { startTranscriptRotation(nodeTranscriptFiles(), adapter, n, file(n), { ...live }, nodeLoopYield, resolve, { pid: process.pid, now: () => Date.now() }); running.add(n); }
             else if (roll < 0.5) t.write(n, `${n} ${String(step)}\n`);
           }
           await advance(Math.floor(random() * 4) * 250);
