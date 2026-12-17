@@ -16,6 +16,7 @@ import type { ExpectSurface, ValidatedScenario } from "./scenario-schema.js";
 import { structuralSubsetMatch, containsMatch, pollUntilMatch } from "./scenario-expect.js";
 import type { RunRecord } from "./scenario-run-record.js";
 import { buildDeclarativeNormalizer, isEqualsMapping } from "./scenario-normalizer.js";
+import { must } from "./must.js";
 
 export interface ActionResult {
   code: number;
@@ -109,8 +110,8 @@ export async function runValidatedScenario(
 ): Promise<RunScenarioResult> {
   let seedNotRun: RunScenarioResult["seedNotRun"];
   for (let i = 0; i < scenario.steps.length; i++) {
-    const step = scenario.steps[i]!;
-    const verb = Object.keys(step)[0]!;
+    const step = must(scenario.steps[i]);
+    const verb = must(Object.keys(step)[0]);
     const value = step[verb];
 
     if (verb === "expect") {

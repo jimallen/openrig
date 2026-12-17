@@ -24,6 +24,7 @@ import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.
 import { missionsRoutes } from "../src/routes/missions.js";
 import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-store.js";
 import { slicesRoutes } from "../src/routes/slices.js";
+import { must } from "./helpers/must.js";
 
 function buildApp(indexer: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
@@ -100,13 +101,13 @@ describe("POST /api/missions/:missionId/complete", () => {
     const beforeManifest = YAML.parse(fs.readFileSync(manifestPath, "utf8")) as { metadata: Record<string, unknown>; [key: string]: unknown };
     const app = buildAppWithSlices(indexer);
     const primed = await (await app.request("/api/slices?filter=all")).json() as SidecarBody;
-    expect(primed.missions["authored"]!.authoredStatus).toBe("active");
+    expect(must(primed.missions["authored"]).authoredStatus).toBe("active");
     expect((await app.request("/api/missions/authored/complete", { method: "POST" })).status).toBe(200);
     const detail = (await (await app.request("/api/missions/authored")).json()) as { status: string; readiness: { historicalStatus: string } };
     expect(detail.status).toBe("complete");
     expect(detail.readiness.historicalStatus).toBe("complete");
     const hot = await (await app.request("/api/slices?filter=all")).json() as SidecarBody;
-    expect(hot.missions["authored"]!.authoredStatus).toBe("complete");
+    expect(must(hot.missions["authored"]).authoredStatus).toBe("complete");
     const persisted = fs.readFileSync(manifestPath, "utf8");
     expect(YAML.parse(persisted)).toEqual({ ...beforeManifest, metadata: { ...beforeManifest.metadata, status: "complete" } });
     expect(persisted).toContain("# Author comment");

@@ -12,6 +12,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 const SRC = new URL("../src/", import.meta.url).pathname;
 
@@ -115,7 +116,7 @@ describe("every launch of an agent into a seat's terminal says it is the termina
     expect(call.options, `${call.file}:${String(call.line)} passes an options value that is not an object literal, so it cannot be read here`).not.toBe("not-a-literal");
     const options = call.options as Record<string, string>;
     expect(options["asTerminalProgram"], `${call.file}:${String(call.line)} leaves the login shell above the agent`).toBe("true");
-    expect(Object.keys(options).sort(), `${call.file}:${String(call.line)}`).toEqual([...site!.flags].sort());
-    for (const flag of site!.flags) expect(options[flag], `${call.file}:${String(call.line)} ${flag}`).toBe("true");
+    expect(Object.keys(options).sort(), `${call.file}:${String(call.line)}`).toEqual([...must(site).flags].sort());
+    for (const flag of must(site).flags) expect(options[flag], `${call.file}:${String(call.line)} ${flag}`).toBe("true");
   });
 });

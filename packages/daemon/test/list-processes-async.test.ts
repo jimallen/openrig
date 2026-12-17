@@ -15,6 +15,7 @@ import { defaultListProcesses as refresherListProcesses } from "../src/domain/re
 import { listNativeProcessesBestEffort } from "../src/domain/native-process-lineage.js";
 import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { must } from "./helpers/must.js";
 
 // The discriminator. Drain microtasks only — no timers, no I/O. An async ps sampler cannot settle
 // here, because its child-process I/O needs an event-loop turn that no microtask provides. A sampler
@@ -44,7 +45,7 @@ describe.each(SITES)("B12-T real async list_processes — %s", (_site, listProce
     expect(rows.length).toBeGreaterThan(10);
     const self = rows.find((r) => r.pid === process.pid);
     expect(self).toBeDefined();
-    expect(self!.ppid).toBeGreaterThan(0);
+    expect(must(self).ppid).toBeGreaterThan(0);
   });
 
   it("hands control back to the event loop instead of blocking for the spawn (RED on the pre-B12 sync implementation)", async () => {
@@ -81,7 +82,7 @@ describe("F1 real async resolve_home — codex-thread-id", () => {
         child.once("error", reject);
         child.once("exit", () => { reject(new Error("probe child exited before readiness")); });
       });
-      return await fn(child.pid!);
+      return await fn(must(child.pid));
     } finally {
       child.kill("SIGKILL");
     }

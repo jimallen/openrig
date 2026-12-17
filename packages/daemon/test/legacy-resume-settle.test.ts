@@ -12,6 +12,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NativeProcessLister, NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { isResumeGoneCode, paneForegroundState } from "../src/domain/resume-settle.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const row = (pid: number, ppid: number, executableName: string, command: string): NativeProcessRow =>
@@ -277,7 +278,7 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
   it("Codex up at the first read, then falls back to its shell without a message: retry_fresh, 'pane returned to shell'", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: "$ " });
-    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE, CODEX_TREE[1]!]));
+    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE, must(CODEX_TREE[1])]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: pane returned to shell instead of entering Codex" });
   });
 
@@ -319,7 +320,7 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
   it("Codex exits for some other reason and leaves its TUI above a shell prompt: retry_fresh, not held", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: `${CODEX_TUI}\n$ ` });
-    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE, CODEX_TREE[1]!]));
+    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE, must(CODEX_TREE[1])]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: pane returned to shell instead of entering Codex" });
   });
 

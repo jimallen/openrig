@@ -7,6 +7,7 @@
 
 import path from "node:path";
 import type { EvalLedgerRuntime } from "./eval-ledger.js";
+import { must } from "./must.js";
 
 export type PairedEvalArmId = "edg_off" | "edg_on";
 export type PairedEvalRuntime = EvalLedgerRuntime;
@@ -323,7 +324,7 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       runtimes: parsedRuntimes,
       codeModes: parsedCodeModes,
       repetitions: repetitions as number,
-      arms: [offArm!, onArm!],
+      arms: [must(offArm), must(onArm)],
       acceptance: { argv, timeoutMs, expectExitCode, expectFiles },
       ...(typeof doc["taskKind"] === "string" ? { taskKind: doc["taskKind"].trim() } : {}),
       ...(isPairedEdgRole(edgRole) ? { edgRole } : {}),

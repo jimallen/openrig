@@ -37,6 +37,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const RULE_120 = "─".repeat(120);
 const RULE_40 = "─".repeat(40);
 const RULE_33 = "─".repeat(33);
@@ -475,14 +476,14 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     seedSeatBinding(registry, node.id, { tmuxSession: name });
-    const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
     const now = new Date("2026-12-06T17:21:00Z");
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus: new EventBus(new SqliteRigEventLog(db)),
       now: () => now,
       resolveOccupantGeneration: (id) => registry.currentOccupantTenure(id)?.generationUuid ?? null,
-      isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
+      isRegisteredOccupantGeneration: (id, value) => Boolean(must(db).prepare(
         "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ?",
       ).get(id, value)),
     });

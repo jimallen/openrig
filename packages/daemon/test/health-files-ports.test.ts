@@ -10,6 +10,7 @@ import { DEFAULT_HEALTH_POLICY, HealthPolicyStore } from "../src/domain/health/h
 import { healthSelectedContext, readHealthArtifact } from "../src/domain/health/health-context.js";
 import type { HealthEvidenceFiles, HealthPolicyFiles } from "../src/domain/health/health-files.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 describe("health file ports", () => {
   it("wires the routes' protected paths into every production health evidence consumer", () => {
@@ -85,8 +86,8 @@ describe("health file ports", () => {
     changed.thresholds.ceremonyTransitions += 1;
     expect(store.apply(changed, "actor@rig").policy).toEqual(changed);
     expect(writes).toHaveLength(1);
-    expect(JSON.parse(writes[0]!.history)).toMatchObject({ actor: "actor@rig", previous: before, policy: changed });
-    expect(JSON.parse(writes[0]!.policy)).toEqual(changed);
+    expect(JSON.parse(must(writes[0]).history)).toMatchObject({ actor: "actor@rig", previous: before, policy: changed });
+    expect(JSON.parse(must(writes[0]).policy)).toEqual(changed);
   });
 
   it("refuses an evidence path resolved outside the workspace without reading its bytes", () => {

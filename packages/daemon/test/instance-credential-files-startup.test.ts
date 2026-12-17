@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { createDatabaseOwnershipClaim } from "../src/adapters/sqlite-database-ownership.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files into the file routes", () => {
   const scratch: string[] = [];
@@ -20,7 +21,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
 
   it("the terminal token, both databases with their sidecars, and the seat runtime homes answer 403 path_protected; an ordinary file reads", async () => {
     // The per-file fixture home (test/hermetic-env.setup.ts) is the home startup.ts captured as OPENRIG_HOME.
-    const home = process.env["OPENRIG_HOME"]!;
+    const home = must(process.env["OPENRIG_HOME"]);
     const data = mkdtempSync(join(tmpdir(), "lxf5-startup-db-"));
     scratch.push(data);
     writeFileSync(join(home, "terminal-token"), "secret-terminal-token\n", { mode: 0o600 });
@@ -129,7 +130,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
   // transcript store writes to is refused: the configured one (OPENRIG_TRANSCRIPTS_PATH / transcripts.path, here outside the home)
   // and the home's default, each for a read and a list; an ordinary file under each root still reads.
   it("70be: the configured transcripts root and the home's default answer 403 path_protected for a read and a list", async () => {
-    const home = process.env["OPENRIG_HOME"]!;
+    const home = must(process.env["OPENRIG_HOME"]);
     const outside = mkdtempSync(join(tmpdir(), "70be-startup-transcripts-"));
     scratch.push(outside);
     const transcripts = join(outside, "panes");

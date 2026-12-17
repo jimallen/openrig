@@ -23,6 +23,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
+import { must } from "./helpers/must.js";
 
 const open: { close(): void }[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
@@ -58,9 +59,9 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste") {
   // A handoff: the ladder examines only handed-off batons (queue-wake-ladder.ts, pendingHandedOffWakeCandidates).
   const source = await repo.create({ sourceSession: "sender@test", destinationSession: "relay@test", body: "do the work", nudge: false });
   const { created: item } = await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@test", toSession: "worker@test" });
-  await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
+  await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
-  const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
+  const firstResult = must(repo.getById(item.qitemId)).lastNudgeResult;
   const pastesAfterWake = pastes.length;
 
   // The retry's tmux works: any second paste it is allowed to make is counted.

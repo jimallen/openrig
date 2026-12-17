@@ -24,6 +24,7 @@
  */
 
 import type { ExpectSurface } from "./scenario-schema.js";
+import { must } from "./must.js";
 
 /**
  * Thrown when a declared projection extracts NOTHING from a NON-EMPTY surface.
@@ -95,10 +96,10 @@ export function projectSurface(
   const joinField = (item: unknown, key: string): string | undefined =>
     item && typeof item === "object" && key in item && (item as Record<string, unknown>)[key] === null ? "null" : field(item, key);
   const plucked = spec.join
-    ? items.map((item) => { const parts = spec.join!.map((k) => joinField(item, k)); return parts.every((p) => p !== undefined) ? parts.join("/") : undefined; })
+    ? items.map((item) => { const parts = must(spec.join).map((k) => joinField(item, k)); return parts.every((p) => p !== undefined) ? parts.join("/") : undefined; })
         .filter((v): v is string => v !== undefined)
     : items
-      .map((item) => (item && typeof item === "object" ? (item as Record<string, unknown>)[spec.pluck!] : undefined))
+      .map((item) => (item && typeof item === "object" ? (item as Record<string, unknown>)[must(spec.pluck)] : undefined))
       .filter((v): v is string => typeof v === "string" && v.length > 0)
       .map((v) => (spec.rig ? rigOf(v) : v));
   // A declaration that matches nothing on a surface that HAS data is a broken

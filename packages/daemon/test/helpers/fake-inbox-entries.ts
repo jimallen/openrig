@@ -3,6 +3,7 @@ import { InboxHandlerError } from "../../src/domain/inbox-handler.js";
 import { decideInboxAbsorption, decideInboxDenial } from "../../src/domain/inbox-decisions.js";
 import { qitemId, type QitemId } from "../../src/domain/qitem-id.js";
 import { instantOf, timeTextOf } from "../../src/domain/time-values.js";
+import { must } from "./must.js";
 
 /** A deterministic mailbox fake. A failed claim restores its prior records. */
 export class FakeInboxEntries implements InboxEntries {
@@ -43,7 +44,7 @@ export class FakeInboxEntries implements InboxEntries {
       this.rows.set(inboxId, { ...previous, state: "absorbed", absorbedAt });
       if (this.promotionFails) throw new Error("promotion refused");
       this.rows.set(inboxId, { ...previous, state: "absorbed", absorbedAt, absorbedQitemId: id });
-      return { entry: this.getById(inboxId)!, qitemId: id };
+      return { entry: must(this.getById(inboxId)), qitemId: id };
     } catch (error) { this.rows.set(inboxId, previous); throw error; }
   }
   deny(inboxId: string, receiverSession: string, reason: string): StoredInboxEntry {
@@ -51,6 +52,6 @@ export class FakeInboxEntries implements InboxEntries {
     const decision = decideInboxDenial({ inboxId, receiverSession, entry: this.getById(inboxId) });
     if (decision.kind === "refuse") throw new InboxHandlerError(decision.code, decision.message);
     const row = { ...decision.entry, state: "denied" as const, deniedAt: timeTextOf(instantOf(new Date())), deniedReason: reason };
-    this.rows.set(inboxId, row); return this.getById(inboxId)!;
+    this.rows.set(inboxId, row); return must(this.getById(inboxId));
   }
 }

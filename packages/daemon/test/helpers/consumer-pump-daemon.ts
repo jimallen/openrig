@@ -11,6 +11,7 @@ import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { gateRecordAt } from "./gate-record.js";
+import { must } from "./must.js";
 
 const { CPD_DB: db, CPD_DIR: dir, CPD_ACT: act, CPD_FIRST_DELAY_MS: firstDelay = "0", CPD_FIRST_HOP_DELAY_MS: firstHopDelay = "0", CPD_BACKOFF_MS: backoff } = process.env;
 if (!db || !dir) throw new Error("CPD_DB and CPD_DIR are required");
@@ -60,7 +61,7 @@ if (action.restore) {
 if (action.scan) {
   for (let i = 0; i < action.scan.times; i++) {
     for (const jobId of action.scan.jobIds) {
-      const result = await daemon.deps.watchdogPolicyEngine!.evaluate(daemon.deps.watchdogJobsRepo!.getByIdOrThrow(jobId));
+      const result = await must(daemon.deps.watchdogPolicyEngine).evaluate(must(daemon.deps.watchdogJobsRepo).getByIdOrThrow(jobId));
       note(`scan ${result.delivery?.status ?? "none"} ${result.history?.outcome ?? "none"}`);
     }
     await new Promise((r) => setTimeout(r, 1_100));  // the job's last fire is the occurrence, and it is a timestamp

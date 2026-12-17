@@ -18,6 +18,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "nod
 import path from "node:path";
 import { claudeConfigDirFindings, normalizeClaudeConfigDir } from "../../src/domain/provider/claude/claude-config-dir.js";
 import { osAccountHome as readAccountHome } from "./trusted-scaffold.js";
+import { must } from "./must.js";
 
 /** The operator setting naming the eval Claude home. */
 export const EVAL_CLAUDE_HOME_ENV = "OPENRIG_EVAL_CLAUDE_HOME";
@@ -217,14 +218,14 @@ export function claudeIsolationReceipt(input: {
   const evalState = path.join(input.evalHome, ".claude.json");
   const evalRead = readProjects(evalState);
   if (!evalRead.ok) return `claude_isolation_receipt: ${evalRead.detail}`;
-  if (evalRead.projects === null || !keys.some((k) => Object.hasOwn(evalRead.projects!, k))) {
+  if (evalRead.projects === null || !keys.some((k) => Object.hasOwn(must(evalRead.projects), k))) {
     return `claude_isolation_receipt: ${evalState} has no trust entry for the arm workspace ${workspace}, so the arm did not run in the eval Claude home`;
   }
   for (const operatorHome of new Set(input.operatorHomes.map((h) => path.resolve(h)))) {
     const operatorState = path.join(operatorHome, ".claude.json");
     const read = readProjects(operatorState);
     if (!read.ok) return `claude_isolation_receipt: ${read.detail}`;
-    if (read.projects !== null && keys.some((k) => Object.hasOwn(read.projects!, k))) {
+    if (read.projects !== null && keys.some((k) => Object.hasOwn(must(read.projects), k))) {
       return `claude_isolation_receipt: the arm workspace ${workspace} has a trust entry in ${operatorState}, so the arm wrote the operator's Claude state`;
     }
   }
