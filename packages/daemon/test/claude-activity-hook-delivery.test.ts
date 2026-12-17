@@ -160,7 +160,8 @@ function committedMode(filePath: string): string | null {
     const out = execFileSync("git", ["ls-files", "--stage", "--", basename(filePath)], {
       cwd: dirname(filePath), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
     });
-    return out.trim().split(/\s+/)[0] || null;
+    const head = out.trim().split(/\s+/)[0];
+    return head !== undefined && head.length > 0 ? head : null;
   } catch {
     return null;
   }

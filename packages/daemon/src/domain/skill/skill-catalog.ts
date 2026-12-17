@@ -1133,7 +1133,8 @@ export function reconcileSkillLoadout(input: {
     return { ok: true, applied: false, freshLaunchRequired: false, runtime: input.runtime, targetRoot, manifestPath, receipts, removed: [], errors };
   }
 
-  const topologyOwner = input.topologyOwner?.trim() || "workspace";
+  const rawTopologyOwner = input.topologyOwner?.trim();
+  const topologyOwner = rawTopologyOwner !== undefined && rawTopologyOwner.length > 0 ? rawTopologyOwner : "workspace";
   if (!SAFE_TOPOLOGY_OWNER.test(topologyOwner)) {
     return {
       ok: false,

@@ -474,7 +474,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
       }
       const trimmedExecutablePath = treeRow.executablePath?.trim() ?? "";
       if (trimmedExecutablePath.length === 0) {
-        if (unverifiedPid === null) unverifiedPid = treeRow.pid;
+        unverifiedPid ??= treeRow.pid;
       } else {
         targets.push({
           pid: treeRow.pid,

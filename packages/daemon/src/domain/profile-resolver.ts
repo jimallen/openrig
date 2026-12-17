@@ -153,9 +153,10 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     ? rawEffort.trim()
     : undefined;
 
+  const specRoot = ctx.specRoot !== undefined && ctx.specRoot.length > 0 ? ctx.specRoot : null;
   const cwd = ctx.cwdOverride
     ? nodePath.resolve(ctx.cwdOverride)
-    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null, (p) => ctx.catalogTreeReads.pathExists(p), ctx.env, ctx.homedir);
+    : resolveAuthoredCwd(member.cwd, specRoot, (p) => ctx.catalogTreeReads.pathExists(p), ctx.env, ctx.homedir);
 
   // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
   // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.

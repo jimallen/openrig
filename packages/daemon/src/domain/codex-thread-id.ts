@@ -364,7 +364,7 @@ export function lstartToMinTs(identity: string | undefined): number | undefined 
 }
 
 export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", files: CodexDbFiles, codexHome?: string): string[] {
-  const codexDir = codexHome || nodePath.join(homeDir, ".codex");
+  const codexDir = codexHome !== undefined && codexHome.length > 0 ? codexHome : nodePath.join(homeDir, ".codex");
   const discovered: { version: number; path: string }[] = [];
 
   try {

@@ -2627,7 +2627,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 90);
+  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 119);
   const slice_workspaces_oi4t_23_99_files = [
     "packages/cli/src/commands/daemon.ts",
     "packages/cli/src/commands/ps.ts",
@@ -2732,6 +2732,40 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   ];
   for (const relPath of slice_workspaces_oi4t_23_233_files) {
     assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.233 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_234_files = [
+    "packages/daemon/src/domain/codex-thread-id.ts",
+    "packages/daemon/src/domain/continuity-policy-materializer.ts",
+    "packages/daemon/src/domain/execution-view.ts",
+    "packages/daemon/src/domain/health/health-checkpoints.ts",
+    "packages/daemon/src/domain/health/health-detectors.ts",
+    "packages/daemon/src/domain/host-memory-kill.ts",
+    "packages/daemon/src/domain/profile-resolver.ts",
+    "packages/daemon/src/domain/queue-transition-log.ts",
+    "packages/daemon/src/domain/queue-wake-ladder.ts",
+    "packages/daemon/src/domain/queue/queue-handoff-successor.ts",
+    "packages/daemon/src/domain/queue/queue-recovery.ts",
+    "packages/daemon/src/domain/rigspec-preflight.ts",
+    "packages/daemon/src/domain/seat-activity-service.ts",
+    "packages/daemon/src/domain/seat-prefix-footprint.ts",
+    "packages/daemon/src/domain/seat-question-policy.ts",
+    "packages/daemon/src/domain/seat/seat-lifecycle-decisions.ts",
+    "packages/daemon/src/domain/shared-codex-home.ts",
+    "packages/daemon/src/domain/skill/skill-catalog.ts",
+    "packages/daemon/src/domain/terminal/terminal-service.ts",
+    "packages/daemon/src/domain/watchdog-registration.ts",
+    "packages/daemon/src/domain/worktree/worktree-process-classification.ts",
+    "packages/daemon/src/index.ts",
+    "packages/daemon/src/routes/env.ts",
+    "packages/daemon/src/routes/graph-snapshot-input.ts",
+    "packages/daemon/src/routes/require-sender-identity.ts",
+    "packages/daemon/src/terminal/TerminalSessionBroker.ts",
+    "packages/daemon/test/claude-activity-hook-delivery.test.ts",
+    "packages/daemon/test/hc-adapter.test.ts",
+    "packages/daemon/test/helpers/eval-paired-live-arm.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_234_files) {
+    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.234 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
   }
   for (const rel of PREFER_NULLISH_COALESCING_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

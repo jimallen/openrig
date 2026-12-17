@@ -258,9 +258,7 @@ export class TerminalSessionBroker {
     this.attaching.add(sub);
     // Start the single pipe-open exactly once; every concurrent attach awaits
     // the SAME result before it seeds/adds.
-    if (!this.openPromise) {
-      this.openPromise = this.openPipe();
-    }
+    this.openPromise ??= this.openPipe();
     const open = await this.openPromise;
 
     // The broker may have been torn down while we awaited - a co-waiter's open

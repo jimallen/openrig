@@ -202,7 +202,8 @@ export class HealthCheckpointSource implements HealthObservationSource {
       const gateCounts: Map<string, number> = new Map();
       const rows = new Map([...new Set(transitions.map((t) => t.qitemId))].map((id) => [id, this.queue.getById(id)]));
       for (const t of transitions) {
-        const tags = rows.get(t.qitemId)?.tags?.filter((tag) => tag.startsWith("gate:")).sort().join("+") || "untagged";
+        const rawTags = rows.get(t.qitemId)?.tags?.filter((tag) => tag.startsWith("gate:")).sort().join("+");
+        const tags = rawTags !== undefined && rawTags.length > 0 ? rawTags : "untagged";
         gateCounts.set(tags, (gateCounts.get(tags) ?? 0) + 1);
       }
       const breakdown = [...gateCounts].sort(([a], [b]) => a.localeCompare(b, "en-US")).map(([tag, count]) => `${tag}=${String(count)}`).join(", ");

@@ -45,7 +45,7 @@ function maybeBoolean(v: unknown): boolean | null {
 }
 function choice<T extends string>(v: unknown, values: readonly T[]): T {
   const found = values.find(x => x === v);
-  return found === undefined ? fail() : found;
+  return found ?? fail();
 }
 function records(v: unknown): unknown[] {
   if (!Array.isArray(v) || v.length > GRAPH_SNAPSHOT_MAX_RECORDS) return fail();

@@ -52,7 +52,7 @@ export function inheritHandoffSuccessor<P extends HandoffPriority>(
     body: overrides.body ?? source.body,
     priority: overrides.priority ?? source.priority,
     tier: overrides.tier ?? source.tier,
-    tags: overrides.tags ? overrides.tags : source.tags,
+    tags: overrides.tags ?? source.tags,
     chainOfRecord: [...(source.chainOfRecord ?? []), source.qitemId],
     targetRepo: overrides.targetRepo === undefined ? source.targetRepo : overrides.targetRepo,
   };

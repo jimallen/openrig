@@ -30,7 +30,7 @@ export function autoAnswerWaitMs(storedMinutes: RigWaitMinutes | undefined): num
   if (storedMinutes !== null && storedMinutes !== undefined) {
     if (typeof storedMinutes !== "number" || !Number.isSafeInteger(storedMinutes)) return 0;
   }
-  const minutes = storedMinutes === null || storedMinutes === undefined ? DEFAULT_AUTO_ANSWER_MINUTES : storedMinutes;
+  const minutes = storedMinutes ?? DEFAULT_AUTO_ANSWER_MINUTES;
   return Math.max(0, Math.min(minutes, MAX_AUTO_ANSWER_MINUTES)) * 60_000;
 }
 

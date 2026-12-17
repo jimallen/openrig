@@ -100,7 +100,7 @@ export function envRoutes(): Hono {
       composeFile: record.composeFile,
       projectName: record.projectName,
       profiles: spec.profiles,
-      service: service || undefined,
+      service: service !== undefined && service.length > 0 ? service : undefined,
       tail,
     });
 

@@ -165,7 +165,8 @@ describe("HcAdapter", () => {
       await adapter.sendShellCommand("s", "first");
       await adapter.sendShellCommand("s", "second");
       expect(adapter.launchAnchor("s")).toBe("/tmp/current-launch.sh");
-      expect(await adapter.respawnPane("s", process.env["SHELL"] || "/bin/sh")).toMatchObject({ ok: true });
+      const testShell = process.env["SHELL"] !== undefined && process.env["SHELL"].length > 0 ? process.env["SHELL"] : "/bin/sh";
+      expect(await adapter.respawnPane("s", testShell)).toMatchObject({ ok: true });
       await adapter.sendShellCommand("s", "successor");
       expect(adapter.launchAnchor("s")).toBeNull();
     } finally { anchor.mockRestore(); send.mockRestore(); }

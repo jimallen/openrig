@@ -127,7 +127,7 @@ export function auditSeatPrefixFootprints(
       advisories.push({
         kind: "prefix_budget_exceeded",
         logicalId: f.logicalId,
-        message: `${f.logicalId} (${f.runtime}): estimated boot prefix ~${String(f.totalEstimatedTokens)} tokens exceeds soft budget of ${String(budget)} tokens (culture=${String(f.cultureTokens)}, startup=${String(f.guidanceAndStartupTokens)}, skills=${String(f.skillsMetadataTokens)}, mcp=${String(f.mcpEstimatedTokens === null ? "unbounded" : f.mcpEstimatedTokens)}).`,
+        message: `${f.logicalId} (${f.runtime}): estimated boot prefix ~${String(f.totalEstimatedTokens)} tokens exceeds soft budget of ${String(budget)} tokens (culture=${String(f.cultureTokens)}, startup=${String(f.guidanceAndStartupTokens)}, skills=${String(f.skillsMetadataTokens)}, mcp=${String(f.mcpEstimatedTokens ?? "unbounded")}).`,
         typicalFix: "Trim always-loaded culture/startup guidance, move detail into on-demand skills, or raise --budget if intentional.",
       });
     }

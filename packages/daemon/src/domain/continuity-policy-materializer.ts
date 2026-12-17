@@ -185,7 +185,8 @@ export function materializeContinuityPolicy(
   }
   const density = input.tokensPerMegabyte ?? DEFAULT_DENSE_SESSION_TOKENS_PER_MB;
   const prepareThreshold = thresholdBytes(PREPARE_TARGET_TOKENS, density);
-  const watchedFilePath = input.watchedFilePath?.trim() || null;
+  const trimmedWatched = input.watchedFilePath?.trim();
+  const watchedFilePath = trimmedWatched !== undefined && trimmedWatched.length > 0 ? trimmedWatched : null;
   const common = {
     policy: "context-usage-threshold",
     targetSession: input.targetSession,

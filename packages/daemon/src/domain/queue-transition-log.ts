@@ -197,7 +197,7 @@ export function projectRecentTransitions(
       tsText: row.tsText,
       actorSession: row.actorSession,
       change,
-      summary: row.summary?.trim() || null,
+      summary: (() => { const s = row.summary?.trim(); return s !== undefined && s.length > 0 ? s : null; })(),
       rig,
       ...recentTarget(row),
       ...(row.identityProvenance != null ? { identityProvenance: row.identityProvenance } : {}),

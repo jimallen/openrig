@@ -327,7 +327,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   const dbPath = resolveDaemonDbPath(readOpenRigEnv("OPENRIG_DB", "RIGGED_DB"), OPENRIG_HOME);
   const instanceConfig = openSettingsStore().resolveConfig();
   const instancePrivacy = nodeInstancePrivacy();
-  const transcriptsRoot = readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH") || undefined;
+  const rawTranscriptsRoot = readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH");
+  const transcriptsRoot = rawTranscriptsRoot !== undefined && rawTranscriptsRoot.length > 0 ? rawTranscriptsRoot : undefined;
   for (const [name, folder] of [["database", dbPath === ":memory:" ? undefined : path.dirname(dbPath)], ["transcripts", transcriptsRoot]] as const) {
     if (!folder) continue;
     const conflict = configuredPathConflict(folder, instancePrivacy);

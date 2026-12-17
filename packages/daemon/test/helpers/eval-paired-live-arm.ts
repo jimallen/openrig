@@ -183,7 +183,8 @@ export function resolvePiOperatorLoginConfig(opts: {
     if (fromEnv) {
       candidate = path.resolve(fromEnv);
     } else {
-      const home = env["HOME"]?.trim() || os.homedir();
+      const envHome = env["HOME"]?.trim();
+      const home = envHome !== undefined && envHome.length > 0 ? envHome : os.homedir();
       candidate = path.join(home, ".pi", "agent");
     }
   }

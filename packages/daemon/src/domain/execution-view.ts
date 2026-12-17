@@ -355,7 +355,7 @@ function lifecycleProjectAction(input: {
     ? input.acceptance["verdicts"].filter((value): value is string => typeof value === "string")
     : [];
   const singleVerdict = verdicts.length === 1 ? verdicts[0] : undefined;
-  const verdict = singleVerdict !== undefined ? singleVerdict : `<${verdicts.join("|")}>`;
+  const verdict = singleVerdict ?? `<${verdicts.join("|")}>`;
   return `${base} --acceptance-candidate ${shellQuote(String(input.acceptance["candidate"]))} --acceptance-verdict ${shellQuote(verdict)} --acceptance-evidence-ref ${shellQuote(String(input.acceptance["evidence_ref"]))}`;
 }
 
@@ -807,7 +807,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         const where = await repository.branchAndHead(worktreePath);
         branch = where.branch;
         headSha = where.head;
-        if (!repoCtx) repoCtx = worktreePath;
+        repoCtx ??= worktreePath;
       } catch {
         branch = INDETERMINATE;
         headSha = INDETERMINATE;
