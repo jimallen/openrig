@@ -198,11 +198,13 @@ describe("SeatLifecycleService.launchFresh", () => {
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
   it("reads the injected wall clock for a fresh launch", async () => {
-    const now = vi.fn(() => instantOf(new Date("2001-02-03T04:05:06.000Z")));
+    const launchBeganAt = "2001-02-03T04:05:06.000Z";
+    const now = vi.fn(() => instantOf(new Date(launchBeganAt)));
     wallClock = { now };
     const seat = seedSeat();
-    await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "clock proof" });
+    const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "clock proof" });
     expect(now).toHaveBeenCalled();
+    expect(result.handOver).toMatchObject({ since: launchBeganAt, sinceSource: "launch_began" });
   });
 
   it.each([true, false])("#729: retains warnings independently of fresh identity (verified=%s)", async verified => {
