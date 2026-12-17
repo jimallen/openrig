@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findHc, HcForeignCoreError, startHcScratch } from "./helpers/hc-scratch.js";
 import { runRig, spawnScenarioDaemon } from "./helpers/scenario-daemon.js";
+import { must } from "./helpers/must.js";
 
 // The seat host is hc. A scenario daemon the scaffold spawns needs a core, and the core must be the scaffold's own: the
 // default core is the one Jim's app shows, and `hc server status`, `hc schema` and `hc --skill` start one when none runs.
@@ -27,7 +28,7 @@ describe("hermetic scaffold: the daemon's hc core is the scaffold's own (no hc n
     expect(Object.keys(s.env).filter((name) => name.startsWith("HC_"))).toEqual([]);
     // hc looks for its socket under XDG_RUNTIME_DIR first: kept, it would send a core-less scaffold to the host's default core.
     expect(s.env["XDG_RUNTIME_DIR"]).toBeUndefined();
-    expect(resolveHcSocket(s.env as NodeJS.ProcessEnv, s.home)).toBe(join(s.env["XDG_STATE_HOME"]!, "herdr-core", "default", "default.sock"));
+    expect(resolveHcSocket(s.env as NodeJS.ProcessEnv, s.home)).toBe(join(must(s.env["XDG_STATE_HOME"]), "herdr-core", "default", "default.sock"));
     expect(s.hcCore).toBeNull();
   });
 
@@ -101,7 +102,7 @@ describe.skipIf(!HC || !existsSync(rigBin))("spawnScenarioDaemon gives the daemo
   it("the daemon env and the CLI's env both name the scaffold's private core, and stop() takes the core down with it", async () => {
     const s = scaffold();
     const daemon = await spawnScenarioDaemon(s, { rigBin });
-    const core = s.hcCore!;
+    const core = must(s.hcCore);
     expect(core).not.toBeNull();
     expect(daemon.readEnv["HC_SESSION"]).toBe(core.session);
     expect(resolveHcSocket(daemon.readEnv as NodeJS.ProcessEnv, s.home)).toBe(core.socketPath);

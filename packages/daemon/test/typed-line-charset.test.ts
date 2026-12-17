@@ -22,6 +22,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // OF-75. The daemon types lines into panes and terminals, and records the resume tokens and session
 // names those lines are built from. Production consequences pinned here:
@@ -246,7 +247,7 @@ describe("the claude launch line quotes the seat name (OF-108)", () => {
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/project" };
     await adapter.launchHarness(binding, { name: mintSessionName(name), ...extra });
     const calls = sendText.mock.calls;
-    return calls[calls.length - 1]![1];
+    return must(calls[calls.length - 1])[1];
   }
   const HOSTILE_NAME = "x; touch /tmp/owned";
 
@@ -278,10 +279,10 @@ describe("shellWord is a shell word for zsh and sh (OF-114)", () => {
   const zsh = ["/bin/zsh", "/usr/bin/zsh"].find((z) => fs.existsSync(z));
   it.skipIf(!zsh)("run for real under zsh: a name starting with = reaches the command as itself, not as a path", () => {
     // `zsh -fc 'echo =ls'` prints the path of ls (EQUALS expansion); the quoted word prints =ls.
-    const out = execFileSync(zsh!, ["-fc", `printf '%s\\n' ${shellWord("=ls")}`], { encoding: "utf8" });
+    const out = execFileSync(must(zsh), ["-fc", `printf '%s\\n' ${shellWord("=ls")}`], { encoding: "utf8" });
     expect(out).toBe("=ls\n");
     // Positive control: the unquoted form is rewritten, so the row above can fail.
-    const unquoted = execFileSync(zsh!, ["-fc", "printf '%s\\n' =ls"], { encoding: "utf8" });
+    const unquoted = execFileSync(must(zsh), ["-fc", "printf '%s\\n' =ls"], { encoding: "utf8" });
     expect(unquoted).not.toBe("=ls\n");
   });
 });

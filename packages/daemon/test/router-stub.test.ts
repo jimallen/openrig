@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { must } from "./helpers/must.js";
 
 // slice-07 R3 — RED-first pins for the thin router stub: the openrig-core router must carry the rig
 // TOOL GRANT and teach loading an entry on demand via `rig context get` (R1's serving verb), so the
@@ -24,7 +25,7 @@ const COMMAND_REFERENCE = resolve(
 function frontmatterAndBody(md: string): { fm: Record<string, string | undefined>; body: string } {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(md);
   if (!m) throw new Error("router stub has no YAML frontmatter");
-  return { fm: parseYaml(m[1]!) as Record<string, string | undefined>, body: m[2]! };
+  return { fm: parseYaml(must(m[1])) as Record<string, string | undefined>, body: must(m[2]) };
 }
 
 describe("R3 — openrig-core router stub teaches the pull", () => {

@@ -47,6 +47,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -180,7 +181,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
       expect(rigRepo.listRigs({ archivedOnly: true }).map((r) => r.id)).toEqual([archived]);
       const onlyArchived = rigRepo.getRigSummaries({ archivedOnly: true });
       expect(onlyArchived.map((s) => s.id)).toEqual([archived]);
-      expect(onlyArchived[0]!.archivedAt).not.toBeNull();
+      expect(must(onlyArchived[0]).archivedAt).not.toBeNull();
     });
   });
 
@@ -195,8 +196,8 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
       expect(ps.getEntries({ includeArchived: true }).map((e) => e.rigId).sort()).toEqual([active, archived].sort());
       const only = ps.getEntries({ archivedOnly: true });
       expect(only.map((e) => e.rigId)).toEqual([archived]);
-      expect(only[0]!.isArchived).toBe(true);
-      expect(only[0]!.archivedAt).not.toBeNull();
+      expect(must(only[0]).isArchived).toBe(true);
+      expect(must(only[0]).archivedAt).not.toBeNull();
     });
   });
 

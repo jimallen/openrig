@@ -41,6 +41,7 @@ import { storedTimeOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
@@ -50,7 +51,7 @@ function fixture(runtime = "claude-code") {
   const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
   const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessionRegistry, session.id, "running"); seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
-  const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+  const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
   const clock = { value: new Date() }, now = () => clock.value;
   let currentGeneration: string | null = generation;
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus, now,
@@ -126,7 +127,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     f.clock.value = new Date(Date.now() + ageMs);
     await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     // These cases need the gate's evidence: the in-memory oracle alone has none.
-    if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), refused!.tsText)).toBe(oracleAlone);
+    if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), must(refused).tsText)).toBe(oracleAlone);
     const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState,
       retryIntervalSeconds: 1, attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => {} });

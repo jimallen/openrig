@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { claudeOnPath, lsofCommand, resolveClaudeExecPath, transcriptRunningVersion } from "../src/adapters/native-inbox-os.js";
+import { must } from "./helpers/must.js";
 
 const dirs: string[] = [];
 function tmp(): string { const d = mkdtempSync(join(tmpdir(), "of212-")); dirs.push(d); return d; }
@@ -63,7 +64,7 @@ describe("transcriptRunningVersion: the path is reported by the relay, so it is 
 
   it("a file the daemon's user does not own vouches for nothing; one it owns does", () => {
     const p = file();
-    const me = process.getuid!();
+    const me = must(process.getuid)();
     expect([transcriptRunningVersion(p, START, me + 1), transcriptRunningVersion(p, START, me)]).toEqual([null, "2.1.317"]);
   });
 
@@ -137,7 +138,7 @@ describe("lsof is found without /usr/sbin on the daemon's PATH", () => {
     try {
       const found = await resolveClaudeExecPath(process.pid);
       expect(found).not.toBeNull();
-      expect(found!.startsWith("/")).toBe(true);
+      expect(must(found).startsWith("/")).toBe(true);
     } finally { process.env["PATH"] = saved; }
   });
 });

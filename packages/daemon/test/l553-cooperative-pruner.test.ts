@@ -9,6 +9,7 @@ import { createCooperativeLockPruner, createLockPruner } from "../src/adapters/s
 import { sweepOwnershipLocksCooperatively } from "../src/daemon-database-claim.js";
 import { killIfRunning, spawnDaemonEntrypoint } from "./helpers/daemon-entrypoint.js";
 import { waitUntil } from "./helpers/hc-private-core.js";
+import { must } from "./helpers/must.js";
 
 it("starts the cooperative sweep after the daemon binds", () => {
   const entry = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
@@ -83,8 +84,8 @@ it("keeps the synchronous sweep's classification and files on a private root", a
       }
     }
     const options = { held: [{ device: 1n, inode: 2n }], graceMs: 0 };
-    const sync = createLockPruner(() => Database, () => roots[0]!)(options);
-    const cooperative = await createCooperativeLockPruner(() => Database, () => roots[1]!)(options);
+    const sync = createLockPruner(() => Database, () => must(roots[0]))(options);
+    const cooperative = await createCooperativeLockPruner(() => Database, () => must(roots[1]))(options);
     expect(cooperative).toEqual(sync);
     expect(cooperative.removed).toEqual(["1-1.owner"]);
     expect(cooperative.skipped).toEqual([
@@ -131,7 +132,7 @@ syncBuiltinESMExports(); const now = Date.now; Date.now = () => now() + 70000;\n
     expect(proof.status).toBe(0);
     expect(proof.stdout).toBe(root);
     daemon = await spawnDaemonEntrypoint({ home, nodeArgs: ["--import", shim], readyTimeoutMs: 80_000 });
-    await waitUntil(() => Promise.resolve(daemon!.stdout()), (text) => text.includes("[db-owner] lock sweep:"), "private lock sweep", 15_000);
+    await waitUntil(() => Promise.resolve(must(daemon).stdout()), (text) => text.includes("[db-owner] lock sweep:"), "private lock sweep", 15_000);
     expect(daemon.stdout()).toMatch(/\[db-owner\] lock sweep: removed 40, held by another process 0/);
     expect(existsSync(join(root, "1-1.owner"))).toBe(false);
   } finally {

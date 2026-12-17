@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { deriveCurrentWork } from "../src/domain/current-work.js";
 import { nodeCurrentWorkFiles } from "../src/adapters/node-current-work-files.js";
 import { hostLoad, loadScale } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = resolve(HERE, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
@@ -509,7 +510,7 @@ exit 1
         encoding: "utf8",
         env: {
           ...clean(f.env),
-          OPENRIG_HOME: join(root!, "hook-home"),
+          OPENRIG_HOME: join(must(root), "hook-home"),
           OPENRIG_SESSION_NAME: "builder@demo",
           OPENRIG_REFOCUS_NOW: "1",
           RIG_QUEUE_WHOAMI_STDOUT: typed(f.workStart),
@@ -573,7 +574,7 @@ exit 1
 
     it("keeps explicit roots, fills only a missing one, and skips the read when both are supplied", () => {
       const f = fixture();
-      const decoy = join(root!, "decoy-root");
+      const decoy = join(must(root), "decoy-root");
 
       const both = hook(f, {
         OPENRIG_TOPOLOGY_ROOT: f.topology,

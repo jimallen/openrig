@@ -24,6 +24,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { must } from "./helpers/must.js";
 
 const config:ShadowConfig={destination:"/unused/private/shadow.jsonl",maxRecords:10,maxBytes:100_000,capacity:10,maxQueuedBytes:100_000,maxObservationBytes:10_000};
 function terminal(capture?:ShadowCapture) {
@@ -93,7 +94,7 @@ describe("disabled-by-default production observer ports",()=>{
     expect(f.counts()).toMatchObject({captures:3,pastes:1});
     expect(rows).toHaveLength(2);
     for(const row of rows)expect(row.binding).toEqual({sessionName:mintSessionName("seat@rig"),nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
-    expect(rows.find(x=>x.seam==="send_verify")!.regexResult).toMatchObject({outcome:"delivered"});
+    expect(must(rows.find(x=>x.seam==="send_verify")).regexResult).toMatchObject({outcome:"delivered"});
   });
   it("separate inventory probe uses the same entry snapshot; cheap inventory takes no capture",async()=>{
     const rows:Observation[]=[];const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{}}));
@@ -104,7 +105,7 @@ describe("disabled-by-default production observer ports",()=>{
     await attachAgentActivity([entry],options);expect(f.counts().captures).toBe(0);
     const pending=attachAgentActivity([entry],{...options,captureFallback:true});
     entry.canonicalSessionName=mintSessionName("successor@rig");entry.nodeId=mintNodeId("new-node");f.mutate();release(true);await pending;await shadow.drain();
-    expect(f.counts().captures).toBe(1);expect(rows[0]!.binding).toEqual({sessionName:mintSessionName("seat@rig"),nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
+    expect(f.counts().captures).toBe(1);expect(must(rows[0]).binding).toEqual({sessionName:mintSessionName("seat@rig"),nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
   });
   it.each(["slow","error","full","bytes"])("%s sink cannot delay or decide send; losses stay counted",async(kind)=>{
     let release!:()=>void, entered!:()=>void;
@@ -175,7 +176,7 @@ it("async classifier deadline is honest about uncancelled work; no second call o
     stream:stubOf<WorkerOptions["stream"]>({getById:()=>Promise.resolve(stubOf<NonNullable<Awaited<ReturnType<WorkerOptions["stream"]["getById"]>>>>({streamItemId:"one",body:"text"}))}),classifier:stubOf<WorkerOptions["classifier"]>({classify:()=>{writes++; return Promise.resolve(stubOf<Awaited<ReturnType<WorkerOptions["classifier"]["classify"]>>>({}));}}),
     classify:async()=>{calls++;return new Promise<ClassificationDecision>(resolve=>{release=resolve;});}});
   const worker=new StreamClassificationWorker(options);
-  expect((await worker.wake()).outcomes[0]!.status).toBe("retryable");
+  expect(must((await worker.wake()).outcomes[0]).status).toBe("retryable");
   expect((await worker.wake()).state).toBe("classifier_pending");expect(calls).toBe(1);
   release({kind:"classify",labels:{}});await new Promise(resolve=>setTimeout(resolve,0));expect(writes).toBe(0);
 });

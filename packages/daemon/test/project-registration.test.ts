@@ -12,6 +12,7 @@ import { VendoredFileRefused } from "../src/domain/vendored-file-guard.js";
 import { readProjectCatalog } from "../src/domain/workspace/project-catalog.js";
 import { bundleIo } from "./helpers/bundle-io.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { must } from "./helpers/must.js";
 const reader = createNodeFileIo().reader;
 
 const USER_CATALOG = `schema: openrig.workspace/v0alpha1
@@ -287,7 +288,7 @@ describe("registerBundleProject", () => {
     fs.writeFileSync(catalogPath, "schema: openrig.workspace/v0alpha1\nprojects: [{id: myapp, root: ../code/myapp}]\n");
     const result = registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "true", rigName: "123", projectsRoot, catalogPath, workspaceRoot: workspace });
     const shown = /by hand: (\{.*\})$/.exec(result.detail ?? "")?.[1];
-    expect(parseYaml(shown!)).toEqual({ id: "true", root: "projects/true", rigs: ["123"] });
+    expect(parseYaml(must(shown))).toEqual({ id: "true", root: "projects/true", rigs: ["123"] });
   });
 
   it("the same folder registered under another id is a conflict, and the catalog is untouched", () => {
@@ -308,8 +309,8 @@ describe("registerBundleProject", () => {
 
     expect(result.status).toBe("registered");
     const catalog = parseYaml(fs.readFileSync(outside, "utf-8")) as { projects: { id: string; root: string }[] };
-    expect(path.resolve(path.dirname(outside), catalog.projects[0]!.root)).toBe(workspace);
-    expect(path.resolve(path.dirname(outside), catalog.projects[1]!.root)).toBe(path.join(projectsRoot, "openrig"));
+    expect(path.resolve(path.dirname(outside), must(catalog.projects[0]).root)).toBe(workspace);
+    expect(path.resolve(path.dirname(outside), must(catalog.projects[1]).root)).toBe(path.join(projectsRoot, "openrig"));
   });
 
   it("the id taken by a different root is a conflict, and the catalog is untouched", () => {

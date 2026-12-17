@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 it("the legacy rig instantiator does not access a database handle", () => {
   const path = fileURLToPath(new URL("../src/domain/rigspec-instantiator.ts", import.meta.url));
@@ -15,7 +16,7 @@ it("the legacy rig instantiator does not access a database handle", () => {
     }
     ts.forEachChild(node, visit);
   };
-  visit(classes[0]!);
+  visit(must(classes[0]));
   expect(uses, `database-handle accesses in RigInstantiator: ${String(uses.length)}`).toEqual([]);
 });
 
@@ -33,7 +34,7 @@ it("the legacy rig instantiator does not prepare literal SQL", () => {
     }
     ts.forEachChild(node, visit);
   };
-  visit(classes[0]!);
+  visit(must(classes[0]));
   expect(sql, `literal SQL prepare calls in RigInstantiator: ${String(sql.length)}`).toEqual([]);
 });
 

@@ -13,6 +13,7 @@ import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/s
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
+import { must } from "./helpers/must.js";
 
 // Both SQL writers are supported by QueueRepository's generation-column detection.
 describe.each(["current", "without generation stamps"])("claim park exit (%s schema)", (schema) => {
@@ -196,7 +197,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@rig" });
     expect(repo.listTransitions(row.qitemId).at(-1)?.transitionNote).toMatch(/^wake-attempt:/);
     expect(repo.listTransitions(row.qitemId).at(-1)).toMatchObject({ closureReason: null, closureTarget: cleared ? null : gate });
-    const destination = repo.getById(row.qitemId)!.destinationSession;
+    const destination = must(repo.getById(row.qitemId)).destinationSession;
     const response = await app.request(`/api/queue/${row.qitemId}/update`, {
       method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": destination },
       body: JSON.stringify({ state: "blocked", ...(!cleared && gateKind === "human" ? { summary: "still awaiting review", evidenceRef: "owned-new-evidence" } : {}) }),
@@ -253,7 +254,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
       resolveOrchestrator: () => "orch@rig", retryCap: 0, log: () => {} });
     await baton();
     await tick();
-    const aggregate = repo.list().find((row) => row.tags?.includes(escalationDedupTag("worker@rig")))!;
+    const aggregate = must(repo.list().find((row) => row.tags?.includes(escalationDedupTag("worker@rig"))));
     const post = (suffix: string, body: object) => app.request(`/api/queue/${aggregate.qitemId}/${suffix}`, {
       method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "orch@rig" },
       body: JSON.stringify(body),
@@ -265,7 +266,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     if (cleared) expect((await post("update", { state: "in-progress", transitionNote: "gate cleared" })).status).toBe(200);
     const member = await baton();
     await tick();
-    const receipt = repo.listTransitions(aggregate.qitemId).at(-1)!;
+    const receipt = must(repo.listTransitions(aggregate.qitemId).at(-1));
     expect(receipt).toMatchObject({ state: "in-progress", actorSession: "wake-ladder@system",
       closureReason: null, closureTarget: cleared ? null : gate });
     expect(receipt.transitionNote).toBe(`wake-escalation members added: recovery-for:${member.qitemId}`);

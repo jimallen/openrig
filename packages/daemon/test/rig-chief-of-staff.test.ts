@@ -14,6 +14,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
+import { must } from "./helpers/must.js";
 
 describe("rigChiefOfStaff", () => {
   let db: Database.Database;
@@ -33,7 +34,7 @@ describe("rigChiefOfStaff", () => {
       nodes.set(id, node.id);
       if (session !== false) sessions.registerSession(node.id, mintSessionName(`${id.replace(".", "-")}@${name}`));
     }
-    for (const [from, to] of edges) rigs.addEdge(r.id, mintNodeId(nodes.get(from)!), mintNodeId(nodes.get(to)!), "delegates_to");
+    for (const [from, to] of edges) rigs.addEdge(r.id, mintNodeId(must(nodes.get(from))), mintNodeId(must(nodes.get(to))), "delegates_to");
     return r;
   }
 

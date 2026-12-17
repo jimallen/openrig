@@ -16,6 +16,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const ASSETS = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts");
 const SCRIPTS = ["activity-relay.cjs", "question-wait.cjs"] as const;
@@ -147,9 +148,9 @@ describe("workspaces-o9o.33: the activity relay runs once per hook when the open
     const { readFileSync } = await import("node:fs");
     const captured = JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures", "code-mode-user-prompt-submit.json"), "utf8")) as Record<string, Record<string, unknown>>;
     writeManagedSettings(EVENTS.map(([e]) => e));
-    await runHook(managed("activity-relay.cjs"), captured["codeOutput"]!, false);
+    await runHook(managed("activity-relay.cjs"), must(captured["codeOutput"]), false);
     expect(posts("/api/activity/hooks", "UserPromptSubmit")).toHaveLength(0);
-    await runHook(managed("activity-relay.cjs"), captured["typedPrompt"]!, false);
+    await runHook(managed("activity-relay.cjs"), must(captured["typedPrompt"]), false);
     expect(posts("/api/activity/hooks", "UserPromptSubmit")).toHaveLength(1);
   });
 

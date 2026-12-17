@@ -49,6 +49,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
 const F1_FRAME = ["you ▸ plan it", "Plan drafted.", "Do you want to proceed with the migration?", "── idle ──"].join("\n");
@@ -65,7 +66,7 @@ describe("OF-88 runner: the sidecar carries the runner's turn state", () => {
     const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime });
     c.start();
     c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));
-    return { c, last: () => sidecars.at(-1)! };
+    return { c, last: () => must(sidecars.at(-1)) };
   }
 
   it("ready and idle at start; busy from agent_start until agent_end", () => {
@@ -307,7 +308,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     await new Promise((resolve) => setTimeout(resolve, 0));
     await pump.tick();
     pump.stop();
-    expect(proclamation!.channels.find((c) => c.channel === "operator")).toEqual({ channel: "operator", target: SEAT, status: "retained", detail: "Typing guard: retained, not delivered." });
+    expect(must(proclamation).channels.find((c) => c.channel === "operator")).toEqual({ channel: "operator", target: SEAT, status: "retained", detail: "Typing guard: retained, not delivered." });
     expect(rows()).toEqual([{ outbox_id: expect.stringMatching(/^guard-model-[0-9a-f]{64}-dev-pi_40my-rig$/) as unknown, delivery_state: "pending", message_pump_owned: 1 }]);
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();

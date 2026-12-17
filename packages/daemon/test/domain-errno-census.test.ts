@@ -18,6 +18,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 type ReadKind = "errno-literal" | "errno-name" | "errno-type" | "fs-type" | "error-code-read";
 interface ErrnoRead { readonly path: string; readonly line: number; readonly kind: ReadKind; readonly text: string }
@@ -220,7 +221,7 @@ class Census {
       }
       if (ts.isPropertyAccessExpression(node) && node.name.text === "code") this.codeRead(file, node, node.expression);
       if (ts.isElementAccessExpression(node) && this.namesCode(node.argumentExpression)) this.codeRead(file, node, node.expression);
-      if (ts.isCallExpression(node) && node.expression.getText() === "Reflect.get" && node.arguments.length >= 2 && this.namesCode(node.arguments[1]!)) this.codeRead(file, node, node.arguments[0]!);
+      if (ts.isCallExpression(node) && node.expression.getText() === "Reflect.get" && node.arguments.length >= 2 && this.namesCode(must(node.arguments[1]))) this.codeRead(file, node, must(node.arguments[0]));
       if (ts.isBindingElement(node)) this.bindingRead(file, node);
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(unwrap(node.left))) {
         const pattern = unwrap(node.left);
@@ -389,7 +390,7 @@ describe("the domain errno census over the live tree", () => {
     const pending = [join(SRC, "domain")];
     const paths: string[] = [];
     while (pending.length > 0) {
-      const directory = pending.pop()!;
+      const directory = must(pending.pop());
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         const name = join(directory, entry.name);
         if (entry.isDirectory()) pending.push(name);

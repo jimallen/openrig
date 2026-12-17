@@ -10,6 +10,7 @@ import { TerminalBrokerRegistry, TerminalSessionBroker, type TerminalSubscriber 
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 /** The live view against a private hc core (own HOME, XDG paths and HC_SESSION; the host's core and the app are never contacted).
  *  Programs are node scripts, so the suite needs nothing but node and hc. */
@@ -43,7 +44,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     "process.stdin.on('data',d=>fs.appendFileSync(log,'KEY '+d.toString('hex')+'\\n'));",
     "setInterval(()=>{},1e6);",
   ].join("");
-  const runLogger = (seat: string, mode: "mouse" | "alt" | "plain") => run(seat, LOGGER, join(core.root, seat.split("@")[0]!), mode);
+  const runLogger = (seat: string, mode: "mouse" | "alt" | "plain") => run(seat, LOGGER, join(core.root, must(seat.split("@")[0])), mode);
   const readyLogger = (seat: string) => waitUntil(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat), lines: 0 })).text, (text) => text.includes("READY"), `${seat} ready`);
 
   function recorder() {
@@ -252,7 +253,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       const broker = await registry.attach(mintSessionName("pair@rig"), a);
       await registry.attach(mintSessionName("pair@rig"), b);
       expect(registry.size).toBe(1);
-      await waitUntil(() => Promise.resolve([a.text(), b.text()]), ([x, y]) => x!.includes("PAIR-SCREEN") && y!.includes("PAIR-SCREEN"), "both paints");
+      await waitUntil(() => Promise.resolve([a.text(), b.text()]), ([x, y]) => must(x).includes("PAIR-SCREEN") && must(y).includes("PAIR-SCREEN"), "both paints");
       await waitUntil(() => Promise.resolve([a.closed.length, b.closed.length]), ([x, y]) => x === 1 && y === 1, "both closes");
       expect(a.closed[0]).toEqual({ code: 1001, reason: "session terminated: exited, exit code 4" });
       expect(b.closed[0]).toEqual(a.closed[0]);

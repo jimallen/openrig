@@ -11,6 +11,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { planGitIgnores, readCatalogGitState } from "../src/domain/skill/skill-catalog.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fakeTree } from "./helpers/catalog-tree-fake.js";
+import { must } from "./helpers/must.js";
 
 const skillText = (name: string) => `---\nname: ${name}\ndescription: Use when testing the catalog reader.\n---\n\n# ${name}\n`;
 
@@ -115,7 +116,7 @@ describe("the git-ignore planner puts its git questions to the port (workspaces-
 
   it("one projected path not yet ignored is enough to plan: only a fully covered seat has nothing to ignore", () => {
     const s = seat();
-    const two = { ...s.input, owned: [{ ...s.input.owned[0]!, files: { "SKILL.md": "h", "extra.md": "h" } }] };
+    const two = { ...s.input, owned: [{ ...must(s.input.owned[0]), files: { "SKILL.md": "h", "extra.md": "h" } }] };
     const reads = catalogReadsOver({ root: s.cwd, ignored: new Set([join(s.targetRoot, "alpha", "SKILL.md"), join(s.cwd, ".openrig", "skill-loadouts", "claude-code.json")]) });
     expect(planGitIgnores({ ...two, catalogGitReads: reads, catalogTreeReads: NODE_CATALOG_TREE_READS }).map((p) => p.path)).toEqual([join(s.targetRoot, ".gitignore")]);
   });
@@ -128,8 +129,8 @@ describe("the git-ignore planner puts its git questions to the port (workspaces-
       [join(s.targetRoot, ".gitignore"), true],
       [join(s.cwd, ".openrig", "skill-loadouts", ".gitignore"), true],
     ]);
-    expect(plans[0]!.nextContent).toContain("# BEGIN OpenRig managed skill loadout claude-code\n/.gitignore\n/alpha/\n# END OpenRig managed skill loadout claude-code");
-    expect(plans[1]!.nextContent).toContain("/claude-code.json");
+    expect(must(plans[0]).nextContent).toContain("# BEGIN OpenRig managed skill loadout claude-code\n/.gitignore\n/alpha/\n# END OpenRig managed skill loadout claude-code");
+    expect(must(plans[1]).nextContent).toContain("/claude-code.json");
     expect(reads.asked.filter((q) => q.startsWith("isTracked"))).toEqual([
       `isTracked ${s.cwd} .claude/skills/.gitignore`, `isTracked ${s.cwd} .openrig/skill-loadouts/.gitignore`,
     ]);

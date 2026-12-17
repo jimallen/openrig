@@ -16,6 +16,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const HOSTILE = ["dev@rig", "my seat@rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 
@@ -35,7 +36,7 @@ describe("parenthesised commands that name a seat or rig paste as their own word
 
   it.each(HOSTILE)("the model-error loop notice for %j: capture, ps --nodes and health are each set off", (session) => {
     const body = modelLoopStartBody("dev@rig", session, { count: 3, total: 11, since: "2026-11-14T00:00:00Z", lastAt: "2026-11-14T00:10:00Z", lastError: "terminated" });
-    const look = body.split("\n").find((l) => l.startsWith("Look: "))!;
+    const look = must(body.split("\n").find((l) => l.startsWith("Look: ")));
     expect(commandsIn(look)).toEqual([["capture", session], ["ps", "--nodes"], ["health"]]);
   });
 
@@ -59,7 +60,7 @@ describe("OF-289 review: the hc unsettled notice, the crash-cart remediation and
 
   it.each(HOSTILE)("crash-cart with no usable snapshot for rig %j: rig snapshot names exactly that rig", async (rig) => {
     const r = await createDefaultRestoreRig({ findLatestRestoreUsable: () => null, restore: () => Promise.reject(new Error("not called")) })(mintRigId(rig));
-    expect(commandsIn(r.remediation!)).toEqual([["snapshot", rig]]);
+    expect(commandsIn(must(r.remediation))).toEqual([["snapshot", rig]]);
   });
 
   /** The rigs table describeAmbiguousSessionName reads (each rig's name and archived_at), with both candidate rigs in it. */

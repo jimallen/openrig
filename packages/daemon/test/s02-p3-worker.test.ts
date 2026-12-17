@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { world, V, C } from "./helpers/s02-worker-world.js";
 import { periodicReminderPolicy } from "../src/domain/policies/periodic-reminder.js";
 import type { ClassificationDecision, ClassificationRequest } from "../src/domain/stream-classification-worker.js";
+import { must } from "./helpers/must.js";
 
 describe("S02 P3 bounded offline worker",()=>{
   let w: ReturnType<typeof world>;
@@ -93,7 +94,7 @@ describe("S02 P3 bounded offline worker",()=>{
     w.clock.ms+=1_000;expect((await factory().wake()).outcomes[0]?.status).toBe("error");
     w.clock.ms+=2_000;expect((await factory().wake()).outcomes[0]?.status).toBe("exhausted");
     w.clock.ms+=9_000;expect((await factory().wake()).outcomes).toHaveLength(0);expect(calls).toBe(3);
-    w.seed("crash");const lease=w.leases.getActiveLease()!;
+    w.seed("crash");const lease=must(w.leases.getActiveLease());
     w.attempts.begin({...V,streamItemId:"crash",leaseId:lease.leaseId,classifierSession:"worker@rig"});
     expect((await w.worker().wake()).outcomes).toHaveLength(0);
     w.clock.ms+=4_001;expect((await w.worker().wake()).outcomes[0]?.status).toBe("written");
@@ -124,7 +125,7 @@ describe("S02 P3 bounded offline worker",()=>{
     const classify=vi.fn<(req:ClassificationRequest,signal:AbortSignal)=>Promise<ClassificationDecision>>(()=>new Promise<ClassificationDecision>(r=>{release=r;}));
     const worker=w.worker({classify,requestTimeoutMs:10});const run=worker.wake();
     await vi.advanceTimersByTimeAsync(10);expect((await run).outcomes[0]?.status).toBe("error");
-    expect(classify.mock.calls[0]![1].aborted).toBe(true);
+    expect(must(classify.mock.calls[0])[1].aborted).toBe(true);
     for(let i=0;i<5;i++)expect((await worker.wake()).state).toBe("classifier_pending");
     expect(classify).toHaveBeenCalledTimes(1);release({kind:"classify",labels:{}});await Promise.resolve();await Promise.resolve();
     expect(w.classifier.getByStreamItemId("a")).toBeNull();

@@ -51,6 +51,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { must } from "./helpers/must.js";
 
 const spec = `workflow:
   id: k0wy-staged
@@ -160,7 +161,7 @@ describe("workspaces-k0wy staged wake", () => {
       capturePaneContent: () => { captures++; return Promise.resolve(pane); } });
     const entries = [stubOf<NodeInventoryEntry>({ canonicalSessionName: sessionName("worker@test"), runtime: "claude-code", attachmentType: "tmux", logicalId: logicalId("worker") })];
     const rows = await attachAgentActivity(entries, { host: fixedHostEnvironment(), tmuxAdapter: tmux, captureFallback: true });
-    expect(rows[0]!.agentActivity).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
+    expect(must(rows[0]).agentActivity).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
     expect(captures).toBe(2);
   });
 
@@ -256,7 +257,7 @@ describe("workspaces-k0wy staged wake", () => {
         const settings = policy.read().policy;
         policy.apply({ ...settings, freshnessSeconds: 86400, diagnosis: { ...settings.diagnosis, enabled: true, owner: "worker@test", cooldownSeconds: 60 } }, "ops@test");
         const first = await service.evaluate("ops@test", true);
-        const id = first.actions[0]!.qitemId;
+        const id = must(first.actions[0]).qitemId;
         await vi.waitFor(() => { expect(queueRepo.getById(id)?.lastNudgeWireResult).toContain(failedStage !== "paste" ? "not submitted (Enter failed)" : "paste refused"); });
         expect(pastes).toHaveLength(failedStage !== "paste" ? 1 : 0);
         enter.mockResolvedValue({ ok: true });

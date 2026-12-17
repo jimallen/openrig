@@ -15,6 +15,7 @@ import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { HC_TESTED_VERSION, HC_TESTED_VERSIONS, judgeHcVersion } from "../src/adapters/hc-version.js";
 import { mkHcTestRoot, hcServerUntilUp } from "./helpers/hc-scratch.js";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
+import { must } from "./helpers/must.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 const run = promisify(execFile);
@@ -65,12 +66,12 @@ describe.skipIf(!HC)("RuntimeVerifier.verifyHc against a private hc core", () =>
     if (installed !== undefined && (HC_TESTED_VERSIONS as readonly string[]).includes(installed)) {
       // Any tested release is silent, not only the newest (OF-262: a host on an older tested hc failed this row when it compared with HC_TESTED_VERSION alone).
       expect(result.status).toBe("verified");
-      expect(JSON.parse(result.capabilitiesJson!)).toEqual({ generation: 1, coreVersion: installed });
+      expect(JSON.parse(must(result.capabilitiesJson))).toEqual({ generation: 1, coreVersion: installed });
       expect(result.error).toBeNull();
     } else if (accepted) {
       // Accepted by the version rule (same minor, at or above the floor) and not the tested one: verified, with the warning naming both.
       expect(result.status).toBe("verified");
-      expect(JSON.parse(result.capabilitiesJson!)).toEqual({ generation: 1, coreVersion: installed, testedVersion: HC_TESTED_VERSION, untested: true });
+      expect(JSON.parse(must(result.capabilitiesJson))).toEqual({ generation: 1, coreVersion: installed, testedVersion: HC_TESTED_VERSION, untested: true });
       expect(result.error).toContain(installed);
       expect(result.error).toContain(HC_TESTED_VERSION);
     } else {

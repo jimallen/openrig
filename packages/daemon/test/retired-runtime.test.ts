@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { parseRuntime } from "../src/domain/runtime.js";
 import { SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
+import { must } from "./helpers/must.js";
 
 describe("retired pda runtime", () => {
   it("rejects pda in new rig specs with a clear runtime error", () => {
@@ -16,7 +17,7 @@ describe("retired pda runtime", () => {
     const result = RigSpecSchema.validate(spec);
     expect(result.valid).toBe(false);
     expect(result.errors.join("\n")).toMatch(/(?:unknown|unsupported|removed).*pda|pda.*(?:unknown|unsupported|removed)/i);
-    const withoutBlock = { ...spec, pods: [{ ...spec.pods[0]!, members: [
+    const withoutBlock = { ...spec, pods: [{ ...must(spec.pods[0]), members: [
       { id: "seat", agent_ref: "local:agents/seat", profile: "default", runtime: "pda", cwd: "/work" },
     ] }] };
     const bareResult = RigSpecSchema.validate(withoutBlock);
@@ -76,7 +77,7 @@ it("keeps a stored pda seat visible as unsupported after daemon startup", async 
       expect(rows.find((row) => row.logicalId === "dev.control")?.runtime).toBe("terminal");
       expect(daemon.db.prepare("SELECT pda_binding FROM nodes WHERE id = 'node-legacy'").get()).toEqual({ pda_binding: '{"agent":"legacy"}' });
       const { rigId } = await import("../src/domain/rig-id.js");
-      const current = daemon.deps.rigRepo.getRig(rigId("rig-legacy"))!;
+      const current = must(daemon.deps.rigRepo.getRig(rigId("rig-legacy")));
       const snapshot = daemon.deps.snapshotRepo.createSnapshot(current.rig.id, "auto-pre-down", {
         rig: current.rig, nodes: current.nodes, edges: current.edges, sessions: [], checkpoints: {},
       });
@@ -125,7 +126,7 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
       expect(daemon.db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = 'node-omp'").get()).toEqual({ count: 0 });
 
       // Restore refuses stored omp as attention_required with 0 sessions created (kills M4)
-      const current = daemon.deps.rigRepo.getRig(rigId("rig-omp"))!;
+      const current = must(daemon.deps.rigRepo.getRig(rigId("rig-omp")));
       const snapshot = daemon.deps.snapshotRepo.createSnapshot(current.rig.id, "auto-pre-down", {
         rig: current.rig, nodes: current.nodes, edges: current.edges, sessions: [], checkpoints: {},
       });

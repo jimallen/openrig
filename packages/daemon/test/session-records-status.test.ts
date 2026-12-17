@@ -19,8 +19,9 @@ import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { clearSeatBinding, supersedeSeatSessions } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const open: Database.Database[] = [];
-afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close(); });
+afterEach(() => { vi.restoreAllMocks(); while (open.length) must(open.pop()).close(); });
 
 function world() {
   const db = createFullTestDb();
@@ -173,7 +174,7 @@ describe("supersedeLiveSessions", () => {
     expect(w.records.supersedeLiveSessions(w.a)).toEqual(live);
     expect(live.map((id) => stored(w, id))).toEqual(live.map(() => row_("superseded", 0)));
     expect(leave.map((id) => (row(w, id) as { status: string }).status)).toEqual(["detached", "exited", "superseded", "running"]);
-    expect((row(w, leave[1]!) as { intentionally_stopped: number }).intentionally_stopped).toBe(1);
+    expect((row(w, must(leave[1])) as { intentionally_stopped: number }).intentionally_stopped).toBe(1);
   });
   // workspaces-pocg.9.7.2 review F3: the UPDATE's own `status IN (live)` predicate is what keeps a row that another writer moved to a supported stop between the
   // live-set SELECT and the UPDATE from being overwritten to superseded. The other writer is a SECOND SQLite connection to the same database file; its write
@@ -207,7 +208,7 @@ describe("supersedeLiveSessions", () => {
       return { ids, stored: db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(id) };
     } finally {
       vi.restoreAllMocks();
-      while (open.length) open.pop()!.close();
+      while (open.length) must(open.pop()).close();
       for (const suffix of ["", "-wal", "-shm"]) if (fs.existsSync(file + suffix)) fs.unlinkSync(file + suffix);
       fs.rmdirSync(root);
     }

@@ -25,6 +25,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // The production state list drives the matrix: a newly added state is tested without updating this fixture.
 const STATES: [string, string, string | null, string | null][] = [
   ...OUTBOX_DELIVERY_STATES.map((state): [string, string, string, string] => [state, state, "native_unconfirmed", "write_partial"]),
@@ -109,7 +110,7 @@ describe("same-id retries after a native write", () => {
       if (state === "ack") {
         const row = ports.outbox.getById("direct-race");
         expect(row?.nativeNonce).toBeTruthy();
-        inbox.ack({ nodeId: node.id, sessionName: seat, markers: [{ id: "direct-race", nonce: row!.nativeNonce! }] });
+        inbox.ack({ nodeId: node.id, sessionName: seat, markers: [{ id: "direct-race", nonce: must(must(row).nativeNonce) }] });
         expect(ports.outbox.getById("direct-race")).toMatchObject({ deliveryState: "delivered" });
       } else if (label.startsWith("tmux ")) {
         db.prepare("UPDATE outbox_entries SET delivery_state = ?, delivery_path = 'tmux', ack_evidence = ?, ack_detail = ?, native_nonce = NULL, native_written_at = NULL WHERE outbox_id = 'direct-race'").run(state, evidence, detail);

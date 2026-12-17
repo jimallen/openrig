@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { collectFourBlockReadModel, type ProviderCollectDeps } from "../src/domain/provider/provider-collect.js";
 import type { CodexAuthMetadata } from "../src/domain/provider/codex-auth-reader.js";
+import { must } from "./helpers/must.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 
@@ -39,7 +40,7 @@ describe("collectFourBlockReadModel — getReadModel collection seam", () => {
       listSeats: () => [{ seatSession: "pm@rig-a", rigName: "rig-a", runtime: "claude-code", lifecycleState: "running" }],
     }));
     expect(model.bindings).toHaveLength(1);
-    const b = model.bindings[0]!;
+    const b = must(model.bindings[0]);
     expect(b.accountId).toBeNull();
     expect(b.anomalies[0]).toMatchObject({ kind: "seat_with_no_account", seat: "pm@rig-a" });
   });
@@ -66,7 +67,7 @@ describe("collectFourBlockReadModel — getReadModel collection seam", () => {
       listSeats: () => [{ seatSession: "s@rig", rigName: "rig", runtime: "codex", lifecycleState: "running" }],
     }));
     expect(model.accounts).toEqual([]);
-    expect(model.bindings[0]!.accountId).toBeNull();
+    expect(must(model.bindings[0]).accountId).toBeNull();
     expect(model.signals).toEqual([]);
     expect(model.asOf).toBe(ASOF);
   });
@@ -84,7 +85,7 @@ describe("collectFourBlockReadModel — getReadModel collection seam", () => {
       listSeats: () => [{ seatSession: "shared@rig", rigName: "rig", runtime: "claude-code", lifecycleState: "running" }],
     }));
     expect(model.bindings).toHaveLength(1);
-    const b = model.bindings[0]!;
+    const b = must(model.bindings[0]);
     expect(b.accountId).toBeNull(); // must NOT bind to the Codex account despite the stale same-session row
     expect(b.anomalies[0]).toMatchObject({ kind: "seat_with_no_account", seat: "shared@rig" });
   });

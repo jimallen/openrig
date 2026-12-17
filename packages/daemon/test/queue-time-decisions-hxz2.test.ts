@@ -35,6 +35,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { instantOf } from "../src/domain/time-values.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-11-26T12:30:00.000Z";
 
@@ -81,7 +82,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const waiter = await queue.create({ sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Wait for the result", nudge: false });
       queue.update({ qitemId: waiter.qitemId, actorSession: "owner@rig", state: "blocked", ...(withBlocker ? { blockedOn: blocker.qitemId } : {}),
         wakeAfterSeconds: 300, wakeMaxSeconds: 2400, wakeMessage: waiter.body });
-      const job = queue.getParkWakeStatus(waiter.qitemId)!.ref;
+      const job = must(queue.getParkWakeStatus(waiter.qitemId)).ref;
       const row = db.prepare("SELECT spec_yaml FROM watchdog_jobs WHERE job_id = ?").get(job) as { spec_yaml: string };
       const spec = JSON.parse(row.spec_yaml) as { context: { queue_wait: Record<string, unknown> } };
       spec.context.queue_wait["notice"] = { transition: spec.context.queue_wait["blockerTransition"], attentionRevision: spec.context.queue_wait["attentionRevision"],
@@ -454,7 +455,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
     it("S19: the touched limit counts only rows touched in the window, so a row touched only at 14:00 does not use it up", async () => {
       const [first, second] = [await rowAt("2026-11-26 14:00:00"), await rowAt("2026-11-26 14:00:00")].sort();
-      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26 12:00:00", second!);
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26 12:00:00", must(second));
       expect(log().touchedQitemsInWindow(START, END, 1)).toEqual([{ qitemId: second, count: 1 }]);
       expect(first).not.toBe(second);
     });

@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { scopesRoutes } from "../src/routes/scopes.js";
+import { must } from "./helpers/must.js";
 
 function scaffold(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "scopes-rt-"));
@@ -59,8 +60,8 @@ describe("scopes routes", () => {
     const root = scaffold();
     const app = appWith(root);
     const overview = await (await app.request("/api/scopes")).json() as { missions: { mission: string; slices: { proof: { paired: number; total: number } }[] }[] };
-    expect(overview.missions[0]!.mission).toBe("release-x");
-    expect(overview.missions[0]!.slices[0]!.proof).toEqual({ paired: 1, total: 2 });
+    expect(must(overview.missions[0]).mission).toBe("release-x");
+    expect(must(must(overview.missions[0]).slices[0]).proof).toEqual({ paired: 1, total: 2 });
     const detail = await (await app.request("/api/scopes/slice?mission=release-x&slice=01-thing")).json() as { intent: string; proofContract: { paired: boolean }[] };
     expect(detail.intent).toBe("Do the thing.");
     expect(detail.proofContract.map((p) => p.paired)).toEqual([true, false]);

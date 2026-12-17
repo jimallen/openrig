@@ -24,6 +24,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("native write uncertainty across the sweep", () => {
   it.each(["partial", "complete"] as const)("reports unknown when %s native write settlement throws", async (kind) => {
     const db = createDb();
@@ -85,7 +86,7 @@ describe("native write uncertainty across the sweep", () => {
       expect(nativeWrites).toBe(1);
       expect(writes).toEqual([]);
       expect(row?.nativeNonce).toBeTruthy();
-      expect(inbox.ack({ nodeId: node.id, sessionName: seat, markers: [{ id: "direct-race", nonce: row!.nativeNonce! }] }).acked).toEqual(["direct-race"]);
+      expect(inbox.ack({ nodeId: node.id, sessionName: seat, markers: [{ id: "direct-race", nonce: must(must(row).nativeNonce) }] }).acked).toEqual(["direct-race"]);
       expect(ports.outbox.getById("direct-race")?.deliveryState).toBe("delivered");
     } finally { db.close(); }
   });

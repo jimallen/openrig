@@ -24,6 +24,7 @@ const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
   realRemoteRawRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
 import { hostReadThrough } from "../src/middleware/host-read-through.js";
 import type { HostRegistry, HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { must } from "./helpers/must.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -258,7 +259,7 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
       expect(await res.json()).toEqual({ rigs: ["remote-rig"] });
       expect(localHits).toEqual([]); // the local handler never ran
       expect(fetchCalls).toHaveLength(1);
-      const call = fetchCalls[0]!;
+      const call = must(fetchCalls[0]);
       // strip-is-total: no host param in ANY form; the rest of the query rides through.
       expect(call.url).toBe("http://vps-a:7433/api/slices?filter=current&refresh=1");
       expect(call.url).not.toContain("host");
@@ -289,7 +290,7 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
       expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
       expect(await res.text()).toBe(originBody);
       expect(fetchCalls).toHaveLength(1);
-      expect(fetchCalls[0]!.authorization).toBeNull();
+      expect(must(fetchCalls[0]).authorization).toBeNull();
     }));
 
   it("no token anywhere (workspaces-06u5): the read is forwarded, with no Authorization, and the origin answer comes back", async () => {
@@ -297,7 +298,7 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
     const res = await app.request("/api/rigs/summary?host=vps-a");
     expect(res.status).toBe(200);
     expect(fetchCalls).toHaveLength(1);
-    expect(fetchCalls[0]!.authorization).toBeNull();
+    expect(must(fetchCalls[0]).authorization).toBeNull();
   });
 
   it("network failure → structured unreachable", () =>

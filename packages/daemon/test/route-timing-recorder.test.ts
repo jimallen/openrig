@@ -3,6 +3,7 @@ import {
   RouteTimingRecorder,
   expensiveRouteLabel,
 } from "../src/domain/route-timing-recorder.js";
+import { must } from "./helpers/must.js";
 
 describe("expensiveRouteLabel", () => {
   it("labels the four expensive topology routes", () => {
@@ -34,7 +35,7 @@ describe("RouteTimingRecorder rolling last / max / count", () => {
     const r = new RouteTimingRecorder();
     r.record("GET /api/ps", 5);
     const snap = r.snapshot();
-    snap["GET /api/ps"]!.maxMs = 999;
-    expect(r.snapshot()["GET /api/ps"]!.maxMs).toBe(5);
+    must(snap["GET /api/ps"]).maxMs = 999;
+    expect(must(r.snapshot()["GET /api/ps"]).maxMs).toBe(5);
   });
 });

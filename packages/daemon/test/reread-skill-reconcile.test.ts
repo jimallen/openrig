@@ -64,6 +64,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -258,7 +259,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     const outcome = await inst.instantiate(fs.readFileSync(realSpec, "utf-8"), path.dirname(realSpec), { cwdOverride: workdir, specSourcePath: linkSpec });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     // First launch projected release A's plugin skills; every row starts from here.
     expect(onDisk()).toEqual(["alpha:alpha A", "gamma:gamma A"]);
     expect(reconciler).toHaveBeenCalledTimes(1);
@@ -267,7 +268,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   const down = async (rigId: string) => {
     const result = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
-    return result.snapshotId!;
+    return must(result.snapshotId);
   };
   const restoreFrom = (snapshotId: string, fresh: boolean) => restore.restore(snapshotId, {
     adapters: { "claude-code": adapter },

@@ -16,6 +16,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { coreSequenceWidths, sweepCoreWidths } from "./helpers/hc-width-sweep.js";
 import { panePi, until } from "./helpers/pi-runner-pane.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 /** hc 0.1.16 and 0.1.17 disagree on these four code points (2 cells, 1 cell); the table is 0.1.17's. Measured both ways. hc 0.1.18 (Linux, hc-hc018) gave the table's answer for every one of the 1,111,999 code points, these four included. */
 const VERSION_DEPENDENT = new Set([0x302e, 0x302f, 0x16ff0, 0x16ff1]);
@@ -62,8 +63,8 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
   it("a multi-code-point sequence is drawn as the code points added up (hc 0.1.16) or as one cluster (hc 0.1.17), nothing else; charWidth adds up", async () => {
     const drawn = await coreSequenceWidths(scratch, SEQUENCES.map(([s]) => s));
     SEQUENCES.forEach(([text, added, cluster], i) => {
-      const label = Array.from(text).map((c) => c.codePointAt(0)!.toString(16)).join("+");
-      expect(added, `${label}: charWidth adds the code points up`).toBe(Array.from(text).reduce((n, c) => n + charWidth(c.codePointAt(0)!), 0));
+      const label = Array.from(text).map((c) => must(c.codePointAt(0)).toString(16)).join("+");
+      expect(added, `${label}: charWidth adds the code points up`).toBe(Array.from(text).reduce((n, c) => n + charWidth(must(c.codePointAt(0))), 0));
       const width = drawn[i];
       expect([added, cluster], `${label}: the core drew ${width === undefined ? "undefined" : String(width)} cells`).toContain(width);
     });

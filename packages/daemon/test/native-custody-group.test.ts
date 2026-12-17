@@ -7,6 +7,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { planNativeClaim, type NativeClaimRequest } from "../src/domain/native-custody.js";
+import { must } from "./helpers/must.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const db of databases.splice(0)) db.close(); });
@@ -41,7 +42,7 @@ describe("native claim policy", () => {
 describe("native custody groups", () => {
   it("claims and completes two adopted rows in order", () => {
     const { outbox } = fixture(); record(outbox,"a"); record(outbox,"b");
-    const custody = outbox.claimDelivery(["a","b"], "wake")!;
+    const custody = must(outbox.claimDelivery(["a","b"], "wake"));
     expect(outbox.claimNativeGroup({ ...base, rows: rows("a","b"), deliveryCustody: custody, committed: true })).toEqual([
       { id: "a", nonce: "0".repeat(24), created: false }, { id: "b", nonce: "1".repeat(24), created: false },
     ]);
@@ -53,7 +54,7 @@ describe("native custody groups", () => {
     const { outbox } = fixture();
     record(outbox, "settled");
     outbox.markDelivered("settled");
-    const custody = outbox.claimDelivery(["settled"])!;
+    const custody = must(outbox.claimDelivery(["settled"]));
     expect(custody.previous.map(row => row.state)).toEqual(["delivered"]);
     outbox.returnToPending("settled");
     expect(outbox.getById("settled")?.deliveryState).toBe("pending");
@@ -65,7 +66,7 @@ describe("native custody groups", () => {
 
   it("rolls back the first claim when the second committed row cannot be claimed", () => {
     const { outbox } = fixture(); record(outbox,"a"); record(outbox,"b");
-    const custody = outbox.claimDelivery(["a","b"], "wake")!;
+    const custody = must(outbox.claimDelivery(["a","b"], "wake"));
     expect(outbox.claimNative("b", "f".repeat(24), base.writtenAt, null, custody)).toBe(true);
     expect(() => outbox.claimNativeGroup({ ...base, rows: rows("a","b"), deliveryCustody: custody, committed: true })).toThrow("native: row b is not claimable");
     expect(outbox.getById("a")).toMatchObject({ deliveryState: "sending", deliveryPath: null });

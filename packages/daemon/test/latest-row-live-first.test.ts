@@ -52,6 +52,7 @@ import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const NAME = "dev-impl@alpha";
 
 describe("name-keyed latest-row lookups resolve a live rig before an archived one (OF-2)", () => {
@@ -207,8 +208,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   it("wake listing offers the live session first and leaves the archived one out", () => {
     const rows = listWakeSessionsBySeat(db, new SqliteSessionNameLookup(db), NAME);
     expect(rows.map((r) => r.id)).toEqual([live.sessionId]);
-    expect(rows[0]!.resumeToken).toBe("LIVE-TOKEN");
-    expect(rows[0]!.runtime).toBe("codex");
+    expect(must(rows[0]).resumeToken).toBe("LIVE-TOKEN");
+    expect(must(rows[0]).runtime).toBe("codex");
   });
 
   it("wake facts preserve duplicate live order and malformed stored time text", () => {

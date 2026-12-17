@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // A session row as the registry returns it. Each defaults to its own node (named after the session) unless
 // nodeId says otherwise; rows are created in array order.
@@ -376,7 +377,7 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
     await flush();
     expect(tracker.getStatus()).toMatchObject({ kernelState: "bootstrap_failed", lastBootFailure: null });
 
-    sessions[1]!.startupStatus = "ready"; // the gate was resolved, as with `rig seat continue`
+    must(sessions[1]).startupStatus = "ready"; // the gate was resolved, as with `rig seat continue`
     const status = tracker.getStatus();
     expect(status.kernelState).toBe("ready");
     expect(status.detail).toBeNull();
@@ -467,7 +468,7 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
     it("stays degraded while a kernel node has no session row", async () => {
       const sessions: FakeSession[] = [{ sessionName: "operator-agent@kernel", startupStatus: "pending", nodeId: "node-operator" }];
       const tracker = await degradedTracker("rig-kernel-degraded-no-session", [operatorNode, queueNode], sessions);
-      sessions[0]!.startupStatus = "ready";
+      must(sessions[0]).startupStatus = "ready";
       expect(tracker.getStatus()).toMatchObject({ kernelState: "degraded", lastBootFailure: null });
       tracker.stop();
     });

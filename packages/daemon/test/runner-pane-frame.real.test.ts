@@ -12,6 +12,7 @@ import { PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { panePi, until, type PanePi } from "./helpers/pi-runner-pane.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const RULE = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ";
 const BANNER = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ──";
@@ -23,7 +24,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
   let pi: PanePi;
   const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
   /** The last two rows of the screen: the rule and the input row. */
-  const bottom = async (t: string) => { const s = await pi.screen(t); return { rule: s[s.length - 2]!, input: s[s.length - 1]! }; };
+  const bottom = async (t: string) => { const s = await pi.screen(t); return { rule: must(s[s.length - 2]), input: must(s[s.length - 1]) }; };
   const count = (rows: string[], needle: string) => rows.filter((l) => l.includes(needle)).length;
   const exactly = (rows: string[], line: string) => rows.filter((l) => l.trimEnd() === line).length;
 

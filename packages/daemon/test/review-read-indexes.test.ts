@@ -16,6 +16,10 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
+const unusedIndexer = stubOf<SliceIndexer>({});
 
 const NOW = "2026-09-11T23:49:05.118Z";
 const TODAY = "2026-09-11T00:00:00.000Z";
@@ -30,7 +34,7 @@ function database(upgrade = false): Database.Database {
 }
 function compose(db: Database.Database) {
   // Rig review uses queue/session projections, never the slice indexer.
-  return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
+  return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: unusedIndexer, now: () => NOW }).composeRig();
 }
 function seed(db: Database.Database) {
   const insert = db.prepare(`INSERT INTO queue_items
@@ -93,8 +97,8 @@ describe("083 review read access paths", () => {
     const indexNames = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all() as { name: string }[]).map(row => row.name));
     expect(before.agents.rows.some(row => row.sessionName === "handed-off@rig")).toBe(true);
     expect(before.settled.map(row => row.qitemId)).toEqual(["handed-off-z", "handed-off-a", "deleted-item"]);
-    expect(before.settled[0]!.summary).toBeNull();
-    expect(before.settled[1]!.toSession).toBe("unknown");
+    expect(must(before.settled[0]).summary).toBeNull();
+    expect(must(before.settled[1]).toSession).toBe("unknown");
     expect(JSON.stringify(plans(db).recent)).toContain("SCAN queue_items");
     migrate(db, THROUGH);
     expectIndexed(db);

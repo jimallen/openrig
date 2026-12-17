@@ -13,6 +13,7 @@ import {
 import { createDaemon } from "../src/startup.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 8.6 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(8_600) });
 
@@ -41,7 +42,7 @@ describe("host memory watch wiring (startup.ts & index.ts)", () => {
       const { deps } = await createDaemon({ dbPath: ":memory:" });
       expect(deps.hostMemoryWatch).toBeDefined();
 
-      const outcome = await deps.hostMemoryWatch!.runOnce("load");
+      const outcome = await must(deps.hostMemoryWatch).runOnce("load");
       expect(outcome.ran).toBe(true);
       if (!outcome.ran) return;
       expect(outcome.report.trigger).toBe("load");
@@ -62,7 +63,7 @@ describe("host memory watch wiring (startup.ts & index.ts)", () => {
       expect(statSync(alertFile).mode & 0o777).toBe(0o600);
       const lines = readFileSync(logFile, "utf8").trim().split("\n");
       expect(lines.length).toBeGreaterThanOrEqual(1);
-      const parsed = JSON.parse(lines[lines.length - 1]!) as { trigger: string; memory: { ok: boolean } };
+      const parsed = JSON.parse(must(lines[lines.length - 1])) as { trigger: string; memory: { ok: boolean } };
       expect(parsed.trigger).toBe("load");
       expect(parsed.memory.ok).toBe(true);
     } finally {

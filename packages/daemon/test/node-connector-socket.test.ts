@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dialConnectorSocket } from "../src/adapters/node-connector-socket.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { connectGateway } from "../src/domain/gateway/transport.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-pocg.3 step 4: the node DialConnector hands the gateway text (a multi-byte character split across two chunks arrives whole), and the gateway's transport
@@ -31,7 +32,7 @@ describe("dialConnectorSocket", () => {
       conn.write(bytes.subarray(0, 1));
       setTimeout(() => { conn.write(bytes.subarray(1)); }, 60);
     });
-    await new Promise<void>((resolve) => { server!.listen(sock, resolve); });
+    await new Promise<void>((resolve) => { must(server).listen(sock, resolve); });
     const socket = dialConnectorSocket(sock);
     const chunks: unknown[] = [];
     socket.onError(() => undefined);
@@ -67,7 +68,7 @@ describe("dialConnectorSocket close()", () => {
     const sock = path.join(dir, "half.sock");
     const peers: net.Socket[] = [];
     server = net.createServer({ allowHalfOpen: true }, (conn) => { peers.push(conn); });
-    await new Promise<void>((resolve) => { server!.listen(sock, resolve); });
+    await new Promise<void>((resolve) => { must(server).listen(sock, resolve); });
     const socket = dialConnectorSocket(sock);
     socket.onError(() => undefined);
     const closed: Promise<boolean> = new Promise((resolve) => { socket.onClose(() => { resolve(true); }); });

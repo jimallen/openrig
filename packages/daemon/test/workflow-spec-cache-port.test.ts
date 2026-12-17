@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { fakeWorkflowSpecs } from "./helpers/workflow-specs-fake.js";
+import { must } from "./helpers/must.js";
 
 const spec = (extra = "") => `workflow:
   id: port-spec
@@ -57,7 +58,7 @@ describe("WorkflowSpecCache over the WorkflowSpecs port (workspaces-pocg.9 U9b)"
   it("changed bytes replace the stored row in place (same id), never add a second", () => {
     const store = fakeWorkflowSpecs(); writeFileSync(file, spec());
     const cache = new WorkflowSpecCache(store, nodeLifecycleFiles, () => NOW);
-    cache.readThrough(file); const id = [...store.rows.keys()][0]!;
+    cache.readThrough(file); const id = must([...store.rows.keys()][0]);
     writeFileSync(file, spec(" changed")); store.asked.length = 0;
     cache.readThrough(file);
     expect(store.asked.filter((q) => q.startsWith("replace ") || q.startsWith("add "))).toEqual([`replace ${id}`]);
@@ -67,8 +68,8 @@ describe("WorkflowSpecCache over the WorkflowSpecs port (workspaces-pocg.9 U9b)"
   it("a legacy row with no stored spec is backfilled once, and nothing else is written", () => {
     const store = fakeWorkflowSpecs(); writeFileSync(file, spec());
     const cache = new WorkflowSpecCache(store, nodeLifecycleFiles, () => NOW);
-    cache.readThrough(file); const id = [...store.rows.keys()][0]!;
-    store.rows.set(id, { ...store.rows.get(id)!, specJson: null }); store.asked.length = 0;
+    cache.readThrough(file); const id = must([...store.rows.keys()][0]);
+    store.rows.set(id, { ...must(store.rows.get(id)), specJson: null }); store.asked.length = 0;
     cache.readThrough(file);
     expect(store.asked.filter((q) => /^(add|replace|recordRepair|backfillSpecJson) /.test(q))).toEqual([`backfillSpecJson ${id}`]);
   });
@@ -76,7 +77,7 @@ describe("WorkflowSpecCache over the WorkflowSpecs port (workspaces-pocg.9 U9b)"
   it("a row retained after its file vanished is made valid again when the file is back (replace, not add)", () => {
     const store = fakeWorkflowSpecs(); writeFileSync(file, spec());
     const cache = new WorkflowSpecCache(store, nodeLifecycleFiles, () => NOW);
-    cache.readThrough(file); const id = [...store.rows.keys()][0]!;
+    cache.readThrough(file); const id = must([...store.rows.keys()][0]);
     cache.retain(id); store.asked.length = 0;
     cache.readThrough(file);
     expect(store.asked.filter((q) => q.startsWith("replace ") || q.startsWith("add "))).toEqual([`replace ${id}`]);

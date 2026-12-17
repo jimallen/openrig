@@ -11,6 +11,7 @@ import {
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 import { createNodePodAssemblerFsOps } from "../src/adapters/node-bundle-fs-ops.js";
 import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
+import { must } from "./helpers/must.js";
 /** The node mapping, loaded per row: the module is new in ca02.5, so at the base each adapter row fails on its own, not the file. */
 const answers = () => import("../src/adapters/node-vendored-read-answers.js");
 
@@ -93,13 +94,13 @@ describe("bundle create's declared-skill recovery reads the answers, never an er
   });
   it("a declared skill file whose mode is inaccessible is a warning", () => {
     const real = createNodePodAssemblerFsOps(undefined);
-    const result = assemble({ fileMode: (p) => p === skillFile() ? { kind: "unavailable", reason: "inaccessible", message: "EACCES: stat" } : real.fileMode!(p) });
+    const result = assemble({ fileMode: (p) => p === skillFile() ? { kind: "unavailable", reason: "inaccessible", message: "EACCES: stat" } : must(real.fileMode?.(p)) });
     expect(result.warnings).toEqual([warning]);
   });
   it("a file outside any declared skill whose mode is missing refuses bundle create with the platform's message", () => {
     const real = createNodePodAssemblerFsOps(undefined);
     const notes = path.join(persona, "notes.md");
-    expect(() => assemble({ fileMode: (p) => p === notes ? { kind: "unavailable", reason: "missing", message: "ENOENT: stat notes" } : real.fileMode!(p) }))
+    expect(() => assemble({ fileMode: (p) => p === notes ? { kind: "unavailable", reason: "missing", message: "ENOENT: stat notes" } : must(real.fileMode?.(p)) }))
       .toThrow(expect.objectContaining({ reason: "missing", message: "ENOENT: stat notes" }));
   });
   it("a raw platform error the port did not answer in the bundle's words is never recovered, even one carrying ENOENT", () => {
@@ -166,8 +167,8 @@ describe("node adapter: each errno mapped once, at the edge", () => {
     it("fileMode: a file's bits, an absent file is missing", () => {
       fs.writeFileSync(path.join(dir, "f"), "x", { mode: 0o640 });
       const ops = createNodePodAssemblerFsOps(undefined);
-      expect(ops.fileMode!(path.join(dir, "f"))).toEqual({ kind: "mode", mode: 0o640 });
-      expect(ops.fileMode!(path.join(dir, "absent"))).toMatchObject({ kind: "unavailable", reason: "missing" });
+      expect(must(ops.fileMode?.(path.join(dir, "f")))).toEqual({ kind: "mode", mode: 0o640 });
+      expect(must(ops.fileMode?.(path.join(dir, "absent")))).toMatchObject({ kind: "unavailable", reason: "missing" });
     });
     it("listFiles: an absent folder is answered missing; a false answer throws the platform's error", () => {
       const ops = createNodePodAssemblerFsOps(undefined);

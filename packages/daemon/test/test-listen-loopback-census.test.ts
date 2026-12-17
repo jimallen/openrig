@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // OF-239: the same census covers the cli and tui test trees (one rule, one classifier; measured at d05bcda2: cli 126 calls in 88 files, 71 of them host-less
@@ -177,7 +178,7 @@ describe("OF-234: every listener a daemon test opens is loopback", () => {
       const src = fs.readFileSync(path.join(TEST_DIR, rel), "utf8");
       const each = /it\.each\(\s*\[([^\]]*)\]\s*\)/.exec(src);
       expect(each, `${rel}: a host parameter must come from an it.each of loopback literals`).not.toBeNull();
-      const literals = [...each![1]!.matchAll(/["']([^"']+)["']/g)].map(m => m[1]!);
+      const literals = [...must(must(each)[1]).matchAll(/["']([^"']+)["']/g)].map(m => must(m[1]));
       expect(literals.filter(l => !LOOPBACK_LITERALS.has(l)), rel).toEqual([]);
     }
   });

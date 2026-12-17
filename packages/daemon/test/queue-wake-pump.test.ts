@@ -45,6 +45,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
 const LEAD = "lead@hr";
@@ -234,7 +235,7 @@ describe("a wake on a seat the pump serves", () => {
       age(qitemId, noticeAgeMinutes);
       await ladder();
       expect(escalations()).toHaveLength(1);
-      expect(repo.getById(mintQitemId(escalations()[0]!.qitem_id))?.body).toContain(`wake not received after ${String(noticeAgeMinutes)} min; OpenRig keeps trying`);
+      expect(repo.getById(mintQitemId(must(escalations()[0]).qitem_id))?.body).toContain(`wake not received after ${String(noticeAgeMinutes)} min; OpenRig keeps trying`);
     });
 
     it("the ladder adds no attempt: no retry marker, no second row, however many ticks", async () => {
@@ -275,7 +276,7 @@ describe("a wake on a seat the pump serves", () => {
       age(qitemId, INTERVAL_S / 60 + 1);  // the ladder's own spacing still applies to the act
       await ladder();
       expect(escalations()).toHaveLength(1);
-      expect(repo.getById(mintQitemId(escalations()[0]!.qitem_id))?.body).toContain("wake ended undelivered: delivery failed");
+      expect(repo.getById(mintQitemId(must(escalations()[0]).qitem_id))?.body).toContain("wake ended undelivered: delivery failed");
       expect(rowsFor(qitemId).map((r) => r.outbox_id)).toEqual([wakeId]);
       expect(notes(qitemId).filter((n) => n.startsWith(LADDER_ATTEMPT_PREFIX))).toEqual([]);
     });
@@ -424,7 +425,7 @@ describe("a wake on a seat the pump serves", () => {
       await repo.maybeNudge(mintQitemId(qitemId), SEAT, true, "relay@hr", "Your decision came back.");
       await settle();
       await pump.tick();
-      const nudge = rowsFor(qitemId).map((r) => r.outbox_id).find((id) => id.startsWith("guard-nudge-"))!;
+      const nudge = must(rowsFor(qitemId).map((r) => r.outbox_id).find((id) => id.startsWith("guard-nudge-")));
       expect(row(nudge)["message_state"]).toBe("attempting");
       await settle();
       db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(qitemId);

@@ -8,6 +8,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 const COLUMNS = ["resolved_files_json", "startup_actions_json", "projection_entries_json"] as const;
 type Column = (typeof COLUMNS)[number];
@@ -107,7 +108,7 @@ describe("OF-45 node-detail route: a damaged saved node row (package_refs, sessi
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ logicalId: "infra.server" });
       // The route serves the inventory entry, not the node row: read the repository's view of the same row too.
-      expect(rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === "infra.server")).toMatchObject(bad.expected);
+      expect(must(rigRepo.getRig(rig.id)).nodes.find((n) => n.logicalId === "infra.server")).toMatchObject(bad.expected);
     });
   }
 
@@ -118,6 +119,6 @@ describe("OF-45 node-detail route: a damaged saved node row (package_refs, sessi
     const node = rigRepo.addNode(rig.id, mintLogicalId("infra.server"), { runtime: "terminal" });
     db.prepare("UPDATE nodes SET package_refs = ?, session_source_json = ? WHERE id = ?")
       .run(JSON.stringify(["pkg-a"]), JSON.stringify({ mode: "fork", ref: { kind: "native_id", value: "abc" } }), node.id);
-    expect(rigRepo.getRig(rig.id)!.nodes[0]).toMatchObject({ packageRefs: ["pkg-a"], sessionSource: { mode: "fork" } });
+    expect(must(rigRepo.getRig(rig.id)).nodes[0]).toMatchObject({ packageRefs: ["pkg-a"], sessionSource: { mode: "fork" } });
   });
 });

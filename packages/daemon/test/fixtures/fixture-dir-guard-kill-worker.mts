@@ -8,6 +8,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { armFixtureDirGuard } from "../helpers/fixture-dir-guard.js";
 import { hasProcFs, startToken } from "../helpers/orphan-reaper.js";
+import { must } from "../helpers/must.js";
 
 const source = hasProcFs() ? "proc" : "ps";
 const dir = process.env["FIXTURE_DIR_GUARD_WORKER_DIR"] ?? "";
@@ -36,8 +37,8 @@ bystander.unref();
 
 const tok = (pid: number | undefined) => (pid === undefined ? "" : startToken(pid, source));
 for (let i = 0; i < 100 && [recorded, named, fakeProc, bystander].some((p) => tok(p.pid) === ""); i++) await new Promise((r) => setTimeout(r, 20));
-record(recorded.pid!, tok(recorded.pid));
-record(bystander.pid!, "1");
+record(must(recorded.pid), tok(recorded.pid));
+record(must(bystander.pid), "1");
 
 process.stdout.write(`${JSON.stringify({
   type: "ready", pid: process.pid, dir, guard: guard.pid,

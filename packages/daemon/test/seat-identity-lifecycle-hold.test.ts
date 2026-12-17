@@ -32,6 +32,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -69,7 +70,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
     ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(mintNodeId(id)) }),
     ...(opts.wired === false ? {} : { lifecycleHeldCount: () => guard.lifecycleHeldCount() }),
     ...(opts.excuse ? { lifecycleExcuse: opts.excuse } : {}),
-    ...(opts.readinessMs === undefined ? {} : { readinessTimeoutMs: () => { if (opts.readinessReads) opts.readinessReads.n++; return opts.readinessMs!; } }),
+    ...(opts.readinessMs === undefined ? {} : { readinessTimeoutMs: () => { if (opts.readinessReads) opts.readinessReads.n++; return must(opts.readinessMs); } }),
   });
   const store = new SqliteSeatReader(db);
   const reason = (node: string) => store.identityForNode(mintNodeId(node))?.reason ?? "(no verdict)";
@@ -291,9 +292,9 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
   it("only a missing session is excused: under the lease, a seat whose terminal is alive still gets its verdict recorded each poll", async () => {
     const f = fixture();
     await f.poll(1);
-    const before = f.store.identityForNode(mintNodeId("n0"))!.observedAt;
+    const before = must(f.store.identityForNode(mintNodeId("n0"))).observedAt;
     await f.guard.lifecycle([mintNodeId("n0")], async () => { await f.poll(2); });
-    expect(f.store.identityForNode(mintNodeId("n0"))!.observedAt, "the verdict written under the lease").not.toBe(before);
+    expect(must(f.store.identityForNode(mintNodeId("n0"))).observedAt, "the verdict written under the lease").not.toBe(before);
   });
 
   it("a daemon with no guard wired (lifecycleHeld absent) keeps the two-poll rule, as before", async () => {

@@ -33,6 +33,7 @@ import {
   type TaskTokenSeatRef,
   type TaskTokenWindow,
 } from "./eval-ledger.js";
+import { must } from "./must.js";
 
 export const CLAUDE_LEDGER_SOURCE = "claude_transcript_jsonl";
 
@@ -61,7 +62,7 @@ export function measureClaudeTranscript(jsonl: string, window: TaskTokenWindow):
 
   const lines = jsonl.split("\n");
   for (let idx = 0; idx < lines.length; idx++) {
-    const raw = lines[idx]!.trim();
+    const raw = must(lines[idx]).trim();
     if (raw.length === 0) continue;
     let parsed: unknown;
     try {
@@ -212,7 +213,7 @@ export function measureClaudeTranscript(jsonl: string, window: TaskTokenWindow):
     costTotalUsd: null,
     turns,
     source: CLAUDE_LEDGER_SOURCE,
-    model: models.size === 1 ? [...models][0]! : null,
+    model: models.size === 1 ? must([...models][0]) : null,
     warnings,
   };
 }

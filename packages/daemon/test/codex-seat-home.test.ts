@@ -16,6 +16,7 @@ import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js"
 import { computeCodexHookTrust } from "../src/adapters/codex-runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 let tmp: string;
 let openrigHome: string;
@@ -162,7 +163,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
     expect(again.refusedProfiles).toEqual(["rig-yolo.config.toml"]);
     const asides = (await fs.readdir(first.path)).filter((f) => f.startsWith("rig-yolo.config.toml.refused-openrig-identity"));
     expect(asides).toHaveLength(1);
-    expect(await fs.readFile(path.join(first.path, asides[0]!), "utf8")).toBe(DIRTY);
+    expect(await fs.readFile(path.join(first.path, must(asides[0])), "utf8")).toBe(DIRTY);
     expect(await fs.readFile(path.join(first.path, "rig-yolo.config.toml"), "utf8")).not.toContain("OPENRIG_");
   });
   it.each([
@@ -277,7 +278,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
       // the link itself was kept, under the aside name, still pointing at the operator's file
       const asides = (await fs.readdir(first.path)).filter((f) => f.includes(".refused-openrig-identity-"));
       expect(asides).toHaveLength(1);
-      const aside = path.join(first.path, asides[0]!);
+      const aside = path.join(first.path, must(asides[0]));
       expect((await fs.lstat(aside)).isSymbolicLink()).toBe(true);
       expect(await fs.readlink(aside)).toBe(elsewhere);
       expect(await fs.readFile(elsewhere, "utf8")).toBe(DIRTY);

@@ -9,6 +9,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 function seedRigNodes(db: Database.Database) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "test-rig");
@@ -55,14 +56,14 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
     // Persisted with operator provenance.
     const ctx = sessionRegistry.findResumeContextByName("dev1-impl@test-rig");
     expect(ctx?.currentProvenance).toBe("operator");
-    const row = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(ctx!.sessionId) as { resume_token: string; resume_type: string };
+    const row = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(must(ctx).sessionId) as { resume_token: string; resume_type: string };
     expect(row.resume_token).toBe("claude-sess-abc123");
     expect(row.resume_type).toBe("claude_id");
 
     // Audit event present, with required fields and NO raw token.
     const events = resumeTokenEvents(db);
     expect(events.length).toBe(1);
-    const ev = events[0]!;
+    const ev = must(events[0]);
     expect(ev["source"]).toBe("operator_set");
     expect(ev["newProvenance"]).toBe("operator");
     expect(ev["resumeType"]).toBe("claude_id");

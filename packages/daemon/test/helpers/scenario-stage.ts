@@ -19,6 +19,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { parseStubScript } from "../../src/adapters/stub-script.js";
+import { must } from "./must.js";
 
 /** A staged, self-contained topology root with per-seat CWDs authored in place. */
 export interface StagedTopology {
@@ -95,7 +96,7 @@ export function resolveStubScriptTargets(
           `Use the pod-qualified form (<pod>-<member>).`,
       );
     }
-    const hit = matches[0]!;
+    const hit = must(matches[0]);
     if (hit.runtime !== "stub") {
       throw new StubScriptTargetError(
         `env.stub_scripts."${key}": seat ${hit.qualified} is runtime:${hit.runtime ?? "(unset)"}, not a stub — ` +
@@ -170,7 +171,7 @@ export function deliverStubScripts(
     stubScripts,
   );
   for (const [key, seat] of Object.entries(targets)) {
-    const rel = stubScripts[key]!;
+    const rel = must(stubScripts[key]);
     const scriptPath = isAbsolute(rel) ? rel : resolve(scenarioDir, rel);
     let raw: string;
     try {
@@ -184,7 +185,7 @@ export function deliverStubScripts(
     // boot (it takes the raw JSON text), applied here so an authoring error
     // surfaces before any seat launches rather than as a dead seat.
     parseStubScript(raw);
-    const dir = join(staged.seatCwds[seat]!, ".openrig", "stub");
+    const dir = join(must(staged.seatCwds[seat]), ".openrig", "stub");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "script.json"), raw, "utf-8");
   }

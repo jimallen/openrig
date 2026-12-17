@@ -46,6 +46,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
 describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle lease on a busy, unpumped seat", () => {
@@ -115,7 +116,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
         const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
         const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
         if (marker && target) {
-          const file = JSON.parse(target[1]!) as string;
+          const file = JSON.parse(must(target[1])) as string;
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, `# Completed fixture map\n${marker}\n`);
         }
@@ -173,7 +174,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     await monitor.pollOnce();
     expect(sends).toHaveLength(1);
     expect(sends[0]).toMatchObject({ heldAtStart: true, ok: false, waitForIdleMs: 1_000 });
-    expect(sends[0]!.heldMs, "ms the send held the lease on a seat that never read idle").toBeGreaterThanOrEqual(990);
+    expect(must(sends[0]).heldMs, "ms the send held the lease on a seat that never read idle").toBeGreaterThanOrEqual(990);
     expect(heldNow()).toBe(false);
   });
 

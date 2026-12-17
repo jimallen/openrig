@@ -18,6 +18,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { PluginVendorService, skillVendoringPattern } from "../src/domain/plugin-vendor-service.js";
+import { must } from "./helpers/must.js";
 
 // Injectable fs ops for test mock
 function mockFs(initialFiles?: Record<string, string>) {
@@ -37,7 +38,7 @@ function mockFs(initialFiles?: Record<string, string>) {
       for (const [k, value] of Array.from(store.entries())) if (k === from || k.startsWith(from + "/")) { store.set(to + k.slice(from.length), value); store.delete(k); }
     },
     removeTree: (p: string) => { for (const k of store.keys()) if (k === p || k.startsWith(p + "/")) store.delete(k); },
-    readdir: (dir: string) => [...new Set(Array.from(store.keys()).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1).split("/")[0]!))],
+    readdir: (dir: string) => [...new Set(Array.from(store.keys()).filter((k) => k.startsWith(dir + "/")).map((k) => must(k.slice(dir.length + 1).split("/")[0])))],
     _store: store,
   };
 }
@@ -204,7 +205,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       readFileSync(new URL(`../assets/plugins/openrig-core/${rel}`, import.meta.url), "utf8"),
     ]));
     for (const manifest of files.slice(0, 2)) {
-      expect((JSON.parse(bundled[`${source}/${manifest}`]!) as { version: string }).version).not.toBe("0.1.8");
+      expect((JSON.parse(must(bundled[`${source}/${manifest}`])) as { version: string }).version).not.toBe("0.1.8");
     }
     const fs = mockFs({
       ...bundled,

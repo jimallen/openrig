@@ -18,6 +18,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { inotifyWatchHeadroom, unlessWatching } from "./helpers/inotify-headroom.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const open: ProofSourceWatch[] = [];
 const made: string[] = [];
@@ -133,7 +134,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const targets = Array.from({ length: 11 }, (_, i) => path.join(h.root, "outside", `target-${String(i)}.md`));
     for (const [i, t] of targets.entries()) fs.writeFileSync(t, `start-${String(i)}\n`);
     const link = path.join(h.missions, "proof.md");
-    fs.symlinkSync(targets[0]!, link);
+    fs.symlinkSync(must(targets[0]), link);
     const adapter = nodeSourceTreeWatcher("linux");
     const events: string[] = [];
     const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => {});
@@ -142,10 +143,10 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
       const rounds: { gaps: string[]; editSeen: boolean }[] = [];
       for (let i = 1; i < targets.length; i++) {
         fs.unlinkSync(link);
-        fs.symlinkSync(targets[i]!, link);
+        fs.symlinkSync(must(targets[i]), link);
         const gaps = await settle(adapter, h.missions);
         const mark = events.length;
-        fs.appendFileSync(targets[i]!, `edit-${String(i)}\n`);
+        fs.appendFileSync(must(targets[i]), `edit-${String(i)}\n`);
         rounds.push({ gaps, editSeen: await seen(events, mark) });
       }
       expect(rounds).toEqual(Array.from({ length: 10 }, () => ({ gaps: [], editSeen: true })));

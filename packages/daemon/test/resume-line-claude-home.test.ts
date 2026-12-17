@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const CM = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1";
 
@@ -26,8 +27,8 @@ function seat(opts: { runtime?: string; home?: string; codeMode?: boolean } = {}
   });
   const session = sessions.registerSession(node.id, mintSessionName("dev-impl@r"));
   db.prepare("UPDATE sessions SET resume_type = ?, resume_token = 'conv-1' WHERE id = ?").run(opts.runtime === "codex" ? "codex_id" : "claude_id", session.id);
-  const list = () => inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "dev.impl")!;
-  const guidance = () => inventoryOver(db).detail(rig.id, mintLogicalId("dev.impl"))!.recoveryGuidance!;
+  const list = () => must(inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "dev.impl"));
+  const guidance = () => must(must(inventoryOver(db).detail(rig.id, mintLogicalId("dev.impl"))).recoveryGuidance);
   return { db, rigRepo, node, list, guidance };
 }
 

@@ -13,6 +13,7 @@ import {
   projectionPath,
   type HumanFragment,
 } from "../src/domain/gateway/human-registry.js";
+import { must } from "./helpers/must.js";
 
 // M1 A3 — human fragments + generated registry projection. Schema b2a2594b
 // (prefs per-ENTITY, role per-BINDING). Proof-5: two fragments -> projection;
@@ -231,7 +232,7 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
     if (!dup.ok) expect(dup.error).toMatch(/exists|already/i);
     // the on-disk fragment is UNCHANGED (no clobber)
     const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
-    expect(loaded.ok && loaded.entities[0]!.displayName).toBe("Founder");
+    expect(loaded.ok && must(loaded.entities[0]).displayName).toBe("Founder");
   });
 
   it("addHumanFragment { replace: true } is the EXPLICIT update path", () => {
@@ -239,7 +240,7 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
     const r = addHumanFragment(fragment({ entityId: "founder", displayName: "Founder Renamed" }), home, nodeHumanRegistryFiles, { replace: true });
     expect(r.ok).toBe(true);
     const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
-    expect(loaded.ok && loaded.entities[0]!.displayName).toBe("Founder Renamed");
+    expect(loaded.ok && must(loaded.entities[0]).displayName).toBe("Founder Renamed");
   });
 });
 

@@ -11,6 +11,7 @@ import { createRunnerHcTitleSink, hcTitleRecord, seatBannerLine } from "../src/a
 import { PI_RUNNER_ERROR_MARKER, PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Restated here on purpose (not imported from the module): the wire form hc was measured to take as the terminal's title.
 const OSC2 = (title: string) => `\u001b]2;${title}\u001b\\`;
@@ -49,13 +50,13 @@ describe("the title sink", () => {
   });
   it("writes the seat's session name once per call", () => {
     const out: string[] = [];
-    createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "verify-qa@eztrack")!();
+    must(createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "verify-qa@eztrack"))();
     expect(out).toEqual([OSC2("verify-qa@eztrack")]);
   });
   it("survives a pane that throws, and a title it refuses", () => {
-    expect(() => { createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "s@r")!(); }).not.toThrow();
+    expect(() => { must(createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "s@r"))(); }).not.toThrow();
     const out: string[] = [];
-    createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "bad\u001bname")!();
+    must(createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "bad\u001bname"))();
     expect(out, "a refused title writes nothing").toEqual([]);
   });
 });

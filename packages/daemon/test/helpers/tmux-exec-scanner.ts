@@ -23,6 +23,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { must } from "./must.js";
 
 export type TmuxExecRule = "command-string" | "argv-array" | "exec-call" | "tmux-import";
 export interface TmuxExecFinding { rule: TmuxExecRule; file: string; line: number; text: string }
@@ -58,7 +59,7 @@ export function scanTmuxExecs(fileName: string, source: string): TmuxExecFinding
     }
     // Rule 2.
     if (ts.isArrayLiteralExpression(node) && node.elements.length > 0) {
-      const first = node.elements[0]!;
+      const first = must(node.elements[0]);
       const text = staticText(first);
       if (text !== null && isTmuxProgram(text.trim())) add("argv-array", node);
     }
@@ -67,12 +68,12 @@ export function scanTmuxExecs(fileName: string, source: string): TmuxExecFinding
       const callee = node.expression;
       const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : null;
       if (name !== null && EXEC_CALLEES.has(name)) {
-        const text = staticText(node.arguments[0]!);
+        const text = staticText(must(node.arguments[0]));
         if (text !== null && isTmuxProgram(text.trim())) add("exec-call", node);
       }
       // Rule 4, dynamic form.
       if (callee.kind === ts.SyntaxKind.ImportKeyword) {
-        const text = staticText(node.arguments[0]!);
+        const text = staticText(must(node.arguments[0]));
         if (text !== null && isTmuxAdapterModule(text)) add("tmux-import", node);
       }
     }

@@ -1,5 +1,6 @@
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../../src/domain/agent-resolver.js";
+import { must } from "./must.js";
 
 /**
  * An in-memory (or plain node:fs) test filesystem typed as the guarded production one (OF-134).
@@ -19,8 +20,8 @@ import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../../src/domain/a
 export function lexicalAgentFs<T extends AgentResolverFsOps>(fs: T): T & GuardedRigSpecFsOps {
   const out = {
     ...fs,
-    realpath: fs.realpath ? (path: string): string => fs.realpath!(path) : ((path: string): string => path),
-    readPersonaFile: fs.readPersonaFile ? (path: string): string => fs.readPersonaFile!(path) : ((path: string): string => out.readFile(path)),
+    realpath: fs.realpath ? (path: string): string => must(fs.realpath?.(path)) : ((path: string): string => path),
+    readPersonaFile: fs.readPersonaFile ? (path: string): string => must(fs.readPersonaFile?.(path)) : ((path: string): string => out.readFile(path)),
     agentsReleaseRoot: fs.agentsReleaseRoot ?? "/nonexistent-openrig-test-agents-release/current",
     guardedRead: nodeGuardedReadOps,
   };

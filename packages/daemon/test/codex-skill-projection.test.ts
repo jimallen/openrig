@@ -10,6 +10,7 @@ import { hashContent } from "../src/domain/conflict-detector.js";
 import { claudeConflictTargetPath, planProjection, projectionConflictWarnings, type ProjectionInput, type ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const sourceFile = "/fixture/shared/skills/shared-skill/SKILL.md";
 const claudeFile = "/fixture/project/.claude/skills/shared-skill/SKILL.md";
@@ -70,10 +71,10 @@ function fixture(target: "absent" | "identical" | "edited", runtime = "codex", f
     },
     startup: { files: [], actions: [] }, resolvedSpecName: "qa", resolvedSpecVersion: "1.0", resolvedSpecHash: "fixture",
   };
-  let resolveTargetPath: NonNullable<ProjectionInput["resolveTargetPath"]>;
+  const captured: { resolveTargetPath?: NonNullable<ProjectionInput["resolveTargetPath"]> } = {};
   const plan: ProjectionPlan = buildPlan.call(
     { deps: { fsOps, rigRepo: { getRigClaudeManagedBlockFile: () => "CLAUDE.local.md" } } },
-    (input: ProjectionInput) => { resolveTargetPath = input.resolveTargetPath!; return planProjection(input); },
+    (input: ProjectionInput) => { captured.resolveTargetPath = must(input.resolveTargetPath); return planProjection(input); },
     claudeConflictTargetPath, projectionConflictWarnings, nodePath,
     { member: { runtime }, rigId: "fixture", force, config, tmuxSession: "dev-check@fixture" }, { collisions: [] },
     { lastHash: (path: string) => path === codexFile ? hashContent(sourceText) : null },
@@ -88,7 +89,7 @@ function fixture(target: "absent" | "identical" | "edited", runtime = "codex", f
     id: "binding", nodeId: mintNodeId("node"), tmuxSession: null, tmuxWindow: null, tmuxPane: null,
     updatedAt: timeTextOf(""), cwd: config.cwd,
   };
-  return { files, writes, plan, resolveTargetPath: resolveTargetPath!, project: () => adapter.project(plan, binding) };
+  return { files, writes, plan, resolveTargetPath: must(captured.resolveTargetPath), project: () => adapter.project(plan, binding) };
 }
 
 describe("Codex skill projection in a shared project", () => {

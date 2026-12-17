@@ -5,6 +5,7 @@ import type { PsEntry } from "../src/domain/ps-projection.js";
 import type { Rig } from "../src/domain/types.js";
 import type { SearchResult, SeatSearchResult, SessionSearchResult } from "../src/domain/history-query.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 function makeDeps(sessionResult: SessionSearchResult) {
   const search = vi.fn((): Promise<SearchResult> => Promise.resolve({ backend: "rg", excerpts: [], insufficient: true }));
@@ -69,8 +70,8 @@ describe("AskService — session-scoped (L2)", () => {
     expect(search).not.toHaveBeenCalled();
     expect(searchSeat).not.toHaveBeenCalled();
     expect(result.session).toBeDefined();
-    expect(result.session!.token).toBe("abc-123");
-    expect(result.session!.found).toBe(true);
+    expect(must(result.session).token).toBe("abc-123");
+    expect(must(result.session).found).toBe(true);
     expect(result.evidence.excerpts.some((e) => e.includes("SECRET_MARKER"))).toBe(true);
     expect(result.insufficient).toBe(false);
   });
@@ -87,7 +88,7 @@ describe("AskService — session-scoped (L2)", () => {
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "anything", { session: "bogus" });
 
-    expect(result.session!.found).toBe(false);
+    expect(must(result.session).found).toBe(false);
     expect(result.guidance).toMatch(/token/i);
     expect(result.insufficient).toBe(true);
   });

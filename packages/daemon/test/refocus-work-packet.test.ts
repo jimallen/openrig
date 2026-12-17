@@ -18,6 +18,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { queueTransitionsQitemIdOrderSchema } from "../src/db/migrations/098_queue_transitions_qitem_id_order.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.7.0.12 — refocus knows the seat's work. The candidates sit beside the strict
 // derivation (current-work.test.ts keeps its own contract); the trace renders them only in
@@ -265,7 +266,7 @@ describe("trace-to-root --packet — the work packet as text", () => {
     expect(ask.stdout).toContain("Missions on this host: release-a, release-b");
     expect(ask.stdout).toContain("## ORIENTATION — the project-level chain, not your work");
     // The ask alone is not the outcome: following its route must put the intent in front of the agent.
-    const route = ask.stdout.split("\n").find((line) => line.includes("--work-start"))!.trim();
+    const route = must(ask.stdout.split("\n").find((line) => line.includes("--work-start"))).trim();
     expect(route).toContain(`--trees work --packet --work-start ${w.missions}/<mission>`);
     writeFileSync(join(w.missions, "release-b/NOTES.md"), "## Current state\nB notes now\n", "utf8");
     writeFileSync(join(w.missions, "release-b/PROGRESS.md"), "## Current state\nB progress now\n", "utf8");
@@ -460,7 +461,7 @@ describe("refocus hook — OPENRIG_REFOCUS_WORK_PACKET switch", () => {
     expect(argv).toContain("--packet");
     expect(argv).toContain("--work-candidates -");
     expect(argv).not.toContain("--work-start");
-    expect((JSON.parse(stdin) as { candidates: { mission: string }[] }).candidates[0]!.mission).toBe("release-a");
+    expect(must((JSON.parse(stdin) as { candidates: { mission: string }[] }).candidates[0]).mission).toBe("release-a");
   });
 
   it("when on with an older rig CLI that rejects the flag, falls back to the plain whoami (N2)", () => {

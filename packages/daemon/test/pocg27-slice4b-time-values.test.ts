@@ -10,6 +10,7 @@ import { ClassifierLeaseManager, classifierLeaseView } from "../src/domain/class
 import { EventBus } from "../src/domain/event-bus.js";
 import { InvalidTimeValueError, parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
+import { must } from "./helpers/must.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => {
@@ -126,8 +127,8 @@ describe("workspaces-pocg.27 Slice 4b: Classifier Leases & RigEvent.lastHeartbea
       const listed = w.leases.list({ limit: 10 })[0];
       for (const row of [byId, active, listed]) {
         expect(row, c.raw).not.toBeNull();
-        expect(row!.lastHeartbeat).toEqual({ text: c.raw, at: c.expectedAt });
-        expect(classifierLeaseView(row!).lastHeartbeat).toBe(c.raw);
+        expect(must(row).lastHeartbeat).toEqual({ text: c.raw, at: c.expectedAt });
+        expect(classifierLeaseView(must(row)).lastHeartbeat).toBe(c.raw);
       }
     }
   });

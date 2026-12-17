@@ -19,12 +19,13 @@ import { OUTBOUND_OP, type OutboundPostPayload } from "../src/domain/gateway/sla
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import { fetchRecentMessageTexts, type SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -119,7 +120,7 @@ describe("H1 — induced timeout → reconcile-by-marker, never a blind repost",
     const first = await deliver(hostile);
     expect(first.ok).toBe(false); // ambiguous timeout → retained
     expect(slack.posted).toHaveLength(1); // …but it LANDED
-    expect(activeCount(slack.posted[0]!, "<!channel>"), "the landed post itself must carry no active syntax").toBe(0);
+    expect(activeCount(must(slack.posted[0]), "<!channel>"), "the landed post itself must carry no active syntax").toBe(0);
     const retry = await deliver(hostile);
     expect(retry.ok).toBe(true); // reconciled: the ESCAPED marker matched the landed bytes
     expect(slack.posted).toHaveLength(1); // duplicate ABSENCE: exactly one message, ever
@@ -201,7 +202,7 @@ describe("R2 round-3 — reconciliation identity is STRUCTURAL: guaranteed in th
     expect(retry.ok).toBe(true);
     expect(slack.posted).toHaveLength(1); // posted despite both decoys (no false-ack)
     // and the posted max-length text still carries the reconcile identity within the cap:
-    expect(slack.posted[0]!.length).toBeLessThanOrEqual(3900);
+    expect(must(slack.posted[0]).length).toBeLessThanOrEqual(3900);
     expect(slack.posted[0]).toContain("d-scope-check"); // the decision-scoped token remains in the complete fallback
   });
 });

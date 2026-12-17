@@ -23,6 +23,7 @@ import {
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
+import { must } from "./helpers/must.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -146,7 +147,7 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
     expect(filed).toHaveLength(1);
 
     // 3. CoS closes the notice and ledger is lost; next sweep with different dirty count (9) and age (40m) STILL does not re-file.
-    closedBodies.push(filed[0]!.body);
+    closedBodies.push(must(filed[0]).body);
     ledger.delete(rigA);
     ageMinutes = 40;
     listing = { trees: [{ ...dirtyExp, dirtyEntries: 9 }, stoppedExp], rigWorktreeEntries: [] };
@@ -154,7 +155,7 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
     expect(afterClose.filed).toBe(false);
     expect(afterClose.reason).toBe("already closed unchanged");
     expect(filed).toHaveLength(1);
-    expect(extractSweepNoticeKey(filed[0]!.body)?.fingerprint).toBe(afterClose.rendered?.fingerprint);
+    expect(extractSweepNoticeKey(must(filed[0]).body)?.fingerprint).toBe(afterClose.rendered?.fingerprint);
 
     // 4. Legacy 5-column ledger written before ggqr suppresses re-filing on first daemon start after upgrade.
     closedBodies.length = 0;
@@ -212,12 +213,12 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
         role: "chief-of-staff",
       });
 
-      const out = await deps.worktreeSweep!.sweepAndFile(rig.id, "daemon start");
+      const out = await must(deps.worktreeSweep).sweepAndFile(rig.id, "daemon start");
       expect(out.filed).toBe(false);
       expect(out.reason).toBe("nothing to tell");
       expect(out.rendered?.listed).toBe(0);
       expect(out.rendered?.body).toContain("1 kept with git worktree lock are not listed");
-      expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(0);
+      expect(must(deps.queueRepo).list({ tag: "worktree-sweep" })).toHaveLength(0);
       expect(existsSync(path.join(expTree, "scratch.txt"))).toBe(true);
     } finally {
       daemon?.eventLoopMonitor.stop();

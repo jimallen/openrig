@@ -6,6 +6,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 describe("the adapter reads the six times into their types (workspaces-yn3o.3)", () => {
   let db: Database.Database;
@@ -17,7 +18,7 @@ describe("the adapter reads the six times into their types (workspaces-yn3o.3)",
     const rig = repo.createRig("svc-rig");
     repo.setServicesRecord(rig.id, { kind: "compose", specJson: "{}", rigRoot: "/r", composeFile: "c.yaml", projectName: "p" });
     db.prepare("UPDATE rig_services SET created_at = ?, updated_at = ? WHERE rig_id = ?").run("2026-01-02 03:04:05", "garbage", rig.id);
-    const record = repo.getServicesRecord(rig.id)!;
+    const record = must(repo.getServicesRecord(rig.id));
     expect(record.createdAt).toEqual(storedTimeOf("2026-01-02 03:04:05"));
     expect(record.createdAt.at).toBe("2026-01-02T03:04:05.000Z");
     expect(record.updatedAt).toEqual({ at: null, text: "garbage" });
@@ -29,10 +30,10 @@ describe("the adapter reads the six times into their types (workspaces-yn3o.3)",
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES ('s1', ?, 'manual', '{}', '2026-03-04T05:06:07.000Z')").run(archived.id);
     db.prepare("UPDATE rigs SET archived_at = 'garbage' WHERE id = ?").run(archived.id);
     const rows = repo.getRigSummaries({ includeArchived: true });
-    const a = rows.find((r) => r.id === archived.id)!;
+    const a = must(rows.find((r) => r.id === archived.id));
     expect(a.latestSnapshotAt).toEqual({ at: "2026-03-04T05:06:07.000Z", text: "2026-03-04T05:06:07.000Z" });
     expect(a.archivedAt).toEqual({ at: null, text: "garbage" });
-    const k = rows.find((r) => r.id === kept.id)!;
+    const k = must(rows.find((r) => r.id === kept.id));
     expect(k.latestSnapshotAt).toBeNull();
     expect(k.archivedAt).toBeNull();
   });

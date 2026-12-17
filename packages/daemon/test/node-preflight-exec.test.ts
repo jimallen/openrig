@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-pocg.3 step 4a (verify-qa2 probe 5): the preflight runtime probes are bounded to ten seconds, run through a shell, answer standard output as text and run inside
@@ -29,8 +30,8 @@ describe("createNodePreflightExec", () => {
     const exec = createNodePreflightExec("test.site");
     await exec("codex --version");
     await exec("echo hello");
-    expect(calls[0]!.options.cwd).toEqual(expect.any(String));
-    expect(calls[1]!.options.cwd).toBeUndefined();
+    expect(must(calls[0]).options.cwd).toEqual(expect.any(String));
+    expect(must(calls[1]).options.cwd).toBeUndefined();
   });
 
   it("a failing probe rejects with its error", async () => {

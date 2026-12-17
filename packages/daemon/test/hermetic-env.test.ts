@@ -5,6 +5,7 @@ import {
   assertNoForeignDaemon,
   HermeticEnvError,
 } from "./helpers/hermetic-env.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-02 — the hermetic env-discipline helper's FAIL-CLOSED guard (proof item 4,
 // the safety keystone). If a live-daemon TARGET the helper did not create is present in
@@ -29,7 +30,7 @@ describe("hermetic-env fail-closed guard", () => {
     for (const v of DAEMON_TARGET_ENV_VARS) {
       const hit = detectForeignDaemonTarget({ [v]: "some-value" });
       expect(hit).not.toBeNull();
-      expect(hit!.name).toBe(v);
+      expect(must(hit).name).toBe(v);
       expect(() => { assertNoForeignDaemon({ [v]: "some-value" }); }).toThrow(
         new RegExp(v),
       );
@@ -40,7 +41,7 @@ describe("hermetic-env fail-closed guard", () => {
     const env = { OPENRIG_PORT: "7433", OPENRIG_URL: "http://x:1" };
     const hit = detectForeignDaemonTarget(env);
     // DAEMON_TARGET_ENV_VARS ordering is the detection order — URL precedes PORT.
-    expect(hit!.name).toBe("OPENRIG_URL");
+    expect(must(hit).name).toBe("OPENRIG_URL");
   });
 
   it("passes for a clean env with no foreign daemon target", () => {

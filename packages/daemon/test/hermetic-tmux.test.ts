@@ -15,6 +15,7 @@ import {
   TMUX_ATTACHMENT_ENV_VARS,
   type HermeticScaffold,
 } from "./helpers/hermetic-env.js";
+import { must } from "./helpers/must.js";
 
 // 51-02 delta D5 (advisor-ruled, guard precision pins) — TMUX ISOLATION.
 //
@@ -37,7 +38,7 @@ describe("D5 p1 — an ambient TMUX attachment refuses BEFORE any side effect", 
     expect(TMUX_ATTACHMENT_ENV_VARS as readonly string[]).toContain("TMUX");
     const h = detectAmbientTmuxHazard({ TMUX: "/private/tmp/tmux-501/default,12345,0" });
     expect(h).not.toBeNull();
-    expect(h!.name).toBe("TMUX");
+    expect(must(h).name).toBe("TMUX");
     expect(() => { assertNoAmbientTmux({ TMUX: "/tmp/x,1,0" }); }).toThrow(AmbientTmuxHazardError);
     expect(detectAmbientTmuxHazard(cleanBase())).toBeNull();
     expect(detectAmbientTmuxHazard({ TMUX: "" })).toBeNull(); // exported-but-empty is absent
@@ -234,7 +235,7 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
 
       const daemon = await spawnScenarioDaemon(scaffold, { rigBin });
       try {
-        const own = scaffold.hcCore!;
+        const own = must(scaffold.hcCore);
         expect(own.session).not.toBe(sentinel.session);
         const up = await runRig(["up", staged.topologyPath, "--json", "--yes"], daemon.readEnv, rigBin, 120_000);
         expect(up.code).toBe(0);
@@ -248,7 +249,7 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
         // EFFECT PIN (guard finding 2): the source/launch tree received no managed
         // seat files — the seats' writes landed in the scaffold, where they belong.
         expect(managedInSource()).toEqual([]);
-        const seatCwd = staged.seatCwds["dev-worker"]!;
+        const seatCwd = must(staged.seatCwds["dev-worker"]);
         expect(existsSync(join(seatCwd, ".openrig", "stub", "state.json"))).toBe(true);
       } finally {
         // Best effort: daemon.stop() below verifies the daemon gone and the scaffold's core with it (or throws, keeping them).

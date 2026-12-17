@@ -10,6 +10,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 describe("SessionRegistry — W2a producer generation reservation", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -54,7 +55,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
     const continued = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A", reserved);
 
     expect(continued.generationUuid).toBe(first.generationUuid);
-    expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), reserved!)).toBe(false);
+    expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), must(reserved))).toBe(false);
     expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures WHERE node_id = ?").get(nodeId)).toEqual({ n: 1 });
   });
 
@@ -62,7 +63,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
     const generation = reserveGeneration(registry.sessionRecords);
     registry.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@producer-rig"), "initial", generation);
 
-    expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), generation!)).toBe(true);
-    expect(registry.isOccupantGenerationRegistered(mintNodeId(secondNodeId), generation!)).toBe(false);
+    expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), must(generation))).toBe(true);
+    expect(registry.isOccupantGenerationRegistered(mintNodeId(secondNodeId), must(generation))).toBe(false);
   });
 });

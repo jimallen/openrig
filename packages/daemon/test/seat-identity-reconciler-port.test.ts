@@ -11,6 +11,7 @@ import { seatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import type { SeatWriteOutcome, SeatWriter } from "../src/domain/seat/seat-writer.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const NOW = () => new Date("2026-11-24T12:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
@@ -58,9 +59,9 @@ describe("SeatIdentityReconciler writes through the SeatWriter port", () => {
     await f.rec.reconcileAll();
     const byRig = new Map(f.verdicts.map((v) => [(v.id as { rig: string }).rig, v]));
     expect([...byRig.keys()].sort()).toEqual(["RIG-A", "RIG-B"]);
-    expect(byRig.get("RIG-A")!.id).toEqual(seatId(rigId("RIG-A"), logicalId("dev.impl")));
-    expect(byRig.get("RIG-B")!.id).toEqual(seatId(rigId("RIG-B"), logicalId("dev.impl")));
-    expect(byRig.get("RIG-A")!.verdict).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable", sessionName: "dev-impl@rig-a", observedAt: "2026-11-24T12:00:00.000Z" });
+    expect(must(byRig.get("RIG-A")).id).toEqual(seatId(rigId("RIG-A"), logicalId("dev.impl")));
+    expect(must(byRig.get("RIG-B")).id).toEqual(seatId(rigId("RIG-B"), logicalId("dev.impl")));
+    expect(must(byRig.get("RIG-A")).verdict).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable", sessionName: "dev-impl@rig-a", observedAt: "2026-11-24T12:00:00.000Z" });
   });
 
   it("hands the port the seat's observation and nothing of its persistence: no node id crosses", async () => {

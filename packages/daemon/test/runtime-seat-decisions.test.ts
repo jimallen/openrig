@@ -55,6 +55,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "fixture",
   freshStart: "unsupported",
@@ -171,12 +172,12 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
       const snapshotId = await h.down(seat.rigId);
       const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
       const check = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId("dev.impl")] });
-      const pre = check.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
+      const pre = must(check.checks.find((c) => c.check === "rig.team.restore-preconditions"));
       const createSession = vi.spyOn(h.tmux, "createSession");
       const launchesBefore = createSession.mock.calls.length;
       const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")] });
       if (!out.ok) throw new Error(`restore did not run: ${JSON.stringify(out)}`);
-      const node = out.result.nodes.find((n) => n.logicalId === "dev.impl")!;
+      const node = must(out.result.nodes.find((n) => n.logicalId === "dev.impl"));
       return { pre, node, launched: createSession.mock.calls.length - launchesBefore };
     }
 
@@ -187,7 +188,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
       expect(refusal).toContain("has no fresh start");
       expect(launched).toBe(0);
       expect(pre.status).toBe("red");
-      expect(pre.evidence).toContain(refusal!);
+      expect(pre.evidence).toContain(must(refusal));
     });
 
     it("control: the same seat with an adapter that supports a fresh start restores fresh and the check is not red", async () => {

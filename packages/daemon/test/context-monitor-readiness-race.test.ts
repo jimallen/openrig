@@ -39,6 +39,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise: Promise<T> = new Promise(done => { resolve = done; });
@@ -109,7 +110,7 @@ describe("ContextMonitor readiness ownership", () => {
     const check = vi.fn(async (binding: NodeBinding) => { entered.resolve(binding); await gate.promise; return blocked; });
     const poll = makeMonitor("claude-code", check).pollOnce();
     const first = await entered.promise;
-    const later = seeds.find(({ node }) => node.id !== first.nodeId)!;
+    const later = must(seeds.find(({ node }) => node.id !== first.nodeId));
     forceStartupStatus(registry, later.session.id, "ready");
     gate.resolve(undefined); await poll;
     expect(check).toHaveBeenCalledTimes(1);
@@ -133,7 +134,7 @@ describe("ContextMonitor readiness ownership", () => {
     };
     const input: StartupInput = {
       rigId: rig.id, nodeId: node.id, sessionId: session.id,
-      binding: { ...registry.getBindingForNode(node.id)!, cwd: home }, adapter, isRestore: false,
+      binding: { ...must(registry.getBindingForNode(node.id)), cwd: home }, adapter, isRestore: false,
       plan: { runtime: "claude-code", cwd: home, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [{ type: "send_text", value: "fixture role", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }],
     };

@@ -14,6 +14,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { must } from "./helpers/must.js";
 
 describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   let db: Database.Database;
@@ -45,8 +46,8 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   it("query without filters returns all rows DESC by acted_at", () => {
     const result = audit.query({});
     expect(result.rows).toHaveLength(4);
-    expect(result.rows[0]!.actedAt.text).toBe("2026-05-04T03:03:00.000Z");
-    expect(result.rows[3]!.actedAt.text).toBe("2026-05-04T03:00:00.000Z");
+    expect(must(result.rows[0]).actedAt.text).toBe("2026-05-04T03:03:00.000Z");
+    expect(must(result.rows[3]).actedAt.text).toBe("2026-05-04T03:00:00.000Z");
   });
 
   it("filter by qitem_id (exact)", () => {
@@ -106,7 +107,7 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
     expect(page1.rows).toHaveLength(2);
     expect(page1.hasMore).toBe(true);
     expect(page1.nextBeforeId).not.toBeNull();
-    const page2 = audit.query({ limit: 2, beforeId: page1.nextBeforeId! });
+    const page2 = audit.query({ limit: 2, beforeId: must(page1.nextBeforeId) });
     expect(page2.rows).toHaveLength(2);
     expect(page2.hasMore).toBe(false);
     expect(page2.nextBeforeId).toBeNull();

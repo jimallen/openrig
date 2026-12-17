@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
+import { must } from "./helpers/must.js";
 
 describe("queue listings on stores with and without target repository", () => {
   it.each([false, true].flatMap(hasTargetRepo => [false, true].map(compact => ({ hasTargetRepo, compact }))))(
@@ -37,7 +38,7 @@ describe("queue list persistence boundary", () => {
     const methods = file.statements.flatMap((statement) => ts.isClassDeclaration(statement) && statement.name?.text === "QueueRepository" ? [...statement.members] : []);
     const method = methods.find((member) => ts.isMethodDeclaration(member) && member.name.getText(file) === name && member.body);
     expect(method).toBeDefined();
-    expect(method!.getText(file)).not.toMatch(/\bcreatedRows\s*\(|\.db\s*\.prepare\s*\(/);
+    expect(must(method).getText(file)).not.toMatch(/\bcreatedRows\s*\(|\.db\s*\.prepare\s*\(/);
   });
 });
 
@@ -127,7 +128,7 @@ it.each(["list", "listAttention"] as const)("uses the QueueItems fake for %s sel
     db.prepare("UPDATE queue_items SET destination_session = ? WHERE qitem_id = ?").run("human@kernel", created.qitemId);
     const full = ports.items.itemById(qitemId(created.qitemId));
     expect(full).toBeDefined();
-    const createdItems = vi.fn<QueueItems["createdItems"]>(() => [full!]);
+    const createdItems = vi.fn<QueueItems["createdItems"]>(() => [must(full)]);
     const itemById = vi.fn(() => full);
     const real = ports.items;
     ports.items = new Proxy(real, { get(target, property, receiver) {

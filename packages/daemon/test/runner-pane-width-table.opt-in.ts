@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { paneWidthTableSource, sweepCoreWidths } from "./helpers/hc-width-sweep.js";
+import { must } from "./helpers/must.js";
 
 let scratch: HcScratch | undefined;
 beforeAll(() => {
@@ -17,6 +18,6 @@ beforeAll(() => {
 afterAll(() => { scratch?.cleanup(); });
 
 it("regenerates runner-pane-width-table.ts from this core", async () => {
-  const version = spawnSync(findHc()!, ["--version"], { encoding: "utf8" }).stdout.trim();
-  fs.writeFileSync(fileURLToPath(new URL("../src/adapters/runner-pane-width-table.ts", import.meta.url)), paneWidthTableSource(await sweepCoreWidths(scratch!), version));
+  const version = spawnSync(must(findHc()), ["--version"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(fileURLToPath(new URL("../src/adapters/runner-pane-width-table.ts", import.meta.url)), paneWidthTableSource(await sweepCoreWidths(must(scratch)), version));
 }, 180_000);

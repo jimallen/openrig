@@ -16,6 +16,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const RIG_ROOT = existingRigRoot("policy-discovery");
 const ORIGINAL_RIG_ROOT = existingRigRoot("original-rig");
@@ -375,7 +376,7 @@ describe("Seam C permission-policy discovery", () => {
 
       expect(response.status).toBe(201);
       const body = await response.json() as { warnings?: string[] };
-      const node = setup.rigRepo.getRig(rig.id)!.nodes.find((candidate) => candidate.logicalId === "dev.impl")!;
+      const node = must(must(setup.rigRepo.getRig(rig.id)).nodes.find((candidate) => candidate.logicalId === "dev.impl"));
       expect(setup.rigRepo.getNodePolicyProvenance(node.id)).toEqual({
         origin: "custom",
         resolvedTarget: `${ORIGINAL_RIG_ROOT}/${CUSTOM_POLICY_REF}`,

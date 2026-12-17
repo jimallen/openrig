@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { claudeRigBodyGuardGroup } from "../src/adapters/claude-rig-body-guard.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-o9o.131: in Claude Code's Code Mode each piece of code arrives at PreToolUse as tool_name "REPL" with the JavaScript in
 // tool_input.code (measured on Claude Code 2.1.327, o9o.122/o9o.131). The nested shell calls arrive as Bash and are checked as before;
@@ -174,7 +175,7 @@ describe("o9o.131: the seat guard reads REPL code", () => {
   });
 
   it("a refusal of a named API says what it is and what to do instead", () => {
-    const reason = repl(`process.binding("x")`).output!.hookSpecificOutput.permissionDecisionReason;
+    const reason = must(repl(`process.binding("x")`).output).hookSpecificOutput.permissionDecisionReason;
     expect(reason).toContain("BLOCKED this code before it ran. Nothing was executed.");
     expect(reason).toMatch(/process\.binding/);
     expect(reason).toMatch(/shell tool/);
@@ -182,8 +183,8 @@ describe("o9o.131: the seat guard reads REPL code", () => {
   });
 
   it("a refusal of a literal gives the same reason the Bash rule gives for that command", () => {
-    const viaRepl = repl(`await Bash({ command: "pkill -f vitest" })`).output!.hookSpecificOutput.permissionDecisionReason;
-    const viaBash = guard.hookDecision(JSON.stringify({ tool_name: "Bash", tool_input: { command: "pkill -f vitest" } })).output!.hookSpecificOutput.permissionDecisionReason;
+    const viaRepl = must(repl(`await Bash({ command: "pkill -f vitest" })`).output).hookSpecificOutput.permissionDecisionReason;
+    const viaBash = must(guard.hookDecision(JSON.stringify({ tool_name: "Bash", tool_input: { command: "pkill -f vitest" } })).output).hookSpecificOutput.permissionDecisionReason;
     expect(viaRepl).toBe(viaBash);
   });
 

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { must } from "./helpers/must.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..");
@@ -57,7 +58,7 @@ function readDescription(file: string): string {
   const text = fs.readFileSync(file, "utf-8");
   const match = /^description:\s*([\s\S]*?)(?=\n[A-Za-z_-]+:|\n---)/m.exec(text);
   expect(match, `no frontmatter description: found in ${file}`).not.toBeNull();
-  return match![1]!.split(/\s+/).filter(Boolean).join(" ");
+  return must(must(match)[1]).split(/\s+/).filter(Boolean).join(" ");
 }
 
 describe("aa922842 mission-slice-sop description budget + symptom retrieval", () => {

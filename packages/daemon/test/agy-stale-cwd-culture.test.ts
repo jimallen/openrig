@@ -30,6 +30,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const STALE_CULTURE_ID = "/home/jima/.agents-release/current/rigs/jims-team/CULTURE.md";
 const STALE_SPARKY_CULTURE_ID = "/home/jima/.openrig/specs/jims-team-sparky/rigs/jims-team/CULTURE.md";
@@ -263,7 +264,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
     const binding = makeBinding(seatCwd, "build-impl3@openrig");
     await adapter.deliverStartup([startupGuidance(CURRENT_CULTURE_ID, currentCultureFile)], binding);
-    const launch = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const launch = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(launch.ok).toBe(true);
     expect(fs.readFileSync(seatAgents, "utf-8")).toBe(userOnly);
 
@@ -329,7 +330,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const launchSeatAgents = path.join(launchCwd, "AGENTS.md");
     fs.writeFileSync(launchSeatAgents, managedBlock(STALE_CULTURE_ID, "# Stale"), "utf-8");
     const launchBinding = makeBinding(launchCwd, "build-arch@openrig");
-    const launchRes = await adapter.launchHarness(launchBinding, { name: launchBinding.tmuxSession! });
+    const launchRes = await adapter.launchHarness(launchBinding, { name: must(launchBinding.tmuxSession) });
     expect(launchRes.ok).toBe(true);
     expect(fs.existsSync(launchSeatAgents)).toBe(false);
 
@@ -475,7 +476,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     });
     const sharedBinding = makeBinding(sharedCwd, "shared-agy@openrig");
     await adapter.deliverStartup([startupGuidance(CURRENT_CULTURE_ID, currentCultureFile)], sharedBinding);
-    const launchRes = await adapter.launchHarness(sharedBinding, { name: sharedBinding.tmuxSession! });
+    const launchRes = await adapter.launchHarness(sharedBinding, { name: must(sharedBinding.tmuxSession) });
     expect(launchRes.ok).toBe(true);
     expect(fs.readFileSync(sharedAgents, "utf-8")).toBe(sharedBody);
 

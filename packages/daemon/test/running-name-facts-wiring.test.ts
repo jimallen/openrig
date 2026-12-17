@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { constructorMatcher } from "./helpers/constructor-matcher.js";
+import { must } from "./helpers/must.js";
 
 const src = join(process.cwd(), "src");
 function parse(path: string) { return ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true); }
@@ -31,7 +32,7 @@ describe("running-name facts stay on the owning connection at composition", () =
     const file = parse(join(src, "adapters/sqlite-bundle-install-facts.ts"));
     const calls = allNodes(file).filter(constructorMatcher(file, "SqliteRunningNameFacts", allNodes));
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.arguments?.map((value) => value.getText(file))).toEqual(["this.db", "this.db"]);
+    expect(must(calls[0]).arguments?.map((value) => value.getText(file))).toEqual(["this.db", "this.db"]);
   });
 
   it("counts every production construction of the SQLite facts adapter", () => {
@@ -49,6 +50,6 @@ describe("running-name facts stay on the owning connection at composition", () =
     const file = parse(join(src, "domain/running-name-guard.ts"));
     const ports = allNodes(file).filter((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === "RunningNameFacts");
     expect(ports).toHaveLength(1);
-    expect(ports[0]!.members.map((member) => member.name?.getText(file))).toEqual(["countStoredRunningSessions", "runningSessions", "sessionNames"]);
+    expect(must(ports[0]).members.map((member) => member.name?.getText(file))).toEqual(["countStoredRunningSessions", "runningSessions", "sessionNames"]);
   });
 });

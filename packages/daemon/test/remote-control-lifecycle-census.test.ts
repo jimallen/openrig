@@ -48,6 +48,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -116,7 +117,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
     const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }),
       codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }), listProcesses })).orchestrator;
-    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
+    const up = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter } });
     if (!up.ok) throw new Error(up.message);
     expect(up.result.nodes[0]).toMatchObject({ status: "resumed" });
     expect(sendShellCommand).toHaveBeenCalledExactlyOnceWith(name, `claude --permission-mode auto ${GUARD_ARGV.join(" ")}${flag} --resume ${token} --name=${name}`, expect.any(Function), { asTerminalProgram: true });
@@ -157,7 +158,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
     const calls = claudeResumeSpy.mock.calls;
     expect(calls).toHaveLength(1);
     // (sessionName, resumeType, resumeToken, cwd, posture, model, permissionMode, nodeId, ...tail)
-    const tail = calls[0]!.slice(8);
+    const tail = must(calls[0]).slice(8);
     // Today's tail for this seat is [effort=null, nonInterruptive=false, kernelAuthority=false,
     // teamPermissionDefault=true] (a seat with no policy gets the team default). Declared: that tail
     // plus remoteControl=true in the 5th slot. Not declared: EXACTLY today's call, nothing appended.

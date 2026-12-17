@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HC, PrivateCore } from "./hc-private-core.js";
 import { eventsOf, runLifecycleOp, type LifecycleOpReport as Report } from "./helpers/lifecycle-ops-run.js";
+import { must } from "./helpers/must.js";
 
 describe.skipIf(!HC)("OF-241: lifecycle leases, end to end on a real daemon and a private hc core", () => {
   const core = new PrivateCore("lo");
@@ -38,8 +39,8 @@ describe.skipIf(!HC)("OF-241: lifecycle leases, end to end on a real daemon and 
   function expectCrashOutsideLeaseReports(r: Report) {
     expect(of(r, "after-op")[0]).toMatchObject({ heldAfterOp: false });
     const [first, second] = of(r, "control-poll");
-    expect(first!["missing"], "first poll after a crash outside any lease").toEqual([]);
-    expect(second!["missing"], `second poll; events ${JSON.stringify(r.events.filter((e) => e.kind !== "poll"))}`).toEqual([r.seat]);
+    expect(must(first)["missing"], "first poll after a crash outside any lease").toEqual([]);
+    expect(must(second)["missing"], `second poll; events ${JSON.stringify(r.events.filter((e) => e.kind !== "poll"))}`).toEqual([r.seat]);
   }
 
   it("seat handover: the successor's respawn is under the lease, the gap is quiet, and a later crash reports", async () => {

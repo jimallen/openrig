@@ -32,6 +32,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { scanVendoredPluginFolders } from "../src/adapters/vendored-plugin-folders.js";
+import { must } from "./helpers/must.js";
 
 interface TempDirs {
   root: string;
@@ -541,7 +542,7 @@ describe("PluginDiscoveryService", () => {
       const listed = service.listPlugins({ cwdScanRoots: [rigCwd] });
       const rigToolEntry = listed.find((p) => p.source === "rig-cwd");
       expect(rigToolEntry).toBeDefined();
-      const rigToolId = rigToolEntry!.id;
+      const rigToolId = must(rigToolEntry).id;
       // Call getPlugin with that id directly (no cwd opts) — must resolve.
       const detail = service.getPlugin(rigToolId);
       expect(detail).not.toBeNull();
@@ -567,7 +568,7 @@ describe("PluginDiscoveryService", () => {
       const listed = service.listPlugins({ cwdScanRoots: [rigCwd] });
       const codexToolEntry = listed.find((p) => p.name === "codex-tool");
       expect(codexToolEntry).toBeDefined();
-      const detail = service.getPlugin(codexToolEntry!.id);
+      const detail = service.getPlugin(must(codexToolEntry).id);
       expect(detail).not.toBeNull();
       expect(detail?.entry.name).toBe("codex-tool");
     });
