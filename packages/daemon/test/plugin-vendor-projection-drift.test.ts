@@ -31,6 +31,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const PLUGIN = "openrig-core";
 const VERSION = "0.1.9";
@@ -164,7 +165,7 @@ describe("o9o.17: an installed package newer than OPENRIG_HOME/plugins projects 
     const openrigSkills = entries.find((e) => e.id === "openrig-skills");
 
     expect(openrigSkills, "openrig-skills missing from the loadout").toBeDefined();
-    expect(read(nodePath.join(openrigSkills!.sourceDir, "SKILL.md")), "loadout skill text is the old copy's").toBe(PACKAGE_TREE["skills/openrig-skills/SKILL.md"]);
+    expect(read(nodePath.join(must(openrigSkills).sourceDir, "SKILL.md")), "loadout skill text is the old copy's").toBe(PACKAGE_TREE["skills/openrig-skills/SKILL.md"]);
   });
 
   it("a global skill seed OpenRig marked at the same plugin version is refreshed to the package's text", async () => {

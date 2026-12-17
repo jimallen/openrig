@@ -19,6 +19,7 @@ import { parseInstant, storedTimeOf, timeTextOf } from "../src/domain/time-value
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => {
@@ -169,7 +170,7 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
     ];
     let idx = 0;
     const windows = new ClaudeUsageWindows({
-      readIdentity: () => Promise.resolve(outcomes[idx++]!),
+      readIdentity: () => Promise.resolve(must(outcomes[idx++])),
       listSamples: () => [sample],
       now: () => "2026-10-12T12:05:00.000Z",
     });

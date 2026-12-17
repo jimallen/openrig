@@ -3,6 +3,7 @@ import { networkInterfaces } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
 import { localConnectionLocality, localConnectionOwnership } from "../src/adapters/connection-ownership.js";
 import { remoteRawRequest } from "../src/adapters/remote-daemon-http.js";
+import { must } from "./helpers/must.js";
 
 afterEach(() => vi.restoreAllMocks());
 async function listener() {
@@ -38,7 +39,7 @@ const ownIpv4 = Object.values(networkInterfaces()).flatMap(entries => entries ??
 it.runIf(ownIpv4.length > 0)("classifies an address on this machine's non-loopback IPv4 interface as local", () => {
   const addresses = ownIpv4;
   expect(addresses.length, "positive control: a non-loopback IPv4 interface exists").toBeGreaterThan(0);
-  const address = addresses[0]!.address;
+  const address = must(addresses[0]).address;
   expect(localConnectionLocality.isLocal({ local: { address: "127.0.0.1", port: 1000 }, peer: { address, port: 2000 } })).toBe(true);
   expect(localConnectionLocality.isLocal({ local: { address: "127.0.0.1", port: 1000 }, peer: { address: "198.51.100.7", port: 2000 } })).toBe(false);
 });

@@ -4,6 +4,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 it("the real daemon restore-check reads startup facts from its own store", async () => {
   const previous = process.env["OPENRIG_NO_KERNEL"];
@@ -17,7 +18,7 @@ it("the real daemon restore-check reads startup facts from its own store", async
     const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName("seat@bundle-wiring"));
     forceSessionStatus(daemon.deps.sessionRegistry, session.id, "exited");
     updateResumeToken(daemon.deps.sessionRegistry, session.id, "claude_session_id", "native-uuid");
-    const current = daemon.deps.rigRepo.getRig(rig.id)!;
+    const current = must(daemon.deps.rigRepo.getRig(rig.id));
     const sessions = daemon.deps.sessionRegistry.getSessionsForRig(rig.id);
     daemon.deps.snapshotRepo.createSnapshot(rig.id, "auto-pre-down", {
       rig: current.rig, nodes: current.nodes, edges: current.edges, sessions, checkpoints: {},

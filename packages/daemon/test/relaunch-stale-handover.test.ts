@@ -63,6 +63,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
 
@@ -220,7 +221,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
       command: `rig seat launch 'build.ux2@ulss-rig' --fresh --stop --hand-over-since ${file.writtenAt} --reason "<why>"`,
     });
     // `since` is when this launch began, not the file's time.
-    expect(Date.parse(launched.handOver!.since)).toBeGreaterThanOrEqual(now);
+    expect(Date.parse(must(launched.handOver).since)).toBeGreaterThanOrEqual(now);
   });
 
   it("the command it names carries them: run after a launch that succeeded, it re-delivers exactly what the file's window holds", async () => {

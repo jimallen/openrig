@@ -34,6 +34,7 @@ import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const unreadable: NativeProcessLister = () => { return Promise.reject(new ProcessTableUnavailableError("fixture", new Error("ps exited 1"))); };
 const readableWithoutClaude: NativeProcessLister = () => Promise.resolve([
   { pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "zsh", command: "-zsh", startedAt: "Mon Nov 16 22:00:00 2026" },
@@ -95,7 +96,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
       body: JSON.stringify({ eventFamily: "session_identity", sessionName: name, runtime: "claude-code", hookPid: 111, ...body }) });
     expect((await post({ sessionId: original })).status).toBe(200);
     registry.recordResumeLaunch(session.id, original);
-    const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
     const response = await post({ sessionId: rotated, source: "resume", generation, resumeLaunch: original, resumeLaunchFirst: true });
     expect(response.status).toBe(200);
     const row = db.prepare("SELECT resume_token, resume_launch_token, resume_rotated_from FROM sessions WHERE id = ?").get(session.id);

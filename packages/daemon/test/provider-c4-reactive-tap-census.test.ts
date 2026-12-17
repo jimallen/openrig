@@ -19,6 +19,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-08-04T12:00:00.000Z";
 const EVENT_AT = "2026-08-04T11:59:00.000Z";
@@ -399,7 +400,7 @@ describe("Slice-04 C4 — production reactive activity tap", () => {
       const source = fs.readFileSync(file, "utf8");
       expect(source).not.toMatch(/capturePane|capture-pane|session-transport/);
       for (const match of source.matchAll(/from\s+["'](\.[^"']+)["']/g)) {
-        const specifier = match[1]!;
+        const specifier = must(match[1]);
         const resolved = path.resolve(path.dirname(file), specifier.replace(/\.js$/, ".ts"));
         if (resolved.includes(`${path.sep}src${path.sep}domain${path.sep}`) && fs.existsSync(resolved)) visit(resolved);
       }

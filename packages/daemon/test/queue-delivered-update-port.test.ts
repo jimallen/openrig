@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { must } from "./helpers/must.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
@@ -61,7 +62,7 @@ describe("delivered human updates port", () => {
       "2026-01-02T00:00:00.000Z", "2026-01-02T00:00:00.000Z", null, "bad-time",
     ]);
     expect(view.filter(row => row.id === "a").every(row => row.unreadable?.includes("tags"))).toBe(true);
-    expect(repo.listDeliveredHumanUpdates({ limit: 1 }).map(row => row.deliveryReceipt)).toEqual([view[0]!.receipt]);
+    expect(repo.listDeliveredHumanUpdates({ limit: 1 }).map(row => row.deliveryReceipt)).toEqual([must(view[0]).receipt]);
   });
   it("selects live-only or live-and-archive and propagates unavailable stores and functions", () => {
     const { db, items } = fixture();

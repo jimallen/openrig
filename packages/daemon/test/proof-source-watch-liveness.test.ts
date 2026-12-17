@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { must } from "./helpers/must.js";
 
 const helpers = path.join(import.meta.dirname, "helpers");
 const cc = process.platform === "linux" ? spawnSync("cc", ["--version"], { encoding: "utf-8" }) : null;
@@ -51,7 +52,7 @@ function observe(missions: string, failAfter: number, lateDir?: string): { state
     env: { ...process.env, LD_PRELOAD: shim, FAIL_AFTER: String(failAfter) },
   });
   if (r.status !== 0) throw new Error(`child failed (${fixtureNumberText(r.status)}): ${r.stderr}`);
-  return JSON.parse(r.stdout.trim().split("\n").at(-1)!) as { state: string; revision: string; cause?: string; logs: string[] };
+  return JSON.parse(must(r.stdout.trim().split("\n").at(-1))) as { state: string; revision: string; cause?: string; logs: string[] };
 }
 
 describe.skipIf(!runnable)("o9o.38: source watch liveness under inotify exhaustion (needs Linux and cc)", () => {

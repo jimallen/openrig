@@ -9,6 +9,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+import { must } from "./helpers/must.js";
 
 /** The route's context, typed, so the test sets it without cast escapes. */
 interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
@@ -225,7 +226,7 @@ missions:
     const address = (/`([^`]+#proof-source)`/.exec(map))?.[1];
     expect(address).toBe("world/install/world.md#proof-source");
 
-    const getRes = await app.request(`/api/context-packs/library/resolve-address?address=${encodeURIComponent(address!)}`);
+    const getRes = await app.request(`/api/context-packs/library/resolve-address?address=${encodeURIComponent(must(address))}`);
     expect(getRes.status).toBe(200);
     expect(await getRes.json()).toMatchObject({
       address: "world/install/world.md#proof-source",

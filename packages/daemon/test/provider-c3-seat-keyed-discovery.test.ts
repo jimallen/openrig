@@ -23,6 +23,7 @@ import { collectClaudeSignalsFromProviderUsageDirectory } from "../src/domain/pr
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 
@@ -59,7 +60,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
 
     const claude = model.signals.filter((s) => s.provider === "claude");
     expect(claude.length, `expected exactly one seat-keyed Claude unknown row; got ${JSON.stringify(model.signals)}`).toBe(1);
-    const sig = claude[0]!;
+    const sig = must(claude[0]);
     expect(sig.seatSession, "Option A: SEAT-keyed").toBe("dev-impl@test-rig");
     expect(sig.accountRef, "Option A: NO fabricated account identity").toBeUndefined();
     expect(sig.sourceClass).toBe("unknown");

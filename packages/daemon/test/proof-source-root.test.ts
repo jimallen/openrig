@@ -9,6 +9,7 @@ import { nodeSourceTreeWatcher } from "../src/adapters/proof-source-watcher.js";
 import { unlessWatching, watchFailureContext } from "./helpers/inotify-headroom.js";
 import { readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import type { EventBus } from "../src/domain/event-bus.js";
+import { must } from "./helpers/must.js";
 
 it("watches the owning project policy above a nested missions root", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "proof-nested-root-"));
@@ -22,7 +23,7 @@ it("watches the owning project policy above a nested missions root", async () =>
   fs.writeFileSync(path.join(slice, "slice.yaml"), "kind: slice\nmetadata:\n  id: alpha\n");
   fs.writeFileSync(path.join(slice, "SPEC.md"), "# Alpha\n\n## Proof contract\n- [ ] Prove alpha.\n");
   fs.writeFileSync(path.join(slice, "proof", "evidence.md"), "Observed outcome.\n");
-  const item = readSliceReadiness(slice).items[0]!;
+  const item = must(readSliceReadiness(slice).items[0]);
   recordJudgment(missions, { scope: "trial/slices/01-alpha", item: item.id, verdict: "accept",
     evidence: ["proof/evidence.md"], reason: "Observed fixture", expectedRevision: item.revision,
     expectedPrevious: null }, "judge@trial", "fixture");

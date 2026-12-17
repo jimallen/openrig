@@ -25,6 +25,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/wake-pump-daemon.ts");
 
@@ -113,7 +114,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     // No terminal yet: the seat is stopped, and the hop says so.
     const first = daemon({ WPD_HANDOFF: JSON.stringify({ source: "sender@wake-rig", relay: "relay@wake-rig" }), WPD_LADDER: "1" });
     const handed = await waitFor(() => lines("hop.log"), (l) => l.some((x) => x.startsWith("handed ")), "the hand-off");
-    const qitemId = handed.find((x) => x.startsWith("handed "))!.slice("handed ".length);
+    const qitemId = must(handed.find((x) => x.startsWith("handed "))).slice("handed ".length);
     const wakeId = `wake-intent-${qitemId}`;
     await waitFor(() => lines("hop.log"), (l) => l.includes(`stopped ${wakeId}`), "an attempt on the stopped seat");
     await waitFor(escalations, (e) => e.length === 1, "the notice");

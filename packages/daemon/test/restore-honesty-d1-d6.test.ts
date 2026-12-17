@@ -62,6 +62,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 // Hand-authored ULIDs where lexical order is the trap: OLD sorts before NEW,
 // so "latest = max id" (the retired defect) would pick NEW.
@@ -422,7 +423,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ logicalId: "seat", status: "failed",
       error: expect.stringContaining("/tmp/never-read/required-onboarding.md") as unknown })]);
-    expect(result.result.nodes[0]!.error).toContain("No session was started");
+    expect(must(result.result.nodes[0]).error).toContain("No session was started");
     expect(adapter.project).not.toHaveBeenCalled();
     expect(adapter.deliverStartup).not.toHaveBeenCalled();
   });

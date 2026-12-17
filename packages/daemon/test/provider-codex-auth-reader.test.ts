@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readCodexAuthMetadata } from "../src/domain/provider/codex-auth-reader.js";
+import { must } from "./helpers/must.js";
 
 // Slice-04 (OPR.0.5.0.4) seam C1 — a DAEMON-LOCAL, secret-safe reader of the codex-auth on-disk
 // contract ($CODEX_HOME||~/.codex : auth-profiles/*.json names + auth-seat-registry.tsv 6-col).
@@ -83,7 +84,7 @@ describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
     );
     const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir });
     expect(meta.seats).toHaveLength(1);
-    expect(meta.seats[0]!.seat).toBe("seat-1");
+    expect(must(meta.seats[0]).seat).toBe("seat-1");
   });
 
   it("lists auth-profiles names without opening or reading any auth-profiles/*.json file", () => {
