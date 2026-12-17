@@ -563,6 +563,10 @@ async function executeStagePlan(plan, { runCommand, cwd, env, now, failures }) {
       files: stage.files,
       summary,
       metrics,
+      // Keep failure evidence in the JSON receipt; aggregate counts alone hide the failed test or lint rule.
+      ...(!passed
+        ? { failureOutput: stripAnsi([result.stdout ?? "", result.stderr ?? ""].filter(Boolean).join("\n")) }
+        : {}),
     });
 
     if (!passed) {

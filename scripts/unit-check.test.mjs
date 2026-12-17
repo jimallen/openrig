@@ -157,6 +157,50 @@ test("parseVitestSummary extracts passing, mixed, ANSI, and no-tests summaries",
   assert.equal(noTests.tests.raw, "no tests");
 });
 
+test("JSON receipt retains failing census and lint diagnostics alongside aggregate counts", async () => {
+  const failingTest = "QA3_RECEIPT_FAILING_CENSUS_TEST_ID";
+  const failingFile = "test/qa3-receipt-a-census.test.ts";
+  const diagnostic = "251:1  error  Unexpected 'debugger' statement  no-debugger";
+  const { runCommand } = makeFakeRunner({
+    stageHandlers: {
+      lint: {
+        exitCode: 2,
+        stdout: "daemon test type-check: 0 errors, none above baseline (0 files allowlisted); 0 cast escapes, none above baseline\n",
+        stderr: `/repo/packages/daemon/src/domain/post-restart-notifier.ts\n  ${diagnostic}\n`,
+      },
+      daemon: {
+        exitCode: 1,
+        stdout: ` ❯ ${failingFile} (1 test | 1 failed)\n FAIL  ${failingFile} > census > ${failingTest}\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n`,
+      },
+    },
+  });
+  const receipt = await runUnitCheck(
+    { skipBuild: true, censuses: true, json: true },
+    {
+      cwd: "/fake/repo",
+      env: { PATH: "/usr/bin" },
+      discoverCensuses: () => ({
+        daemon: [failingFile, "test/qa3-receipt-b-census.test.ts"],
+        cli: ["test/cli-census.test.ts"],
+        tui: ["test/tui-census.test.ts"],
+      }),
+      runCommand,
+    },
+  );
+
+  assert.equal(receipt.exitCode, 1);
+  assert.equal(receipt.stages.find((stage) => stage.name === "daemon").summary,
+    "Test Files: 1 failed | 1 passed (2); Tests: 1 failed | 1 passed (2)");
+  assert.match(receipt.stages.find((stage) => stage.name === "daemon").failureOutput, new RegExp(failingTest));
+  assert.match(receipt.stages.find((stage) => stage.name === "lint").failureOutput, /251:1.*no-debugger/);
+  assert.equal("failureOutput" in receipt.stages.find((stage) => stage.name === "cli"), false);
+  const json = JSON.stringify(receipt);
+  assert.match(json, new RegExp(failingFile));
+  assert.match(json, new RegExp(failingTest));
+  assert.match(json, /post-restart-notifier\.ts/);
+  assert.match(json, /251:1.*no-debugger/);
+});
+
 test("parseNodeTestSummary extracts both spec and TAP reporter summaries", () => {
   const specOutput = [
     "✔ alpha (1.0ms)",
