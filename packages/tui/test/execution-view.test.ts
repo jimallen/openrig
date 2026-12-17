@@ -105,10 +105,10 @@ function installedStateFixture(count = 20): { execution: NonNullable<FleetSnapsh
   execution.q1_lanes = [];
   execution.q5_park = [];
   for (const item of execution.q2_sequencing) {
-    item["next_up"] = "INDETERMINATE";
+    item.next_up = "INDETERMINATE";
     item["next_up_basis"] = `own completion rung INDETERMINATE (${REPO_BASIS})`;
     item["next_up_rank"] = null;
-    item["blocked_on_rows"] = [];
+    item.blocked_on_rows = [];
   }
   for (const item of execution.q4_ladder) {
     item["reviewed"] = { value: "INDETERMINATE", basis: "no repo context to resolve candidate identity through", legs: [] };
@@ -522,9 +522,9 @@ describe("mission execution story — readable rows over the shipped projections
   it("renders structured blockers as words with the blocker first and never [object Object]", () => {
     const fixture = executionFixture();
     const blocked = must(fixture.q2_sequencing[3], "q2_sequencing[3]");
-    blocked["next_up"] = false;
+    blocked.next_up = false;
     blocked["next_up_basis"] = "blocked rows present (qitem-20260902074725-404326e1)";
-    blocked["blocked_on_rows"] = [{ qitem_id: "qitem-20260902074725-404326e1", blocked_on: "qitem-20260902074704-b1a445fa" }];
+    blocked.blocked_on_rows = [{ qitem_id: "qitem-20260902074725-404326e1", blocked_on: "qitem-20260902074704-b1a445fa" }];
     const body = text(executionContentLines(fixture, executionScopes(), [], null, 160));
     expect(body).toContain("NEEDS HUMAN OPR.0.5.8.2");
     expect(body).not.toContain("NEEDS HUMAN OPR.0.5.8.2, OPR.0.5.8.4");

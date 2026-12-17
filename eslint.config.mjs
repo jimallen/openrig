@@ -4689,6 +4689,45 @@ export const NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES = [
   "packages/tui/test/held-seat.test.ts",
   "packages/tui/test/slack-print-link.test.ts",
 ];
+/** Monotone positive scope for strict @typescript-eslint/dot-notation on src files (workspaces-oi4t.23.92+). */
+export const DOT_NOTATION_FILES = [
+  // workspaces-oi4t.23.92
+  "packages/daemon/src/domain/bootstrap-orchestrator.ts",
+  "packages/daemon/src/domain/seat-startup-source.ts",
+  "packages/daemon/src/routes/seat.ts",
+  "packages/tui/src/execution/execution-model.ts",
+  "packages/ui/src/hooks/useActivityFeed.ts",
+];
+
+/** Monotone positive scope for @typescript-eslint/dot-notation on test files (private/protected allowed, Jim 2026-12-17; workspaces-oi4t.23.92+). */
+export const DOT_NOTATION_TEST_FILES = [
+  // workspaces-oi4t.23.92
+  "packages/daemon/test/bundle-routes.test.ts",
+  "packages/daemon/test/claude-bootstrap-config-home.test.ts",
+  "packages/daemon/test/codex-selected-home.test.ts",
+  "packages/daemon/test/codex-thread-id-process-home.test.ts",
+  "packages/daemon/test/context-pack-atoms.test.ts",
+  "packages/daemon/test/fleet-queue-port.test.ts",
+  "packages/daemon/test/host-default-pins.test.ts",
+  "packages/daemon/test/queue-repository.test.ts",
+  "packages/daemon/test/queue-update-metadata-reject.test.ts",
+  "packages/daemon/test/queue-wake-pump.test.ts",
+  "packages/daemon/test/quiet-waiting.test.ts",
+  "packages/daemon/test/restore-domain-resume.test.ts",
+  "packages/daemon/test/restore-orchestrator.test.ts",
+  "packages/daemon/test/review-attention-queue-port.test.ts",
+  "packages/daemon/test/review-roster-queue-port.test.ts",
+  "packages/daemon/test/review-workflow-queue-port.test.ts",
+  "packages/daemon/test/rigspec-instantiator.test.ts",
+  "packages/daemon/test/running-name-composition.test.ts",
+  "packages/daemon/test/seat-delivery-guard.test.ts",
+  "packages/daemon/test/waiting-backstop.test.ts",
+  "packages/daemon/test/workflow-exception-queue-ports.test.ts",
+  "packages/daemon/test/workflow-mission-boundary.test.ts",
+  "packages/daemon/test/workflow-route.test.ts",
+  "packages/daemon/test/workflow-wait-representation.test.ts",
+  "packages/tui/test/execution-view.test.ts",
+];
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -4843,6 +4882,23 @@ export default defineConfig(
     files: NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES,
     rules: {
       "@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
+    },
+  },
+  {
+    name: "openrig/dot-notation",
+    files: DOT_NOTATION_FILES,
+    rules: {
+      "@typescript-eslint/dot-notation": "error",
+    },
+  },
+  {
+    name: "openrig/dot-notation-test",
+    files: DOT_NOTATION_TEST_FILES,
+    rules: {
+      "@typescript-eslint/dot-notation": ["error", {
+        allowPrivateClassPropertyAccess: true,
+        allowProtectedClassPropertyAccess: true,
+      }],
     },
   },
 );

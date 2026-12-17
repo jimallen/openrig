@@ -242,7 +242,10 @@ describe("BootstrapOrchestrator", () => {
       rigInstantiator: instantiator,
       fsOps: realFsOps(),
       bundleSourceResolver: opts?.bundleSourceResolver ?? null,
-      podInstantiator: opts?.podInstantiator ? stubOf<PodInstantiatorArg>(opts.podInstantiator as Partial<PodInstantiatorArg>) : undefined,
+      podInstantiator: opts?.podInstantiator ? stubOf<PodInstantiatorArg>({
+        ...(opts.podInstantiator as Partial<PodInstantiatorArg>),
+        ...(opts.podInstantiator.deps ? { runtimePorts: () => opts.podInstantiator?.deps as ReturnType<PodInstantiatorArg["runtimePorts"]> } : {}),
+      }) : undefined,
     });
   }
 

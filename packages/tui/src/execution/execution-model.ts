@@ -218,7 +218,7 @@ function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopes
       care: care.find((item) => item["slice_id"] === id) ?? null,
       scope,
       lane,
-      work: Array.isArray(seq[seqIndex]?.["work_rows"]) ? seq[seqIndex]["work_rows"] as Record<string, unknown>[] : lane ? [lane] : [],
+      work: Array.isArray(seq[seqIndex]?.work_rows) ? seq[seqIndex].work_rows as Record<string, unknown>[] : lane ? [lane] : [],
       plannedOwners: (seq[seqIndex]?.["planned_owners"] ?? []) as { component: string; owner: string; source: string }[],
       park: lane ? parks.find((item) => item["qitem_id"] === lane["qitem_id"]) ?? null : null,
     };
@@ -465,7 +465,7 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
     if (first) add(RUNG_WORD[first], slice.id, slice.cells[first].basis);
   }
   for (const lane of list(execution.q1_lanes)) {
-    const activity = record(lane["activity"]);
+    const activity = record(lane.activity);
     if (activity["activity"] === INDETERMINATE) add("activity", str(lane["slice"] ?? lane["qitem_id"], "lane"), activity["basis"]);
   }
   return [...groups.values()].sort((a, b) => b.members.length - a.members.length);
@@ -762,7 +762,7 @@ function sliceDetail(
   ];
 
   const source = record(slice.sequencing?.["source"]);
-  const supersededBy = record(execution.sources["wave_map"])["superseded_by"];
+  const supersededBy = record(execution.sources.wave_map)["superseded_by"];
   const waveMapSource = typeof supersededBy === "string" && supersededBy
     ? `superseded by ${supersededBy}` : str(source["wave_map_row"], "not named");
   const sourceRows = [
@@ -806,7 +806,7 @@ function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | 
   const lane = list(execution.q1_lanes).find((item) => laneKey(item) === key);
   const park = list(execution.q5_park).find((item) => `lane:${str(item["qitem_id"])}` === key || `park:${str(item["qitem_id"])}` === key);
   if (!lane && !park) return null;
-  const activity = record(lane?.["activity"]);
+  const activity = record(lane?.activity);
   const needs = record(activity["needs_input"]);
   const sections: Section[] = [];
   if (lane) {

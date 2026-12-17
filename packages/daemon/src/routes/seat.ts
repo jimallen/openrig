@@ -582,7 +582,7 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
     seatRef: c.req.param("seatRef"),
     server: typeof b["server"] === "string" ? b["server"] : "",
     state: b["state"] === "on" || b["state"] === "off" ? b["state"] : ("" as "on"),
-    reason: typeof b["reason"] === "string" ? b["reason"] : "",
+    reason: typeof b.reason === "string" ? b.reason : "",
     actor,
     ...(typeof b["specFile"] === "string" ? { specFile: b["specFile"] } : {}),
   });
@@ -604,7 +604,7 @@ seatRoutes.post("/set-env-passthrough/:seatRef", async (c) => {
     seatRef: c.req.param("seatRef"),
     envPassthrough: Array.isArray(rawNames) ? rawNames : [],
     clear: b["clear"] === true,
-    reason: typeof b["reason"] === "string" ? b["reason"] : "",
+    reason: typeof b.reason === "string" ? b.reason : "",
     actor,
     ...(typeof b["specFile"] === "string" ? { specFile: b["specFile"] } : {}),
   });
@@ -623,7 +623,7 @@ seatRoutes.post("/apply-spec/:seatRef", async (c) => {
     seatRef: c.req.param("seatRef"),
     yes: b["yes"] === true,
     actor,
-    ...(typeof b["reason"] === "string" ? { reason: b["reason"] } : {}),
+    ...(typeof b.reason === "string" ? { reason: b.reason } : {}),
     ...(typeof b["specFile"] === "string" ? { specFile: b["specFile"] } : {}),
   });
   if (result.ok) return c.json(result);

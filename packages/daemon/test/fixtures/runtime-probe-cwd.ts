@@ -83,7 +83,7 @@ const bootstrap = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
     host: fixedHostEnvironment(),
     inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRuns: stubOf<BootstrapDeps["bootstrapRuns"]>({ open: () => stubOf<ReturnType<BootstrapDeps["bootstrapRuns"]["open"]>>({ id: "probe" }), settle: () => true, fail: () => true }),
     runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
-    podInstantiator: Object.assign(stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) }), { deps: { fsOps } }),
+    podInstantiator: stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }), runtimePorts: () => ({ fsOps: stubOf<ReturnType<NonNullable<BootstrapDeps["podInstantiator"]>["runtimePorts"]>["fsOps"]>(fsOps) }) }),
   },
 ));
 const bootstrapApp = new Hono();
