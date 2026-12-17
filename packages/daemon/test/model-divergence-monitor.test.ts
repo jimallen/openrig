@@ -18,6 +18,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const SEAT: PinnedSeat = {
   nodeId: mintNodeId("n1"),
@@ -33,6 +34,7 @@ function makeMonitor(overrides?: Partial<ConstructorParameters<typeof ModelDiver
   const sent: { target: string; message: string }[] = [];
   const recorded: unknown[] = [];
   const monitor = new ModelDivergenceMonitor({
+    clock: systemClock,
     listPinnedSeats: () => [SEAT],
     readEffectiveModel: () => ({ ok: true as const, model: "gpt-5.4-mini" }), // specimen #1's silent fallback
     sendToSession: (target, message) => { sent.push({ target, message }); return Promise.resolve({ ok: true }); },

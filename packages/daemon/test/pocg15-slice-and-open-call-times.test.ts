@@ -22,6 +22,7 @@ import { activityTimeOf, instantOf, parseInstant, type Instant } from "../src/do
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 // Compile-time type pins: bare `string` must NOT be assignable to any of these fields.
 type SliceRecordLastActivityRejectsBareString =
@@ -118,6 +119,7 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
         dogfoodEvidenceRoot: "/fake/workspace/dogfood-evidence",
         queueItems: makeFakeQueueItems({ hasQitem: true, latestUpdate: latest }),
         files: makeFakeSliceFiles({ sliceMtimeMs: sliceMs, proofMtimeMs: proofMs }),
+        clock: nodeMonotonicClock,
       });
 
       const rec = indexer.get("alpha");
@@ -136,6 +138,7 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
         dogfoodEvidenceRoot: null,
         queueItems: makeFakeQueueItems({ hasQitem: false, latestUpdate: null }),
         files: makeFakeSliceFiles({ sliceMtimeMs: null }),
+        clock: nodeMonotonicClock,
       });
 
       const rec = indexer.get("alpha");
@@ -151,6 +154,7 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
         dogfoodEvidenceRoot: "/fake/workspace/dogfood-evidence",
         queueItems: makeFakeQueueItems({ hasQitem: false, latestUpdate: null }),
         files: makeFakeSliceFiles({ sliceMtimeMs: Number.NaN, proofMtimeMs: proofMs }),
+        clock: nodeMonotonicClock,
       });
 
       const rec = indexer.get("alpha");

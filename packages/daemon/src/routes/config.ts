@@ -22,6 +22,7 @@ import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { settingsBrowser } from "../domain/user-settings/settings-browser.js";
 import { readNodeSettingsSourceFile } from "../adapters/node-settings-source-file.js";
+import { systemClock } from "../adapters/system-clock.js";
 import {
   SETTINGS_VALID_KEYS,
   isSettingsValidKey,
@@ -49,7 +50,7 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
       const gateway = c.get("gatewaySubsystem") as { status(): Record<string, unknown> } | undefined;
       let observed: Record<string, unknown> | null = null;
       try { observed = gateway?.status() ?? null; } catch { /* configuration still browsable */ }
-      return c.json(settingsBrowser(opts.persistence?.audit ?? nodeConnectionAuditLog, opts.persistence?.humans ?? nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome(), readNodeSettingsSourceFile, { pid: process.pid, now: () => Date.now() }));
+      return c.json(settingsBrowser(opts.persistence?.audit ?? nodeConnectionAuditLog, opts.persistence?.humans ?? nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome(), readNodeSettingsSourceFile, systemClock, { pid: process.pid, now: () => Date.now() }));
     }
     // OPR.0.4.4.15: dynamic-class enumeration rides ADDITIVELY beside the
     // static settings map (existing consumers of `settings` unaffected).

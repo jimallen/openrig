@@ -17,6 +17,7 @@ import { scopeAuditRoutes } from "../src/routes/scope-audit.js";
 import { isPathInsideRoot } from "../src/domain/cwd-resolution.js";
 import { setContextValue } from "./helpers/context.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 function buildApp(indexer: SliceIndexer): Hono {
   const app = new Hono();
@@ -69,7 +70,7 @@ beforeEach(() => {
   cleanupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "scope-audit-routes-"));
   missionsRoot = path.join(cleanupRoot, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
-  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
   app = buildApp(indexer);
 });
 
@@ -462,7 +463,7 @@ describe("GET /api/scope/audit", () => {
   it("proof-packet-backed proven slice without root proof returns missing_proof", async () => {
     const dogfoodRoot = path.join(cleanupRoot, "dogfood-evidence");
     fs.mkdirSync(dogfoodRoot, { recursive: true });
-    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: dogfoodRoot });
+    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: dogfoodRoot, clock: nodeMonotonicClock });
     app = buildApp(indexer);
 
     const missionDir = path.join(missionsRoot, "proof-packet-mission");

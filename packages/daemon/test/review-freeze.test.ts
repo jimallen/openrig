@@ -34,6 +34,8 @@ import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-cred
 import { nodeId } from "../src/domain/node-id.js";
 import { must } from "./helpers/must.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -72,8 +74,8 @@ describe("POST /api/review/freeze", () => {
     ws = makeFixtureWorkspace();
     db = createDb(":memory:");
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema]);
-    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
-    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
+    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, clock: { now: () => instantOf(new Date(NOW)) } });
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl"), clock: systemClock });
     app = new Hono();

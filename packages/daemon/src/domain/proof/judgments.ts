@@ -5,6 +5,7 @@ import { parseAddress, resolveAddress } from "../markdown-address.js";
 import { extractProofContractSelected, parseLogicalCheckboxes, proofItemIdentity } from "../review/ports.js";
 import { validateMissionComposition } from "../lifecycle-manifest.js";
 import type { ScopeFsDeps } from "../scope/ports.js";
+import type { Clock } from "../time-values.js";
 
 export interface ProofReadFs extends ScopeFsDeps {
   realpath(filePath: string): string;
@@ -315,7 +316,7 @@ export function isSliceScope(scopeDir: string): boolean {
 /** `projectRoot` (the selected catalog project's root) is the boundary for evidence containment, the policy search and
  *  the recorded scope identity. Without it the nearest project.yaml is used, which for a catalog project without its own
  *  manifest would be an ANCESTOR, i.e. another project (CWE-22). */
-export function recordJudgment(missionsRoot: string, input: JudgeInput, actor: string, provenance: string, projectRoot: string | undefined, io: ProofWriteFs): { judgment: Judgment; readiness: ScopeReadiness; replayed: boolean } {
+export function recordJudgment(missionsRoot: string, input: JudgeInput, actor: string, provenance: string, projectRoot: string | undefined, io: ProofWriteFs, clock: Clock): { judgment: Judgment; readiness: ScopeReadiness; replayed: boolean } {
   const dir = resolveProofScope(missionsRoot, input.scope, io), root = projectRoot ? contained(projectRoot, dir, io) && path.resolve(projectRoot) : workspaceOf(dir, io);
   if (!isSliceScope(dir)) throw new JudgmentError("slice_required", "Item judgments belong to a slice; higher outcome judgments remain workflow decisions");
   if (!io.isDirectory(dir)) throw new JudgmentError("scope_missing", "Select a slice directory");
@@ -348,7 +349,7 @@ export function recordJudgment(missionsRoot: string, input: JudgeInput, actor: s
   }
   const latest = receipts.filter(r => r.itemId === item.id).at(-1);
   if (input.expectedRevision !== item.revision || input.expectedPrevious !== (latest?.id ?? null)) throw new JudgmentError("revision_conflict", "Item or correction changed; inspect rig proof show and judge the current evidence", 409);
-  const payload = { version: 1 as const, scope: path.relative(root, dir).split(path.sep).join("/"), sequence: receipts.length + 1, operationId, itemId: item.id, itemRevision: item.revision, policyRevision: current.policy.revision, policySource: path.relative(root, current.policy.source), previous: latest?.id ?? null, actor, provenance, at: new Date().toISOString(), verdict: input.verdict, reason: input.reason, evidence, subject, intent };
+  const payload = { version: 1 as const, scope: path.relative(root, dir).split(path.sep).join("/"), sequence: receipts.length + 1, operationId, itemId: item.id, itemRevision: item.revision, policyRevision: current.policy.revision, policySource: path.relative(root, current.policy.source), previous: latest?.id ?? null, actor, provenance, at: clock.now(), verdict: input.verdict, reason: input.reason, evidence, subject, intent };
   const judgment: Judgment = { ...payload, id: hash(payload) };
   const home = contained(root, path.join(dir, "proof", "judgments"), io);
   io.publishExclusiveReceipt(home, `${String(payload.sequence).padStart(8, "0")}.md`, `---\n${YAML.stringify(judgment)}---\n\n${input.reason}\n`);

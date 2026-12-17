@@ -9,6 +9,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import {
   checkWorkspaceRootReachable,
   checkMissionsFolder,
@@ -510,6 +511,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
       daemonResolvedWorkspaceRoot: dir,
       configFilePath: configPath,
       daemonStartTime: new Date(Date.now() - 5_000),
+      clock: systemClock,
     });
     expect(report.workspaceRoot).toBe(dir);
     expect(report.checks).toHaveLength(8);
@@ -550,6 +552,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
       daemonResolvedWorkspaceRoot: dir,
       configFilePath: configPath,
       daemonStartTime: new Date(Date.now() - 5_000),
+      clock: systemClock,
     });
     expect(report.summary.warn).toBeGreaterThanOrEqual(1);
     const notes = report.checks.find((c) => c.check === "mission_notes_presence");
@@ -574,6 +577,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
       daemonResolvedWorkspaceRoot: bogus,
       configFilePath: configPath,
       daemonStartTime: new Date(Date.now() - 5_000),
+      clock: systemClock,
     });
     expect(report.summary.fail).toBeGreaterThanOrEqual(1);
     const reachable = report.checks.find((c) => c.check === "workspace_root_reachable");
@@ -596,6 +600,7 @@ describe("FR-5 runWorkspaceDoctor — orchestrator", () => {
         daemonResolvedWorkspaceRoot: dir,
         configFilePath: configPath,
         daemonStartTime: new Date(Date.now() - 5_000),
+        clock: systemClock,
       }),
     );
     const fingerprints = reports.map((r) => r.checks.map((c) => c.check).join(","));
@@ -663,6 +668,7 @@ describe("OPR.0.4.4.23 check #8 — SDLC convention sections", () => {
       daemonResolvedWorkspaceRoot: dir,
       configFilePath: configPath,
       daemonStartTime: new Date(Date.now() - 5_000),
+      clock: systemClock,
     });
     expect(report.checks.some((c) => c.check === "sdlc_convention_sections")).toBe(true);
     expect(report.checks).toHaveLength(8);

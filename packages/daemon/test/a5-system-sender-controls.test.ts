@@ -18,6 +18,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function hasControl(s: string): boolean {
   for (let i = 0; i < s.length; i += 1) {
@@ -54,6 +55,7 @@ describe("model monitor message (startup.ts sendToSession)", () => {
       sendToSession: (_target, message) => { sent.push(message); return Promise.resolve({ ok: true }); },
       resolveOrchSeats: () => ["orch-lead@r"], resolveOperatorSeat: () => "operator-admin@kernel", resolveOversightSeat: () => "watch-lead@oversight",
       recordProclamation: () => { return; }, warn: () => { return; },
+      clock: systemClock,
     });
     await monitor.checkOnce();
     expect(sent.length).toBeGreaterThan(0);

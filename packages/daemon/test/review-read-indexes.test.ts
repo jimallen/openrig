@@ -19,6 +19,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import { instantOf } from "../src/domain/time-values.js";
 const unusedIndexer = stubOf<SliceIndexer>({});
 
 const NOW = "2026-09-11T23:49:05.118Z";
@@ -34,7 +35,7 @@ function database(upgrade = false): Database.Database {
 }
 function compose(db: Database.Database) {
   // Rig review uses queue/session projections, never the slice indexer.
-  return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: unusedIndexer, now: () => NOW }).composeRig();
+  return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: unusedIndexer, clock: { now: () => instantOf(new Date(NOW)) } }).composeRig();
 }
 function seed(db: Database.Database) {
   const insert = db.prepare(`INSERT INTO queue_items

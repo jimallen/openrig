@@ -39,6 +39,8 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
   let db: Database.Database;
@@ -52,6 +54,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
     return new ScopeApproveService({ fileIo: createNodeFileIo(),
       missionsRoot: () => missionsRoot,
       actionLog: overrides?.actionLog ?? actionLog,
+      clock: systemClock,
     });
   }
 
@@ -258,10 +261,10 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       });
       const fixtureDir = path.join(ws.root, "release-y", "slices", "20-plan");
       fs.renameSync(path.join(fixtureDir, "README.md"), path.join(fixtureDir, "SPEC.md"));
-      new ScopeApproveService({ fileIo: createNodeFileIo(), missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(gdb)) })
+      new ScopeApproveService({ fileIo: createNodeFileIo(), missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(gdb)), clock: systemClock })
         .approve({ scopeTier: "slice", scopePath: "release-y/slices/20-plan", approvalScope: "spec", actorSession: "pm-lead@openrig-pm" });
-      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(gdb), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
-      const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(gdb), queueItems: new SqliteQueueItems(gdb), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(gdb), actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
+      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(gdb), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
+      const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(gdb), queueItems: new SqliteQueueItems(gdb), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(gdb), actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, clock: { now: () => instantOf(new Date("2026-07-23T00:00:00.000Z")) } });
       const composed = gatherer.composeSlice("20-plan");
       expect(composed).not.toBeNull();
       const locked = must(composed).plan.lockedArtifacts;

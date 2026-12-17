@@ -34,6 +34,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodesRoutes } from "../src/routes/sessions.js";
 import { PreviewRateLimiter } from "../src/domain/preview/preview-rate-limiter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { setContextValue } from "./helpers/context.js";
@@ -301,7 +302,7 @@ describe("workspaces-43k2.25 F144 — routes/sessions.ts preview resolves maybe-
     app.use("*", async (c, next) => {
       setContextValue(c, "rigRepo", rigRepo);
       setContextValue(c, "sessionTransport", transport);
-      setContextValue(c, "previewRateLimiter", new PreviewRateLimiter(1000));
+      setContextValue(c, "previewRateLimiter", new PreviewRateLimiter(1000, nodeMonotonicClock));
       await next();
     });
     app.route("/api/rigs/:rigId/nodes", nodesRoutes);

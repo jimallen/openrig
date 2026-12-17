@@ -35,6 +35,7 @@ import { setContextValue } from "./helpers/context.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector; db: Database.Database }): Hono {
   const app = new Hono();
@@ -109,7 +110,7 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     cleanupDir = base;
     slicesRoot = path.join(base, "slices");
     fs.mkdirSync(slicesRoot, { recursive: true });
-    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector, db });
   });
@@ -235,7 +236,7 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${String(i)}\n`);
     }
-    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const app = buildApp({ indexer, projector, db });
     const scans = instrumentQueueScans(db);

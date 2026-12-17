@@ -1750,7 +1750,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     } };
   const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths);
   const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, systemClock, healthSettingsStore.resolveOne("workspace.root").value as string);
-  const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
+  const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
   logStartupPhase("files context assembly");
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
@@ -3063,6 +3063,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       slicesRoot,
       additionalSliceRoots,
       dogfoodEvidenceRoot: resolvedDogfoodRoot || null,
+      clock: nodeMonotonicClock,
     });
     // Slice Story View v1: pass workflowRuntime.specCache so the
     // projector can resolve a bound workflow_instance's spec for
@@ -3115,6 +3116,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // OPR.0.4.4.22 FR-2: the agent state glyph reads recorded hook
       // activity (honest-unknown when absent) - synchronous, never polls.
       activityStore: agentActivityStore,
+      clock: systemClock,
     });
   }
 
@@ -3240,7 +3242,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // sees fresh content, but multiple pinned-pane requests for the same
     // seat within a single second collapse to one tmux capture.
     const { PreviewRateLimiter } = await import("./domain/preview/preview-rate-limiter.js");
-    deps.previewRateLimiter = new PreviewRateLimiter(1000);
+    deps.previewRateLimiter = new PreviewRateLimiter(1000, nodeMonotonicClock);
     const pathSafety = PathSafety.fromRaw(cfg.filesAllowlistRaw, fileIo.reader, deps.protectedPaths);
     const filesAllowlist = pathSafety.allowlist;
     deps.filesAllowlist = filesAllowlist;
@@ -3737,6 +3739,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             channels: proclamation.channels,
           });
         },
+        clock: systemClock,
       });
       modelDivergenceMonitor.startPolling(60_000);
       deps.modelDivergenceMonitor = modelDivergenceMonitor;

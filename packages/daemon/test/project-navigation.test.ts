@@ -35,6 +35,7 @@ import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-t
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { must } from "./helpers/must.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 const reader = createNodeFileIo().reader;
 interface NavSlice { dirName: string; intent?: string; error?: string }
 interface NavMission { mission: string; error?: string; slices: NavSlice[] }
@@ -62,7 +63,7 @@ beforeEach(() => {
     .run(`qitem-${id}`, "2026-09-10T00:00:00Z", "2026-09-10T00:00:00Z", "root@test", `${id}@test`, JSON.stringify(["mission:release-x", "slice:same-id", ...(id === "unscoped" ? [] : [`project:${id}`])]), `${id} work`);
   const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
   projector.setExecutionDeps({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, clockFrom(() => new Date())), slicesRoot: () => path.join(root, "b/missions") });
-  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
   const detail = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async(c, next) => {
@@ -81,7 +82,7 @@ async function get(url: string) { const response = await app.request(url); retur
 describe("catalog project identity across work reads", () => {
   it("uses the supplied project slice index and preserves project and mission scope", async () => {
     const forProject = vi.fn(({ slicesRoot, projectId, missionId }: { slicesRoot: string; projectId: string; missionId: string }) =>
-      new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId }));
+      new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId, clock: nodeMonotonicClock }));
     Object.assign(indexer, { indexes: { forProject } });
     const detail = await get("/api/slices/01-story?mission=release-x&project=a");
     expect(detail.status).toBe(200);

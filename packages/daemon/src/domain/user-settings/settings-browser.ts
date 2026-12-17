@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG } from "../gateway/ports.js";
 import { projectionPath } from "../gateway/ports.js";
 import { loadHostRegistry } from "../hosts/ports.js";
 import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health/ports.js";
+import type { Clock, ProcessIdentity } from "../time-values.js";
 
 type Value = string | number | boolean | null;
 type State = "available" | "missing" | "malformed" | "unavailable";
@@ -122,7 +123,8 @@ export function settingsBrowser(
   gateway: Record<string, unknown> | null,
   home: string,
   sourceFile: SettingsSourceFileReader,
-  identity: { pid: number; now: () => number },
+  clock: Clock,
+  identity: ProcessIdentity,
 ): SettingsBrowserView {
   const read = readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const redact = read.text;
@@ -266,7 +268,7 @@ export function settingsBrowser(
     }
   }
   policyLeaves(health, DEFAULT_HEALTH_POLICY);
-  return { observedAt: new Date().toISOString(), home: safePath(home), sources, entries,
+  return { observedAt: clock.now(), home: safePath(home), sources, entries,
     exclusions: [
       "Rig/project/workflow/seat declarations remain in their owning Specs and rig views.",
       "Provider credentials and private runtime files are outside CONFIG.",

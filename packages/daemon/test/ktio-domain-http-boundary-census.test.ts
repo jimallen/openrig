@@ -105,6 +105,8 @@ import {
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
 const CUSTOM_ON_ERROR_ROUTE_FILES = ["health-diagnosis.ts", "proof.ts", "scopes.ts"] as const;
@@ -336,7 +338,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       eventBus: h.eventBus,
       queueRepo: h.queueRepo,
     });
-    const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
+    const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
     const watchdogJobsRepo = new SqliteWatchdogJobs(db);
     const watchdogHistoryLog = new SqliteWatchdogHistory(db);
     const queuePorts = sqliteQueuePorts(db);
@@ -364,6 +366,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       slicesRoot: "/nonexistent",
       additionalSliceRoots: [],
       dogfoodEvidenceRoot: null,
+      clock: nodeMonotonicClock,
     });
     const sliceDetailProjector = new SliceDetailProjector({
       reviewFiles: nodeReviewFiles,
@@ -385,7 +388,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer: sliceIndexer,
       gitRepoPath: null,
-      now: () => "2026-07-08T00:00:00Z",
+      clock: { now: () => instantOf(new Date("2026-07-08T00:00:00Z")) },
     });
     const gatewaySubsystem = new GatewaySubsystem({ clock: clockReading(() => new Date()),
       bufferFiles: nodeDispatchBufferFiles,

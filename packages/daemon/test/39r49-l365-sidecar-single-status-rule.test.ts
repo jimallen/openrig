@@ -19,6 +19,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 let base: string;
 let db: Database.Database;
@@ -41,6 +42,7 @@ function makeIndexer(): SliceIndexer {
     queueItems: new SqliteQueueItems(db),
     slicesRoot: missionsRoot(),
     dogfoodEvidenceRoot: null,
+    clock: nodeMonotonicClock,
   });
 }
 

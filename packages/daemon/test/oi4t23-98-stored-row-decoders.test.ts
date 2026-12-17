@@ -36,6 +36,7 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON shapes", () => {
   let db: Database.Database;
@@ -183,7 +184,7 @@ describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON s
       `INSERT INTO workflow_frontier_bindings (instance_id, packet_id, step_id, created_at)
        VALUES ('wf-op', ?, 'step1', '2026-12-01T00:00:00.000Z')`,
     ).run(item.qitemId);
-    const modeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
+    const modeStore = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
     const service = new OperatingPostureService(
       new SqliteOperatingPostureRecords(db),
       new SqliteWorkflowInstances(db),

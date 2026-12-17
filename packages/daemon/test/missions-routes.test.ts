@@ -35,6 +35,7 @@ import { missionsRoutes } from "../src/routes/missions.js";
 import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-store.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 function buildApp(
   indexer: SliceIndexer,
@@ -96,7 +97,7 @@ beforeEach(() => {
   cleanupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "missions-routes-"));
   missionsRoot = path.join(cleanupRoot, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
-  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
   app = buildApp(indexer);
 });
 
@@ -146,6 +147,7 @@ describe("GET /api/missions/:missionId", () => {
     const emptyIndexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db),
       slicesRoot: "",
       dogfoodEvidenceRoot: null,
+      clock: nodeMonotonicClock,
     });
     const emptyApp = buildApp(emptyIndexer);
     const res = await emptyApp.request("/api/missions/getting-started");

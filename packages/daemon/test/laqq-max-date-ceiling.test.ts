@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const LAST_DAY = instantOf(new Date("9999-12-31T00:00:00.000Z"));
 const DAY_BEFORE = instantOf(new Date("9999-12-30T00:00:00.000Z"));
@@ -109,7 +110,7 @@ describe("workspaces-laqq: callers through real SQLite", () => {
     const slices = mkdtempSync(join(tmpdir(), "laqq-slices-"));
     try {
       const health = (now: string) => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db),
-        indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null }), gitRepoPath: null, now: () => now }).composeRig().agents.coordinationHealth;
+        indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock }), gitRepoPath: null, clock: { now: () => instantOf(new Date(now)) } }).composeRig().agents.coordinationHealth;
       const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "slice work", nudge: false, tags: ["slice:demo"] });
       db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = ? WHERE qitem_id = ?").run("2026-11-26T13:00:00.000Z", row.qitemId);
       expect(health("9999-12-30T12:00:00.000Z")).toContain("· 1 overdue");

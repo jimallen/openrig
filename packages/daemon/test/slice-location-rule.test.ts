@@ -27,6 +27,7 @@ import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { resolveMissionsRoot } from "../../cli/src/lib/scope/scope-fs.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 function memoryConfig(config: Record<string, unknown>): SettingsFile {
   const content = JSON.stringify(config);
@@ -158,7 +159,7 @@ describe("43k2.62 F424: the slice index owns the ambiguous-name rule", () => {
     }
     const db = createDb();
     migrate(db, [coreSchema, queueItemsSchema]);
-    return new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: path.join(daemonRoot, "dogfood") });
+    return new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: path.join(daemonRoot, "dogfood"), clock: nodeMonotonicClock });
   }
 
   it("an unqualified name two missions hold is ambiguous between exactly those missions, in stable order", () => {

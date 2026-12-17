@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { setContextValue } from "./helpers/context.js";
 import { nodesRoutes, sessionAdminRoutes } from "../src/routes/sessions.js";
 import { PreviewRateLimiter } from "../src/domain/preview/preview-rate-limiter.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { must } from "./helpers/must.js";
 
 interface FakeNode {
@@ -54,7 +55,7 @@ function buildApp(opts: {
   app.use("*", async (c, next) => {
     setContextValue(c, "rigRepo", opts.rigRepo);
     setContextValue(c, "sessionTransport", opts.sessionTransport);
-    if (opts.rateLimiter !== null) setContextValue(c, "previewRateLimiter", opts.rateLimiter ?? new PreviewRateLimiter(1000));
+    if (opts.rateLimiter !== null) setContextValue(c, "previewRateLimiter", opts.rateLimiter ?? new PreviewRateLimiter(1000, nodeMonotonicClock));
     await next();
   });
   app.route("/api/rigs/:rigId/nodes", nodesRoutes);
@@ -93,7 +94,7 @@ describe("GET /api/rigs/:rigId/nodes/:logicalId/preview (PL-018)", () => {
   });
 
   it("rate limiter caches subsequent requests within the window", async () => {
-    const limiter: PreviewRateLimiter<unknown> = new PreviewRateLimiter(60_000);
+    const limiter: PreviewRateLimiter<unknown> = new PreviewRateLimiter(60_000, nodeMonotonicClock);
     const app = buildApp({ rigRepo, sessionTransport: transport, rateLimiter: limiter });
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=50");
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=50");
@@ -102,7 +103,7 @@ describe("GET /api/rigs/:rigId/nodes/:logicalId/preview (PL-018)", () => {
   });
 
   it("different lines query values use distinct cache keys", async () => {
-    const limiter: PreviewRateLimiter<unknown> = new PreviewRateLimiter(60_000);
+    const limiter: PreviewRateLimiter<unknown> = new PreviewRateLimiter(60_000, nodeMonotonicClock);
     const app = buildApp({ rigRepo, sessionTransport: transport, rateLimiter: limiter });
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=50");
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=200");

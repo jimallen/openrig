@@ -33,6 +33,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 let root: string;
 let db: Database.Database;
@@ -53,7 +54,7 @@ function slice(name: string, files: Record<string, string>): void {
   for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), c);
 }
 
-const indexer = () => new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+const indexer = () => new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
 
 describe("repair 1 — the selected node file is not overwritten by the shadowed one", () => {
   it("takes the SPEC.md value when a stale README.md declares the same field", () => {

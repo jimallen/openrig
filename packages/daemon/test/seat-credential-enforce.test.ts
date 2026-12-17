@@ -46,6 +46,7 @@ import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const open: Database.Database[] = [];
 const scratch: string[] = [];
@@ -113,8 +114,8 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   scratch.push(dir);
   const fileIo = createNodeFileIo();
   const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl"), clock: systemClock });
-  const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
-  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
+  const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
+  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), indexer, actionQuestions: new SqliteMissionControlAuditSearch(db), clock: systemClock });
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];

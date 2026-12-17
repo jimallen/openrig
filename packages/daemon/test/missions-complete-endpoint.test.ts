@@ -25,6 +25,7 @@ import { missionsRoutes } from "../src/routes/missions.js";
 import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-store.js";
 import { slicesRoutes } from "../src/routes/slices.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 function buildApp(indexer: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
@@ -80,7 +81,7 @@ beforeEach(() => {
   // migrated: an empty database exercises the structurally-absent
   // queue_items degradation, which is the state this endpoint expects.
   db = createDb(":memory:");
-  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
 });
 
 afterEach(() => {

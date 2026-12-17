@@ -22,6 +22,7 @@ import * as path from "node:path";
 import { decodeAllowlist } from "../files/ports.js";
 import { resolveNodeFile, resolveNotesFile, withSpecFirst } from "../scope/ports.js";
 import { decodeUtf8, type FileReader, type Unreadable } from "../files/files-ports.js";
+import type { Clock } from "../time-values.js";
 
 export type CheckStatus = "ok" | "warn" | "fail";
 
@@ -603,6 +604,8 @@ export interface RunDoctorInput {
   configFilePath: string;
   /** Daemon process start time (for check #5). */
   daemonStartTime: Date;
+  /** Wall clock for stamping daemonResolvedAt. */
+  clock: Clock;
 }
 
 export interface DoctorReport {
@@ -670,6 +673,6 @@ export function runWorkspaceDoctor(input: RunDoctorInput): DoctorReport {
     workspaceRoot: input.workspaceRoot,
     checks,
     summary,
-    daemonResolvedAt: new Date().toISOString(),
+    daemonResolvedAt: input.clock.now(),
   };
 }

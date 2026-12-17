@@ -23,7 +23,7 @@ import { derivePlanLockArtifacts, isContentlessPlanLockSet } from "./plan-lock-a
 import { sliceRelativeMediaPath } from "../review/ports.js";
 import { NODE_FILE_PRECEDENCE, resolveNodeFile } from "./node-file.js";
 import { decodeUtf8, type FileIo, type FileReader } from "../files/files-ports.js";
-import { instantOf } from "../time-values.js";
+import type { Clock } from "../time-values.js";
 
 export type ScopeTier = "slice" | "mission";
 export type ApprovalScope = "spec" | "delivery";
@@ -140,7 +140,7 @@ interface ScopeApproveDeps {
   actionLog: MissionControlActionLog;
   /** The files context's file system: the node file and its stamp are read and written through it. */
   fileIo: FileIo;
-  now?: () => Date;
+  clock: Clock;
 }
 
 export class ScopeApproveService {
@@ -284,7 +284,7 @@ export class ScopeApproveService {
       : null;
     const priorCount = typeof frontmatter[fields.priors] === "number" ? (frontmatter[fields.priors] as number) : 0;
 
-    const approvedAt = instantOf(this.deps.now?.() ?? new Date());
+    const approvedAt = this.deps.clock.now();
 
     // Stage-3 Lever A — plan-lock snapshot: ONLY a slice SPEC approval derives +
     // co-serializes the `locked-artifacts` set (mission/delivery NEVER create it;
