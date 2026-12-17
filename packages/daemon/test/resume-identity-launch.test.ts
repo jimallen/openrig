@@ -68,7 +68,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(built.db)), launchObservations: new SqliteAppliedLaunchObservations(built.db), launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    return new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(built.db)), launchObservations: new SqliteAppliedLaunchObservations(built.db), launchGenerations: built.launchGenerations, sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },
@@ -209,7 +209,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(built.db)), launchObservations: new SqliteAppliedLaunchObservations(built.db), launchGenerations: built.launchGenerations, sessionRecords: records, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    return new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(built.db)), launchObservations: new SqliteAppliedLaunchObservations(built.db), launchGenerations: built.launchGenerations, sessionRecords: records, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
       tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
       runtimeAdapters: { codex },

@@ -96,7 +96,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
   it("SuccessorSessionLauncher: seat_credential_refused before the retiree is touched, no replacement started", async () => {
     const db = createFullTestDb();
     const tmux = new CountingTmux();
-    const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), { host: fixedHostEnvironment(),
+    const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), { monotonicClock: { nowMs: () => Date.now() }, host: fixedHostEnvironment(),
       credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex },
       seatCwdFault: () => null,

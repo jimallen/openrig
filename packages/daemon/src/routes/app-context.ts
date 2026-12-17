@@ -163,6 +163,7 @@ declare module "hono" {
     seatHandoverPersistence: CreateAppDeps["seatHandoverPersistence"];
     pendingRenewals: CreateAppDeps["pendingRenewals"];
     seatLifecycleStore: CreateAppDeps["seatLifecycleStore"];
+    daemonStartedAt: CreateAppDeps["daemonStartedAt"];
     occupantInvalidator: CreateAppDeps["occupantInvalidator"];
     agentActivityStore: CreateAppDeps["agentActivityStore"];
     seatQuestions: CreateAppDeps["seatQuestions"];

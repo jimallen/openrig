@@ -235,6 +235,7 @@ export interface AppDeps {
   seatHandoverPersistence: import("./domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean };
   /** The seat lifecycle service's outbound ports, over the daemon's store (workspaces-pocg.9.25b1). */
   seatLifecycleStore: import("./domain/seat-lifecycle-ports.js").SeatLifecycleStore;
+  daemonStartedAt?: Date;
   /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
   sessionRecords: import("./domain/session-records.js").SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service; the launch paths and the hook route share this one instance. */
@@ -965,6 +966,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatHandoverPersistence", deps.seatHandoverPersistence);
     c.set("pendingRenewals", deps.pendingRenewals);
     c.set("seatLifecycleStore", deps.seatLifecycleStore);
+    c.set("daemonStartedAt", deps.daemonStartedAt);
     c.set("occupantInvalidator", deps.occupantInvalidator);
     c.set("agentActivityStore", deps.agentActivityStore);
     c.set("seatQuestions", deps.seatQuestions);

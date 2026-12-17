@@ -42,7 +42,7 @@ describe("bootstrap Compose project identity", () => {
         if (scenario === "failure" && cmd.includes("up -d")) throw new Error("test boot failure");
         return "";
       }));
-      const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
+      const serviceOrchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
       const orchestrator = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
         { bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)) },
         { specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
@@ -127,7 +127,7 @@ edges: []
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const commands: string[] = [];
       const adapter = new ComposeServicesAdapter(cmd => { commands.push(cmd); return Promise.resolve(""); });
-      const orchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
+      const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter: adapter });
       const first = rigRepo.createRig("first");
       if (scenario === "unarchived") rigRepo.archiveRig(first.id);
       const second = rigRepo.createRig(scenario === "unarchived" ? "first" : "second");

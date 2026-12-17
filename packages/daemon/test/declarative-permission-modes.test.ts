@@ -485,7 +485,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchHarness,
     });
 
-    const orchestrator = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orchestrator = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(db),
       sessionRecords: registry.sessionRecords,
       eventBus,
@@ -907,7 +907,7 @@ description: Custom member policy
           launchHarness,
         });
 
-        const startupOrch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           startupContext: new SqliteStartupContextWriter(db),
           sessionRecords: registry.sessionRecords,
           eventBus,
@@ -1007,7 +1007,7 @@ description: Custom member policy
           launchHarness,
         });
 
-        const startupOrch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           startupContext: new SqliteStartupContextWriter(db),
           sessionRecords: registry.sessionRecords,
           eventBus,
@@ -1109,7 +1109,7 @@ description: Custom rig policy
           launchHarness,
         });
 
-        const startupOrch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           startupContext: new SqliteStartupContextWriter(db),
           sessionRecords: registry.sessionRecords,
           eventBus,
@@ -1170,7 +1170,7 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    const handoverService = new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,

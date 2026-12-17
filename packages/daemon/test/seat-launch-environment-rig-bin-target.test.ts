@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,6 +44,7 @@ describe("SeatLaunchEnvironment rigBin wrong-target refusal (39r49 L506 M12)", (
 
     const tmux = new TmuxAdapter(() => Promise.reject(new Error("unexpected tmux call")));
     const env = new SeatLaunchEnvironment(
+      nodeMonotonicClock,
       tmux,
       { OPENRIG_HOME: openrigHome },
       root,

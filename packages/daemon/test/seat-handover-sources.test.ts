@@ -127,7 +127,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   function newService(): SeatHandoverService {
     type HandoverDeps = ConstructorParameters<typeof SeatHandoverService>[0];
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    return new SeatHandoverService({ monotonicClock: { nowMs: () => Date.now() }, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,

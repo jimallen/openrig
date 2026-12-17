@@ -71,7 +71,7 @@ describe("Snapshot.createdAt keeps the stored text (workspaces-pocg.15)", () => 
       expect([...records.latestSnapshotOfEachRig()].map((s) => s.createdAt)).toEqual([text]);
       const rig = must(new RigRepository(records).getRig(RIG));
       const snapshot = usableSnapshot(repo.getSnapshot("s1"));
-      const preview = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(db), rig, snapshot));
+      const preview = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(db), rig, snapshot), undefined, Date.now());
       const servedPreview = JSON.parse(JSON.stringify(preview)) as { snapshot: { createdAt: unknown } | null };
       expect(servedPreview.snapshot?.createdAt).toBe(text);
     } finally { db.close(); }

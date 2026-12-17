@@ -190,7 +190,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     snapshot = captured.snapshot;
     captureWarnings = captured.warnings;
     snapshotSelection = {
-      ...summarizeSnapshot(snapshot),
+      ...summarizeSnapshot(snapshot, Date.now()),
       mode: "automatic",
       rationale: "automatic rehydrate captured current eligible state because no current-occupant snapshot was usable",
       newerUsableAlternative: null,

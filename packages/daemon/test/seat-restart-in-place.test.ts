@@ -398,7 +398,7 @@ function world(options: WorldOptions = {}) {
   }));
   const events = (): ({ type: string } & Record<string, unknown>)[] => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as { type: string; payload: string }[])
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) as Record<string, unknown> }));
-  const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), store: createSqliteInPlaceRestartStore(db),
+  const restarter = new CodexInPlaceRestart({ daemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"), host: fixedHostEnvironment(), store: createSqliteInPlaceRestartStore(db),
     baseIo: defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER), sessionRecords: new SqliteSessionRecords(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: runtimeCodex });
   return { db, service, restarter, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,

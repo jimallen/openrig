@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -163,7 +164,7 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
           // hc reports a terminal's foreground process on its next sweep (about 0.4 s after the start), and sendShellCommand decides to
           // source the launch in the pane shell from it; the row above pins what a launch sent before that does.
           await foregroundReported(name);
-          const helper = route === "legacy" ? undefined : new SeatLaunchEnvironment(transport, {
+          const helper = route === "legacy" ? undefined : new SeatLaunchEnvironment(nodeMonotonicClock, transport, {
             OPENRIG_HOME: path.join(dir, "rig-home"), HOME: "must-not-override", CLAUDE_CONFIG_DIR: "must-not-override",
             OPENRIG_ACTIVITY_HOOK_TOKEN: "must-not-type",
           }, root, nodeSeatLaunchEnvironmentFiles, cli);

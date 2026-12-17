@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-ca02.4 (slice D of ca02): the Codex seat home and the seat launch environment decide on answers in their own words
 // (a name claimed or taken, a name removed or absent, a folder made, already there or without a parent, the rig link made or already
 // there), never on a platform errno. The node adapters map EEXIST and ENOENT; every other failure is thrown unchanged, so it still
@@ -161,7 +162,7 @@ describe("the seat's rig link: the launch environment reads the link answer, nev
     const cli = path.join(root, "cli", "rig");
     mkdirSync(path.dirname(cli));
     writeFileSync(cli, "#!/bin/sh\n", { mode: 0o700 });
-    const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>({}), { PATH: "/usr/bin:/bin", OPENRIG_HOME: path.join(root, "instance") }, root, files, cli);
+    const launch = new SeatLaunchEnvironment(nodeMonotonicClock, stubOf<TmuxAdapter>({}), { PATH: "/usr/bin:/bin", OPENRIG_HOME: path.join(root, "instance") }, root, files, cli);
     return { launch, cli, cleanup };
   }
   it("a link already there is checked, not remade", () => {

@@ -92,7 +92,7 @@ describe("SuccessorSessionLauncher", () => {
     overrides: Partial<ConstructorParameters<typeof SuccessorSessionLauncher>[2]> = {},
   ): SuccessorSessionLauncher {
     const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-    return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
+    return new SuccessorSessionLauncher(tmux, discoveryRepo, { monotonicClock: { nowMs: () => Date.now() }, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
       sessionEnv: { OPENRIG_HOME: seatHomes, HOME: "/daemon-home", CODEX_HOME: sharedCodexHome },
       newId: () => "01ABCDEFG",
       runtimeAdapters: { codex: fakeAdapter("codex") },
@@ -585,7 +585,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("carries the supplied generation exactly and never lets ambient session env override it", async () => {
     const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-    const subject = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
+    const subject = new SuccessorSessionLauncher(tmux, discoveryRepo, { monotonicClock: { nowMs: () => Date.now() }, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
       sessionEnv: { OPENRIG_OCCUPANT_GENERATION: "stale-ambient-generation" },
       newId: () => "01ABCDEFG",
       runtimeAdapters: { codex: fakeAdapter("codex") },
@@ -732,6 +732,16 @@ describe("SuccessorSessionLauncher", () => {
   });
 
   describe("readiness deadline", () => {
+    it("reads the injected monotonic clock during readiness polling", async () => {
+      const clock = { nowMs: vi.fn(() => 10_000) };
+      checkReady.mockResolvedValueOnce({ ready: false }).mockResolvedValueOnce({ ready: true });
+      const res = await launcher(undefined, "/daemon-codex", { monotonicClock: clock }).createSuccessor({
+        beforeReplacement: () => { return; },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r"),
+      });
+      expect(res.ok).toBe(true);
+      expect(clock.nowMs.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(0);
@@ -741,7 +751,7 @@ describe("SuccessorSessionLauncher", () => {
 
     function timedLauncher(timeoutMs?: number, readinessSettings?: Pick<SettingsStore, "resolveOne">): SuccessorSessionLauncher {
       const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
+      return new SuccessorSessionLauncher(tmux, discoveryRepo, { monotonicClock: { nowMs: () => Date.now() }, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
         runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: timeoutMs ?? (readinessSettings ? undefined : 30_000),
         readinessSettings,
@@ -863,7 +873,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("no runtime adapter for the seat's runtime → structured failure, preserved seat NOT killed", async () => {
     const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-    const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
+    const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { monotonicClock: { nowMs: () => Date.now() }, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
     const res = await noAdapter.createSuccessor({ beforeReplacement: () => { return; }, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_runtime_unsupported" });
     expect(killSession).not.toHaveBeenCalled();
@@ -1179,7 +1189,7 @@ describe("SuccessorSessionLauncher", () => {
   describe("a seat whose folder is gone (OF-124)", () => {
     function launcherWith(seatCwdFault?: (cwd: string) => SeatCwdFault | null): SuccessorSessionLauncher {
       const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
+      return new SuccessorSessionLauncher(tmux, discoveryRepo, { monotonicClock: { nowMs: () => Date.now() }, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
         sessionEnv: { OPENRIG_HOME: seatHomes }, newId: () => "01ABCDEFG", runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: 50, sleep: async () => { await Promise.resolve(); }, exitPollMs: 1, exitTimeoutMs: 5,
         ...(seatCwdFault ? { seatCwdFault } : {}),

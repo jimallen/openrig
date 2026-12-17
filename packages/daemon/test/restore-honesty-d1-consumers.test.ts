@@ -130,7 +130,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   function previewNode(rigW: NonNullable<ReturnType<RigRepository["getRig"]>>, snapshot: RestoreUsableSnapshot | null, freshLogicalIds?: string[]) {
     const rows = previewSessionRows(new SqliteSessionRecords(db), rigW, snapshot);
-    const plan = buildRestorePlanPreview(rigW, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
+    const plan = buildRestorePlanPreview(rigW, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)), Date.now());
     const node = plan.nodes.find((n) => n.logicalId === "seat");
     expect(node).toBeDefined();
     return must(node);

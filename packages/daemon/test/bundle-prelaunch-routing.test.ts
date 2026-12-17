@@ -187,7 +187,7 @@ describe("bundle contents are routed before any seat launches", () => {
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(noExec)),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),

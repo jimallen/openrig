@@ -154,7 +154,7 @@ describe("workspaces-vax30: Codex launch refuses untrusted user hooks instead of
       launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true, resumeToken: "codex-thread-xyz", resumeType: "codex_id" })),
       checkReady: vi.fn<RuntimeAdapter["checkReady"]>(() => Promise.resolve({ ready: true })),
     });
-    return new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), {
+    return new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), { monotonicClock: { nowMs: () => Date.now() },
       host: launchHostOf(),
       credentialFiles: TMP_CREDENTIAL_FILES,
       codexSeatHomeFs: nodeCodexSeatHomeFs,

@@ -528,7 +528,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       const sessionRegistry = new SessionRegistry(sessionRecords);
       const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
       const lifecycle = sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter });
-      const restarter = lifecycle.ports.inPlaceRestart.restarter({
+      const restarter = lifecycle.ports.inPlaceRestart.restarter({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
         sessionRecords,
         seatWriter,
         eventBus,

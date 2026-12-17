@@ -49,7 +49,7 @@ const daemon = await createDaemon({
   dbPath: db,
   seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop },
   messagePumpTiming: { tickMs: 40, pauseRecheckMs: 80, backoffMs },
-  postRestartTiming: { firstDelayMs: Number(firstDelay) },
+  postRestartTiming: { now: () => new Date(), firstDelayMs: Number(firstDelay) },
 });
 note("booted");
 const action = act ? JSON.parse(act) as { restore?: { rigId: string; nodeId: string }; scan?: { jobIds: string[]; times: number } } : {};

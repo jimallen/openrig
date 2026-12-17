@@ -142,7 +142,7 @@ export interface InPlaceRestartDeps {
   timing?: Partial<PaneCutoverTiming> | undefined;
   now?: () => Date;
   /** When this daemon process started. A started restart older than this can't still be running. */
-  daemonStartedAt?: Date | undefined;
+  daemonStartedAt: Date;
 }
 
 /** The seat as the caller resolved it, under its lifecycle lease. */
@@ -324,7 +324,7 @@ export class CodexInPlaceRestart {
     this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
     this.listProcessesStrict = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.now = deps.now ?? (() => new Date());
-    this.daemonStartedAt = deps.daemonStartedAt ?? new Date(Date.now() - process.uptime() * 1000);
+    this.daemonStartedAt = deps.daemonStartedAt;
   }
 
   /** The newest started-event seq for a node; a request records it before waiting for the lifecycle lease. */

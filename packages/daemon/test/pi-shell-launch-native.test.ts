@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -129,7 +130,7 @@ setInterval(() => {}, 1000);
         }
         expect(fs.existsSync(path.join(temp, "rc-ready"))).toBe(true);
       }
-      const seatLaunchEnvironment = routing ? new SeatLaunchEnvironment(tmux, sessionEnv, cwd, nodeSeatLaunchEnvironmentFiles, cli) : undefined;
+      const seatLaunchEnvironment = routing ? new SeatLaunchEnvironment(nodeMonotonicClock, tmux, sessionEnv, cwd, nodeSeatLaunchEnvironmentFiles, cli) : undefined;
       if (launchMode === "resume") {
         const adapter = new PiResumeAdapter(tmux, fsOps, { stateRoot, runnerEntryPath: runner },
           { seatLaunchEnvironment, maxWaitMs: 4000, pollMs: 25, newLaunchId: () => "attempt" });

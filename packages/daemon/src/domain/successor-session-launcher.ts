@@ -23,6 +23,7 @@ import { handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.j
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 /**
  * OPR.0.4.3.04 — the explicit successor-creation seam for the seat-handover
@@ -119,6 +120,7 @@ export type SuccessorLaunchResult =
 export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<SessionControl, "getDefaultShell">;
 
 export class SuccessorSessionLauncher {
+  private readonly monotonicClock: MonotonicClock;
   private tmuxAdapter: SuccessorTerminal;
   private host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
   private discoveryRepo: DiscoveryRepository;
@@ -143,6 +145,7 @@ export class SuccessorSessionLauncher {
     tmuxAdapter: SuccessorTerminal,
     discoveryRepo: DiscoveryRepository,
     opts: {
+      monotonicClock: MonotonicClock;
       /** Which terminal host the daemon runs on and its home, for the Codex seat folders a successor's seat uses when nothing names one (the HostEnvironment startup.ts builds). */
       host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
       sessionEnv?: Record<string, string | undefined> | undefined;
@@ -183,6 +186,7 @@ export class SuccessorSessionLauncher {
       shimFiles?: ShimFiles;
     },
   ) {
+    this.monotonicClock = opts.monotonicClock;
     this.host = opts.host;
     this.seatCwdFault = opts.seatCwdFault ?? (() => null);
     this.tmuxAdapter = tmuxAdapter;
@@ -633,7 +637,7 @@ export class SuccessorSessionLauncher {
    */
   private async waitForReady(adapter: RuntimeAdapter, binding: NodeBinding): Promise<ReadinessResult> {
     const timeoutMs = resolveReadinessTimeoutMs(this.readinessTimeoutMs, this.readinessSettings, this.readinessWarning);
-    const startTime = Date.now();
+    const startTime = this.monotonicClock.nowMs();
     let delay = 1000;
     const maxDelay = 16_000;
 
@@ -642,7 +646,7 @@ export class SuccessorSessionLauncher {
       if (result.ready) return result;
       if (isAttentionRequiredReadinessCode(result.code)) return result;
 
-      const remaining = timeoutMs - (Date.now() - startTime);
+      const remaining = timeoutMs - (this.monotonicClock.nowMs() - startTime);
       if (remaining <= 0) {
         return { ready: false, reason: `readiness timeout after ${String(timeoutMs / 1000)}s: ${result.reason ?? "harness did not become interactive"}` };
       }

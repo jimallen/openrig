@@ -47,7 +47,7 @@ describe("service teardown receipts", () => {
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
     const orchestrator = new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture,
       tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")),
-      serviceOrchestrator: new ServiceOrchestrator({ rigRepo, composeAdapter }) });
+      serviceOrchestrator: new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() }, rigRepo, composeAdapter }) });
     const result = await orchestrator.teardown(rig.id);
     expect(commands).toHaveLength(1);
     expect(commands[0]).toContain(" down 2>&1");

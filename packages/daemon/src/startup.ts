@@ -1,4 +1,5 @@
 import { collectAllowlistedProviderAuthEnv } from "./domain/provider/provider-credential-forwarding.js";
+import { installedProcessStartClock } from "./domain/process-start-clock.js";
 import { resolveRigReference } from "./domain/rig-ref.js";
 import { nodeRequirementsProbe } from "./adapters/node-requirements-probe.js";
 import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
@@ -521,6 +522,10 @@ export function logStartupPhase(phase: string): void {
 
 export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> {
   logStartupPhase("create begin");
+  let daemonProcessStartMs: number | undefined;
+  try { daemonProcessStartMs = (await installedProcessStartClock()?.startedAtMs([process.pid]))?.get(process.pid); }
+  catch { /* The host clock is unavailable; the process uptime estimate below remains usable. */ }
+  const daemonStartedAt = new Date(daemonProcessStartMs ?? Date.now() - process.uptime() * 1000);
   const daemonHome = os.homedir();
   const nonEmptyEnv = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
   const configuredCodexHome = nonEmptyEnv(process.env["CODEX_HOME"]);
@@ -988,7 +993,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   }));
   const { nodeSeatLaunchEnvironmentFiles } = await import("./adapters/node-seat-launch-environment-files.js");
-  const seatLaunchEnvironment = new SeatLaunchEnvironment(tmuxAdapter, launchSessionEnv, process.cwd(), nodeSeatLaunchEnvironmentFiles, undefined, configuredCodexHome);
+  const seatLaunchEnvironment = new SeatLaunchEnvironment(nodeMonotonicClock, tmuxAdapter, launchSessionEnv, process.cwd(), nodeSeatLaunchEnvironmentFiles, undefined, configuredCodexHome);
   // OF-183: only the host's installed daemon may change the shared ~/.codex/config.toml (see codex-config-write-policy.ts).
   const { startupCodexConfigWritePolicy } = await import("./adapters/node-codex-config-write-policy-files.js");
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
@@ -1195,7 +1200,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { ComposeServicesAdapter } = await import("./adapters/compose-services-adapter.js");
   const { ServiceOrchestrator } = await import("./domain/service-orchestrator.js");
   const composeAdapter = new ComposeServicesAdapter(opts?.tmuxExec ?? execCommand);
-  const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
+  const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter, monotonicClock: nodeMonotonicClock });
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
@@ -1332,7 +1337,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const runtimeVerifier = new RuntimeVerifier({ exec, verifications: runtimeVerifications, hcHello: () => new HcClient().hello(), ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
   const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
-  const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+  const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: nodeMonotonicClock });
   const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
   const resolverFsOps = {
     ...guardedAgentRefFsOps,
@@ -1381,7 +1386,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { AgyRuntimeAdapter } = await import("./adapters/agy-runtime-adapter.js");
 
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { monotonicClock: nodeMonotonicClock, launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
   const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
@@ -2375,6 +2380,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
   const deps: AppDeps = {
+    daemonStartedAt,
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
@@ -3319,7 +3325,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       handOff: () => tmuxAdapter.messageHandOff ?? null,
       occupantGenerationOf: (s) => sessionRecords.currentGenerationOfSessionName(s),
       log: (line) => { console.warn(line); },
-      timing: opts?.postRestartTiming,
+      timing: opts?.postRestartTiming ?? { now: () => new Date() },
     });
     messageObligations.register("post-restart-", postRestart.notifier.whyNoLongerWanted);
     messageObligations.register("guard-watchdog-", watchdogWakeObligation({

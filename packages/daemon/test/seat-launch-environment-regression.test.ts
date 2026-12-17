@@ -19,6 +19,9 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import type { MonotonicClock } from "../src/domain/monotonic-clock.js";
+
+const testMonotonicClock: MonotonicClock = { nowMs: () => Date.now() };
 
 const exec = promisify(execFile), roots: string[] = [];
 /** workspaces-f286: the git hook override a seat's launch line carries, spelled out here (not imported) so any change to it shows. */
@@ -42,7 +45,7 @@ function fixture(cliOverride?: string, foregroundWait = { timeoutMs: 300, pollMs
   const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
   // Fourth argument injects only a fake installed CLI path; production derives its paired CLI.
   // A short foreground wait keeps the unknown-foreground rows fast; production waits up to 3 s.
-  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(tmux), env, root, nodeSeatLaunchEnvironmentFiles, cliOverride ?? cli, undefined, foregroundWait);
+  const launch = new SeatLaunchEnvironment(testMonotonicClock, stubOf<TmuxAdapter>(tmux), env, root, nodeSeatLaunchEnvironmentFiles, cliOverride ?? cli, undefined, foregroundWait);
   const run = (command: string) => exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd, env: { ...env, PATH: `${user}:/usr/bin:/bin` }, timeout: 5000 });
   return { root, shared, user, runtime, cwd, cli, env, identity, tmux, warn, launch, run, exe };
 }
@@ -74,7 +77,7 @@ it("A/B: rig need not be on the daemon PATH; the linked CLI belongs to this inst
 });
 it("A: a missing paired CLI does not introduce a launch refusal", async () => {
   const f = fixture();
-  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, path.join(f.root, "missing-cli"));
+  const launch = new SeatLaunchEnvironment(testMonotonicClock, stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, path.join(f.root, "missing-cli"));
   expect(await launch.command("seat@rig", "claude")).toBe(`${GIT_OFF} claude`); expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it("B: the owned rig-only directory leaves node/python/git/claude order intact", async () => {
@@ -100,7 +103,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   f.exe(path.join(f.runtime, "codex"), `#!/usr/bin/env node\nif(process.argv.includes('--help'))console.log('Usage: codex [OPTIONS]\\n  --no-daemon');else console.log(JSON.stringify({started:true,node:process.execPath,path:process.env.PATH}));\n`);
   // There is no Node in the pane PATH. The capability query really executes this npm-style entry.
   f.env.PATH = [f.runtime, nodeBin, f.shared, "/usr/bin", "/bin"].join(":");
-  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
+  const launch = new SeatLaunchEnvironment(testMonotonicClock, stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
   const adapter = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>(f.tmux), seatLaunchEnvironment: launch, launchPath: f.env.PATH,
     detectDaemonSupport: codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => { await Promise.resolve(); },
     fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, homedir: f.root } });
@@ -131,7 +134,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
 
 it("B: the default resolver links this workspace's built CLI, not its PATH-first rig", async () => {
   const f = fixture();
-  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles);
+  const launch = new SeatLaunchEnvironment(testMonotonicClock, stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles);
   const rig = (await f.run(await launch.command("seat@rig", "/bin/sh -c 'command -v rig'"))).stdout.trim();
   expect(readlinkSync(rig)).toBe(realpathSync(path.resolve(import.meta.dirname, "../../cli/dist/bin-wrapper.js")));
   expect(f.warn).not.toHaveBeenCalled();
@@ -240,6 +243,13 @@ it("H: a Pi launch whose pane foreground is not known yet waits for it, then app
   expect(readlinkSync((await f.run(command)).stdout.trim())).toBe(realpathSync(f.cli));
   expect(f.tmux.getPaneCommand).toHaveBeenCalledTimes(3);
 });
+it("H: a foreground deadline reads the injected monotonic clock", async () => {
+  const f = fixture();
+  const clock = { nowMs: vi.fn(() => 10_000) };
+  const launch = new SeatLaunchEnvironment(clock, stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
+  await launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" });
+  expect(clock.nowMs).toHaveBeenCalledTimes(2);
+});
 it("H: a foreground that never becomes known still falls back, after a bounded wait, naming it", async () => {
   const f = fixture(); f.tmux.getPaneCommand.mockResolvedValue(null);
   const started = Date.now();
@@ -324,7 +334,7 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
   let pids: number[] = [];
   try {
     const tmux = new TmuxAdapter(execCommand, undefined, execArgvCommand);
-    const launch = new SeatLaunchEnvironment(tmux, f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli, undefined, { timeoutMs: 300, pollMs: 20 });
+    const launch = new SeatLaunchEnvironment(testMonotonicClock, tmux, f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli, undefined, { timeoutMs: 300, pollMs: 20 });
     expect(await launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" })).toBe("node '/runner.js'");
     expect(String(must(f.warn.mock.calls[0])[0])).toContain("(pi_pane_shell: none)");
     // Every read the wait started (one per poll) recorded its pid; each must be gone once killed by its own timeout.
@@ -406,7 +416,7 @@ it("workspaces-f286: a fallback in a POSIX pane (identity unreadable) still runs
 it("workspaces-f286: git config entries the seat environment already carries are kept; the override is appended after them", async () => {
   const f = fixture();
   Object.assign(f.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.seat", GIT_CONFIG_VALUE_0: "kept" });
-  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
+  const launch = new SeatLaunchEnvironment(testMonotonicClock, stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
   const { script, hookRuns } = await hookRepo(f);
   const command = await launch.command("seat@rig", `/bin/sh ${shellQuote(script)} appended`, { runtime: "claude-code" });
   expect(command).toContain(`GIT_CONFIG_COUNT=${shellQuote("2")} GIT_CONFIG_KEY_1=${shellQuote("core.hooksPath")} GIT_CONFIG_VALUE_1=${shellQuote("/dev/null")}`);

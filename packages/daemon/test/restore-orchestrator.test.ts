@@ -455,7 +455,7 @@ describe("RestoreOrchestrator", () => {
       const continuityBefore = db.prepare("SELECT * FROM continuity_state").all();
       const tmux = mockTmux();
       if (status === "awaiting-decision") {
-        const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions);
+        const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, undefined, Date.now());
         expect(must(forecast.nodes[0]).intendedAction).toBe("awaiting-decision");
       }
       const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: freshLogicalIds ? freshLogicalIds.map((id) => mintLogicalId(id)) : undefined });
@@ -544,7 +544,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
     expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
-    const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
+    const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined, Date.now());
     expect(must(forecast.nodes[0]).intendedAction).toBe("awaiting-decision");
     expect(must(forecast.nodes[0]).reason).toBe(must(result.result.nodes[0]).error);
     expect(must(result.result.nodes[0]).error).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
@@ -604,7 +604,7 @@ describe("RestoreOrchestrator", () => {
     rigRepo.deleteNode(saved.id);
     const current = rigRepo.addNode(snap.rigId, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     expect(current.id).not.toBe(saved.id);
-    const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
+    const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined, Date.now());
     const tmux = mockTmux();
     const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? [mintLogicalId("worker")] : undefined });
     expect(result.ok).toBe(true);

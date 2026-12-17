@@ -1,6 +1,7 @@
 import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
 import type { ExternalInstallAction } from "./external-install-planner.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 export interface ExternalInstallJournalEntry {
   id: string;
@@ -52,10 +53,12 @@ export interface ExecutionSummary {
 export class ExternalInstallExecutor {
   private exec: ShellExec;
   private readonly actionJournal: ExternalInstallJournal;
+  private readonly monotonicClock: MonotonicClock;
 
-  constructor(deps: { exec: ShellExec; journal: ExternalInstallJournal }) {
+  constructor(deps: { exec: ShellExec; journal: ExternalInstallJournal; monotonicClock: MonotonicClock }) {
     this.exec = deps.exec;
     this.actionJournal = deps.journal;
+    this.monotonicClock = deps.monotonicClock;
   }
 
   get installJournal(): ExternalInstallJournal {
@@ -91,10 +94,10 @@ export class ExternalInstallExecutor {
       }
 
       // Execute
-      const start = Date.now();
+      const start = this.monotonicClock.nowMs();
       try {
         const stdout = await this.exec(action.commandPreview);
-        const durationMs = Date.now() - start;
+        const durationMs = this.monotonicClock.nowMs() - start;
         const result: ExecutionResult = {
           actionId,
           requirementName: action.requirementName,
@@ -107,7 +110,7 @@ export class ExternalInstallExecutor {
         this.journal(actionId, bootstrapId, seq, action, "completed", { stdout, errorMessage: null, durationMs });
         results.push(result);
       } catch (err) {
-        const durationMs = Date.now() - start;
+        const durationMs = this.monotonicClock.nowMs() - start;
         const errorMessage = err instanceof Error
           ? err.message
           : (typeof err === "object" && err !== null && typeof (err as { message?: unknown }).message === "string"

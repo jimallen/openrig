@@ -90,7 +90,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = composeStartupOrchestrator(composeRigRepository(daemon.db), { db: daemon.db, launchObservations: new SqliteAppliedLaunchObservations(daemon.db), seatHistory: testSeatHistory(daemon.db), seatInventoryFacts: testSeatInventoryFacts(daemon.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(daemon.db), sessionRecords: sessions.sessionRecords, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = composeStartupOrchestrator(composeRigRepository(daemon.db), { monotonicClock: { nowMs: () => Date.now() }, db: daemon.db, launchObservations: new SqliteAppliedLaunchObservations(daemon.db), seatHistory: testSeatHistory(daemon.db), seatInventoryFacts: testSeatInventoryFacts(daemon.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(daemon.db), sessionRecords: sessions.sessionRecords, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

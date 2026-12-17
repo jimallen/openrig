@@ -221,7 +221,7 @@ describe("BootstrapOrchestrator", () => {
     const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
     const installPlanner = new ExternalInstallPlanner({ platform: "darwin" });
-    const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
     const packageRepo = new PackageRepository(db);
     const installRepo = new InstallRepository(db);
     const installEngine = new InstallEngine(installRepo, realEngineFsOps());
@@ -915,7 +915,7 @@ requirements:
     const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "linux" });
     const installPlanner = new ExternalInstallPlanner({ platform: "linux" });
-    const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
     const packageRepo = new PackageRepository(db);
     const installRepo = new InstallRepository(db);
     const installEngine = new InstallEngine(installRepo, realEngineFsOps());
@@ -977,7 +977,7 @@ edges: []
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn<ExecFn>(), verifications: new SqliteRuntimeVerifications(db), hcHello }),
         probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(vi.fn<ExecFn>())),
         installPlanner: new ExternalInstallPlanner(),
-        installExecutor: new ExternalInstallExecutor({ exec: vi.fn<ExecFn>(), journal: sqliteExternalInstallJournal(db) }),
+        installExecutor: new ExternalInstallExecutor({ exec: vi.fn<ExecFn>(), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
         packageInstallService: stubOf<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }),
         rigInstantiator: stubOf<BootstrapDeps["rigInstantiator"]>({}),
         fsOps: realFsOps(), bundleSourceResolver: null,
@@ -1603,7 +1603,7 @@ exports:
     const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
-    const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
     const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
     const installRepo = new (await import("../src/adapters/sqlite-install-repository.js")).SqliteInstallRepository(db);
     const installEngine = new (await import("../src/domain/install-engine.js")).InstallEngine(installRepo, realEngineFsOps());
@@ -1703,7 +1703,7 @@ exports:
       const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
       const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
       const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
-      const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+      const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
       const executeSpy = vi.spyOn(installExecutor, "execute");
       const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
       const installRepo = new (await import("../src/adapters/sqlite-install-repository.js")).SqliteInstallRepository(db);
@@ -1844,7 +1844,7 @@ ${integrityYaml}
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -1921,7 +1921,7 @@ edges: []
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -2001,7 +2001,7 @@ edges: []
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -2076,7 +2076,7 @@ edges: []
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -2136,7 +2136,7 @@ edges: []
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),

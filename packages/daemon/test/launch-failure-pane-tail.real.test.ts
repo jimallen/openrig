@@ -99,7 +99,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return Promise.resolve({ ok: true as const }); },
       checkReady: () => Promise.resolve({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = composeStartupOrchestrator(composeRigRepository(database), { db: database, launchObservations: new SqliteAppliedLaunchObservations(database), seatHistory: testSeatHistory(database), seatInventoryFacts: testSeatInventoryFacts(database), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = composeStartupOrchestrator(composeRigRepository(database), { monotonicClock: { nowMs: () => Date.now() }, db: database, launchObservations: new SqliteAppliedLaunchObservations(database), seatHistory: testSeatHistory(database), seatInventoryFacts: testSeatInventoryFacts(database), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(database), sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: () => Promise.resolve(), listProcesses: () => Promise.resolve([]),
     });

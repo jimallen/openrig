@@ -186,14 +186,14 @@ describe("StartupOrchestrator", () => {
   it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
     const otherDb = createFullTestDb();
     try {
-      expect(() => composeStartupOrchestrator(composeRigRepository(db), { launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+      expect(() => composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() }, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
         db, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: tmux,
       })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
     } finally { otherDb.close(); }
   });
 
   function createOrchestrator(
-    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number; personaLaunchWriter?: import("../src/domain/persona-release-drift.js").PersonaLaunchWriter; personaDeliveryEvidence?: import("../src/domain/persona-release-drift.js").PersonaDeliveryEvidence },
+    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number; monotonicClock?: import("../src/domain/monotonic-clock.js").MonotonicClock; personaLaunchWriter?: import("../src/domain/persona-release-drift.js").PersonaLaunchWriter; personaDeliveryEvidence?: import("../src/domain/persona-release-drift.js").PersonaDeliveryEvidence },
   ): StartupOrchestrator {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts }
@@ -213,6 +213,7 @@ describe("StartupOrchestrator", () => {
       sleep: normalized.sleep ?? (async () => { await Promise.resolve(); }),
       listProcesses: normalized.listProcesses ?? (() => Promise.resolve(PANE_WITH_CLAUDE)),
       ...(normalized.now ? { now: normalized.now } : {}),
+      monotonicClock: normalized.monotonicClock ?? { nowMs: () => Date.now() },
       ...(normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
     });
   }
@@ -1907,6 +1908,16 @@ describe("StartupOrchestrator", () => {
       } finally {
         stderr.mockRestore();
       }
+    });
+
+    it("reads the injected monotonic clock while polling readiness", async () => {
+      const seed = seedSession();
+      const clock = { nowMs: vi.fn(() => 10_000) };
+      const checkReady = vi.fn().mockResolvedValueOnce({ ready: false }).mockResolvedValueOnce({ ready: true });
+      const pending = createOrchestrator({ monotonicClock: clock }).startNode(makeInput(seed, { adapter: mockAdapter({ checkReady }) }));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await pending).toMatchObject({ ok: true, startupStatus: "ready" });
+      expect(clock.nowMs.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
 
     it("uses the configured launch window when the caller has no override", async () => {

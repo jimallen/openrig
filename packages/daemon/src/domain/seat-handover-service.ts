@@ -171,6 +171,7 @@ interface SeatHandoverServiceDeps {
   eventBus: EventBus;
   tmuxAdapter: SeatHandoverTerminal;
   successorLauncher?: SuccessorSessionLauncher;
+  monotonicClock: import("./monotonic-clock.js").MonotonicClock;
   /** workspaces-o9o.93: judges replacing the live retiree (the seat's leases and the agent's children), as a fresh launch that stops it does.
    *  Absent: nothing is judged (as before). */
   replacementChecks?: OccupantReplacementChecks;
@@ -335,6 +336,7 @@ export class SeatHandoverService {
     this.seatCwdFault = deps.seatCwdFault ?? (() => null);
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {
+      monotonicClock: deps.monotonicClock,
       host: deps.host,
       sessionEnv: deps.sessionEnv,
       runtimeSessionEnv: deps.runtimeSessionEnv,

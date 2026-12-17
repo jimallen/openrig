@@ -246,7 +246,7 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
     tmuxAdapter: tmux,
     db,
   });
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, {
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { monotonicClock: { nowMs: () => Date.now() },
     db,
     launchObservations: new SqliteAppliedLaunchObservations(db),
     seatHistory: testSeatHistory(db),

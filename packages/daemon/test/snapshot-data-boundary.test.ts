@@ -78,7 +78,7 @@ describe("workspaces-oi4t.23.508: Snapshot.data boundary (incomplete JSON vs non
     // Restore with pre-populated snapshotSelection MUST still decode Snapshot.data and refuse cleanly
     // as snapshot_unusable instead of crashing on undefined snapshot.data.rig.name.
     const selection = {
-      ...summarizeSnapshot(must(incomplete)),
+      ...summarizeSnapshot(must(incomplete), 1_000_000_000_000),
       mode: "explicit" as const,
       rationale: "caller pre-selected snapshot",
       newerUsableAlternative: null,

@@ -225,6 +225,7 @@ export type StartupResult = { warnings?: string[] } & (
 export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, "hasSession">;
 
 interface StartupOrchestratorDeps {
+  monotonicClock: import("./monotonic-clock.js").MonotonicClock;
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter | undefined;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence | undefined;
   startupContext: StartupContextWriter;
@@ -285,6 +286,7 @@ interface StartupOrchestratorDeps {
  * then calls startNode() with the full startup payload.
  */
 export class StartupOrchestrator {
+  private readonly monotonicClock: import("./monotonic-clock.js").MonotonicClock;
   private readonly personaLaunchWriter: StartupOrchestratorDeps["personaLaunchWriter"];
   private readonly personaDeliveryEvidence: StartupOrchestratorDeps["personaDeliveryEvidence"];
   private readonly startupContext: StartupContextWriter;
@@ -309,6 +311,7 @@ export class StartupOrchestrator {
   private readonly activityStore: SeatActivityReadPort | undefined;
 
   constructor(deps: StartupOrchestratorDeps) {
+    this.monotonicClock = deps.monotonicClock;
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
     this.startupContext = deps.startupContext;
@@ -964,7 +967,7 @@ export class StartupOrchestrator {
     binding: NodeBinding,
     timeoutMs: number = 30_000,
   ): Promise<import("./runtime-adapter.js").ReadinessResult> {
-    const startTime = Date.now();
+    const startTime = this.monotonicClock.nowMs();
     let delay = 1000; // Start at 1s
     const maxDelay = 16_000;
 
@@ -987,7 +990,7 @@ export class StartupOrchestrator {
         };
       }
 
-      const remaining = timeoutMs - (Date.now() - startTime);
+      const remaining = timeoutMs - (this.monotonicClock.nowMs() - startTime);
       if (remaining <= 0) {
         return { ready: false, reason: result.reason ?? "readiness timeout", ...(result.code === undefined ? {} : { code: result.code }) };
       }

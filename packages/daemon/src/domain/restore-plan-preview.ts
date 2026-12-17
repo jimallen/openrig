@@ -221,8 +221,8 @@ export function buildRestorePlanPreview(
   rig: RigWithRelations,
   snapshot: RestoreUsableSnapshot | null,
   sessionRows: PreviewSessionRow[],
-  freshLogicalIds?: LogicalId[],
-  nowMs: number = Date.now(),
+  freshLogicalIds: LogicalId[] | undefined,
+  nowMs: number,
   recorded: Record<string, string | null> = {},
   /** Listed seats apply mode would refuse (see `predictedPlanRefusals`), by logical id. */
   refusals: ReadonlyMap<string, string> = new Map(),

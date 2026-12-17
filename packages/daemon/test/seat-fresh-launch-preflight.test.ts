@@ -136,7 +136,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       tmuxAdapter: tmux,
       db,
     });
-    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), {
+    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatHistory: testSeatHistory(db),

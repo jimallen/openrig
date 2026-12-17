@@ -4,6 +4,7 @@ import { shellQuote } from "./shell-quote.js";
 import { shimDir } from "./git-worktree-shim.js";
 import type { PaneObservation, SessionControl } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 /** Filesystem port for SeatLaunchEnvironment and executable resolution. */
 /** Making the seat's rig link: made, or exists (something is already at the name, then checked by readlink). Any other failure is
@@ -135,6 +136,7 @@ export function launchExecutable(
  * is reasserted for Codex only; an unset selection retains the pane's defaults.
  */
 export class SeatLaunchEnvironment {
+  private readonly monotonicClock: MonotonicClock;
   private readonly tmux: SeatTerminal;
   private readonly sessionEnv: Readonly<Record<string, string | undefined>>;
   private readonly daemonCwd: string;
@@ -143,13 +145,15 @@ export class SeatLaunchEnvironment {
   private readonly codexHome: string | undefined;
   /** How long to wait for a fresh pane's foreground process to be known (see foreground()). */
   private readonly foregroundWait: { timeoutMs: number; pollMs: number };
-  constructor(tmux: SeatTerminal,
+  constructor(monotonicClock: MonotonicClock,
+    tmux: SeatTerminal,
     sessionEnv: Readonly<Record<string, string | undefined>>,
     daemonCwd: string,
     files: SeatLaunchEnvironmentFiles,
     cliPath?: string,
     codexHome?: string,
     foregroundWait: { timeoutMs: number; pollMs: number } = { timeoutMs: 3000, pollMs: 100 }) {
+    this.monotonicClock = monotonicClock;
     this.tmux = tmux;
     this.sessionEnv = sessionEnv;
     this.daemonCwd = daemonCwd;
@@ -164,12 +168,12 @@ export class SeatLaunchEnvironment {
    *  a known name is returned at once, whatever it is, so the gate below judges it unchanged. Each read is bounded by the time left: a
    *  read that does not answer (tmux exec has no timeout; an hc read waits up to ~20 s: a hello, then the request, 10 s each) is abandoned at the deadline and reads as no name. */
   private async foreground(session: string): Promise<string> {
-    const deadline = Date.now() + this.foregroundWait.timeoutMs;
+    const deadline = this.monotonicClock.nowMs() + this.foregroundWait.timeoutMs;
     for (;;) {
-      const read = await this.boundedPaneCommand(session, deadline - Date.now());
+      const read = await this.boundedPaneCommand(session, deadline - this.monotonicClock.nowMs());
       const name = path.basename(read ?? "").replace(/^-/, "");
-      if (name !== "" || Date.now() >= deadline) return name;
-      await new Promise(resolve => setTimeout(resolve, Math.min(this.foregroundWait.pollMs, Math.max(0, deadline - Date.now()))));
+      if (name !== "" || this.monotonicClock.nowMs() >= deadline) return name;
+      await new Promise(resolve => setTimeout(resolve, Math.min(this.foregroundWait.pollMs, Math.max(0, deadline - this.monotonicClock.nowMs()))));
     }
   }
 

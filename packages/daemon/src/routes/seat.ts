@@ -7,6 +7,7 @@ import { requestPendingRenewal, resolveSeatRenewals } from "../domain/seat-pendi
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeCodexSeatHomeFs } from "../adapters/node-codex-seat-home-fs.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
+import { nodeMonotonicClock } from "../adapters/node-monotonic-clock.js";
 import { getSeatCwdFault } from "../domain/cwd-resolution.js";
 import { codexSocketRestartCauseIo } from "../adapters/codex-seat-socket-files.js";
 import { readNodeTranscriptTail } from "../adapters/node-seat-effort-reader.js";
@@ -233,6 +234,7 @@ export function seatHandoverService(c: { get(key: keyof import("hono").ContextVa
   const podInstantiator = (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? undefined;
   const seatLifecycleStore = c.get("seatLifecycleStore") as import("../domain/seat-lifecycle-ports.js").SeatLifecycleStore | undefined;
   return composeSeatHandoverService(c.get("composedRigRepo") as ComposedRigRepository, {
+    monotonicClock: nodeMonotonicClock,
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
@@ -458,7 +460,10 @@ export function seatLifecycleService(
   const resolveSpecHostSelector = podInstantiator?.resolveSpecHostSelector;
   const specHostSelector = specHostSelectorOverride
     ?? (resolveSpecHostSelector ? () => resolveSpecHostSelector.call(podInstantiator) : undefined);
+  const daemonStartedAt = c.get("daemonStartedAt");
+  if (!(daemonStartedAt instanceof Date)) throw new Error("SeatLifecycleService: daemonStartedAt is required");
   return new SeatLifecycleService({
+    inPlaceRestartDaemonStartedAt: daemonStartedAt,
     startupStore: c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts,
     inventory: seatInventoryOf(c),
     host: c.get("hostEnvironment") as HostEnvironment,

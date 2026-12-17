@@ -220,6 +220,7 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
     const accepted: { id: string; seat: string; sender: string; body: string }[] = [];
     const wiring = wirePostRestartPrompt({
       lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
+      timing: { now: () => new Date() },
       send: () => Promise.reject(new Error("a seat the pump serves is never sent to by this notifier")),
       handOff: () => ({ takes: () => true, accept: (input) => { accepted.push({ id: input.id, seat: input.seat, sender: input.sender, body: input.body }); return { kind: "accepted", id: input.id }; } }),
       occupantGenerationOf: () => null,
@@ -257,6 +258,7 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
     const accepted: string[] = [];
     const wiring = wirePostRestartPrompt({
       lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
+      timing: { now: () => new Date() },
       send: () => Promise.reject(new Error("not sent")),
       handOff: () => ({ takes: () => false, accept: (input) => { accepted.push(input.id); return { kind: "accepted", id: input.id }; } }),
     });

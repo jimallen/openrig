@@ -697,7 +697,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     snapshot = captured.snapshot;
     captureWarnings = captured.warnings;
     snapshotSelection = {
-      ...summarizeSnapshot(snapshot),
+      ...summarizeSnapshot(snapshot, Date.now()),
       mode: "automatic",
       rationale: "automatic rehydrate captured current eligible state because no current-occupant snapshot was usable",
       newerUsableAlternative: null,

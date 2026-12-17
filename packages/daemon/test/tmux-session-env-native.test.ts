@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +37,7 @@ describe.skipIf(!findHc())("hc seat launch environment, read back by exact name"
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "hc-env-"));
     const cli = path.join(home, "rig-fixture");
     fs.writeFileSync(cli, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    const launch = new SeatLaunchEnvironment(adapter, { OPENRIG_HOME: home }, home, nodeSeatLaunchEnvironmentFiles, cli);
+    const launch = new SeatLaunchEnvironment(nodeMonotonicClock, adapter, { OPENRIG_HOME: home }, home, nodeSeatLaunchEnvironmentFiles, cli);
     const warning = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       // The ordinary launch caller must retain its previous command when its target has gone, without reasserting a neighbor's identity.

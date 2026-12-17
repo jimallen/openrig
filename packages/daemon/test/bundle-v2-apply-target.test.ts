@@ -178,7 +178,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(noExec)),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db) }),
+      installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } }),
       packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),

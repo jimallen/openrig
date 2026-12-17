@@ -65,7 +65,7 @@ export interface PostRestartDeps {
   handOff?: (() => Pick<MessageHandOff, "takes" | "accept"> | null) | undefined;
   /** The seat's occupant now, or null when unknown. */
   occupantGenerationOf?: ((sessionName: string) => string | null) | undefined;
-  now?: () => Date;
+  now: () => Date;
   sleep?: (ms: number) => Promise<void>;
   /** Before the first attempt: the resumed process settles and registers its hooks (default 20 s). */
   firstDelayMs?: number;
@@ -113,7 +113,7 @@ export class PostRestartNotifier {
 
   constructor(deps: PostRestartDeps) {
     this.deps = deps;
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.firstDelayMs = deps.firstDelayMs ?? 20_000;
     this.retryEveryMs = deps.retryEveryMs ?? 60_000;

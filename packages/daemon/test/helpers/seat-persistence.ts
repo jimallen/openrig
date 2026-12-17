@@ -17,11 +17,12 @@ export function seatPersistence(db: Database.Database, rig = composeRigRepositor
 }
 
 /** Bind a test service's own collaborators into the checked store. */
-export type TestLifecycleDeps = Omit<SeatLifecycleDeps, "store"> & LifecycleCollaborators & {
+export type TestLifecycleDeps = Omit<SeatLifecycleDeps, "store" | "inPlaceRestartDaemonStartedAt"> & LifecycleCollaborators & {
+  inPlaceRestartDaemonStartedAt?: Date;
   seatLifecycleStoreFor: (deps: LifecycleCollaborators) => SeatLifecycleStore;
 };
-export function testLifecycleDeps<T extends TestLifecycleDeps>(deps: T): T & { store: SeatLifecycleStore } {
-  return { readTranscriptTail: readNodeTranscriptTail, cwdFs: nodeCwdFs, ...deps, store: deps.seatLifecycleStoreFor(deps) };
+export function testLifecycleDeps<T extends TestLifecycleDeps>(deps: T): T & { store: SeatLifecycleStore; inPlaceRestartDaemonStartedAt: Date } {
+  return { readTranscriptTail: readNodeTranscriptTail, cwdFs: nodeCwdFs, ...deps, store: deps.seatLifecycleStoreFor(deps), inPlaceRestartDaemonStartedAt: deps.inPlaceRestartDaemonStartedAt ?? new Date(Date.now() - process.uptime() * 1000) };
 }
 
 /** For refusal fixtures with no store: every persistence operation refuses loudly. */

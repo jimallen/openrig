@@ -5,6 +5,7 @@ import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
 import type { RigId } from "./rig-id.js";
 import { instantOf } from "./time-values.js";
 import { decideServicesProjectTeardown } from "./services-project-successor.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 export type ServiceBootResult =
   | { ok: true; receipt: EnvReceipt; health: "healthy" | "degraded" }
@@ -15,6 +16,7 @@ export type ServiceTeardownResult =
   | { ok: false; code: string; error: string };
 
 interface ServiceOrchestratorDeps {
+  monotonicClock: MonotonicClock;
   rigRepo: RigRepository;
   composeAdapter: ComposeServicesPort;
 }
@@ -24,10 +26,12 @@ interface ServiceOrchestratorDeps {
  * Does NOT independently manage boot/teardown timing — callers decide when.
  */
 export class ServiceOrchestrator {
+  private readonly monotonicClock: MonotonicClock;
   private rigRepo: RigRepository;
   private composeAdapter: ComposeServicesPort;
 
   constructor(deps: ServiceOrchestratorDeps) {
+    this.monotonicClock = deps.monotonicClock;
     this.rigRepo = deps.rigRepo;
     this.composeAdapter = deps.composeAdapter;
   }
@@ -66,7 +70,7 @@ export class ServiceOrchestrator {
     if (waitTargets.length > 0) {
       const timeoutMs = opts?.waitTimeoutMs ?? 60_000;
       const pollMs = opts?.waitPollIntervalMs ?? 3_000;
-      const start = Date.now();
+      const start = this.monotonicClock.nowMs();
 
       for (;;) {
         // Get current compose status for condition:healthy targets
@@ -77,7 +81,7 @@ export class ServiceOrchestrator {
         });
 
         if (!statusResult.ok) {
-          const elapsed = Date.now() - start;
+          const elapsed = this.monotonicClock.nowMs() - start;
           if (elapsed + pollMs > timeoutMs) {
             return {
               ok: false,
@@ -104,7 +108,7 @@ export class ServiceOrchestrator {
           return { ok: true, receipt, health: "healthy" };
         }
 
-        const elapsed = Date.now() - start;
+        const elapsed = this.monotonicClock.nowMs() - start;
         if (elapsed + pollMs > timeoutMs) {
           // Timeout — persist partial receipt honestly
           const receipt = this.buildReceipt(record, statusResult.services, waitResults);

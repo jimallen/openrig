@@ -42,7 +42,7 @@ describe("ExternalInstallExecutor", () => {
   it("approved action executes commandPreview via exec", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve("installed ripgrep 14.1.0"));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     const tagged: TaggedAction[] = [
       { action: makeAction({ requirementName: "ripgrep" }), approved: true },
@@ -59,7 +59,7 @@ describe("ExternalInstallExecutor", () => {
   it("success journaled with stdout and positive durationMs", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve("ok"));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     const summary = await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "jq" }), approved: true },
@@ -71,11 +71,30 @@ describe("ExternalInstallExecutor", () => {
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("measures completed and failed actions with the injected monotonic clock", async () => {
+    seedBootstrapRun(db, "bs-clock");
+    const ticks = [10_000, 10_075, 20_000, 20_130];
+    const monotonicClock = { nowMs: () => { const tick = ticks.shift(); if (tick === undefined) throw new Error("clock exhausted"); return tick; } };
+    const exec: ExecFn = vi.fn()
+      .mockResolvedValueOnce("installed")
+      .mockRejectedValueOnce(new Error("install failed"));
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock });
+
+    const summary = await executor.execute("bs-clock", [
+      { action: makeAction({ requirementName: "first" }), approved: true },
+      { action: makeAction({ requirementName: "second" }), approved: true },
+    ]);
+
+    expect(summary.completed[0]?.durationMs).toBe(75);
+    expect(summary.failed[0]?.durationMs).toBe(130);
+    expect(ticks).toEqual([]);
+  });
+
   // T3: Failure journaled with errorMessage, status='failed'
   it("failure journaled with errorMessage", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.reject(new Error("brew: package not found")));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     const summary = await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "bad-pkg" }), approved: true },
@@ -89,7 +108,7 @@ describe("ExternalInstallExecutor", () => {
   it("manual_only action skipped even when approved", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve(""));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     const summary = await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "manual-thing", classification: "manual_only", commandPreview: null }), approved: true },
@@ -105,7 +124,7 @@ describe("ExternalInstallExecutor", () => {
     seedBootstrapRun(db, "bs-1");
     const callOrder: string[] = [];
     const exec: ExecFn = vi.fn((cmd: string) => { callOrder.push(cmd); return Promise.resolve("ok"); });
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "first", commandPreview: "brew install 'first'" }), approved: true },
@@ -124,7 +143,7 @@ describe("ExternalInstallExecutor", () => {
       if (callCount === 1) return Promise.reject(new Error("fail first"));
       return Promise.resolve("ok");
     });
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     const summary = await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "fail-pkg" }), approved: true },
@@ -141,7 +160,7 @@ describe("ExternalInstallExecutor", () => {
   it("bootstrap_actions row has correct field mapping", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve("installed ok"));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "ripgrep", kind: "cli_tool", provider: "homebrew", commandPreview: "brew install 'ripgrep'" }), approved: true },
@@ -167,7 +186,7 @@ describe("ExternalInstallExecutor", () => {
   it("all tests use mock ExecFn — exec is vi.fn", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve("ok"));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "test-tool" }), approved: true },
@@ -181,7 +200,7 @@ describe("ExternalInstallExecutor", () => {
   it("action with null commandPreview is skipped", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve(""));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     const summary = await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "no-cmd", commandPreview: null }), approved: true },
@@ -195,7 +214,7 @@ describe("ExternalInstallExecutor", () => {
   it("unapproved action journaled as skipped, approved action still executes", async () => {
     seedBootstrapRun(db, "bs-1");
     const exec: ExecFn = vi.fn(() => Promise.resolve("ok"));
-    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
+    const executor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
 
     await executor.execute("bs-1", [
       { action: makeAction({ requirementName: "unapproved-pkg" }), approved: false },

@@ -19,7 +19,7 @@ describe("services teardown keeps a project a live successor generation still us
   function world() {
     const rigRepo = composeRigRepository(db).repository;
     const commands: string[] = [];
-    const orchestrator = new ServiceOrchestrator({
+    const orchestrator = new ServiceOrchestrator({ monotonicClock: { nowMs: () => Date.now() },
       rigRepo,
       composeAdapter: new ComposeServicesAdapter((command) => { commands.push(command); return Promise.resolve(""); }),
     });

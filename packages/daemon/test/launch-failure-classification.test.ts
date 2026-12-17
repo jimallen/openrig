@@ -160,7 +160,7 @@ async function runStartupScenario(opts: {
       };
     }
 
-    const orch = composeStartupOrchestrator(composedRigRepo, {
+    const orch = composeStartupOrchestrator(composedRigRepo, { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatHistory: testSeatHistory(db),

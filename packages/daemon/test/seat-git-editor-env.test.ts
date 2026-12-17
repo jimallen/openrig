@@ -246,7 +246,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
         launchHarness: () => Promise.resolve({ ok: true, resumeToken: "tok-1" }),
         checkReady: () => Promise.resolve({ ready: true }),
       });
-      const launcher = new SuccessorSessionLauncher(tmux, discoveryRepo, {
+      const launcher = new SuccessorSessionLauncher(tmux, discoveryRepo, { monotonicClock: { nowMs: () => Date.now() },
         host: { ...launchHostOf(tmux), environment: () => opts?.hostEnv ?? {} },
         sessionEnv: opts?.sessionEnv ?? {},
         runtimeSessionEnv: opts?.runtimeSessionEnv ?? {},

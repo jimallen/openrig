@@ -85,7 +85,7 @@ export interface SnapshotRepository {
   pruneSnapshotsByKind(rigId: RigId, kind: string, keepCount: number): number;
 }
 
-export function summarizeSnapshot(snapshot: Snapshot, nowMs: number = Date.now()): RestoreSnapshotSummary {
+export function summarizeSnapshot(snapshot: Snapshot, nowMs: number): RestoreSnapshotSummary {
   return {
     snapshotId: snapshot.id,
     kind: snapshot.kind,

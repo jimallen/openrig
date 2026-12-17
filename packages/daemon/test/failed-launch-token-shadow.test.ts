@@ -114,7 +114,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     const resolved = resolveActiveSnapshotSession(snapshot.data, node.id);
     expect(resolved).toMatchObject({ kind: "resolved", session: { id: failed.id, resumeType: "codex_id", resumeToken: CODEX_ID } });
     const current = must(rigRepo.getRig(rig.id));
-    expect(must(buildRestorePlanPreview(current, snapshot, previewSessionRows(new SqliteSessionRecords(db), current, snapshot)).nodes[0]).intendedAction).toBe("resume-original");
+    expect(must(buildRestorePlanPreview(current, snapshot, previewSessionRows(new SqliteSessionRecords(db), current, snapshot), undefined, Date.now()).nodes[0]).intendedAction).toBe("resume-original");
     expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 

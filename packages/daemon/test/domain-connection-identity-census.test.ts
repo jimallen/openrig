@@ -1627,13 +1627,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const unknownInstallRepo = stubOf<InstallRepository>({});
       const unknownBootstrapRepo = new BootstrapRepository(stubOf<BootstrapRecords>({}));
       const unknownRuntimeVerifier = new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: stubOf<RuntimeVerifications>({}) });
-      const unknownInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: stubOf<ExternalInstallJournal>({}) });
+      const unknownInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: stubOf<ExternalInstallJournal>({}), monotonicClock: { nowMs: () => 0 } });
 
       const validPackageRepo = new SqlitePackageRepository(db);
       const validInstallRepo = new SqliteInstallRepository(db);
       const validBootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
       const validRuntimeVerifier = new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) });
-      const validInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: sqliteExternalInstallJournal(db) });
+      const validInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
       const validPackageInstallService = composePackageInstallService(stubOf<Parameters<typeof composePackageInstallService>[0]>({
         packageRepo: validPackageRepo,
         installRepo: validInstallRepo,

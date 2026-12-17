@@ -128,7 +128,7 @@ export interface SeatLifecycleDeps {
   /** The host, for the home the in-place restart's default thread-id read falls back to. */
   host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
-  inPlaceRestartDaemonStartedAt?: Date;
+  inPlaceRestartDaemonStartedAt: Date;
   /** OF-32: re-reads a fresh seat's startup policy from its rig's recorded spec source (PodRigInstantiator). */
   seatStartupSource?: SeatStartupSpecReader | undefined;
   /** Where a session's native transcript is (the context-usage store); without it native effort is NOT VERIFIED. */
@@ -497,7 +497,7 @@ export class SeatLifecycleService {
   private readonly inPlaceRestartIo: Partial<InPlaceRestartIo> | undefined;
   private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   private readonly inPlaceRestartTiming: Partial<PaneCutoverTiming> | undefined;
-  private readonly inPlaceRestartDaemonStartedAt: Date | undefined;
+  private readonly inPlaceRestartDaemonStartedAt: Date;
   private readonly transcripts: SeatLifecycleDeps["transcripts"] | null;
   private readonly readTranscriptTail: TranscriptTailReader | null;
   private readonly seatStartupSource: SeatStartupSpecReader | null;

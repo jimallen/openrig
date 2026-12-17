@@ -222,7 +222,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, {
+    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -304,7 +304,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, {
+    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -386,7 +386,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 1, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, {
+    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -538,7 +538,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, {
+    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -777,7 +777,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       readRestartCause: vi.fn().mockReturnValue(null),
     };
 
-    const restartSvc = new CodexInPlaceRestart({
+    const restartSvc = new CodexInPlaceRestart({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
       host: fixedHostEnvironment(),
       baseIo: io,
       tmux,
@@ -888,7 +888,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       readRestartCause: vi.fn().mockReturnValue(null),
     };
 
-    const restartSvc = new CodexInPlaceRestart({
+    const restartSvc = new CodexInPlaceRestart({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
       host: fixedHostEnvironment(),
       baseIo: io,
       tmux,
@@ -1026,7 +1026,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
         readRestartCause: vi.fn().mockReturnValue(null),
       };
 
-      const restartSvc = new CodexInPlaceRestart({
+      const restartSvc = new CodexInPlaceRestart({ daemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
         host: fixedHostEnvironment(),
         baseIo: io,
         tmux,
@@ -1133,7 +1133,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       deliverStartup: vi.fn().mockResolvedValue({ delivered: 0, failed: [], warnings: [] }),
     });
 
-    const orchestrator = composeStartupOrchestrator(composedRig, {
+    const orchestrator = composeStartupOrchestrator(composedRig, { monotonicClock: { nowMs: () => Date.now() },
       db,
       launchObservations: new SqliteAppliedLaunchObservations(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
@@ -1350,7 +1350,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       sendResumeCommand: vi.fn().mockResolvedValue({ ok: true }),
     });
 
-    const svc = new SeatLifecycleService({
+    const svc = new SeatLifecycleService({ inPlaceRestartDaemonStartedAt: new Date(Date.now() - process.uptime() * 1000),
       startupStore: testSeatStartupPorts(db).startupStore,
       inventory: new SeatInventoryService({ facts: testSeatInventoryFacts(db), attachCommand: testAttachCommand }),
       host: fixedHostEnvironment(),
