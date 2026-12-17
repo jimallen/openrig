@@ -1,16 +1,7 @@
 import nodePath from "node:path";
 import { excludeNewGeneratedFiles, type GeneratedFileHygieneFiles } from "./generated-file-hygiene.js";
-
-const NO_DISK_HYGIENE_FILES: GeneratedFileHygieneFiles = {
-  exists: () => false,
-  realpathNative: (filePath) => filePath,
-  lstat: () => ({ isFile: () => false }),
-  stat: () => ({ isFile: () => false }),
-  mkdir: (): void => undefined,
-  readBytes: () => Buffer.alloc(0),
-  appendText: (): void => undefined,
-};
-import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 
 // Pre-release: projection markers that land in user-managed files
 // (CLAUDE.md / AGENTS.md) carry the canonical product name. New writes
@@ -59,10 +50,13 @@ export type MergeManagedBlockOptions = {
       repository: WorkspaceRepository;
       /** Filesystem port for generated-file Git exclusion hygiene (production adapters pass nodeGeneratedFileHygieneFiles). */
       hygieneFiles: GeneratedFileHygieneFiles;
+      /** Monotonic clock for generated-file Git exclusion hygiene deadline (production adapters pass nodeMonotonicClock). */
+      monotonicClock: MonotonicClock;
     }
   | {
       repository?: undefined;
       hygieneFiles?: undefined;
+      monotonicClock?: undefined;
     }
 );
 
@@ -80,13 +74,16 @@ export function mergeManagedBlock(
   if (!fs.exists(targetPath)) {
     fs.mkdirp?.(nodePath.dirname(targetPath));
     fs.writeFile(targetPath, block);
-    const warnings = excludeNewGeneratedFiles(
-      options?.repository ?? UNAVAILABLE_WORKSPACE_REPOSITORY,
-      nodePath.dirname(targetPath),
-      [targetPath],
-      options?.hygieneFiles ?? NO_DISK_HYGIENE_FILES,
-    );
-    options?.warnings?.push(...warnings);
+    if (options?.repository) {
+      const warnings = excludeNewGeneratedFiles(
+        options.repository,
+        nodePath.dirname(targetPath),
+        [targetPath],
+        options.hygieneFiles,
+        options.monotonicClock,
+      );
+      options.warnings?.push(...warnings);
+    }
     return;
   }
 

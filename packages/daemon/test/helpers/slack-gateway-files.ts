@@ -10,17 +10,19 @@ import { SqliteThreadSeatMappings } from "../../src/adapters/sqlite-thread-seat-
 import { sqliteDbForQueueRepo } from "../../src/adapters/sqlite-queue-ports.js";
 import { createNodeSlackSocketPort } from "../../src/adapters/node-slack-socket.js";
 import { nodeSlackSocketTime } from "../../src/adapters/node-slack-socket-time.js";
+import { nodeMonotonicClock } from "../../src/adapters/node-monotonic-clock.js";
 import type { WsLike } from "../../src/domain/gateway/slack/socket-inbound.js";
 
-type TestDeliveryOpts = Omit<SubsystemSlackDeliveryOpts, "readLocalImage"> & Partial<Pick<SubsystemSlackDeliveryOpts, "readLocalImage">>;
+type TestDeliveryOpts = Omit<SubsystemSlackDeliveryOpts, "readLocalImage" | "monotonicClock"> & Partial<Pick<SubsystemSlackDeliveryOpts, "readLocalImage" | "monotonicClock">>;
 const readLocalImage = (ref: string) => defaultReadLocalImage(ref, NO_PROTECTED_PATHS);
-export const subsystemSlackDeliver = (opts: TestDeliveryOpts) => deliverWith({ readLocalImage, ...opts });
-type TestWireOpts = Omit<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime" | "clock"> & Partial<Pick<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime" | "clock">> & { wsFactory?: (url: string) => WsLike };
+export const subsystemSlackDeliver = (opts: TestDeliveryOpts) => deliverWith({ readLocalImage, monotonicClock: nodeMonotonicClock, ...opts });
+type TestWireOpts = Omit<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime" | "clock" | "monotonicClock"> & Partial<Pick<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime" | "clock" | "monotonicClock">> & { wsFactory?: (url: string) => WsLike };
 export const buildSlackGatewayWire = (opts: TestWireOpts) => {
   const { wsFactory, socket, ...rest } = opts;
   const nodeSocket = createNodeSlackSocketPort();
   return wireWith({ clock: systemClock, slackFiles: nodeSlackConfigFiles, readLocalImage, inboundFiles: nodeSlackInboundFiles, threadSeatMappings: new SqliteThreadSeatMappings(sqliteDbForQueueRepo(opts.queueRepo)), ...rest,
     socketTime: rest.socketTime ?? nodeSlackSocketTime,
+    monotonicClock: rest.monotonicClock ?? nodeMonotonicClock,
     socket: socket ?? (wsFactory ? { ...nodeSocket, open: wsFactory } : nodeSocket) });
 };
 export { makeHumanReplyResolver } from "../../src/domain/gateway/slack/slack-subsystem.js";

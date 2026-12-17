@@ -26,13 +26,13 @@ import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { reviewRoutes } from "../src/routes/review.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { LOCAL_HOST_ID } from "../src/domain/hosts/fanout-contract.js";
 import type { PerHostStatusKind } from "../src/domain/hosts/fanout-contract.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedFleet, ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 // TYPE-LEVEL PIN (§0.4): PerHostStatusKind stays the CLOSED 4-value enum.
@@ -118,7 +118,7 @@ function makeApp(opts: {
     if (opts.registry) c.set("hostRegistryLoader", () => ({ ok: true, registry: must(opts.registry) }));
     await next();
   });
-  app.route("/api/review", reviewRoutes());
+  app.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
   return app;
 }
 

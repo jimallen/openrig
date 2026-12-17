@@ -27,6 +27,7 @@ import { StubRuntimeAdapter, type StubAdapterFsOps } from "../src/adapters/stub-
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { guardedReadOpsFrom } from "../src/adapters/node-guarded-read-ops.js";
 import {
   MANAGED_BLOCK_END,
@@ -544,6 +545,7 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
       guardedReadOpsFrom(fs),
       UNAVAILABLE_WORKSPACE_REPOSITORY,
       nodeGeneratedFileHygieneFiles,
+      nodeMonotonicClock,
     );
     expect(repair.gaps).toEqual([]);
     expect(repair.restored).toEqual([ACTIVE_SHARED_CULTURE_ID]);

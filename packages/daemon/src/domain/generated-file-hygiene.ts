@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 
 /** Filesystem port for generated-file Git exclusion hygiene. */
@@ -28,6 +29,7 @@ export function excludeNewGeneratedFiles(
   cwd: string,
   createdFiles: string[],
   hygieneFiles: GeneratedFileHygieneFiles,
+  monotonicClock: MonotonicClock,
 ): string[] {
   const warnings: string[] = [];
   const warn = (file: string, reason: string) => {
@@ -35,9 +37,9 @@ export function excludeNewGeneratedFiles(
     warnings.push(message);
     console.warn(`[openrig] ${message}`);
   };
-  const deadline = performance.now() + 5000;
+  const deadline = monotonicClock.nowMs() + 5000;
   const remaining = () => {
-    const ms = Math.floor(deadline - performance.now());
+    const ms = Math.floor(deadline - monotonicClock.nowMs());
     if (ms <= 0) throw new Error("Git hygiene deadline exceeded; exclusions left unapplied");
     return ms;
   };

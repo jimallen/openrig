@@ -29,6 +29,7 @@ import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-plann
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
@@ -792,6 +793,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
       hygieneFiles: nodeGeneratedFileHygieneFiles,
+      monotonicClock: nodeMonotonicClock,
     });
     return true;
   }

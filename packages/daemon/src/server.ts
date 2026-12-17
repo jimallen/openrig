@@ -1200,7 +1200,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Slice Story View v0 — slice indexer + per-tab payload routes.
   app.route("/api/slices", slicesRoutes());
   // Living Notes Packet 2 (OPR.0.4.4.20) — composed-review read contract.
-  app.route("/api/review", reviewRoutes(deps.reviewFiles));
+  app.route("/api/review", reviewRoutes(deps.reviewFiles, nodeMonotonicClock));
   // OPR.0.4.6.02 C3 — the canonical non-rig-scoped terminal composer + the
   // rig-scoped thin alias (composes view=rig:<rigId>, delegates to the same
   // TerminalService; arch R1 / guard b1).

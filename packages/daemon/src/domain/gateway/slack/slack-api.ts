@@ -12,6 +12,8 @@
 // reads exactly that header. Channel membership is likewise verified live
 // (conversations.info.is_member) before declaring inbound ready.
 
+import type { MonotonicClock } from "../../monotonic-clock.js";
+
 /** Slack's outbound capabilities. Fetch request/response parsing stays in the adapter. */
 export interface SlackTransport {
   webhook(url: string, payload: unknown, signal: AbortSignal): Promise<{ ok: boolean; status: number; errorBody: string }>;
@@ -257,6 +259,7 @@ export async function fetchRecentMessageTexts(
   channel: string,
   threadTs: string | undefined,
   transport: SlackTransport,
+  monotonicClock: MonotonicClock,
   limit = 100,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   reconcileMarker?: string,
@@ -269,7 +272,7 @@ export async function fetchRecentMessageTexts(
   function result(ok: true): { ok: true; texts: string[]; messages: { text: string; ts: string }[]; error: undefined };
   function result(ok: false, error: string): { ok: false; texts: string[]; messages: { text: string; ts: string }[]; error: string };
   function result(ok: boolean, error?: string) { return { ok, texts: messages.map((m) => m.text), messages, error }; }
-  const deadline = performance.now() + timeoutMs;
+  const deadline = monotonicClock.nowMs() + timeoutMs;
   const cursors: Set<string> = new Set();
   let cursor: string | undefined;
   let usablePages = 0;
@@ -280,7 +283,7 @@ export async function fetchRecentMessageTexts(
     ? result(false, reason)
     : { ...result(true), incomplete: reason.slice(0, 160) };
   for (let page = 0; page < 10; page++) {
-    const remainingMs = deadline - performance.now();
+    const remainingMs = deadline - monotonicClock.nowMs();
     if (remainingMs <= 0) return incomplete("reconcile pagination exceeded its total timeout");
     const body: Record<string, unknown> = { channel, limit, ...(threadTs ? { ts: threadTs } : {}), ...(cursor ? { cursor } : {}) };
     const response = await callWebApi(method, token, body, transport, remainingMs);

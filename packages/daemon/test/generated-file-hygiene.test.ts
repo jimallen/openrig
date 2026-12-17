@@ -10,12 +10,13 @@ import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 import { excludeNewGeneratedFiles as runExcludeNewGeneratedFiles } from "../src/domain/generated-file-hygiene.js";
 import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const excludeNewGeneratedFiles = (
   repository: Parameters<typeof runExcludeNewGeneratedFiles>[0],
   cwd: string,
   createdFiles: string[],
-) => runExcludeNewGeneratedFiles(repository, cwd, createdFiles, nodeGeneratedFileHygieneFiles);
+) => runExcludeNewGeneratedFiles(repository, cwd, createdFiles, nodeGeneratedFileHygieneFiles, nodeMonotonicClock);
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionEntry } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -270,7 +271,7 @@ describe("generated file Git hygiene", () => {
   it("keeps later sibling user guidance visible (review F1)", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     expect(fs.statSync(path.join(linked, ".git")).isFile()).toBe(true);
-    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
+    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles, monotonicClock: nodeMonotonicClock });
     write("AGENTS.md", "Later user file", linked);
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe("AGENTS.md\0");
@@ -280,7 +281,7 @@ describe("generated file Git hygiene", () => {
     git(repo, "config", "core.ignorecase", "true");
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     write("agents.md", "User lower-case", linked);
-    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
+    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles, monotonicClock: nodeMonotonicClock });
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe("agents.md\0");
   });
@@ -321,11 +322,11 @@ describe("generated file Git hygiene", () => {
     const tracked = write("AGENTS.md"); git(repo, "add", "AGENTS.md");
     git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked");
     fs.unlinkSync(tracked);
-    mergeManagedBlock(fsOps, tracked, "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
+    mergeManagedBlock(fsOps, tracked, "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles, monotonicClock: nodeMonotonicClock });
     expect(fs.readFileSync(excludePath(repo), "utf8")).not.toContain("/AGENTS.md");
     expect(git(repo, "diff", "--name-only")).toContain("AGENTS.md");
     const plain = path.join(root, "plain/AGENTS.md");
-    mergeManagedBlock(fsOps, plain, "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
+    mergeManagedBlock(fsOps, plain, "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles, monotonicClock: nodeMonotonicClock });
     expect(fs.readFileSync(plain, "utf8")).toContain("Managed");
     expect(fs.existsSync(path.join(root, "plain/.git"))).toBe(false);
   });

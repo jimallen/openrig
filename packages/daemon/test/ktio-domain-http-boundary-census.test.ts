@@ -33,6 +33,7 @@ import { missionsRoutes } from "../src/routes/missions.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { restoreCheckRoutes } from "../src/routes/restore-check.js";
 import { reviewRoutes } from "../src/routes/review.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 import { seatRoutes } from "../src/routes/seat.js";
@@ -105,7 +106,6 @@ import {
   violationKey,
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
@@ -732,7 +732,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
         c.set("snapshotRepo", sRc.snapshotRepo);
         c.set("eventBus", sRc.eventBus);
       }).request("/api/restore-check"), expectedUrBody("sessions", "rc-bad", ["metadata_json"])],
-      ["reviewRoutes", mountSub("/api/review", reviewRoutes(), (c) => {
+      ["reviewRoutes", mountSub("/api/review", reviewRoutes(undefined, nodeMonotonicClock), (c) => {
         c.set("reviewGatherer", sRev.reviewGatherer);
       }).request("/api/review/rig"), expectedUrBody("queue_items", "rev-bad", ["tags"])],
       ["slicesRoutes", mountSub("/api/slices", slicesRoutes(), (c) => {

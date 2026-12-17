@@ -12,6 +12,7 @@
 // read its auth store and fetch managed policy. The read and the launch are not atomic.
 
 import type { CodexAppServerConversation } from "./codex-app-server-conversation.js";
+import type { MonotonicClock } from "../../monotonic-clock.js";
 import { shellQuote } from "../../shell-quote.js";
 import type { AppliedLaunchObservation } from "../../permission-drift.js";
 
@@ -112,6 +113,8 @@ export async function codexNetworkDefaultArg(
 }
 
 export interface CodexNetworkReaderOptions {
+  /** Monotonic clock used to measure probe elapsed time (required; wired at startup.ts). */
+  monotonicClock: MonotonicClock;
   /** The PATH the seat's launch command runs with. */
   launchPath?: string | undefined;
   /** The HOME and CODEX_HOME the seat's session gets. */
@@ -127,12 +130,13 @@ export interface CodexNetworkReaderOptions {
 export const CODEX_NETWORK_READER_DEADLINE_MS = 4_000;
 
 /** The production reader: asynchronous, so the daemon keeps serving while Codex starts. */
-export function codexNetworkDefaultReader(conversation: CodexAppServerConversation, options: CodexNetworkReaderOptions = {}): CodexNetworkDefaultReader {
+export function codexNetworkDefaultReader(conversation: CodexAppServerConversation, options: CodexNetworkReaderOptions): CodexNetworkDefaultReader {
+  const { monotonicClock } = options;
   const deadlineMs = options.deadlineMs ?? CODEX_NETWORK_READER_DEADLINE_MS;
   const graceMs = options.graceMs ?? 500;
   const maxOutputBytes = options.maxOutputBytes ?? 4 * 1024 * 1024;
   return async (cwd) => {
-    const started = performance.now();
+    const started = monotonicClock.nowMs();
     const env = {
       ...(options.launchPath ? { PATH: options.launchPath } : {}),
       ...(options.home ? { HOME: options.home } : {}),
@@ -170,7 +174,7 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
         }
       },
     });
-    return { ...decision, elapsedMs: Math.round(performance.now() - started) };
+    return { ...decision, elapsedMs: Math.round(monotonicClock.nowMs() - started) };
   };
 }
 

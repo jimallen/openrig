@@ -12,6 +12,7 @@ import type Database from "better-sqlite3";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -1279,6 +1280,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
         guardedRead: nodeGuardedReadOps,
         hygieneFiles: nodeGeneratedFileHygieneFiles,
       },
+      monotonicClock: nodeMonotonicClock,
     });
 
     const fakeCodexAdapter = stubOf<RuntimeAdapter>({

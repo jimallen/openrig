@@ -9,6 +9,7 @@ import {
   type SlackTransport,
 } from "../src/domain/gateway/slack/slack-api.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { must } from "./helpers/must.js";
 
 // Fake Slack: routes by URL, returns real Response objects (headers + json).
@@ -130,7 +131,7 @@ describe("Slice-11 slack-api — channel membership + socket (item 5, inbound)",
         },
       },
     });
-    const r = await fetchRecentMessageTexts("xoxb-t", "C1", undefined, transport, 10);
+    const r = await fetchRecentMessageTexts("xoxb-t", "C1", undefined, transport, nodeMonotonicClock, 10);
     expect(r.ok).toBe(true);
     expect(r.texts).toEqual(["123", "false", "", "plain"]);
     expect(r.messages).toEqual([

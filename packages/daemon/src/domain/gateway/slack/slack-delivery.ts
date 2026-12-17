@@ -23,6 +23,7 @@ import type { SeenStore } from "./state-store.js";
 import type { OutboundDecision } from "../protocol.js";
 import type { SubsystemDeliverFn, SubsystemDeliveryOutcome } from "../gateway-subsystem.js";
 import type { OutboundPostPayload } from "./outbound-driver.js";
+import type { MonotonicClock } from "../../monotonic-clock.js";
 
 export interface SubsystemSlackDeliveryOpts {
   botToken: string;
@@ -41,6 +42,8 @@ export interface SubsystemSlackDeliveryOpts {
   sourceLabel: string; // host/box/rig — from config, never hardcoded (item 7)
   /** HTTP to Slack (o9o.183: required; the domain holds no default; production wires src/adapters/slack-http-transport.ts). */
   transport: SlackTransport;
+  /** Monotonic clock for reconcile pagination deadlines (required; wired via opts.socketTime.monotonicClock). */
+  monotonicClock: MonotonicClock;
   /** The owning gateway run's stop signal. When the wire stops (restart, disable,
    *  shutdown) a rate-limit wait inside postChatMessage rejects instead of sleeping
    *  on: a stale retry must never post after a replay already owns the decision. */
@@ -248,7 +251,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
     // identity, same bytes, both sides.
     const marker = reconcileToken(decision.decisionId);
     if (attempted.has(decision.decisionId)) {
-      const scan = await fetchRecentMessageTexts(opts.botToken, channel, threadTs, opts.transport, undefined, undefined, marker);
+      const scan = await fetchRecentMessageTexts(opts.botToken, channel, threadTs, opts.transport, opts.monotonicClock, undefined, undefined, marker);
       if (!scan.ok) {
         log(`reconcile scan failed for ${decision.decisionId} (${scan.error}) — retained, no blind repost`);
         return { ok: false, class: "reconcile-unreadable", detail: scan.error };
@@ -473,7 +476,7 @@ async function firstMessageMayHaveLanded(
   // a supplemental part uses (recorded, else this ask's channel, else the default), and that
   // channel's thread. With no map this is the default channel, as before.
   const channel = firstAttemptChannel(opts, attempted, firstId) ?? opts.resolveChannel?.(q) ?? opts.channel;
-  const scan = await fetchRecentMessageTexts(opts.botToken, channel, opts.resolveThreadTs?.(q, channel), opts.transport, undefined, undefined, marker);
+  const scan = await fetchRecentMessageTexts(opts.botToken, channel, opts.resolveThreadTs?.(q, channel), opts.transport, opts.monotonicClock, undefined, undefined, marker);
   if (!scan.ok) return { unreadable: scan.error };
   if (scan.messages.some((m) => m.text.includes(marker))) return "found";
   return scan.incomplete ? "maybe" : "absent";

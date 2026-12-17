@@ -30,6 +30,7 @@ import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import {
   stubPreseedPath,
   stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState, STUB_RUNNER_EXIT_MARKER,
@@ -409,6 +410,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
       hygieneFiles: nodeGeneratedFileHygieneFiles,
+      monotonicClock: nodeMonotonicClock,
     });
     return true;
   }

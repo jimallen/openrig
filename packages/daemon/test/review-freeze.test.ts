@@ -27,6 +27,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { reviewRoutes } from "../src/routes/review.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { makeFixtureWorkspace, writeFixtureSlice, writeFullGateSet, type FixtureWorkspace } from "./review-fixtures.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -34,7 +35,6 @@ import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-cred
 import { nodeId } from "../src/domain/node-id.js";
 import { must } from "./helpers/must.js";
 import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
@@ -91,7 +91,7 @@ describe("POST /api/review/freeze", () => {
       }
       await next();
     });
-    app.route("/api/review", reviewRoutes(nodeReviewFiles));
+    app.route("/api/review", reviewRoutes(nodeReviewFiles, nodeMonotonicClock));
   });
 
   afterEach(() => {
@@ -352,7 +352,7 @@ describe("POST /api/review/freeze", () => {
       c.set("protectedPaths", NO_PROTECTED_PATHS);
       await next();
     });
-    narrowApp.route("/api/review", reviewRoutes(nodeReviewFiles));
+    narrowApp.route("/api/review", reviewRoutes(nodeReviewFiles, nodeMonotonicClock));
     approvedSlice("35-outside");
     const res = await narrowApp.request("/api/review/freeze", {
       method: "POST",
@@ -377,7 +377,7 @@ describe("POST /api/review/freeze", () => {
       c.set("filesAllowlist", allowlist);
       await next();
     });
-    routeApp.route("/api/review", reviewRoutes({ ...nodeReviewFiles, realPath: () => { throw new Error("refused by route port"); } }));
+    routeApp.route("/api/review", reviewRoutes({ ...nodeReviewFiles, realPath: () => { throw new Error("refused by route port"); } }, nodeMonotonicClock));
     const res = await routeApp.request("/api/review/freeze", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ scope: "slice", name: "route-port", actor: "approver@host" }),
@@ -392,7 +392,7 @@ describe("POST /api/review/freeze", () => {
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl"), clock: systemClock });
     const routeApp = new Hono();
     routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); c.set("fileWriteService", writeService); await next(); });
-    routeApp.route("/api/review", reviewRoutes());
+    routeApp.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
     const res = await routeApp.request("/api/review/freeze", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ scope: "slice", name: "any", actor: "approver@host" }),
@@ -510,7 +510,7 @@ describe("POST /api/review/freeze", () => {
       c.set("filesAllowlist", sliceOnlyAllowlist);
       await next();
     });
-    sliceOnlyApp.route("/api/review", reviewRoutes(nodeReviewFiles));
+    sliceOnlyApp.route("/api/review", reviewRoutes(nodeReviewFiles, nodeMonotonicClock));
     const outRes = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(
       await sliceOnlyApp.request("/api/review/freeze", {
         method: "POST",
@@ -548,7 +548,7 @@ describe("POST /api/review/freeze", () => {
         if (p.endsWith("MISSION_BRIEF.md")) throw new Error("mtime boom");
         return nodeReviewFiles.modifiedAt(p);
       },
-    }));
+    }, nodeMonotonicClock));
     const failRes = await jsonOf<{ ok: boolean; alreadyFrozen: boolean; briefWrite: string | null }>(
       await failingApp.request("/api/review/freeze", {
         method: "POST",

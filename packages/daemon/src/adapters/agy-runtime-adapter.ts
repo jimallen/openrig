@@ -29,6 +29,7 @@ import type { RigSkillSourcesResolution } from "../domain/rig-skill-sources.js";
 import type { AgyExplicitSkillSourceResolver } from "./agy-skill-source-lookup.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
@@ -815,6 +816,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       replaceBlockIds,
       repository: this.workspaceRepository,
       hygieneFiles: nodeGeneratedFileHygieneFiles,
+      monotonicClock: nodeMonotonicClock,
     });
     return true;
   }

@@ -1,6 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-1kzs3 (43k2 G19): slice, rig, and seat reference resolution.
 // Pins F503 (slice ambiguity in /api/review/agents & ReviewGatherer/SliceIndexer),
 // F509 (down route rigAdviceHandle uniqueness),
@@ -35,6 +34,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { reviewRoutes } from "../src/routes/review.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
@@ -95,7 +95,7 @@ describe("workspaces-1kzs3 F503: slice ambiguity in SliceIndexer, ReviewGatherer
       setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
-    app.route("/api/review", reviewRoutes());
+    app.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
     return { db, indexer, gatherer, queueRepo, app };
   }
 

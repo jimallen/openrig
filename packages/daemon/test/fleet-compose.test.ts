@@ -20,6 +20,7 @@ import type { PerHostStatus } from "../src/domain/hosts/fanout-contract.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
@@ -317,6 +318,7 @@ function fanoutDeps(overrides: Partial<FleetComposeDeps> & { fetchImpl?: typeof 
       fetchImpl: (url, init) => (out.fetchImpl ?? fetch)(url, init),
       protection: fakeCredentialProtection,
     }),
+    monotonicClock: nodeMonotonicClock,
     ...rest,
   };
   return out;
@@ -432,6 +434,7 @@ describe("composeFleet — one elapsed budget, including local work and worker w
     const aborts: number[] = [];
     const deps = fanoutDeps({
       timeoutMs: 100,
+      monotonicClock: { nowMs: () => performance.now() },
       loadRegistry: () => ({ ok: true, registry: registry(count) }),
       composeLocalRig: () => {
         vi.advanceTimersByTime(localMs);

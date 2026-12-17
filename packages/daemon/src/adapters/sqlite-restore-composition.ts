@@ -17,7 +17,7 @@ import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 
-type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext" | "restoreFiles";
+type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext" | "restoreFiles" | "monotonicClock";
 export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts | "rigRepo" | "nodeLauncher"> {
   clock: import("../domain/time-values.js").Clock;
   db: Database.Database;
@@ -91,6 +91,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
       guardedRead: guardedReadOpsFrom(nodeFs),
       hygieneFiles: nodeGeneratedFileHygieneFiles,
     },
+    monotonicClock: nodeMonotonicClock,
   });
   return Object.freeze({ orchestrator, sharesConnectionWith: (handle: unknown) => handle === db });
 }

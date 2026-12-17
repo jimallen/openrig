@@ -12,6 +12,7 @@
 // the relay's history IS the subsystem's history — enabling the subsystem replays nothing the
 // relay already delivered (the enable-time backlog rule survives the cutover by construction).
 
+import type { MonotonicClock } from "../../monotonic-clock.js";
 import type { CredentialFileReader } from "../../credential-file.js";
 import { setOff } from "../../active-occupant.js";
 import { ChannelRecovery } from "./channel-recovery.js";
@@ -81,6 +82,8 @@ export interface SlackWireOpts {
   socketTime: SocketInboundTimePort;
   /** The wall clock of the Slack state stores and the thread-seat map (workspaces-43k2.76 C8: supplied by the composition root). */
   clock: Clock;
+  /** Monotonic clock for Slack API request latency timing (workspaces-43k2.76.16 C13: supplied by the composition root). */
+  monotonicClock: MonotonicClock;
   /** Injectable seams (tests): sweep cadence, registry surface. */
   outboundIntervalMs?: number;
   inboundRetryIntervalMs?: number;
@@ -428,6 +431,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         pinChannel: Boolean(cfg.channelMap?.length),
         sourceLabel: cfg.sourceLabel,
         transport: opts.transport,
+        monotonicClock: opts.monotonicClock,
         readLocalImage: opts.readLocalImage,
         stopSignal: runCtl.signal,
         delivered,

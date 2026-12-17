@@ -51,6 +51,7 @@ import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { CODEX_CONFIG_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import { excludeNewGeneratedFiles } from "../domain/generated-file-hygiene.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { codexQueueStateRoot, codexTeamWorkspaceRoots, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
 import { shellQuote } from "./shell-quote.js";
 import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/provider/codex/codex-mcp-servers.js";
@@ -1089,7 +1090,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         this.preserveMode(entry.absolutePath, destFile);
       }
     } finally {
-      if (entry.category === "plugin") warnings.push(...excludeNewGeneratedFiles(this.workspaceRepository, cwd, createdFiles, nodeGeneratedFileHygieneFiles));
+      if (entry.category === "plugin") warnings.push(...excludeNewGeneratedFiles(this.workspaceRepository, cwd, createdFiles, nodeGeneratedFileHygieneFiles, nodeMonotonicClock));
     }
     return true;
   }
@@ -1192,6 +1193,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
       hygieneFiles: nodeGeneratedFileHygieneFiles,
+      monotonicClock: nodeMonotonicClock,
     });
     return true;
   }

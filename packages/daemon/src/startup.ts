@@ -1069,7 +1069,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     mcpConfigRoot: claudeMcpConfigRoot,
     lspWrapperRoot: claudeLspWrapperRoot });
   // #275: one reader for both Codex launch adapters, with the PATH, HOME and CODEX_HOME a seat session gets.
-  const readCodexNetworkDefault = codexNetworkDefaultReader(codexAppServer, { launchPath: process.env["PATH"], home: daemonHome, codexHome });
+  const readCodexNetworkDefault = codexNetworkDefaultReader(codexAppServer, { monotonicClock: nodeMonotonicClock, launchPath: process.env["PATH"], home: daemonHome, codexHome });
   // Per-seat Codex MCP servers: the server NAMES the other Codex config layers define for a launch (the shared
   // config every seat home links to, the seat's selected profile copy, project .codex layers), which a
   // `-c mcp_servers.<name>` override would merge with. Read only for a seat with a switched-on server.
@@ -3979,6 +3979,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       transport: slackHttpTransport,
       socket: slackSocketPort,
       socketTime: nodeSlackSocketTime,
+      monotonicClock: nodeMonotonicClock,
       resolveHumanReply: makeHumanReplyResolver(queueRepoInstance, deps.missionControlWriteContract),
       log: (m) => { console.log(`[gateway] ${m}`); },
     }),

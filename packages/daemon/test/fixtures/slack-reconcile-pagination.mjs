@@ -14,6 +14,7 @@ const { systemClock } = await load("adapters/system-clock");
 const { fetchRecentMessageTexts } = await load("domain/gateway/slack/slack-api");
 const { slackTransportFromFetch } = await load("adapters/slack-http-transport");
 const { reconcileToken } = await load("domain/gateway/slack/message");
+const { nodeMonotonicClock } = await load("adapters/node-monotonic-clock");
 const scenarios = group === "recovery" ? ["root", "thread", "found-first", "absent", "deep-absent-root", "deep-absent-thread", "receipt-retry", "pending-receipt"] : ["api-error", "initial-api-error", "cursor-loop", "missing-cursor", "page-bound", "deadline"];
 // The scan's total budget must be shorter than two responses together and longer than one response plus the
 // host's scheduling noise. 160/250 ms left 90 ms of slack, which a loaded host used up before the first page
@@ -73,7 +74,7 @@ for (const scenario of scenarios) {
     const delivered = new SeenStore(join(home, scenario, "delivered.jsonl"), nodeStateFs, systemClock);
     const seen = new SeenStore(join(home, scenario, "seen.jsonl"), nodeStateFs, systemClock);
     const transport = slackTransportFromFetch((url, init) => fetch(`http://127.0.0.1:${server.address().port}${new URL(url).pathname}${new URL(url).search}`, init));
-    const opts = { botToken: "synthetic-bot-token", channel: "C-FIXTURE", sourceLabel: "fixture", transport, attempted, delivered, outboundSeen: seen,
+    const opts = { botToken: "synthetic-bot-token", channel: "C-FIXTURE", sourceLabel: "fixture", transport, monotonicClock: nodeMonotonicClock, attempted, delivered, outboundSeen: seen,
       log: (message) => logs.push(message), onPosted: (_payload, ts, threadTs) => {
         assert.equal(delivered.load().has(decision.decisionId), false, "receipt precedes delivered");
         assert.equal(seen.load().has(decision.payload.qitemId), false, "receipt precedes seen");
@@ -87,7 +88,7 @@ for (const scenario of scenarios) {
     if (scenario === "deadline") {
       // Two real delayed responses would each fit the budget independently, but not
       // the scan's single total budget (2 x 1200 ms > 2000 > 1200 ms). Probe the actual production helper.
-      const scan = await fetchRecentMessageTexts(opts.botToken, opts.channel, undefined, transport, 100, PROBE_BUDGET_MS, reconcileToken(decision.decisionId));
+      const scan = await fetchRecentMessageTexts(opts.botToken, opts.channel, undefined, transport, nodeMonotonicClock, 100, PROBE_BUDGET_MS, reconcileToken(decision.decisionId));
       assert.ok(scan.incomplete?.includes("timeout"));
       assert.equal(scan.messages.some((message) => message.text.includes(reconcileToken(decision.decisionId))), false);
       assert.equal(queried.length, 2);

@@ -22,6 +22,7 @@ import type { AgentsScope } from "../domain/review/types.js";
 import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral } from "./require-sender-identity.js";
 import { briefWriteMessage, freezeSlice } from "../domain/review/freeze.js";
 import { composeFleet } from "../domain/review/fleet-compose.js";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
@@ -39,7 +40,7 @@ function parseScope(raw: string | undefined): AgentsScope | null {
   return null;
 }
 
-export function reviewRoutes(files?: ReviewFiles): Hono {
+export function reviewRoutes(files: ReviewFiles | undefined, monotonicClock: MonotonicClock): Hono {
   const app = createRouteApp();
 
   app.get("/agents", (c) => {
@@ -96,6 +97,7 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
       loadRegistry: registryLoader,
       registryExists: registryProbe,
       remoteDaemons: nodeRemoteDaemonClient(),
+      monotonicClock,
       // View time enters at the edge; the union never derives host time state.
       nowIso: new Date().toISOString(),
     });

@@ -41,6 +41,7 @@ import { LOCAL_HOST_ID } from "../hosts/ports.js";
 import type { HostRegistryLoadResult } from "../hosts/ports.js";
 import { resolveHost } from "../hosts/ports.js";
 import type { RemoteDaemonClient } from "../hosts/ports.js";
+import type { MonotonicClock } from "../monotonic-clock.js";
 
 /** The ordinary TUI/CLI caller gives GET five seconds. Reserve one second
  *  (20%) for union/serialization, transport and scheduling after fan-out;
@@ -231,6 +232,8 @@ export interface FleetComposeDeps {
   nowIso: string;
   /** workspaces-o9o.161: the remote daemons, through the domain's port (the HTTP adapter carries fetch). */
   remoteDaemons: RemoteDaemonClient;
+  /** Monotonic clock for the total fleet read budget deadline (required; wired at routes/review.ts from server.ts). */
+  monotonicClock: MonotonicClock;
   /** Test override for the TOTAL elapsed budget; never per-host/per-wave. */
   timeoutMs?: number;
   concurrency?: number;
@@ -269,7 +272,7 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
       input: null,
     };
   }
-  const remainingMs = Math.floor(deadline - performance.now());
+  const remainingMs = Math.floor(deadline - deps.monotonicClock.nowMs());
   if (remainingMs <= 0) {
     return {
       status: { hostId, status: "unreachable", error: "fleet read budget exhausted; remote request not attempted" },
@@ -325,7 +328,7 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
 export async function composeFleet(deps: FleetComposeDeps): Promise<ComposedFleet> {
   // Start BEFORE synchronous local work and registry reads. A timer cannot
   // preempt those; if they consume the budget, add no further remote waits.
-  const deadline = performance.now() + (deps.timeoutMs ?? FLEET_READ_TIMEOUT_MS);
+  const deadline = deps.monotonicClock.nowMs() + (deps.timeoutMs ?? FLEET_READ_TIMEOUT_MS);
   const local = deps.composeLocalRig();
   const localInput: FleetHostInput = {
     hostId: LOCAL_HOST_ID,

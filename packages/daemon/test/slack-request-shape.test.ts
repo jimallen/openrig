@@ -18,6 +18,7 @@ import {
   completeUploadExternal,
   type SlackTransport,
 } from "../src/domain/gateway/slack/slack-api.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { must } from "./helpers/must.js";
 
 interface Captured { url: string; method: string; headers: Record<string, string>; body: string | undefined }
@@ -78,10 +79,10 @@ describe("request shape — READ methods use GET + URL query (the supported live
 
   it("conversations.history and conversations.replies ride the same read shape (the reconcile door's scan)", async () => {
     const { transport, calls } = shapeEnforcingSlack();
-    const hist = await fetchRecentMessageTexts("xox" + "b-EXAMPLE-fake", "C-MEMBER", undefined, transport);
+    const hist = await fetchRecentMessageTexts("xox" + "b-EXAMPLE-fake", "C-MEMBER", undefined, transport, nodeMonotonicClock);
     expect(hist.ok).toBe(true);
     expect(hist.texts[0]).toContain("or-mark:d-shape");
-    const replies = await fetchRecentMessageTexts("xox" + "b-EXAMPLE-fake", "C-MEMBER", "1724.1", transport);
+    const replies = await fetchRecentMessageTexts("xox" + "b-EXAMPLE-fake", "C-MEMBER", "1724.1", transport, nodeMonotonicClock);
     expect(replies.ok).toBe(true);
     for (const c of calls) {
       expect(c.method).toBe("GET");

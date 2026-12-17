@@ -36,6 +36,7 @@ import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { reviewRoutes } from "../src/routes/review.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import {
   makeFixtureWorkspace,
   writeFixtureSlice,
@@ -49,7 +50,6 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { must } from "./helpers/must.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 interface ReviewAgentRow {
@@ -165,7 +165,7 @@ describe("GET /api/review/*", () => {
       setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
-    app.route("/api/review", reviewRoutes());
+    app.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
   });
 
   afterEach(() => {
@@ -453,7 +453,7 @@ describe("GET /api/review/*", () => {
       setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
-    gitApp.route("/api/review", reviewRoutes());
+    gitApp.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
 
     const body = await readJson(await gitApp.request("/api/review/slice/24-lineage"));
     expect(body.lineage.candidateSha).toBe(newSha);
@@ -499,7 +499,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
-    app.route("/api/review", reviewRoutes());
+    app.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
   });
 
   afterEach(() => {
@@ -653,7 +653,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
-    activityApp.route("/api/review", reviewRoutes());
+    activityApp.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
 
     const a = await readJson(await activityApp.request("/api/review/rig"));
     const b = await readJson(await activityApp.request("/api/review/rig"));
@@ -680,7 +680,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
 
   it("503 when the composer is unwired (honest error, not empty)", async () => {
     const bare = new Hono();
-    bare.route("/api/review", reviewRoutes());
+    bare.route("/api/review", reviewRoutes(undefined, nodeMonotonicClock));
     const res = await bare.request("/api/review/rig");
     expect(res.status).toBe(503);
   });

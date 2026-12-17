@@ -11,6 +11,7 @@ import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { restoreMissingGuidance, seatGuidance } from "../src/domain/restore-guidance.js";
 import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
@@ -549,6 +550,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         guardedRead,
         UNAVAILABLE_WORKSPACE_REPOSITORY,
         nodeGeneratedFileHygieneFiles,
+        nodeMonotonicClock,
       );
       expect(leafRepair.restored).toEqual(["role.md"]);
       expect(leafRepair.gaps).toHaveLength(0);
@@ -567,6 +569,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         guardedRead,
         UNAVAILABLE_WORKSPACE_REPOSITORY,
         nodeGeneratedFileHygieneFiles,
+        nodeMonotonicClock,
       );
       expect(ancRepair.restored).toHaveLength(0);
       expect(ancRepair.gaps.join("\n")).toMatch(/symlinked directory/i);

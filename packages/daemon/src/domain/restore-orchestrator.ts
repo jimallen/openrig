@@ -102,6 +102,7 @@ import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import { captureLaunchOutput, launchOutputObserved } from "./terminal/ports.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
@@ -186,6 +187,8 @@ export interface RestoreOrchestratorDeps {
   restoreSeatFacts: Pick<import("./seat/ports.js").SeatInventoryFacts, "restoreSpecVersion" | "restoreRig" | "restoreSeatIdentity">;
   restoreStartupContext: Pick<SeatStartupRecords, "hasContext">;
   restoreFiles: RestoreFiles;
+  /** Monotonic clock for generated-file Git hygiene deadlines during guidance repair (wired at composition root). */
+  monotonicClock: MonotonicClock;
   seatEffortReads: SeatEffortReads;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
@@ -256,6 +259,7 @@ export class RestoreOrchestrator {
   private readonly restoreSeatFacts: RestoreOrchestratorDeps["restoreSeatFacts"];
   private readonly restoreStartupContext: RestoreOrchestratorDeps["restoreStartupContext"];
   private readonly restoreFiles: RestoreFiles;
+  private readonly monotonicClock: MonotonicClock;
   private readonly nativePermissions: NativePermissionStore;
   private readonly continuityStates: ContinuityStates;
   readonly startupStore: StartupReadPorts;
@@ -298,6 +302,7 @@ export class RestoreOrchestrator {
     this.restoreSeatFacts = deps.restoreSeatFacts;
     this.restoreStartupContext = deps.restoreStartupContext;
     this.restoreFiles = deps.restoreFiles;
+    this.monotonicClock = deps.monotonicClock;
     this.seatEffortReads = deps.seatEffortReads;
     this.continuityStates = deps.continuityStates;
     this.startupStore = deps.startupStore;
@@ -1706,7 +1711,7 @@ export class RestoreOrchestrator {
           const repairFs = isSeatHomeTarget && this.seatHomeFs
             ? createSeatHomeManagedBlockFsOps(this.seatHomeFs, seatHomePath, baseRepairFs)
             : baseRepairFs;
-          const repair = restoreMissingGuidance(guidance, repairFs, this.restoreFiles.guardedRead, this.workspaceRepository, this.restoreFiles.hygieneFiles);
+          const repair = restoreMissingGuidance(guidance, repairFs, this.restoreFiles.guardedRead, this.workspaceRepository, this.restoreFiles.hygieneFiles, this.monotonicClock);
           // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
           // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
           // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,

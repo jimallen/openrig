@@ -27,6 +27,7 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
 import type { GeneratedFileHygieneFiles } from "./generated-file-hygiene.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 
 const LEGACY_BLOCK_START = (id: string) => `<!-- BEGIN RIGGED MANAGED BLOCK: ${id} -->`;
@@ -163,6 +164,7 @@ export function restoreMissingGuidance(
   guardedRead: GuardedReadOps,
   repository: WorkspaceRepository,
   hygieneFiles: GeneratedFileHygieneFiles,
+  monotonicClock: MonotonicClock,
 ): GuidanceRepair {
   const repair: GuidanceRepair = { restored: [], gaps: [] };
   let states: Map<string, BlockState>;
@@ -209,7 +211,7 @@ export function restoreMissingGuidance(
   }
   for (const block of toWrite) {
     try {
-      mergeManagedBlock(fs, guidance.targetPath, block.blockId, block.content, { repository, hygieneFiles });
+      mergeManagedBlock(fs, guidance.targetPath, block.blockId, block.content, { repository, hygieneFiles, monotonicClock });
       repair.restored.push(block.blockId);
     } catch (err) {
       repair.gaps.push(`${block.blockId}: ${(err as Error).message}`);
