@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Clock } from "../time-values.js";
 import type { HealthPolicyFiles } from "./health-files.js";
 
 export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop"] as const;
@@ -91,9 +92,11 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
 export class HealthPolicyStore {
   private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"];
   private readonly files: HealthPolicyFiles;
-  constructor(contextPressure: () => EffectiveHealthPolicy["contextPressure"], files: HealthPolicyFiles) {
+  private readonly clock: Clock;
+  constructor(contextPressure: () => EffectiveHealthPolicy["contextPressure"], files: HealthPolicyFiles, clock: Clock) {
     this.contextPressure = contextPressure;
     this.files = files;
+    this.clock = clock;
   }
   read(): EffectiveHealthPolicy {
     const stored = this.files.read();
@@ -108,7 +111,7 @@ export class HealthPolicyStore {
     if (healthHash(policy) === healthHash(previous.policy)) return previous;
     const id = randomUUID();
     // Retain the proposed bytes and predecessor before atomically replacing the live policy.
-    this.files.publish(id, JSON.stringify({ actor, at: new Date().toISOString(), previous, policy }, null, 2), JSON.stringify(policy, null, 2) + "\n");
+    this.files.publish(id, JSON.stringify({ actor, at: this.clock.now(), previous, policy }, null, 2), JSON.stringify(policy, null, 2) + "\n");
     return this.read();
   }
 }

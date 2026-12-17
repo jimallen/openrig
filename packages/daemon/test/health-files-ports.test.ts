@@ -76,7 +76,7 @@ describe("health file ports", () => {
       read: () => current,
       publish: (_id, history, policy) => { writes.push({ history, policy }); current = policy; },
     };
-    const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), files);
+    const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), files, { now: () => parseInstant("2026-01-01T00:00:00.000Z") });
     const before = store.read();
     expect(store.apply(DEFAULT_HEALTH_POLICY, "actor@rig")).toEqual(before);
     expect(writes).toHaveLength(0);
@@ -118,7 +118,7 @@ describe("health file ports", () => {
       read: () => undefined,
       publish: () => { throw new Error("history unavailable"); },
     };
-    const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), files);
+    const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), files, { now: () => parseInstant("2026-01-01T00:00:00.000Z") });
     const changed = structuredClone(DEFAULT_HEALTH_POLICY);
     changed.thresholds.ceremonyTransitions += 1;
     expect(() => store.apply(changed, "actor@rig")).toThrow("history unavailable");

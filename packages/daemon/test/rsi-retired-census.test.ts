@@ -15,6 +15,7 @@ import { HealthProjectionService } from "../src/domain/health/health-detectors.j
 import { HumanInboxWaitingHealthSource } from "../src/domain/health/human-inbox-waiting-health.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -72,7 +73,8 @@ describe("RSI retirement census (workspaces-oxsk)", () => {
       };
       fs.writeFileSync(path.join(healthDir, "policy.json"), JSON.stringify(persisted, null, 2));
 
-      const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(tmp));
+      const clock = { now: () => parseInstant("2031-03-04T00:00:00.000Z") };
+      const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(tmp), clock);
       // Stored policy with retired RSI ids loads cleanly with retired ids dropped from the effective set.
       const loaded = store.read();
       expect(loaded.policy.disabledDetectors).toEqual(["seat.lost"]);
@@ -82,7 +84,7 @@ describe("RSI retirement census (workspaces-oxsk)", () => {
         () => [{ qitemId: qitemId("qitem-20310301000000-0123456789abcdef"), since: "2031-03-01T00:00:00.000Z" }],
         () => new Date("2031-03-04T00:00:00.000Z"),
       );
-      const projection = new HealthProjectionService([inbox], () => store.read());
+      const projection = new HealthProjectionService([inbox], () => store.read(), undefined, clock);
       expect(projection.records()).toEqual([]);
       expect(projection.coverage()).toHaveLength(1);
       expect(projection.coverage()[0]?.source).toBe("human-inbox-waiting");

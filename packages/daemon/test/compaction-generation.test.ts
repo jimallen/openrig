@@ -22,6 +22,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
@@ -107,7 +108,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
   const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords,
-    eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux });
+    eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, clock: systemClock });
   const app = new Hono();
   app.use("*", async (c, next) => {
     setContextValue(c, "db", db);

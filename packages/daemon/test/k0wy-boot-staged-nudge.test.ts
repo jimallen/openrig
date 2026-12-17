@@ -37,7 +37,7 @@ import { nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { rigId } from "../src/domain/rig-id.js";
-import type { Instant } from "../src/domain/time-values.js";
+import { parseInstant, type Instant } from "../src/domain/time-values.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
@@ -244,7 +244,8 @@ describe("workspaces-k0wy staged wake", () => {
         }
       } else if (path === "health re-presentation") {
         let now = new Date().toISOString();
-        const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(dir));
+        const clock = { now: () => parseInstant(now) };
+        const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(dir), clock);
         const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: qitemId("lineage"), ts: now as Instant,
           state: "in-progress", actorSession: "worker@test", identityProvenance: "transport:v1" }, 0)];
         const observation = { kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: rigId("rig") },
@@ -252,8 +253,8 @@ describe("workspaces-k0wy staged wake", () => {
           productStateChanges: 0, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
           source: boundHealthEvidence(evidence, { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 },
             deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })) };
-        const projection = new HealthProjectionService({ read: () => [observation] }, () => policy.read(), delegatedPostureFixture);
-        const service = new HealthDiagnosisService({ queue: queueRepo, projection, policy, now: () => now, authority: () => [] });
+        const projection = new HealthProjectionService({ read: () => [observation] }, () => policy.read(), delegatedPostureFixture, clock);
+        const service = new HealthDiagnosisService({ queue: queueRepo, projection, policy, clock, authority: () => [] });
         const settings = policy.read().policy;
         policy.apply({ ...settings, freshnessSeconds: 86400, diagnosis: { ...settings.diagnosis, enabled: true, owner: "worker@test", cooldownSeconds: 60 } }, "ops@test");
         const first = await service.evaluate("ops@test", true);

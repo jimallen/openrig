@@ -174,6 +174,7 @@ import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../../src/adapte
 import { composeSessionReconciler } from "../../src/adapters/sqlite-session-reconciler-composition.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
+import { systemClock } from "../../src/adapters/system-clock.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
 import { SqliteWhoamiRecords } from "../../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
@@ -567,7 +568,8 @@ export function createTestApp(
     rigRepo,
     sessionRecords: sessionRegistry.sessionRecords,
     contextUsageStore,
-  }));
+    now: () => new Date(systemClock.now()),
+  }), undefined, undefined, systemClock);
   const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),

@@ -12,7 +12,7 @@ export class HcLaunchBlockedHealthSource implements HealthObservationSource {
   readonly name = "hc-launch-blocked";
   constructor(
     blocked: () => string | null,
-    clock: () => Date = () => new Date(),
+    clock: () => Date,
   ) {
     this.blocked = blocked;
     this.clock = clock;

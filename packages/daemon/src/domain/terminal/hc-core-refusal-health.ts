@@ -17,7 +17,7 @@ export class HcCoreRefusalHealthSource implements HealthObservationSource {
   /** `refusal` is the daemon's client's `refusedBecause`: null while no core has been refused. */
   constructor(
     refusal: () => string | null,
-    clock: () => Date = () => new Date(),
+    clock: () => Date,
     startFailure: () => string | null = () => null,
   ) {
     this.refusal = refusal;

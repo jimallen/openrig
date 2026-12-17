@@ -20,6 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { countingOfRigs, inventoryOver } from "./helpers/seat-inventory.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // verify-sec (9cx review): count the seat-inventory builds the route makes. The wrapper passes every call through unchanged.
 const inventoryBuilds = vi.hoisted(() => ({ count: 0 }));
@@ -54,7 +55,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${String(i)}`)) }]);
+  const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${String(i)}`)) }], undefined, undefined, systemClock);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo", queue);
@@ -90,7 +91,7 @@ it("a rig's health scope names the rig", async () => {
 
 it("keeps informational health records out of the attention feed", async () => {
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const service = new HealthProjectionService([{ read: () => [observation({ type: "rig", rigId: mintRigId(RIG) }, "material")] }]);
+  const service = new HealthProjectionService([{ read: () => [observation({ type: "rig", rigId: mintRigId(RIG) }, "material")] }], undefined, undefined, systemClock);
   const material = requirePresent(service.records()[0]);
   vi.spyOn(service, "records").mockReturnValue([material, { ...material, id: "informational", severity: "info" }]);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();

@@ -41,6 +41,7 @@ import { paneObservationVerdict } from "../src/domain/terminal/pane-binding-obse
 import type { ReconcileClaimedSeatInput, SeatReconcileOutcome, SeatWriteOutcome, SeatWriter } from "../src/domain/seat/seat-writer.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 class HcHostStandIn extends TmuxAdapter {
   private readonly panes: () => string[] | Error;
@@ -292,6 +293,7 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
       seatWriter: new SqliteSeatWriter(db, registry),
       tmuxAdapter: host,
       host: hostOfAdapter(host),
+      clock: systemClock,
     });
 
     const ok = await reconciler.reconcileSession({ sessionName, rigId: rig.id, logicalId: logical });
@@ -388,6 +390,7 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
         sessionId: sid,
         sessionName,
         observation: { ok: false, code: "tmux_unavailable", detail: "tmux unavailable" },
+        clock: systemClock,
       })),
     };
     const sqlOk2 = sqliteStorage.commitReconciledSeat(withVerdict, { sessionRecords: registry.sessionRecords, seatWriter: sqliteWriter1 });

@@ -53,6 +53,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
@@ -404,7 +405,7 @@ describe("OF-286 a provider-rejected flag says what is wrong and what clears it"
     const entry = { rigId: "rig-1", rigName: "eztrack", nodeId: "node-1", logicalId: "verify.sec", canonicalSessionName: "verify-sec@eztrack", runtime: "pi", storedSessionStatus: "running" } as NodeInventoryEntry;
     const source = new SeatModelErrorLoopHealthSource({ inventory: () => [entry], modelErrorLoop: () => rejected, now: () => new Date(NOW) });
     const policy = { version: "t", policy: { ...DEFAULT_HEALTH_POLICY }, contextPressure: { warningPercent: 95, criticalPercent: 99 } };
-    const found = new HealthProjectionService([source], () => policy).records();
+    const found = new HealthProjectionService([source], () => policy, undefined, { now: () => instantOf(new Date(NOW)) }).records();
     expect(found).toHaveLength(1);
     expect(must(found[0]).summary).toContain("the provider is rejecting this conversation's history");
     expect(must(found[0]).explanation).toContain("rig seat launch verify-sec@eztrack --fresh --stop");
@@ -507,7 +508,7 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
   const records = (seats: NodeInventoryEntry[], loops: Record<string, PublishedModelErrorLoop | null>, disabled: string[] = []) => {
     const source = new SeatModelErrorLoopHealthSource({ inventory: () => seats, modelErrorLoop: (_rt, s) => loops[s] ?? null, now: () => NOW });
     const policy = { version: "t", policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors: disabled }, contextPressure: { warningPercent: 95, criticalPercent: 99 } };
-    return new HealthProjectionService([source], () => policy).records();
+    return new HealthProjectionService([source], () => policy, undefined, { now: () => instantOf(NOW) }).records();
   };
 
   it("names the seat, the failed requests, the last error and since when, scoped to the seat", () => {

@@ -23,6 +23,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instanceStoreOf, provideWorkflowStores, trailLogOf } from "./helpers/workflow-stores.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObservationSource[] = () => [], includeSeatOracle = false) {
   const root = mkTemp(join(tmpdir(), "attention-test-"));
@@ -42,7 +43,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const at = new Date().toISOString();
   const health: HealthDetectorObservation = { kind: "context-pressure", scope: { type: "instance", instanceId: "fixture" }, episodeKey: "fixture-context", episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null, source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 }, freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 }, evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }], omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
   let healthAvailable = true;
-  const service = new HealthProjectionService([{ read: () => { if (!healthAvailable) throw new Error("health fixture unavailable"); return [health, health]; } }, ...extraHealth(health)]);
+  const service = new HealthProjectionService([{ read: () => { if (!healthAvailable) throw new Error("health fixture unavailable"); return [health, health]; } }, ...extraHealth(health)], undefined, undefined, systemClock);
   const board = new SqliteAttentionBoard(db);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", seatInventoryMiddleware(inventoryOver(db)));

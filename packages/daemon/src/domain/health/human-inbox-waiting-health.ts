@@ -24,7 +24,7 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
   readonly name = "human-inbox-waiting";
   constructor(
     listWaiting: InboxWaitingRows,
-    clock: () => Date = () => new Date(),
+    clock: () => Date,
   ) {
     this.listWaiting = listWaiting;
     this.clock = clock;

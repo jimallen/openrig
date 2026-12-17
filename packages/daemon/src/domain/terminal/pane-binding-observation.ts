@@ -1,6 +1,6 @@
 import { decodeTime } from "ulid";
 import type { SeatIdentityVerdict } from "../seat/ports.js";
-import { instantOf, type Instant } from "../time-values.js";
+import { instantOf, type Clock, type Instant } from "../time-values.js";
 import type { SeatTerminalSurface } from "../seat-terminal.js";
 import type { NodeId } from "../node-id.js";
 
@@ -48,6 +48,7 @@ export function paneObservationVerdict(input: {
   sessionId: string;
   sessionName: string;
   observation: Exclude<PaneBindingObservation, { ok: true }>;
+  clock: Clock;
   observedAt?: Instant;
 }): SeatIdentityVerdict {
   const { observation } = input;
@@ -72,6 +73,6 @@ export function paneObservationVerdict(input: {
     },
     sessionName: input.sessionName,
     // This verdict is committed with registration, so it belongs to the new occupant.
-    observedAt: input.observedAt ?? instantOf(new Date(Math.max(Date.now(), decodeTime(input.sessionId) + 1))),
+    observedAt: input.observedAt ?? instantOf(new Date(Math.max(Date.parse(input.clock.now()), decodeTime(input.sessionId) + 1))),
   };
 }

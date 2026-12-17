@@ -28,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { parseInstant, storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { must } from "./helpers/must.js";
 
 interface ReplayCorpus {
@@ -754,7 +755,7 @@ describe("daemon health projection route", () => {
         reads += 1;
         return staleConductorObservations();
       },
-    });
+    }, undefined, undefined, systemClock);
     const listed = service.list({ limit: 2 });
     expect(reads).toBe(1);
     expect(listed.records).toHaveLength(2);

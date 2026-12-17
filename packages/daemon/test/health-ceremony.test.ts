@@ -29,6 +29,7 @@ import { instantOf, parseInstant, timeTextOf } from "../src/domain/time-values.j
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanups.splice(0).reverse().forEach((f) => { f(); }); });
@@ -38,7 +39,7 @@ async function setup() {
   cleanups.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), systemClock);
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;
   const all = [parent];
@@ -53,7 +54,7 @@ async function setup() {
   writeFileSync(join(workspace, "outcome.md"), "One delivered outcome, all review corrections belong to it.");
   writeFileSync(join(workspace, "expectation.md"), "One whole-outcome review at completion; no per-increment gates.");
   const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now);
-  const projection = new HealthProjectionService(source, () => policy.read());
+  const projection = new HealthProjectionService(source, () => policy.read(), undefined, { now: () => parseInstant(now) });
   const cp = { schema: "openrig.health-checkpoint/v0alpha1", lineageQitemId: root.qitemId, includeHandoffs: true,
     scope: { type: "rig", rigId: "rig" }, startedAt: must(transitions[0]).tsText, observedAt: now,
     transitionIds: transitions.map((t) => t.transitionId), productOutcomes: [{ id: "outcome", observedAt: now, evidenceRef: "outcome.md" }],
@@ -149,15 +150,15 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: timeTextOf(at), totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, parseInstant(at));
     }
   })(); };
-  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: sessions.sessionRecords, contextUsageStore: testContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
-  const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture);
+  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: sessions.sessionRecords, contextUsageStore: testContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }), now: () => new Date(systemClock.now()) });
+  const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture, systemClock);
   write(94, 0); expect(projection.list({ limit: 200 }).total).toBe(0);
   write(95, 10000); const ids = projection.list({ limit: 200 }).records.map((r) => r.id);
   expect(ids).toHaveLength(100);
   write(96, 20000); expect(projection.list({ limit: 200 }).records.map((r) => r.id)).toEqual(ids);
   t.source.submit(t.cp, "author@rig");
   const p = t.policy.read().policy; t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", detectors: ["process.ceremony-amplification", "context.pressure"] } }, "author@rig");
-  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, authority: () => [] });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock: systemClock, authority: () => [] });
   const before = t.db.prepare("SELECT total_changes() AS n").get();
   expect(must(projection.list({ limit: 1 }).records[0]).detector).toBe("process.ceremony-amplification");
   expect(projection.list({ limit: 200 }).records.filter((r) => r.detector === "context.pressure")).toHaveLength(100);

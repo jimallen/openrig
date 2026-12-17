@@ -23,7 +23,8 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import type { Instant } from "../src/domain/time-values.js";
+import { instantOf, parseInstant, type Instant } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { setContextValue } from "./helpers/context.js";
 import { must } from "./helpers/must.js";
 
@@ -49,7 +50,8 @@ function setup() {
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
-  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const clock = { now: () => parseInstant(now) };
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), clock);
   const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now as Instant, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
     kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: mintRigId("rig") },
@@ -58,9 +60,9 @@ function setup() {
     reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
     source: boundHealthEvidence(evidence, { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
   };
-  const projection = new HealthProjectionService({ read: () => [observation] }, () => policy.read(), delegatedPostureFixture);
-  const service = new HealthDiagnosisService({ queue, projection, policy, now: () => now, authority: () => [{ path: "project/SPEC.md", state: "unavailable" as const }] });
-  return { home, db, queue, policy, projection, service, observation, tick: (value: string) => { now = value; } };
+  const projection = new HealthProjectionService({ read: () => [observation] }, () => policy.read(), delegatedPostureFixture, clock);
+  const service = new HealthDiagnosisService({ queue, projection, policy, clock, authority: () => [{ path: "project/SPEC.md", state: "unavailable" as const }] });
+  return { home, db, queue, policy, projection, service, observation, tick: (value: string) => { now = value.endsWith("Z") && !value.includes(".") ? `${value.slice(0, -1)}.000Z` : value; } };
 }
 
 it("previews without writes, then persists one non-exhaustive occurrence across repeat/concurrent evaluation", async () => {
@@ -152,7 +154,7 @@ it("re-presents the same occurrence once after cooldown, survives service restar
   t.policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 } }, "actor@rig");
   const first = await t.service.evaluate("actor@rig", true);
   t.tick("2026-09-05T21:01:01Z");
-  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, now: () => "2026-09-05T21:01:01Z", authority: () => [] });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, clock: { now: () => parseInstant("2026-09-05T21:01:01.000Z") }, authority: () => [] });
   const again = await service.evaluate("actor@rig", true);
   expect(again.actions[0]).toMatchObject({ action: "represent", qitemId: must(first.actions[0]).qitemId });
   t.tick("2026-09-05T22:00:00Z");
@@ -215,8 +217,8 @@ async function checkpointSetup() {
     productCensusRef: evidencePath, sdlc: { expectation: "Keep the graph moving; wait on named live boundaries", evidenceRef: evidencePath }, boundedAuthority: { applies: false, evidenceRef: evidencePath },
     authorityPaths: { project: [], mission: [], slice: [] } };
   const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => now);
-  const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture);
-  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: () => [] });
+  const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture, { now: () => instantOf(new Date(now)) });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock: { now: () => instantOf(new Date(now)) }, authority: () => [] });
   return { ...t, source, projection, service, cp, time: (value: string) => { now = value; } };
 }
 
@@ -309,8 +311,8 @@ it("a hundred context episodes remain low-priority and opt-in admission is still
     return { kind: "context-pressure", sourceName: "native", continuity: "same-occupant", scope: { type: "seat", rigId: mintRigId("rig"), seatId: `seat-${String(i)}` }, episodeStartedAt: at, lastObservedAt: at,
       source: boundHealthEvidence(cleared ? [sample, { ...sample, sourceOrder: 1, usedPercentage: 30 }] : [sample], { source: "context-usage", startedAt: at, endedAt: at, limit: 3, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, available: true })) };
   }) };
-  const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture);
-  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => at, authority: () => [] });
+  const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture, { now: () => parseInstant(at) });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, clock: { now: () => parseInstant(at) }, authority: () => [] });
   const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "actor@rig");
   expect(projection.list().total).toBe(100);
@@ -332,7 +334,7 @@ it("human escalation requires both an admitted agent disposition and ready deliv
   const id = must((await t.service.evaluate("actor@rig", true)).actions[0]).qitemId;
   let ready = false;
   const readiness = vi.fn(() => Promise.resolve({ ready, reason: "fixture readiness" }));
-  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, authority: () => [], humanReadiness: readiness });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, clock: systemClock, authority: () => [], humanReadiness: readiness });
   await expect(service.notify(id, "owner@rig")).rejects.toThrow("policy");
   expect(readiness).not.toHaveBeenCalled();
   service.dispose(id, "owner@rig", { verdict: "established pathology", causalStart: "fixture:initial-reminder", steering: "Retire stale directive at next boundary", uncertainty: "Fixture evidence only", evidenceRefs: ["fixture:stale-conductor"] });
@@ -384,7 +386,7 @@ it("requires occurrence custody before disposition or human effects and retains 
   const t = setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 }, human: { address: "operator@external", conditions: ["established pathology"] } }, "actor@rig");
   const readiness = vi.fn(() => Promise.resolve({ ready: true, reason: "fixture" }));
-  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, now: () => "2026-09-05T21:01:01Z", authority: () => [], humanReadiness: readiness });
+  const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, clock: { now: () => parseInstant("2026-09-05T21:01:01.000Z") }, authority: () => [], humanReadiness: readiness });
   const id = must((await t.service.evaluate("actor@rig", true)).actions[0]).qitemId;
   const app = new Hono(); app.use("*", async (c, next) => { setContextValue(c, "healthDiagnosis", service); await next(); });
   app.route("/api/health-diagnosis", healthDiagnosisRoutes());

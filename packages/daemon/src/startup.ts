@@ -109,6 +109,7 @@ import { HealthPolicyStore } from "./domain/health/health-policy.js";
 import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
 import { PassiveCeremonySource } from "./domain/health/health-passive-ceremony.js";
 import { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { HostReadinessService } from "./domain/host-readiness.js";
 import { readHealthArtifact, healthAuthority, healthHumanReadiness } from "./domain/health/health-context.js";
 import type { Hono } from "hono";
@@ -1019,6 +1020,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     claudeHomeRead: { exists: (p) => fs.existsSync(p), isDirectory: (p) => fs.statSync(p).isDirectory(), readFile: (p) => fs.readFileSync(p, "utf8") },
     // workspaces-o9o.50: the git worktree shim's file port (the same adapter as the daemon-start refresh above).
     shimFiles: nodeShimFiles,
+    clock: systemClock,
     codexConfigWritePolicy,
   });
 
@@ -1721,8 +1723,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionRecords,
     contextUsageStore,
     resolveContextPressurePolicy: () => healthSettingsStore.resolveContextPressurePolicy(),
+    now: () => new Date(systemClock.now()),
   });
-  const healthPolicy = new HealthPolicyStore(() => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME));
+  const healthPolicy = new HealthPolicyStore(() => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME), systemClock);
   // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
   // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
   // Each location with its default beside it: a login left at the default after the setting moved is still the user's login.
@@ -1737,7 +1740,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       }));
     } };
   const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths);
-  const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
+  const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, () => systemClock.now(), healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   logStartupPhase("files context assembly");
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
@@ -1750,7 +1753,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const operatingPosture = new OperatingPostureService(operatingPostureRecords, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string, sessionRecords.sessionNameLookup,
     nodeOperatingPostureFiles, configuredCatalogPath(healthSettingsStore));
-  const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
+  const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, () => systemClock.now(), healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
   const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");
   const { RetentionSweepService } = await import("./domain/retention/retention-sweep-service.js");
   const { SqliteStorageRetentionAdapter } = await import("./adapters/sqlite-storage-retention.js");
@@ -1765,17 +1768,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Coverage-only, read-only: says so in `rig health` when an item addressed to human@kernel has waited over 24 h.
   const humanInboxWaiting = await import("./domain/health/human-inbox-waiting-health.js");
   const { sqliteInboxWaitingRows } = await import("./adapters/sqlite-human-inbox-waiting-rows.js");
-  const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db));
+  const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db), () => new Date(systemClock.now()));
   // Coverage-only, read-only: says so in `rig health` when a send to an hc seat has stayed unsettled for over 15 minutes (it is never resent).
   const { HcUnsettledHealthSource, outboxHcUnsettledRows } = await import("./domain/terminal/hc-unsettled-health.js");
-  const hcUnsettledHealth = new HcUnsettledHealthSource(outboxHcUnsettledRows(outboxHandlerInstance));
+  const hcUnsettledHealth = new HcUnsettledHealthSource(outboxHcUnsettledRows(outboxHandlerInstance), () => new Date(systemClock.now()));
   // Coverage-only: says so in `rig health` when the core watch refused the core (the client then fails every call, closed, until a restart).
   const { HcCoreRefusalHealthSource } = await import("./domain/terminal/hc-core-refusal-health.js");
-  const hcCoreRefusalHealth = new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, undefined, () => hcCoreStartFailure);
+  const hcCoreRefusalHealth = new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, () => new Date(systemClock.now()), () => hcCoreStartFailure);
   const { HcLaunchBlockedHealthSource } = await import("./domain/terminal/hc-launch-blocked-health.js");
-  const hcLaunchBlockedHealth = new HcLaunchBlockedHealthSource(() => hcClient?.launchBlockedBecause ?? null);
+  const hcLaunchBlockedHealth = new HcLaunchBlockedHealthSource(() => hcClient?.launchBlockedBecause ?? null, () => new Date(systemClock.now()));
   const { HcUntestedVersionHealthSource } = await import("./domain/terminal/hc-untested-version-health.js");
-  const hcUntestedVersionHealth = new HcUntestedVersionHealthSource(() => hcCoreVersion);
+  const hcUntestedVersionHealth = new HcUntestedVersionHealthSource(() => hcCoreVersion, () => new Date(systemClock.now()));
   /** A Codex seat's rollout: its current conversation (seat-conversation-selection.ts currentCodexConversation), the one lookup for the seat's
    *  message gate, which then falls back to the gate.json its current occupant declared, and for its open-call read (o9o.31, o9o.87, 43k2.59). */
   const currentSessionCodexRollout = (seat: string): string | null => currentCodexConversation(seat, codexConversationSources);
@@ -1829,8 +1832,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     topology: rigTopologyFacts, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     read: (_runtime, session) => piAdapter.readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
-  const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
+  const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy, clock: systemClock,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
     humanReadiness: async (address) => healthHumanReadiness(nodeHumanRegistryFiles, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", (await import("./domain/gateway/human-readiness-query.js")).makeHumanReadinessQuery({ home: OPENRIG_HOME, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport })),
@@ -1854,6 +1857,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // OPR.0.4.6.PI1 FR-6 — pi-runner sidecar reader (the adapter exposes it).
     piRunnerStateStore: piAdapter,
     agyStateStore: agyAdapter,
+    clock: systemClock,
   });
   // OF-208: iOS simulator lifecycle. The cap is read fresh from the settings store on every sweep.
   // OF-221: the rig's Chief of Staff is told, once per rig per erase run, in its queue (no wake; the wake ladder escalates a long-pending item).
