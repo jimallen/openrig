@@ -4,6 +4,7 @@
 // (kernel, team, unattached). Adapters render the returned PermissionPosture into harness flags
 // and settings JSON without owning command sets, kernel overrides, or ask-in-modal refusal policy.
 
+import type { HostEnvVars } from "../host-environment.js";
 import {
   agyPosture,
   claudePostureFlag,
@@ -57,7 +58,7 @@ export type ClaudeCommandRules =
 export interface PermissionPostureInput {
   readonly runtime: string;
   /** Explicit environment map for legacy OPENRIG_YOLO evaluation; never reads ambient globals. */
-  readonly env?: NodeJS.ProcessEnv | undefined;
+  readonly env?: HostEnvVars | undefined;
   readonly launchPosture?: ResolvedLaunchPosture | undefined;
   readonly permissionMode?: string | undefined;
   readonly kernelAuthority?: boolean | undefined;
@@ -110,7 +111,7 @@ function claudeCommandRulesFor(input: PermissionPostureInput, kernelAuthority: b
 
 function harnessPostureFor(
   input: PermissionPostureInput,
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
   effectiveLaunchPosture: ResolvedLaunchPosture | undefined,
 ): HarnessPosture {
   switch (input.runtime) {

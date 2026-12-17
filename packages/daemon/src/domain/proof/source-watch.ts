@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import type { EventBus } from "../event-bus.js";
+import type { TimerHandle } from "../timer-edge.js";
 import { readProjectReadiness, resolveProjectRoot, type ProofReadFs } from "./judgments.js";
 
 const UNAVAILABLE_WATCH_PROOF_FS: ProofReadFs = {
@@ -94,7 +95,7 @@ export function watchProofSources(missionsRoot: string, invalidate: () => void, 
   /** Whether the port gave evidence at the last read (false on a platform that gives none). */
   let evidenced = false;
   let closed = false;
-  let timer: NodeJS.Timeout | undefined;
+  let timer: TimerHandle | undefined;
   const watches: SourceTreeWatch[] = [];
   const state = (): "watching" | "unavailable" => (!closed && inputsReadable && watchFault === null ? "watching" : "unavailable");
 
@@ -132,8 +133,9 @@ export function watchProofSources(missionsRoot: string, invalidate: () => void, 
 
   const schedule = () => {
     if (timer || closed) return;
-    timer = setTimeout(() => { timer = undefined; settle(); }, 40);
-    timer.unref();
+    const handle = setTimeout(() => { timer = undefined; settle(); }, 40);
+    handle.unref();
+    timer = { cancel: () => { clearTimeout(handle); } };
   };
   const onError = (err: Error) => {
     if (closed) return;
@@ -181,7 +183,7 @@ export function watchProofSources(missionsRoot: string, invalidate: () => void, 
     },
     close: () => {
       closed = true;
-      if (timer) clearTimeout(timer);
+      timer?.cancel();
       clearInterval(recheck);
       for (const watch of watches) watch.close();
     },

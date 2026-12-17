@@ -1,6 +1,7 @@
 import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import type { WatchdogPolicyEngine } from "./watchdog-policy-engine.js";
 import { nextDueAt } from "./watchdog-due.js";
+import type { TimerHandle } from "./timer-edge.js";
 
 /**
  * Watchdog scheduler (PL-004 Phase C; daemon-native supervision tree
@@ -38,8 +39,8 @@ export interface WatchdogSchedulerDeps {
   /** Override clock for tests. */
   now?: () => Date;
   /** Override timer scheduler for tests. */
-  setTimer?: (cb: () => void, ms: number) => NodeJS.Timeout;
-  clearTimer?: (handle: NodeJS.Timeout) => void;
+  setTimer?: (cb: () => void, ms: number) => TimerHandle;
+  clearTimer?: (handle: TimerHandle) => void;
   /** Reconcile durable domain state before taking the due-job snapshot. */
   beforeTick?: () => void;
   /** Notification on tick errors (for telemetry; defaults to console.error). */
@@ -51,12 +52,12 @@ export class WatchdogScheduler {
   private readonly policyEngine: WatchdogPolicyEngine;
   private readonly tickIntervalMs: number;
   private readonly now: () => Date;
-  private readonly setTimer: (cb: () => void, ms: number) => NodeJS.Timeout;
-  private readonly clearTimer: (handle: NodeJS.Timeout) => void;
+  private readonly setTimer: (cb: () => void, ms: number) => TimerHandle;
+  private readonly clearTimer: (handle: TimerHandle) => void;
   private readonly beforeTick: (() => void) | undefined;
   private readonly onTickError: (err: unknown) => void;
 
-  private timer: NodeJS.Timeout | null = null;
+  private timer: TimerHandle | null = null;
   private inflight: Promise<void> | null = null;
   private shuttingDown = false;
   private started = false;
@@ -67,8 +68,11 @@ export class WatchdogScheduler {
     this.policyEngine = deps.policyEngine;
     this.tickIntervalMs = deps.tickIntervalMs ?? 1000;
     this.now = deps.now ?? (() => new Date());
-    this.setTimer = deps.setTimer ?? ((cb, ms) => setTimeout(cb, ms));
-    this.clearTimer = deps.clearTimer ?? ((handle) => { clearTimeout(handle); });
+    this.setTimer = deps.setTimer ?? ((cb, ms) => {
+      const handle = setTimeout(cb, ms);
+      return { cancel: () => { clearTimeout(handle); } };
+    });
+    this.clearTimer = deps.clearTimer ?? ((handle) => { handle.cancel(); });
     this.onTickError = deps.onTickError ?? ((err) => { console.error("[watchdog] tick error", err); });
   }
 

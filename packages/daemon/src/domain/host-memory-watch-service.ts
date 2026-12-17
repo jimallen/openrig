@@ -48,11 +48,10 @@ import {
 } from "./host-memory-watch.js";
 import { withTrueStartTimes } from "./process-start-clock.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
+import type { TimerHandle } from "./timer-edge.js";
 import type { ProcessCwds } from "./worktree-sweep.js";
 
-export interface TimerHandle {
-  cancel(): void;
-}
+export type { TimerHandle };
 
 export interface HostMemoryWatchPorts {
   readonly hostname: string;

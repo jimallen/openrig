@@ -25,6 +25,7 @@
 // 503 with structured setup hint.
 
 import { decodeUtf8, type FileReader } from "../files/files-ports.js";
+import type { HostEnvVars } from "../host-environment.js";
 import * as path from "node:path";
 import { ProgressIndexer, type ProgressFileNode, type ProgressRow } from "../progress/ports.js";
 
@@ -108,7 +109,7 @@ const ENV_STEERING_PATH = "OPENRIG_STEERING_PATH";
 const ENV_ROADMAP_PATH = "OPENRIG_ROADMAP_PATH";
 const ENV_DELIVERY_READY_DIR = "OPENRIG_DELIVERY_READY_DIR";
 
-export function steeringOptsFromEnv(env: NodeJS.ProcessEnv): Omit<SteeringComposerOpts, "reader"> {
+export function steeringOptsFromEnv(env: HostEnvVars): Omit<SteeringComposerOpts, "reader"> {
   // Preserve empty-string env var fallthrough explicitly (equivalent to ||).
   // Same precedent as the UI Enhancement Pack v0 env helpers.
   const nonEmpty = (v: string | undefined): string | undefined => (v !== undefined && v.length > 0 ? v : undefined);
@@ -129,7 +130,7 @@ export interface SteeringSettingsDefaults {
 export function steeringOptsFromSettings(
   settings: SteeringSettingsDefaults,
   reader: FileReader,
-  env: NodeJS.ProcessEnv,
+  env: HostEnvVars,
 ): SteeringComposerOpts {
   const envOpts = steeringOptsFromEnv(env);
   return {

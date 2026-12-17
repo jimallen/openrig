@@ -9,6 +9,7 @@ import { findQueueRecovery, recoveryTag, classifyDestinationNodeViaDirectory, is
 import { resolveSessionNodeId } from "./queue-owner.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { SeatDirectory } from "./seat-messaging/ports.js";
+import type { TimerHandle } from "./timer-edge.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
 // silently park: today one failed nudge is recorded and nothing follows (the measured
 // dominant 0.5.3 failure class — a perfect surviving packet, a recipient never woken).
@@ -1411,11 +1412,20 @@ async function ensureEscalationRow(
   return { qitemId: created.qitemId };
 }
 
+function defaultSetWakeTimer(cb: () => void, ms: number): TimerHandle {
+  const handle = setTimeout(cb, ms);
+  return { cancel: () => { clearTimeout(handle); } };
+}
+
+function defaultClearWakeTimer(handle: TimerHandle): void {
+  handle.cancel();
+}
+
 export interface WakeLadderSchedulerDeps {
   runTick: () => Promise<WakeLadderTickResult>;
   tickIntervalMs?: number;
-  setTimer?: (cb: () => void, ms: number) => NodeJS.Timeout;
-  clearTimer?: (handle: NodeJS.Timeout) => void;
+  setTimer?: (cb: () => void, ms: number) => TimerHandle;
+  clearTimer?: (handle: TimerHandle) => void;
   onTickError?: (err: unknown) => void;
 }
 
@@ -1423,7 +1433,7 @@ export interface WakeLadderSchedulerDeps {
  *  overlapping ticks), so the ladder is unit-drivable without timers. */
 export class WakeLadderScheduler {
   private readonly deps: Required<Pick<WakeLadderSchedulerDeps, "runTick">> & WakeLadderSchedulerDeps;
-  private timer: NodeJS.Timeout | null = null;
+  private timer: TimerHandle | null = null;
   private inflight: Promise<unknown> | null = null;
   private shuttingDown = false;
   private started = false;
@@ -1442,7 +1452,7 @@ export class WakeLadderScheduler {
   async stop(): Promise<void> {
     this.shuttingDown = true;
     if (this.timer) {
-      (this.deps.clearTimer ?? clearTimeout)(this.timer);
+      (this.deps.clearTimer ?? defaultClearWakeTimer)(this.timer);
       this.timer = null;
     }
     const ignoreInflightRejection = (): void => undefined;
@@ -1464,7 +1474,7 @@ export class WakeLadderScheduler {
   private scheduleNext(): void {
     if (this.shuttingDown) return;
     const ms = this.deps.tickIntervalMs ?? DEFAULT_WAKE_RETRY_INTERVAL_SECONDS * 1000;
-    this.timer = (this.deps.setTimer ?? setTimeout)(() => {
+    this.timer = (this.deps.setTimer ?? defaultSetWakeTimer)(() => {
       void this.runTickNow()
         .catch((err: unknown) => { (this.deps.onTickError ?? console.error)(err); })
         .finally(() => { this.scheduleNext(); });

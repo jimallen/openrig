@@ -4,6 +4,7 @@
 import nodePath from "node:path";
 import type { GuardedReadOps } from "./credential-file.js";
 import type { ReadResult } from "./files/ports.js";
+import type { HostPlatform } from "./host-environment.js";
 
 /** The file-system reads the trust judgement makes; injectable so a test can present a foreign owner. */
 /** What the path judgement reads from a file's status: the owner, the mode bits, the identity (device and inode), the link count and the kind.
@@ -29,7 +30,7 @@ export interface PathJudgeIo {
   resolve(p: string): ReadResult<string>;
   uid(): number | undefined;
   /** Host OS platform, supplied by the adapter. Absent fails closed (never activates darwin-only Homebrew exemptions). */
-  platform?: () => NodeJS.Platform;
+  platform?: () => HostPlatform;
   /** Directories a sandboxed Codex seat may write (its writable roots besides its cwd). */
   tempRoots(): string[];
   /** Whether a path exists (links followed). */

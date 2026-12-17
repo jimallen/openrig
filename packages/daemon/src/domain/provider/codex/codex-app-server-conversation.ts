@@ -2,13 +2,14 @@
 // (the sandbox network default, codex-network-default.ts, and the usage windows, provider/codex-usage-reader.ts) say WHAT to ask and how to judge the answers; the node
 // adapter (src/adapters/node-codex-app-server.ts) starts the process in its own group, frames the lines, bounds the wait and the output, and always stops the group.
 
+import type { HostEnvVars } from "../../host-environment.js";
 import type { ProgramStartFailureKind } from "../../program-start.js";
 
 export interface AppServerRequest {
   /** Arguments after `codex`. */
   args: readonly string[];
   cwd?: string | undefined;
-  env: NodeJS.ProcessEnv;
+  env: HostEnvVars;
   /** Merge these overrides over the host environment when starting the child. */
   inheritEnvironment?: boolean;
   /** The answers must all arrive within this. */

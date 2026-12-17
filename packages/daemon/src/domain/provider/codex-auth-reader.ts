@@ -6,6 +6,7 @@
 // token-class material (BR-6: no secret ever surfaces).
 
 import { resolveSharedCodexHome } from "../shared-codex-home.js";
+import type { HostEnvVars } from "../host-environment.js";
 import type { CodexAuthFiles } from "./provider-files.js";
 import { readOrRefuse } from "../files/files-ports.js";
 import path from "node:path";
@@ -41,7 +42,7 @@ export interface CodexAuthMetadata {
 
 const SEAT_COLUMN_COUNT = 6;
 
-function resolveCodexHome(env: NodeJS.ProcessEnv, homeDir: string, sharedCodexHome?: string): { profileDir: string; registryPath: string } {
+function resolveCodexHome(env: HostEnvVars, homeDir: string, sharedCodexHome?: string): { profileDir: string; registryPath: string } {
   const codexHome = resolveSharedCodexHome(sharedCodexHome ?? env["CODEX_HOME"], homeDir);
   return {
     profileDir: path.join(codexHome, CODEX_SAVED_LOGINS_FOLDER),
@@ -92,7 +93,7 @@ function readSeats(files: CodexAuthFiles, registryPath: string): { seats: CodexS
 
 /** Read codex-auth metadata (profile names + seat registry), never token-class content.
  * Invalid home selection is refused; absent home/files yield empty arrays. */
-export function readCodexAuthMetadata(files: CodexAuthFiles, env: NodeJS.ProcessEnv, homeDir: string = env["HOME"] ?? "", sharedCodexHome?: string): CodexAuthMetadata {
+export function readCodexAuthMetadata(files: CodexAuthFiles, env: HostEnvVars, homeDir: string = env["HOME"] ?? "", sharedCodexHome?: string): CodexAuthMetadata {
   const { profileDir, registryPath } = resolveCodexHome(env, homeDir, sharedCodexHome);
   const { seats, registry } = readSeats(files, registryPath);
   const { profiles, profilesRead } = listProfiles(files, profileDir);

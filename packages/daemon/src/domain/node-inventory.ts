@@ -37,10 +37,11 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { isRetiredRuntime, isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
+import type { HostEnvVars } from "./host-environment.js";
 
 // -- Helpers --
 
-function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean, claudeConfigDir?: string | null, env: NodeJS.ProcessEnv = {}): string | null {
+function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean, claudeConfigDir?: string | null, env: HostEnvVars = {}): string | null {
   return buildNativeResumeCommand(runtime, resumeToken, null, codexConfigProfile, codeMode, claudeConfigDir, env);
 }
 
@@ -55,7 +56,7 @@ function computeRecoveryGuidance(input: {
   /** workspaces-8ul: the latest conversation's Claude config home, which every claude line it shows exports. */
   claudeConfigDir?: string | null;
   /** workspaces-ilu0.1: caller-supplied environment (never defaults to process.env). */
-  env?: NodeJS.ProcessEnv;
+  env?: HostEnvVars;
 }): NodeRecoveryGuidance | null {
   const { runtime, resumeToken, cwd, sessionName, codexConfigProfile, codeMode, claudeConfigDir } = input;
   const env = input.env ?? {};
@@ -449,7 +450,7 @@ export interface SeatInventoryDeps {
   conversationRecord?: import("./seat-conversation-size.js").SeatConversationRecord;
   personaRelease?: (nodeId: NodeId) => import("./persona-release-drift.js").PersonaReleaseDrift;
   /** workspaces-ilu0.1: caller-supplied environment for Codex resume command posture (defaults to {}, never process.env). */
-  env?: NodeJS.ProcessEnv;
+  env?: HostEnvVars;
   /** workspaces-43k2.69: the attach command line for a seat, written by the terminal adapter (the domain names no terminal grammar). */
   attachCommand: SeatAttachCommand;
   /** workspaces-siv6.5: optional activity-hook reader so running/ready seats with generation_mismatch are never projected ready. */

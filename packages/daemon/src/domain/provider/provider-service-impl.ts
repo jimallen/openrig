@@ -6,7 +6,7 @@
 
 import type { CodexAuthFiles } from "./provider-files.js";
 import { resolveSharedCodexHome } from "../shared-codex-home.js";
-import type { HostEnvironment } from "../host-environment.js";
+import type { HostEnvironment, HostEnvVars } from "../host-environment.js";
 import {
   AGENT_ACTIVITY_FRESHNESS_MS,
   type AgentActivityStore,
@@ -48,7 +48,7 @@ export interface ProviderServiceImplDeps {
   /** W2a tap: operator-visible disposition sink. Observability only; never a verification producer. */
   warn?: (message: string) => void;
   /** The environment the Codex auth metadata is read from. Required: the composition root passes the process environment explicitly. */
-  env: NodeJS.ProcessEnv;
+  env: HostEnvVars;
   /** The shared login home selected at daemon composition. */
   sharedCodexHome?: string;
   now?: () => string;

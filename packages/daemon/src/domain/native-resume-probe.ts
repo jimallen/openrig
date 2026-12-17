@@ -1,4 +1,5 @@
 import { shellQuote } from "./shell-quote.js";
+import type { HostEnvVars } from "./host-environment.js";
 import { claudeCodeModePrefix } from "./provider/ports.js";
 import { codexPostureArg } from "./yolo-mode.js";
 import type { SessionName } from "./session-name.js";
@@ -61,7 +62,7 @@ export function buildNativeResumeCommand(
   /** workspaces-8ul: the Claude config home the conversation was launched with (sessions.claude_config_dir); null for the daemon's own. */
   claudeConfigDir?: string | null,
   /** workspaces-ilu0.1: caller-supplied environment (never defaults to process.env). */
-  env: NodeJS.ProcessEnv = {},
+  env: HostEnvVars = {},
 ): string | null {
   if (!resumeToken) return null;
   if (runtime === "claude-code") {
@@ -94,7 +95,7 @@ export function buildCodexResumeCore(
   /** #75: optional reasoning effort for the seat. Emitted as -c 'model_reasoning_effort="<level>"'. */
   effort?: string | null,
   /** workspaces-ilu0.1: caller-supplied environment (never defaults to process.env). */
-  env: NodeJS.ProcessEnv = {},
+  env: HostEnvVars = {},
 ): string {
   // OPR.0.4.8.2: the RESUME path uses the SAME posture decision (codexPostureArg) as fresh/fork.
   // The shared decision keeps legacy profiles with the explicit bypass, and preserves resolved-posture precedence.
