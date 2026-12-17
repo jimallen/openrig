@@ -4,10 +4,25 @@
 // ends the excuse while the launch is still inside its own timeout. The env variable overrides any config file, so the rows do not read the machine's config.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDaemon } from "../src/startup.js";
+import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { must } from "./helpers/must.js";
 
 describe("startup wires the reconciler's excuse ceiling to the readiness window in force", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("reports a failed readiness settings read while retaining the default ceiling", async () => {
+    const { deps, db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const read = vi.spyOn(SettingsStore.prototype, "resolveOne").mockImplementation(() => { throw new Error("fixture settings error"); });
+    try {
+      expect(must(deps.seatIdentityReconciler).excuseCeilingMs(1)).toBe(932_500);
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining("fixture settings error; falling back to 30s default"));
+    } finally {
+      read.mockRestore();
+      stderr.mockRestore();
+      db.close();
+    }
+  });
 
   it.each([
     ["600", 600_000 + 302_500 + 600_000],
