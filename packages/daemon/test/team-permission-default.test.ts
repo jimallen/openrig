@@ -33,6 +33,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -59,7 +60,7 @@ function assertDefault(cmd: string, runtime: string) {
   if (runtime === "claude-code") {
     const args = operationalLaunchArgs("claude-code", { teamPermissionDefault: true, launchPosture: "floor" });
     expect(cmd, "team settings must reach the native command").toContain(args.map(arg => ` ${shellQuote(arg)}`).join(""));
-    const settings = JSON.parse(args[1]!) as {
+    const settings = JSON.parse(must(args[1])) as {
       permissions: { allow: string[]; ask?: unknown; deny?: unknown };
       hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
     };
@@ -71,8 +72,8 @@ function assertDefault(cmd: string, runtime: string) {
     expect(settings.permissions.ask).toBeUndefined();
     // OF-250: the team hook first, the rig-body guard appended as a second group in the SAME --settings.
     expect(settings.hooks.PreToolUse).toHaveLength(2);
-    expect(settings.hooks.PreToolUse[0]!.matcher).toBe("Bash");
-    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toContain("claude-team-permissions.cjs");
+    expect(must(settings.hooks.PreToolUse[0]).matcher).toBe("Bash");
+    expect(must(must(settings.hooks.PreToolUse[0]).hooks[0]).command).toContain("claude-team-permissions.cjs");
     expect(settings.hooks.PreToolUse[1]).toEqual(GUARD_GROUP);
     expect(settings.permissions.deny).toBeUndefined();
     expect(cmd).toContain("--permission-mode acceptEdits");
@@ -92,7 +93,7 @@ describe("team launch permission defaults", () => {
       await adapter.launchHarness(b, { name: f.session.sessionName,
         ...(mode === "resume" ? { resumeToken: "original" } : {}),
         ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "original" } } : {}) });
-      assertDefault(t.send.mock.calls[0]![1], runtime);
+      assertDefault(must(t.send.mock.calls[0])[1], runtime);
       expect(t.fsOps.writeFile).not.toHaveBeenCalled();
       if (runtime === "codex") expect(t.prepareTeamWorkspace).toHaveBeenCalledExactlyOnceWith(f.session.sessionName);
     });
@@ -124,7 +125,7 @@ describe("team launch permission defaults", () => {
       const orchestrator = composeStartupOrchestrator(composeRigRepository(f.db), { db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id, binding: f.binding,
         adapter, plan: stubOf<ProjectionPlan>({ entries: [] }), resolvedStartupFiles: [], startupActions: [], isRestore: false });
-      expect(launchHarness.mock.calls[0]![0]).toMatchObject({ teamPermissionDefault: true, kernelAuthority: false });
+      expect(must(launchHarness.mock.calls[0])[0]).toMatchObject({ teamPermissionDefault: true, kernelAuthority: false });
     });
     it(`${runtime}: legacy restore reaches the same real command`, async () => {
       const f = fixture(runtime), t = transport();
@@ -136,7 +137,7 @@ describe("team launch permission defaults", () => {
       if (typeof attemptResume !== "function") throw new Error("missing attemptResume");
       await (Reflect.apply(attemptResume, ctx, [f.node.id, f.session.sessionName,
         runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor"]) as Promise<unknown>);
-      assertDefault(t.send.mock.calls[0]![1], runtime);
+      assertDefault(must(t.send.mock.calls[0])[1], runtime);
     });
   }
   it("named Codex profiles, kernel, Pi and terminal keep their previous path", () => {

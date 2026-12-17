@@ -13,6 +13,7 @@ import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbo
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { DeadLetterStore, SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 describe("Slack inbound evidence on external human routes", () => {
   let home: string;
@@ -60,7 +61,7 @@ describe("Slack inbound evidence on external human routes", () => {
   it("lands a message with the real channel and timestamp as evidence", async () => {
     const result = await router.route({ type: "message", user: "U1", text: "Please look", channel: "C1", ts: "100.1" });
     expect(result).toMatchObject({ landed: true });
-    const row = repo.getById(result.qitemId!)!;
+    const row = must(repo.getById(must(result.qitemId)));
     expect(row.summary).toContain("Please look");
     expect(row.evidenceRef).toContain("C1");
     expect(row.evidenceRef).toContain("100.1");
@@ -70,13 +71,13 @@ describe("Slack inbound evidence on external human routes", () => {
     destination = "worker@rig";
     const result = await router.route({ type: "message", user: "U1", text: "Please look", channel: "C1", ts: "100.3" });
     expect(result.landed).toBe(true);
-    expect(repo.getById(result.qitemId!)?.evidenceRef).toBeNull();
+    expect(repo.getById(must(result.qitemId))?.evidenceRef).toBeNull();
   });
 
   it.each([undefined, "", "  "])("marks unavailable channel %s instead of inventing one", async (channel) => {
     const result = await router.route({ type: "message", user: "U1", text: "Please look", ts: "100.2", channel });
     expect(result).toMatchObject({ landed: true });
-    const row = repo.getById(result.qitemId!)!;
+    const row = must(repo.getById(must(result.qitemId)));
     expect(row.evidenceRef).toContain("100.2");
     expect(row.evidenceRef).toMatch(/channel.*unavailable/i);
     expect(row.body).toContain("Source: slack channel=(unavailable) user=U1 ts=100.2");
@@ -85,7 +86,7 @@ describe("Slack inbound evidence on external human routes", () => {
   it.each([undefined, "", "  "])("names unavailable sender %s in the message source metadata", async (user) => {
     const result = await router.route({ type: "message", user, text: "Please look", channel: "C1", ts: "100.8" });
     expect(result.landed).toBe(true);
-    expect(repo.getById(result.qitemId!)?.body).toContain("Source: slack channel=C1 user=(unavailable) ts=100.8");
+    expect(repo.getById(must(result.qitemId))?.body).toContain("Source: slack channel=C1 user=(unavailable) ts=100.8");
   });
 
   it.each([undefined, "", "  "])("does not create a message row when timestamp %s is absent", async (ts) => {
@@ -124,7 +125,7 @@ describe("Slack inbound evidence on external human routes", () => {
   it("names absent reaction metadata when a malformed event reaches routing", async () => {
     const result = await router.routeReaction({ type: "reaction_added" });
     expect(result).toMatchObject({ status: "accepted", reason: "reaction" });
-    const row = repo.list({ limit: 20 })[0]!;
+    const row = must(repo.list({ limit: 20 })[0]);
     expect(row.summary).toBe("Founder via Slack: reacted :(unavailable): to qitem-original");
     expect(row.body).toContain("sender@external reacted :(unavailable): to your ask qitem-original in Slack.");
     expect(row.body).toContain("Source: slack channel=(unavailable) user=(unavailable) message_ts=(unavailable) event_ts=(unavailable)");

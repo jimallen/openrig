@@ -16,6 +16,7 @@ import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchd
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { deliveryRetryDelay, nextDueAt } from "../src/domain/watchdog-due.js";
 import { watchdogDeliveryOutcome, watchdogThrownOutcome } from "../src/domain/watchdog-delivery-status.js";
+import { must } from "./helpers/must.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -30,7 +31,7 @@ async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml
     policy: "periodic-reminder", specYaml,
     targetSession: "worker@rig", intervalSeconds: 7 * 24 * 60 * 60, registeredBySession: "lead@rig",
   });
-  let now = Date.parse(job.registeredAt!) + 21 * 24 * 60 * 60 * 1000;
+  let now = Date.parse(must(job.registeredAt)) + 21 * 24 * 60 * 60 * 1000;
   let deliveries = 0;
   const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), now: () => new Date(now),
     deliver: () => { deliveries += 1; return Promise.resolve(typeof result === "string" ? { status: result } : result); } });
@@ -93,7 +94,7 @@ describe("periodic reminder delivery retries", () => {
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
     const jobs = new SqliteWatchdogJobs(db);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
-    let now = Date.parse(job.registeredAt!) + 604800000;
+    let now = Date.parse(must(job.registeredAt)) + 604800000;
     const ids: (string | undefined)[] = [];
     const history = new SqliteWatchdogHistory(db);
     const bus = new EventBus(new SqliteRigEventLog(db));
@@ -107,7 +108,7 @@ describe("periodic reminder delivery retries", () => {
       if (attempt < 6) {
         expect(current.deliveryRetryCount).toBe(attempt + 1);
         expect(nextDueAt(current)).toBe(now + Math.min(60 * 2 ** attempt, 3600) * 1000);
-        now = nextDueAt(current)!;
+        now = must(nextDueAt(current));
       } else expect(current.deliveryRetryDueAt).toBeNull();
     }
     expect(ids).toHaveLength(7);
@@ -122,7 +123,7 @@ describe("periodic reminder delivery retries", () => {
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
     const jobs = new SqliteWatchdogJobs(db);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
-    let now = Date.parse(job.registeredAt!) + 604800000;
+    let now = Date.parse(must(job.registeredAt)) + 604800000;
     const ids: (string | undefined)[] = [];
     const history = new SqliteWatchdogHistory(db);
     const bus = new EventBus(new SqliteRigEventLog(db));
@@ -131,7 +132,7 @@ describe("periodic reminder delivery retries", () => {
     const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
     for (let attempt = 0; attempt < 4; attempt++) {
       await scheduler.runTickNow();
-      now = nextDueAt(jobs.getByIdOrThrow(job.jobId))!;
+      now = must(nextDueAt(jobs.getByIdOrThrow(job.jobId)));
     }
     expect(ids).toHaveLength(4);
     expect(ids[0]).toBeDefined();
@@ -142,7 +143,7 @@ describe("periodic reminder delivery retries", () => {
   it("ignores a stale anchor and keeps queue-wait's own schedule", async () => {
     const result = await run("failed");
     const job = result.job;
-    const normal = Date.parse(job.lastEvaluationAt!) + job.intervalSeconds! * 1000;
+    const normal = Date.parse(must(job.lastEvaluationAt)) + must(job.intervalSeconds) * 1000;
     expect(nextDueAt({ ...job, lastFireAtText: "other" })).toBe(normal);
     expect(nextDueAt({ ...job, specYaml: JSON.stringify({ context: { queue_wait: { qitemId: "q" } } }) })).toBe(normal);
   });

@@ -92,6 +92,7 @@ import { join as joinPath } from "node:path";
 import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { must } from "./helpers/must.js";
 
 const VALID_DIAG_SAMPLE = `workflow:
   id: valid-spec
@@ -193,13 +194,13 @@ describe("WorkflowSpecCache diagnostic methods (slice 11)", () => {
     cache.readThrough(sourcePath);
     const rows = db.prepare("SELECT spec_id, name, version, status, error_message, roles_json, steps_json FROM workflow_specs WHERE source_path = ?").all(sourcePath) as {spec_id: string; name: string; version: string; status: string; error_message: string|null; roles_json: string; steps_json: string}[];
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.spec_id).toBe(before.spec_id);
-    expect(rows[0]!.name).toBe("valid-spec");
-    expect(rows[0]!.version).toBe("1");
-    expect(rows[0]!.status).toBe("valid");
-    expect(rows[0]!.error_message).toBeNull();
-    expect(JSON.parse(rows[0]!.roles_json)).not.toEqual({});
-    expect(JSON.parse(rows[0]!.steps_json)).not.toEqual([]);
+    expect(must(rows[0]).spec_id).toBe(before.spec_id);
+    expect(must(rows[0]).name).toBe("valid-spec");
+    expect(must(rows[0]).version).toBe("1");
+    expect(must(rows[0]).status).toBe("valid");
+    expect(must(rows[0]).error_message).toBeNull();
+    expect(JSON.parse(must(rows[0]).roles_json)).not.toEqual({});
+    expect(JSON.parse(must(rows[0]).steps_json)).not.toEqual([]);
     expect(cache.listAll().filter(row => row.sourcePath === sourcePath)).toHaveLength(1);
     cache.readThrough(sourcePath);
     expect((db.prepare("SELECT spec_id FROM workflow_specs WHERE source_path = ?").get(sourcePath) as {spec_id: string}).spec_id).toBe(before.spec_id);

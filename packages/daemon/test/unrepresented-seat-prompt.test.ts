@@ -11,6 +11,7 @@ import {
   type UnrepresentedSeatPorts,
   type UnrepresentedSeatPrompt,
 } from "../src/domain/seat-tasks/unrepresented-seat-prompt.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2026-12-01T10:00:00.000Z");
 const at = (minute: number): Date => new Date(T0 + minute * 60_000);
@@ -61,7 +62,7 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     expect(f.filed).toHaveLength(1); // 29 min into the new node's spell
     await sweep.sweep(f.ports, config, at(71));
     expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(40).toISOString()]);
-    expect(f.filed[1]!.promptId).not.toBe(f.filed[0]!.promptId);
+    expect(must(f.filed[1]).promptId).not.toBe(must(f.filed[0]).promptId);
   });
 
   it("a spell whose prompt was already filed is not filed again, even with no prompt open (the spell's id is the guard)", async () => {
@@ -116,7 +117,7 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     await first.sweep(f.ports, config, at(31));
     expect(f.filed).toHaveLength(1);
     const second = new UnrepresentedSeatSweep(); // restart; the next reading is represented
-    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-abc")!] }) };
+    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [must(taskRef("workspaces-abc"))] }) };
     const represented: UnrepresentedSeatPorts = { ...f.ports, sources: () => [oneTask] };
     await second.sweep(represented, config, at(40));
     const third = new UnrepresentedSeatSweep(); // restart again
@@ -134,14 +135,14 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     await first.sweep(f.ports, config, at(0));
     await first.sweep(f.ports, config, at(31));
     const second = new UnrepresentedSeatSweep(); // restart; the represented reading's record fails
-    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-abc")!] }) };
+    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [must(taskRef("workspaces-abc"))] }) };
     f.marking.fail = true;
     const at40 = await second.sweep({ ...f.ports, sources: () => [oneTask] }, config, at(40));
     expect(at40.failed).toEqual([{ seat: "build-impl@openrig", error: "queue write refused (fixture)" }]);
     expect(f.ended.size).toBe(0);
     f.marking.fail = false;
     await second.sweep(f.ports, config, at(50)); // the held end is written before the reading is judged
-    expect([...f.ended]).toEqual([f.filed[0]!.promptId]);
+    expect([...f.ended]).toEqual([must(f.filed[0]).promptId]);
     await second.sweep(f.ports, config, at(79));
     expect(f.filed).toHaveLength(1);
     await second.sweep(f.ports, config, at(81));
@@ -156,7 +157,7 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     await first.sweep(f.ports, config, at(0));
     await first.sweep(f.ports, config, at(31));
     const second = new UnrepresentedSeatSweep();
-    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-abc")!] }) };
+    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [must(taskRef("workspaces-abc"))] }) };
     f.marking.fail = true;
     await second.sweep({ ...f.ports, sources: () => [oneTask] }, config, at(40));
     await second.sweep(f.ports, config, at(50));
@@ -168,7 +169,7 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     f.marking.fail = false;
     await second.sweep(f.ports, config, at(85));
     expect(f.marking.attempts).toBe(attemptsBefore + 1);
-    expect([...f.ended]).toEqual([f.filed[0]!.promptId]); // the end landed on the old prompt, not the new one
+    expect([...f.ended]).toEqual([must(f.filed[0]).promptId]); // the end landed on the old prompt, not the new one
     expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(50).toISOString()]);
   });
 

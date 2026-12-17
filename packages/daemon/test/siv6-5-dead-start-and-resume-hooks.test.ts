@@ -61,6 +61,7 @@ import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.j
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 const testAttachCommand = (_kind: string, name: string) => `hc attach ${name}`;
 
@@ -458,11 +459,11 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     });
     const entries = inventory.ofRig(rig.id);
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.sessionStatus).toBe("detached");
-    expect(entries[0]!.lifecycleState).toBe("detached");
-    expect(entries[0]!.storedStartupStatus).toBe("ready");
+    expect(must(entries[0]).sessionStatus).toBe("detached");
+    expect(must(entries[0]).lifecycleState).toBe("detached");
+    expect(must(entries[0]).storedStartupStatus).toBe("ready");
     // Per workspaces-fmfe & yt0e class B: confirmed missing session projects detached while keeping stored startupStatus.
-    expect(entries[0]!.startupStatus).toBe("ready");
+    expect(must(entries[0]).startupStatus).toBe("ready");
 
     const statusSvc = new SeatStatusService({
       rigRepo: composedRig.repository,
@@ -581,7 +582,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       attachCommand: testAttachCommand,
       activityStore,
     });
-    const mismatchEntry = inventory.ofRig(rig.id)[0]!;
+    const mismatchEntry = must(inventory.ofRig(rig.id)[0]);
     expect(mismatchEntry.startupStatus).toBe("attention_required");
     // Both startupStatus AND lifecycleState must downrank consistently on generation_mismatch!
     expect(mismatchEntry.lifecycleState).toBe("attention_required");
@@ -607,7 +608,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       runtime: "codex",
       occurredAt: new Date().toISOString(),
     });
-    const recoveredEntry = inventory.ofRig(rig.id)[0]!;
+    const recoveredEntry = must(inventory.ofRig(rig.id)[0]);
     expect(recoveredEntry.startupStatus).toBe("ready");
     expect(recoveredEntry.lifecycleState).toBe("running");
   });
@@ -661,7 +662,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       attachCommand: testAttachCommand,
       activityStore,
     });
-    const entry = inventory.ofRig(rig.id)[0]!;
+    const entry = must(inventory.ofRig(rig.id)[0]);
     expect(entry.storedSessionStatus).toBe("running");
     expect(entry.sessionStatus).toBe("detached");
     expect(entry.lifecycleState).toBe("detached");
@@ -1375,7 +1376,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     const plan = await svc.restartInPlace({ seatRef: sessName, plan: true });
     expect(plan.ok).toBe(true);
     expect(seenBindings).toHaveLength(1);
-    expect(seenBindings[0]!.launchGeneration).toBe("gen-tenure-live-88");
+    expect(must(seenBindings[0]).launchGeneration).toBe("gen-tenure-live-88");
   });
 
   it("workspaces-ky8mv (siv6.5 R2 M2): confirmed-missing (detached) seat with generation_mismatch keeps stored startupStatus=ready instead of downranking", () => {
@@ -1430,7 +1431,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       attachCommand: testAttachCommand,
       activityStore,
     });
-    const detachedEntry = inventory.ofRig(rig.id)[0]!;
+    const detachedEntry = must(inventory.ofRig(rig.id)[0]);
     expect(detachedEntry.storedSessionStatus).toBe("running");
     expect(detachedEntry.sessionStatus).toBe("detached");
     expect(detachedEntry.lifecycleState).toBe("detached");
@@ -1464,7 +1465,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       evidence: { registeredPane: "t17m", observedPid: 4242, observedCommand: "codex", matchedLayer: 1 },
       observedAt: instantOf(new Date("2099-01-01T00:01:00.000Z")),
     });
-    const runningEntry = inventory.ofRig(rig.id)[0]!;
+    const runningEntry = must(inventory.ofRig(rig.id)[0]);
     expect(runningEntry.sessionStatus).toBe("running");
     expect(runningEntry.startupStatus).toBe("attention_required");
     expect(runningEntry.lifecycleState).toBe("attention_required");

@@ -8,6 +8,7 @@ import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 describe("SqliteAppliedLaunchObservations", () => {
   let db: DatabaseType;
@@ -27,7 +28,7 @@ describe("SqliteAppliedLaunchObservations", () => {
 
   it("records against an explicitly captured generation without mutating the append-only tenure row", () => {
     registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@r1"));
-    const tenure = registry.currentOccupantTenure(mintNodeId("node-1"))!;
+    const tenure = must(registry.currentOccupantTenure(mintNodeId("node-1")));
     expect(store.recordGeneration(tenure.generationUuid, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
     expect(store.readCurrent(mintNodeId("node-1"))).toMatchObject({
       generationUuid: tenure.generationUuid,
@@ -41,20 +42,20 @@ describe("SqliteAppliedLaunchObservations", () => {
 
   it("never inherits a predecessor observation after a new occupant generation is minted", () => {
     registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@r1"));
-    const first = registry.currentOccupantTenure(mintNodeId("node-1"))!;
+    const first = must(registry.currentOccupantTenure(mintNodeId("node-1")));
     expect(store.recordGeneration(first.generationUuid, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
 
     registry.mintOccupantTenure(mintNodeId("node-1"), "handover");
-    expect(registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid).not.toBe(first.generationUuid);
+    expect(must(registry.currentOccupantTenure(mintNodeId("node-1"))).generationUuid).not.toBe(first.generationUuid);
     expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM applied_launch_observations").get()).toEqual({ n: 1 });
   });
 
   it("never rebinds a delayed launch write onto a successor generation", () => {
     registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@r1"));
-    const launchedGeneration = registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid;
+    const launchedGeneration = must(registry.currentOccupantTenure(mintNodeId("node-1"))).generationUuid;
     registry.mintOccupantTenure(mintNodeId("node-1"), "handover");
-    const successorGeneration = registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid;
+    const successorGeneration = must(registry.currentOccupantTenure(mintNodeId("node-1"))).generationUuid;
 
     expect(store.recordGeneration(launchedGeneration, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
     expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
@@ -66,7 +67,7 @@ describe("SqliteAppliedLaunchObservations", () => {
 
   it("irreversibly invalidates only the physically replaced generation", () => {
     registry.registerSession(mintNodeId("node-1"), mintSessionName("dev-impl@r1"));
-    const generation = registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(mintNodeId("node-1"))).generationUuid;
     store.recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
     expect(store.invalidateGeneration(generation)).toBe(true);
     expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
