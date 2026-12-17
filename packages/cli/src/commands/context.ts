@@ -1160,7 +1160,8 @@ Examples:
               return;
             }
             if (sync.status !== 200) throw new Error(`Selection updated, but library sync failed (HTTP ${String(sync.status)}); run rig context sync.`);
-            if (!sync.data.entries.some((candidate) => resolve(candidate.sourcePath) === resolve(entry.sourcePath))) throw new Error(`Selection retained, but the daemon cannot serve it: ${sync.data.errors?.map((error) => error.error).join("; ") || "check context root and ref precedence"}`);
+            const syncErrors = sync.data.errors?.map((error) => error.error).join("; ");
+            if (!sync.data.entries.some((candidate) => resolve(candidate.sourcePath) === resolve(entry.sourcePath))) throw new Error(`Selection retained, but the daemon cannot serve it: ${syncErrors !== undefined && syncErrors.length > 0 ? syncErrors : "check context root and ref precedence"}`);
           }
           // Structured output keeps checkout/selected bytes/consumption distinct
           // in both terminal and machine use, without a second status renderer.

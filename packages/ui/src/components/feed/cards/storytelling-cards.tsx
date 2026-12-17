@@ -623,7 +623,7 @@ export function buildStorytellingFeedItems(
     (s) => !isBacklogCandidateSlice(s),
   );
   for (const slice of candidateSlices.slice(0, 2)) {
-    const title = slice.displayName || slice.name;
+    const title = slice.displayName !== undefined && slice.displayName.length > 0 ? slice.displayName : slice.name;
     const oneLinerRaw = (slice.description ?? "").trim();
     const oneLiner = oneLinerRaw.length > 0
       ? oneLinerRaw
@@ -642,7 +642,7 @@ export function buildStorytellingFeedItems(
     const oneLiner = slice.lastActivityAt
       ? `Last activity ${slice.lastActivityAt}`
       : `Slice in ${slice.status ?? "unknown"} state`;
-    const title = slice.displayName || slice.name;
+    const title = slice.displayName !== undefined && slice.displayName.length > 0 ? slice.displayName : slice.name;
     const sliceId = slice.name;
     const status = (slice.status ?? "").toLowerCase();
     if (status === "shipped" || status === "complete" || status === "done") {

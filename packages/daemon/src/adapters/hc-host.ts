@@ -41,7 +41,8 @@ export class HcHost {
     } catch (err) {
       return { ok: false, code: "invalid_env", message: (err as Error).message };
     }
-    const argv = ["env", ...seat.unset.flatMap((key) => ["-u", key]), daemon["SHELL"] || "/bin/sh", "-l"];
+    const shell = daemon["SHELL"] !== undefined && daemon["SHELL"].length > 0 ? daemon["SHELL"] : "/bin/sh";
+    const argv = ["env", ...seat.unset.flatMap((key) => ["-u", key]), shell, "-l"];
     // OF-280: the seat's previous terminal (the core keeps a finished one readable under the seat's name) placed it in the app;
     // its `herdr.space` and `herdr.tab` labels follow to the new one (a restart in place carries all the old labels). Read before the run: the name is free by then.
     const previous = await carriedPlacement(this.client, name);

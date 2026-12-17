@@ -332,7 +332,8 @@ export class BootstrapOrchestrator {
               // replaced by a plain import. Apply refuses here, before any install file is touched, with the instantiator's own
               // text and only its own ways forward (the context's "retry to replace the stopped team" would refuse again);
               // plan says the same thing as a warning, so it does not promise a replacement apply will refuse.
-              const requestedTargetRoot = opts.targetRoot?.trim() || undefined;
+              const trimmedTargetRoot = opts.targetRoot?.trim();
+              const requestedTargetRoot = trimmedTargetRoot !== undefined && trimmedTargetRoot.length > 0 ? trimmedTargetRoot : undefined;
               if (opts.onExisting !== "fresh") {
                 const repo = this.deps.rigRepo;
                 const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, parsedSpecName,

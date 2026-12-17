@@ -69,7 +69,7 @@ function discoverClaudeContextSessionId(
     if (!row) return null;
     if (row.sessionName && row.sessionName !== sourceSession) return null;
     const nativeId = row.sessionId?.trim();
-    return nativeId ? nativeId : null;
+    return nativeId !== undefined && nativeId.length > 0 ? nativeId : null;
   } catch {
     // Back-compat for minimal test DBs or older stores: fall back to the
     // persisted sessions.resume_token rather than making discovery fail.

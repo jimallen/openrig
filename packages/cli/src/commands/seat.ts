@@ -1173,7 +1173,7 @@ Examples:
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const to = data["to"] as string | null;
         const name = formatSeatRef(s);
-        const home = to === null ? "the daemon's own Claude home" : to;
+        const home = to ?? "the daemon's own Claude home";
         console.log(data["changed"] === false ? `Claude home for ${name} is already ${home}. No change recorded.` : `Claude home for ${name}: ${home}.`);
         console.log(String(data["effect"]));
         const running = data["running"] === "yes" ? "running now" : data["running"] === "no" ? "not running now" : `running state unknown (${displayScalar(data["runningDetail"], "probe failed")})`;

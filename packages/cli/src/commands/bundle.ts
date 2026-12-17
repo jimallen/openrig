@@ -501,7 +501,8 @@ export function startupAttentionSummary(data: Record<string, unknown>): string[]
   for (const stage of Array.isArray(stages) ? stages : []) {
     const nodes = stage?.detail?.attentionNodes;
     for (const node of Array.isArray(nodes) ? nodes : []) {
-      const seat = node?.sessionName || node?.logicalId;
+      const sessionName = node?.sessionName;
+      const seat = typeof sessionName === "string" && sessionName.length > 0 ? sessionName : node?.logicalId;
       const reason = node?.reason;
       if (typeof seat === "string" && typeof reason === "string") {
         lines.push(`Startup attention (${seat}): ${reason}`);

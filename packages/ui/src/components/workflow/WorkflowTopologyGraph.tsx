@@ -127,7 +127,7 @@ interface WorkflowStepData {
  *  plus the WF-4 chips/live-position, with the Q-B four-handle dock set. */
 function WorkflowStepNode({ data }: { data: WorkflowStepData }) {
   const accent = data.isEntry ? "#a8c8d4" : data.isTerminal ? "#d4b8a8" : "#d4c4a8";
-  const hasPins = Boolean(data.harness || data.host || data.gate);
+  const hasPins = Boolean(data.harness) || Boolean(data.host) || Boolean(data.gate);
   return (
     <div
       style={{

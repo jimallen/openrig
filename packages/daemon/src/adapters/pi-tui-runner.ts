@@ -385,7 +385,7 @@ export function startPiTuiActivityRelay(opts: {
   resetPiTuiActivityLog(activityLogPath);
   const syncState = createPiTuiActivitySyncState();
   const postUrl = opts.postUrl ?? null;
-  const active = Boolean(opts.postActivity || postUrl);
+  const active = Boolean(opts.postActivity) || Boolean(postUrl);
   let drainChain: Promise<void> = Promise.resolve();
 
   const enqueue = (): Promise<void> => {

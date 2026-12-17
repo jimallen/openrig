@@ -5,9 +5,7 @@ import type { NodeId } from "../domain/node-id.js";
 export function sqliteProviderSeatClaudeHome(db: Database.Database): (nodeId: NodeId) => string | null {
   let hasClaudeHomeColumn: boolean | undefined;
   return (nodeId: NodeId): string | null => {
-    if (hasClaudeHomeColumn === undefined) {
-      hasClaudeHomeColumn = db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
-    }
+    hasClaudeHomeColumn ??= db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
     if (!hasClaudeHomeColumn) return null;
     return (db.prepare("SELECT claude_config_dir AS dir FROM nodes WHERE id = ?").get(nodeId) as { dir: string | null } | undefined)?.dir ?? null;
   };

@@ -53,7 +53,8 @@ async function showAgentsBeforeDown(rigId: string, readInventory: () => Promise<
           : n.agentActivity?.state === "idle" ? "idle"
           : n.agentActivity?.state === "needs_input" ? "needs-input" : "unknown";
         const work = activity === "working" || activity === "idle" || activity === "needs-input" ? activity : "unknown";
-        return `${n.canonicalSessionName || n.logicalId} (activity: ${work})`;
+        const seatLabel = n.canonicalSessionName !== null && n.canonicalSessionName !== undefined && n.canonicalSessionName.length > 0 ? n.canonicalSessionName : n.logicalId;
+        return `${seatLabel} (activity: ${work})`;
       }).join(", ");
     }
   } catch { /* Unavailable inventory is an unknown fact, never a teardown gate. */ }

@@ -200,5 +200,8 @@ export class HcAdapter extends TmuxAdapter {
   /** The tmux adapter's cached listing; no poll loop shares one here, so a caller reads it fresh. */
   override peekSessionWindowSnapshot(maxAgeMs: number): SessionWindowSnapshot | null;
   override peekSessionWindowSnapshot(): SessionWindowSnapshot | null { return null; }
-  override getDefaultShell(): Promise<string | null> { return Promise.resolve(process.env["SHELL"] || null); }
+  override getDefaultShell(): Promise<string | null> {
+    const shell = process.env["SHELL"];
+    return Promise.resolve(shell !== undefined && shell.length > 0 ? shell : null);
+  }
 }

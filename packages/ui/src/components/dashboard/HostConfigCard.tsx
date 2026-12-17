@@ -49,8 +49,10 @@ export function HostConfigCard(): JSX.Element {
   const [pairId, setPairId] = useState<string | null>(null);
   const pairPoll = usePairPoll(pairId);
 
-  const ownName = settingValue(settings, "host.name") || hosts?.ownName || "localhost";
-  const selected = settingValue(settings, "host.selected") || hosts?.selected || "local";
+  const nonEmpty = (value: string | null | undefined): string | undefined =>
+    value !== null && value !== undefined && value.length > 0 ? value : undefined;
+  const ownName = nonEmpty(settingValue(settings, "host.name")) ?? nonEmpty(hosts?.ownName) ?? "localhost";
+  const selected = nonEmpty(settingValue(settings, "host.selected")) ?? nonEmpty(hosts?.selected) ?? "local";
   const rows = hosts?.hosts ?? [];
 
   const pairState = pairPoll.data?.status;

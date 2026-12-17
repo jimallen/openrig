@@ -452,7 +452,7 @@ left out. --all-peers lists every one (today's compact output).`)
       // selection = today exactly.
       opts.host = resolveEffectiveHost(opts.host);
       const deps = getDeps();
-      const full = Boolean(opts.full || opts.verbose);
+      const full = Boolean(opts.full) || Boolean(opts.verbose);
 
       if (opts.allHosts || opts.hosts) {
         await runFanOutWhoami(opts, deps);

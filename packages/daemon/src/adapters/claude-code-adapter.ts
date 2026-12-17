@@ -656,7 +656,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     if (!managed) return null;
     const home = this.fs.homedir ?? process.env["HOME"];
     if (!home) return null;
-    const daemonHome = process.env["CLAUDE_CONFIG_DIR"] || nodePath.join(home, ".claude");
+    const envClaudeConfigDir = process.env["CLAUDE_CONFIG_DIR"];
+    const daemonHome = envClaudeConfigDir !== undefined && envClaudeConfigDir.length > 0 ? envClaudeConfigDir : nodePath.join(home, ".claude");
     try {
       const targetHome = managed.seatConfigDir(nodeId) ?? daemonHome;
       return claudeForkHomeRefusal(parentId, targetHome, [daemonHome, ...managed.knownSeatHomes()],

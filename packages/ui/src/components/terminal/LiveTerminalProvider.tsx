@@ -62,7 +62,7 @@ export function LiveTerminalProvider({ cap = MAX_LIVE_TERMINALS, children }: Liv
 // mounts LiveTerminalProvider above all surfaces.
 let fallbackRegistry: LiveTerminalRegistry | null = null;
 function getFallbackValue(): LiveTerminalContextValue {
-  if (!fallbackRegistry) fallbackRegistry = new LiveTerminalRegistry(MAX_LIVE_TERMINALS);
+  fallbackRegistry ??= new LiveTerminalRegistry(MAX_LIVE_TERMINALS);
   return toValue(fallbackRegistry);
 }
 
@@ -70,7 +70,7 @@ export function useLiveTerminal(): LiveTerminalContextValue {
   const ctx = useContext(LiveTerminalContext);
   const fallbackRef = useRef<LiveTerminalContextValue | null>(null);
   if (ctx) return ctx;
-  if (!fallbackRef.current) fallbackRef.current = getFallbackValue();
+  fallbackRef.current ??= getFallbackValue();
   return fallbackRef.current;
 }
 

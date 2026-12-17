@@ -607,9 +607,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   private messageStateColumn: boolean | undefined;
 
   private hasNativeColumns(): boolean {
-    if (this.nativeColumns === undefined) {
-      this.nativeColumns = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "native_nonce");
-    }
+    this.nativeColumns ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "native_nonce");
     return this.nativeColumns;
   }
   private nativeColumns: boolean | undefined;
