@@ -6,6 +6,7 @@ import { createServer, type Server } from "node:http";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-01 items 6-8 — R2 real-spawn proof: the WIRED runner actually POSTs the
 // canonical activity event set over the WIRE to /api/activity/hooks. The hermetic
@@ -39,7 +40,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
   afterEach(async () => {
     if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
-    if (server) await new Promise<void>((r) => server!.close(() => { r(); }));
+    if (server) await new Promise<void>((r) => must(server).close(() => { r(); }));
     server = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;
@@ -58,7 +59,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
         res.end(JSON.stringify({ ok: true }));
       });
     });
-    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => must(server).listen(0, "127.0.0.1", r));
     const port = (server.address() as { port: number }).port;
 
     // No script.json → the DEFAULT say-only script (one turn, no compaction) — the

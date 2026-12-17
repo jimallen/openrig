@@ -14,6 +14,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
 function fresh() {
@@ -22,7 +23,7 @@ function fresh() {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   return { db, rigRepo, registry: new SessionRegistry(new SqliteSessionRecords(db)), pods: new SqlitePodRepository(db), directory: new SqliteRigDirectory(db) };
 }
-afterEach(() => { while (opened.length) opened.pop()!.close(); });
+afterEach(() => { while (opened.length) must(opened.pop()).close(); });
 
 const seat = (rigRepo: RigRepository, rigId: RigId, logicalId: string, podId?: string) =>
   rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "codex", cwd: "/tmp", ...(podId ? { podId } : {}) });
@@ -65,7 +66,7 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     const a = seat(rigRepo, rig.id, "dev.alpha");
     registry.registerSession(a.id, mintSessionName("old@d3-rig"));
     const newer = registry.registerSession(a.id, mintSessionName("new@d3-rig"));
-    const row = directory.resolveSeat(rig.id, "dev.alpha")!;
+    const row = must(directory.resolveSeat(rig.id, "dev.alpha"));
     expect(row).toMatchObject({ latestSessionId: newer.id, latestSessionName: "new@d3-rig", latestSessionStatus: newer.status, latestSessionOrigin: newer.origin });
   });
 

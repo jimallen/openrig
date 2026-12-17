@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/startup-pump-daemon.ts");
 
@@ -86,7 +87,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     forceSessionStatus(sessions, session.id, "running");
     const shell = await core.client.call<{ id: string }>("terminal.run", { argv: ["/bin/sh"], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: shell.id });
-    const tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
+    const tenure = must(sessions.currentOccupantTenure(node.id)).generationUuid;
     handle.close();
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     const env: NodeJS.ProcessEnv = {
@@ -104,7 +105,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     const result = async () => {
       await until(() => lines("hop.log"), (l) => l.some((x) => x.startsWith("result ")) || existsSync(join(dir, "child-failed")), "startup's result", 60_000);
       if (existsSync(join(dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(dir, "child-failed"), "utf8").slice(0, 1500)}`);
-      return JSON.parse(lines("hop.log").find((x) => x.startsWith("result "))!.slice("result ".length)) as Record<string, unknown>;
+      return JSON.parse(must(lines("hop.log").find((x) => x.startsWith("result "))).slice("result ".length)) as Record<string, unknown>;
     };
     const query = <T>(sql: string): T => { const h = createDb(db); try { return h.prepare(sql).all() as T; } finally { h.close(); } };
     return { tenure, result, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 6.2 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(6_200) });
 
@@ -103,10 +104,10 @@ function floatingTimers(program: ts.Program, root: string, inScope: (fileName: s
           sites++;
           const cb = callbackOf(n.arguments[0]);
           if (cb) {
-            if (isAsync(cb)) floats.push(`${rel}|async callback of ${n.arguments[0]!.getText()}`);
+            if (isAsync(cb)) floats.push(`${rel}|async callback of ${must(n.arguments[0]).getText()}`);
             if (cb.body) {
               floatsIn(cb.body, cb);
-              for (const callee of calleesOf(cb.body)) floatsIn(callee.body!, callee);
+              for (const callee of calleesOf(cb.body)) floatsIn(must(callee.body), callee);
             }
           }
         }

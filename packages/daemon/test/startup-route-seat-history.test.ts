@@ -9,6 +9,7 @@ import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 let db: Database.Database;
@@ -25,7 +26,7 @@ function fixture() {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'codex')").run(node.id);
     if (ran) forceSessionStatus(setup.sessionRegistry, setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@history-rig`)).id, "exited");
-    return setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    return must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
   };
   const resume = (node: ReturnType<typeof seat>) => setup.app.request(`/api/startup/${rig.id}/${node.logicalId}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "resume", revision: startupRevision(db, node) }),

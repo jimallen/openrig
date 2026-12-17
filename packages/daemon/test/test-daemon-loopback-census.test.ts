@@ -28,6 +28,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { getFreeLoopbackPort, killIfRunning, spawnDaemonEntrypoint, TEST_DAEMON_BIND_HOST } from "./helpers/daemon-entrypoint.js";
 import { spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { MAX_LOAD_SCALE, censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-8or4: this census costs 29.1 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(29_100) });
@@ -141,7 +142,7 @@ afterEach(() => {
 });
 
 function listeningHosts(stdout: string): string[] {
-  return [...stdout.matchAll(/OpenRig daemon listening on http:\/\/(\[[^\]]+\]|[^:/\s]+):(\d+)/g)].map((m) => m[1]!);
+  return [...stdout.matchAll(/OpenRig daemon listening on http:\/\/(\[[^\]]+\]|[^:/\s]+):(\d+)/g)].map((m) => must(m[1]));
 }
 
 describe("B. a test daemon binds loopback only, on a host that looks like it has a tailnet", () => {
@@ -292,7 +293,7 @@ function scanRecipe(file: string, text: string): RecipeSite[] {
     if ((markdown && !fenced) || /^\s*(#|\/\/)/.test(line)) return;
     const code = line.replace(trailingComment, "");
     const assigned = [...code.matchAll(PIN_ASSIGNMENT)].at(-1);
-    if (assigned) pinned = PIN_VALUES.has(assigned[2]!);
+    if (assigned) pinned = PIN_VALUES.has(must(assigned[2]));
     if (PIN_UNSET.test(code)) pinned = false;
     if (STARTS_A_DAEMON.test(line)) sites.push({ file, line: i + 1, pinned });
   });

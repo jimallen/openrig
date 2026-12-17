@@ -14,6 +14,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("StreamStore", () => {
   let db: Database.Database;
@@ -59,7 +60,7 @@ describe("StreamStore", () => {
       interrupt: true,
     });
     expect(captured).toHaveLength(1);
-    const ev = captured[0]!;
+    const ev = must(captured[0]);
     expect(ev.type).toBe("stream.emitted");
     if (ev.type === "stream.emitted") {
       expect(ev.hintDestination).toBe("bob@rig");
@@ -92,7 +93,7 @@ describe("StreamStore", () => {
       "item-3", "item-4", "item-5", "item-6", "item-7",
     ]);
 
-    store.archive(items[6]!.streamItemId);
+    store.archive(must(items[6]).streamItemId);
     expect(store.list({ limit: 5, direction: "latest" }).map((item) => item.body)).toEqual([
       "item-2", "item-3", "item-4", "item-5", "item-6",
     ]);

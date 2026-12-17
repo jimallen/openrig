@@ -26,6 +26,7 @@ import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/s
 import { runWorkflowBootSweep } from "../src/domain/workflow/workflow-boot-sweep.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { must } from "./helpers/must.js";
 
 const open: { close(): void }[] = [];
 afterEach(() => { vi.useRealTimers(); for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
@@ -61,9 +62,9 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", bootMode?: "health
   // A handoff: the ladder examines only handed-off batons (queue-wake-ladder.ts, pendingHandedOffWakeCandidates).
   const source = await repo.create({ sourceSession: "sender@test", destinationSession: "relay@test", body: "do the work", nudge: false });
   const { created: item } = await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@test", toSession: "worker@test" });
-  await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
+  await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
-  const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
+  const firstResult = must(repo.getById(item.qitemId)).lastNudgeResult;
   const pastesAfterWake = pastes.length;
 
   // The retry's tmux works: any second paste it is allowed to make is counted.

@@ -8,6 +8,7 @@ import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // The daemon runs every `run(argv, legacy)` call as argv on POSIX. A legacy string that a shell would split
 // differently from its argv means the shell path and the argv path hand tmux different arguments. A real
@@ -23,7 +24,7 @@ async function shellWords(cmds: string[]): Promise<string[][]> {
   const out: string[][] = [[]];
   for (const word of stdout.split("\0").slice(0, -1)) {
     if (word === "\u0001") out.push([]);
-    else out.at(-1)!.push(word);
+    else must(out.at(-1)).push(word);
   }
   out.pop();
   return out;
@@ -91,7 +92,7 @@ function recordingAdapter(calls: RunCall[], opts: { failing?: string[]; guard?: 
     try {
       return await original(argv, legacy);
     } finally {
-      calls.push({ site: Number(frame?.[1]), argv, legacy: execs[before]! });
+      calls.push({ site: Number(frame?.[1]), argv, legacy: must(execs[before]) });
     }
   });
   return adapter;

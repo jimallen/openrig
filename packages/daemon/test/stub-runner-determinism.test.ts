@@ -7,6 +7,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { StubScript } from "../src/adapters/stub-script.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-01 items 6-8 — R3: the FULL stub-level determinism pin. PRD §5 guarantees
 // "no wall-clock/RNG in the stub's OWN behavior": running the SAME script twice under
@@ -49,7 +50,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
   afterEach(async () => {
     for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL");
     children.length = 0;
-    if (server) await new Promise<void>((r) => server!.close(() => { r(); }));
+    if (server) await new Promise<void>((r) => must(server).close(() => { r(); }));
     server = undefined;
     for (const d of dirs) rmSync(d, { recursive: true, force: true });
     dirs.length = 0;
@@ -104,7 +105,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
         res.writeHead(200); res.end("{}");
       });
     });
-    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => must(server).listen(0, "127.0.0.1", r));
     const port = (server.address() as { port: number }).port;
 
     live.run = 1;

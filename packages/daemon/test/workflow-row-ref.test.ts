@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { workflowRefFromTags } from "../src/domain/review/gather.js";
+import { must } from "./helpers/must.js";
 
 const tags = (...t: string[]) => JSON.stringify(t);
 
@@ -22,14 +23,14 @@ describe("WF-4 Q6: workflowRefFromTags", () => {
   it("omits stepId when no step: tag is present", () => {
     const ref = workflowRefFromTags(tags("workflow-exception", "workflow:conveyor", "instance:01WFY"));
     expect(ref).toEqual({ instanceId: "01WFY", workflowName: "conveyor" });
-    expect("stepId" in ref!).toBe(false);
+    expect("stepId" in must(ref)).toBe(false);
   });
 
   it("is POINTER-ONLY — exactly the identity keys, no exception/occurrence leakage", () => {
     const ref = workflowRefFromTags(
       tags("workflow:gated-release", "instance:01WFZ", "step:gate", "exception:blocked", "occurrence:qitem-9"),
     );
-    expect(Object.keys(ref!).sort()).toEqual(["instanceId", "stepId", "workflowName"]);
+    expect(Object.keys(must(ref)).sort()).toEqual(["instanceId", "stepId", "workflowName"]);
   });
 
   it("returns undefined when the instance: key is absent (incomplete pointer, never partial)", () => {

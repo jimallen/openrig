@@ -2,6 +2,7 @@
 // with the named committed-before-heard & atomic-rollback invariant pin for startup degradation stream emission.
 import { expect, it } from "vitest";
 import { createDaemon } from "../src/startup.js";
+import { must } from "./helpers/must.js";
 
 it("INVARIANT (committed-before-heard & atomic rollback): startup degradation stream emission never notifies before SQLite commit or on rollback", async () => {
   let captured: ((snapshot: { reason: string; site: string }) => void) | undefined;
@@ -24,7 +25,7 @@ it("INVARIANT (committed-before-heard & atomic rollback): startup degradation st
     // 1. Rolled-back outer transaction: 0 stream_items rows, 0 stream.emitted rows, 0 notifications (kills emit-before-commit).
     expect(() =>
       db.transaction(() => {
-        captured!({ reason: "probe", site: "private-probe" });
+        must(captured)({ reason: "probe", site: "private-probe" });
         expect(heard).toEqual([]);
         throw new Error("outer-rollback");
       })(),
@@ -37,7 +38,7 @@ it("INVARIANT (committed-before-heard & atomic rollback): startup degradation st
     expect(heard).toEqual([]);
 
     // 2. Committed emission: delivers strictly post-commit with db.inTransaction === false and stream row persisted.
-    captured!({ reason: "probe", site: "private-probe" });
+    must(captured)({ reason: "probe", site: "private-probe" });
     await Promise.resolve();
     expect(heard).toEqual([{ type: "stream.emitted", inTransaction: false, streamCount: 1 }]);
   } finally {
