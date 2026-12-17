@@ -115,7 +115,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     const body = await c.req.json<{
       session?: string;
       deliveryId?: string;
-      text: string;
+      text?: string;
       verify?: boolean;
       force?: boolean;
       waitForIdleMs?: number;
@@ -196,7 +196,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     const messageId = body.submitOnly ? undefined : body.deliveryId ?? mintMessageId();
     const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
     const nonSeatOrigin = !derivedActor && body.origin
-      ? originOf(body.origin.host, body.origin.sender, body.text, body.origin.label, isKnownSeat)
+      ? originOf(body.origin.host, body.origin.sender, body.text ?? "", body.origin.label, isKnownSeat)
       : null;
     const localHost = localHostName(opts?.hosts);
     const osUser = localOsUser(transport);
@@ -207,7 +207,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       : nonSeatOrigin && !nonSeatOrigin.seat
         ? arrivalSender(prior?.senderSession, nonSeatOrigin, opts?.hosts ?? NAMES_NONE, isKnownSeat)
         : formatNonSeatSender({
-            label: envelopeLabelFromEnveloped(body.text) ?? opLabel,
+            label: envelopeLabelFromEnveloped(body.text ?? "") ?? opLabel,
             host: localHost,
             osUser,
             isKnownSeat,

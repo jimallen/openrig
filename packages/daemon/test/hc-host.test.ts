@@ -3,16 +3,16 @@ import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTe
 import { HcHost, hcTerminalName, seatEnvironment } from "../src/adapters/hc-host.js";
 
 class FakeClient extends HcClient {
-  private readonly answer: () => unknown;
+  private readonly answer: (method: string) => unknown;
   calls: [string, Record<string, unknown> | undefined][] = [];
-  constructor(answer: () => unknown) {
+  constructor(answer: (method: string) => unknown) {
     super("/nonexistent");
     this.answer = answer;
   }
   override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push([method, params]);
     try {
-      return Promise.resolve(this.answer() as T);
+      return Promise.resolve(this.answer(method) as T);
     } catch (err) {
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
@@ -223,5 +223,26 @@ describe("HcHost.createSession", () => {
     expect(params?.env["KEEP"]).toBe("ok");
     expect(params?.env).not.toHaveProperty("npm_package_bin_openrig-tui");
     expect(params?.argv.join(" ")).not.toContain("npm_package_bin_openrig-tui");
+  });
+  it("skips placement-name restoration instead of throwing when terminal.run returns an undefined payload", async () => {
+    let placementCalls = 0;
+    const client = new FakeClient((method) => {
+      if (method === "terminal.get") {
+        return {
+          ...terminal("finished"),
+          labels: { "herdr.space": "rig:hold", "herdr.tab": "rig:hold/cos", where: "rig:hold / cos" },
+        };
+      }
+      return undefined;
+    });
+    const host = new HcHost(client, {
+      daemonEnv: {},
+      placementNames: () => {
+        placementCalls += 1;
+        return Promise.resolve([]);
+      },
+    });
+    await expect(host.createSession("qa@rig", "/w", seatEnv)).resolves.toEqual({ ok: true });
+    expect(placementCalls).toBe(0);
   });
 });

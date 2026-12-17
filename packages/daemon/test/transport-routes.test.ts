@@ -1595,5 +1595,29 @@ describe("transport routes", () => {
       expect(String(data["warning"])).not.toMatch(/no way of knowing who sent|no idea who sent/i);
       expect(String(data["warning"])).not.toMatch(/sign/i);
     });
+
+    it("oi4t.23.208 R40: unsigned POST /send with submitOnly=true and text absent reaches submit instead of crashing 500", async () => {
+      seedRig();
+      const { app } = spyTransportApp({ paneContent: "staged draft text\n❯ staged draft text" });
+      const res = await app.request("/api/transport/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session: "dev-impl@my-rig", submitOnly: true, expectedStagedText: "staged draft text" }),
+      });
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as Record<string, unknown>;
+      expect(data["ok"]).toBe(true);
+      expect(data["submitOnly"]).toBe(true);
+
+      const resWithOrigin = await app.request("/api/transport/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session: "dev-impl@my-rig", submitOnly: true, expectedStagedText: "staged draft text", origin: { host: "stu", sender: "unknown" } }),
+      });
+      expect(resWithOrigin.status).toBe(200);
+      const dataWithOrigin = (await resWithOrigin.json()) as Record<string, unknown>;
+      expect(dataWithOrigin["ok"]).toBe(true);
+      expect(dataWithOrigin["submitOnly"]).toBe(true);
+    });
   });
 });

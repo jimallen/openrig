@@ -383,4 +383,18 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
     expect(result).not.toBeNull();
     expect(must(result).id).toBe("snap-new");
   });
+
+  it("returns null instead of throwing when persisted snapshot JSON omits sessions", () => {
+    const rig = repo.createRig("missing-sessions-snap");
+    const incompleteData = JSON.stringify({
+      rig: { id: rig.id, name: "missing-sessions-snap" },
+      nodes: [],
+      edges: [],
+      checkpoints: {},
+    });
+    db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data) VALUES (?, ?, ?, ?, ?)")
+      .run("snap-no-sessions", rig.id, "manual", "complete", incompleteData);
+
+    expect(repo.findLatestUsableSnapshot(rig.id)).toBeNull();
+  });
 });

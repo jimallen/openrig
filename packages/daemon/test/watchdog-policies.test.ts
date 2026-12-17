@@ -194,6 +194,18 @@ describe("artifactPoolReadyPolicy (POC contract)", () => {
     expect(out.message).not.toContain(".DS_Store");
   });
 
+  it("throws policy_spec_invalid when job.target is absent at runtime", async () => {
+    const job = makeJob({
+      context: { pools: [{ path: tmp }] },
+    });
+    Reflect.deleteProperty(job, "target");
+    await expect(artifactPoolReadyPolicy.evaluate(job)).rejects.toMatchObject({
+      code: "policy_spec_invalid",
+      policy: "artifact-pool-ready",
+      field: "target.session",
+    });
+  });
+
   it("excludes malformed-frontmatter artifacts unless include_malformed_frontmatter=true", async () => {
     writeFileSync(join(tmp, "ready.md"), "---\nstatus: ready\n---\n");
     writeFileSync(
