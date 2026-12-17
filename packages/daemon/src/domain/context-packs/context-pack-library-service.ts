@@ -700,7 +700,7 @@ export class ContextPackLibraryService {
       sourceType: root.sourceType,
       sourcePath: packDir,
       relativePath: ref,
-      updatedAt: mostRecentMtime > 0 ? new Date(mostRecentMtime).toISOString() : this.clock.now(),
+      updatedAt: mostRecentMtime !== 0 ? new Date(mostRecentMtime).toISOString() : this.clock.now(),
       manifestEstimatedTokens: typeof manifest.estimatedTokens === "number" ? manifest.estimatedTokens : null,
       derivedEstimatedTokens,
       files,

@@ -435,7 +435,7 @@ export class AgentImageLibraryService {
       sourcePath: imageDir,
       libraryRoot: root.path,
       relativePath: relative(root.path, imageDir) || ".",
-      updatedAt: mostRecentMtime > 0 ? new Date(mostRecentMtime).toISOString() : this.clock.now(),
+      updatedAt: mostRecentMtime !== 0 ? new Date(mostRecentMtime).toISOString() : this.clock.now(),
       manifestEstimatedTokens: typeof manifest.estimatedTokens === "number" ? manifest.estimatedTokens : null,
       derivedEstimatedTokens,
       files,
