@@ -101,7 +101,7 @@ class FakeTmux {
 }
 
 const fileOps: TmuxFileOps = {
-  writeFile: async () => {}, unlink: async () => {},
+  writeFile: async () => { await Promise.resolve(); }, unlink: async () => { await Promise.resolve(); },
   tmpName: () => "/nonexistent/openrig-test-buffer", bufferName: () => "openrig-test-buffer",
 };
 
@@ -137,7 +137,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
   function refresher(tmux: FakeTmux) {
     const adapter = new TmuxAdapter(tmux.exec, fileOps);
     adapter.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
-    return new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
+    return new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp" });
   }
 
   it("control: a probe whose pane is its own is killed after the probe", async () => {

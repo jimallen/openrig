@@ -47,7 +47,7 @@ describe("o9o.72 A: claude resume never says retry_fresh on an unreadable proces
       getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
       getPanePid: vi.fn(() => Promise.resolve(4242)),
     });
-    return new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, pollMs: 1, sleep: async () => {} })
+    return new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, pollMs: 1, sleep: async () => { await Promise.resolve(); } })
       .resume(mintSessionName("worker@rig"), "claude_id", "conv-1", "/tmp");
   }
 
@@ -136,7 +136,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
 
   it.each([["unreadable", unreadableStart, false], ["unknown", unknownStart, true]] as const)(
     "the snapshot refresher's null-fill on an %s start time (writes only when merely unknown)", async (_label, claudeProcessStartedAt, writes) => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => { return; });
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() }),
@@ -149,7 +149,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
 
   it.each([["unreadable", unreadableStart, false], ["unknown", unknownStart, true]] as const)(
     "the snapshot refresher's freshness re-stamp on an %s start time (stamps only when merely unknown)", async (_label, claudeProcessStartedAt, stamps) => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => { return; });
       const restampResumeFreshness = vi.fn(() => true);
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness }),

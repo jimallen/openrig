@@ -34,7 +34,7 @@ function memFs(): StateFsOps {
       files.set(to, files.get(from) ?? "");
       files.delete(from);
     },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 const clock = () => new Date("2026-08-26T00:00:00.000Z");
@@ -81,7 +81,7 @@ function composeOutbound(home: string, port: OutboundQueuePort, transport: Slack
   const outboundSeen = new SeenStore("/s/outbound-seen.jsonl", fsx, clock);
   const delivered = new SeenStore("/s/delivered.jsonl", fsx, clock);
   const attempted = new SeenStore("/s/attempted.jsonl", fsx, clock);
-  let release: (q: string) => void = () => {};
+  let release: (q: string) => void = () => { return; };
   const deliver = subsystemSlackDeliver({
     botToken: "xox" + "b-EXAMPLE-fake",
     channel: "C-TEST",
@@ -329,7 +329,7 @@ describe("P28 — ignore-path telemetry discriminates the rejection branch (unch
 
   async function logFor(ev: Record<string, unknown>): Promise<string> {
     const lines: string[] = [];
-    await handleEnvelope({ envelope_id: "e", type: "events_api", payload: { event: ev } }, () => {}, mkRouterStub(), (m) => lines.push(m));
+    await handleEnvelope({ envelope_id: "e", type: "events_api", payload: { event: ev } }, () => { return; }, mkRouterStub(), (m) => lines.push(m));
     return lines.join("\n");
   }
 

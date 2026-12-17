@@ -70,7 +70,7 @@ const fixture: Fixture = {
 
 describe.each(["fake", "sqlite"] as const)("transcript restart targets: %s", (kind) => {
   it("returns only the newest running sessions bound to tmux or hc", () => {
-    const store = kind === "fake" ? { targets: fake(fixture), close: () => {} } : sqlite(fixture);
+    const store = kind === "fake" ? { targets: fake(fixture), close: () => { return; } } : sqlite(fixture);
     try {
       const rows = store.targets.runningTranscriptCaptures().sort((a, b) => a.sessionName.localeCompare(b.sessionName));
       expect(rows).toEqual([{ rigName: "team", sessionName: "hc@team" }, { rigName: "other", sessionName: "new@other" }, { rigName: "team", sessionName: "null@team" }, { rigName: "team", sessionName: "tmux@team" }]);
@@ -82,13 +82,13 @@ describe.each(["fake", "sqlite"] as const)("transcript restart targets: %s", (ki
       sessions: [{ id: olderId, node: "n", name: "older@team", status: "exited" }, { id: newerId, node: "n", name: "current@team", status: "running" }],
       bindings: [{ node: "n", kind: "tmux", name: "current@team" }],
     };
-    const store = kind === "fake" ? { targets: fake(tied), close: () => {} } : sqlite(tied);
+    const store = kind === "fake" ? { targets: fake(tied), close: () => { return; } } : sqlite(tied);
     try { expect(store.targets.runningTranscriptCaptures()).toEqual([{ rigName: "team", sessionName: "current@team" }]); }
     finally { store.close(); }
   });
   it("returns an empty list for an empty inventory", () => {
     const empty: Fixture = { rigs: [], nodes: [], sessions: [], bindings: [] };
-    const store = kind === "fake" ? { targets: fake(empty), close: () => {} } : sqlite(empty);
+    const store = kind === "fake" ? { targets: fake(empty), close: () => { return; } } : sqlite(empty);
     try { expect(store.targets.runningTranscriptCaptures()).toEqual([]); }
     finally { store.close(); }
   });

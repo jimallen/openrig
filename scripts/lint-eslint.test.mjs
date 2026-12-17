@@ -1200,7 +1200,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 426);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 456);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1721,6 +1721,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_188_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.188 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_77_files = [
+    "packages/daemon/test/periodic-snapshot-target-contract.test.ts",
+    "packages/daemon/test/pi-env-passthrough.test.ts",
+    "packages/daemon/test/plugin-discovery-service.test.ts",
+    "packages/daemon/test/plugin-manifest-detection.test.ts",
+    "packages/daemon/test/plugin-vendor-tree-swap.test.ts",
+    "packages/daemon/test/process-table-unavailable-consumers.test.ts",
+    "packages/daemon/test/prompt-blocked-alert.test.ts",
+    "packages/daemon/test/proof-judgments.test.ts",
+    "packages/daemon/test/proof-project-scope.test.ts",
+    "packages/daemon/test/proof-source-boundary.test.ts",
+    "packages/daemon/test/queue-stuck-sweep.test.ts",
+    "packages/daemon/test/queue-wake-ladder.test.ts",
+    "packages/daemon/test/refresh-probe-cleanup.test.ts",
+    "packages/daemon/test/s03-bound-launch.test.ts",
+    "packages/daemon/test/s03-native-permissions.test.ts",
+    "packages/daemon/test/scenario-up-fails.test.ts",
+    "packages/daemon/test/seat-fresh-launch.test.ts",
+    "packages/daemon/test/seat-hops.test.ts",
+    "packages/daemon/test/slack-socket-liveness.test.ts",
+    "packages/daemon/test/slack-subsystem-cutover.test.ts",
+    "packages/daemon/test/startup.test.ts",
+    "packages/daemon/test/terminal-session-broker.test.ts",
+    "packages/daemon/test/terminal-ws-route.test.ts",
+    "packages/daemon/test/transcript-capture-target-contract.test.ts",
+    "packages/daemon/test/urgent-steer-queue-mn5k.test.ts",
+    "packages/daemon/test/walk-consumption-primitives.test.ts",
+    "packages/daemon/test/workflow-instances-port.test.ts",
+    "packages/daemon/test/worktree-sweep-dl9r.test.ts",
+    "packages/daemon/test/worktree-sweep-ggqr.test.ts",
+    "packages/daemon/test/3gvk-mixed-queue-times.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_77_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.77 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

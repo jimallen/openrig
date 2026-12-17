@@ -59,7 +59,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     row("qitem-old", older, tags); row("qitem-new", newer, tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-new')").run();
     const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
-      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {}, now: new Date("2026-01-01T13:00:00.000Z") });
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, now: new Date("2026-01-01T13:00:00.000Z") });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
   });
@@ -71,7 +71,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     row("qitem-old", older, tags); row("qitem-damaged", "not a time", tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-damaged')").run();
     const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
-      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {}, now: new Date("2026-01-01T13:00:00.000Z") });
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, now: new Date("2026-01-01T13:00:00.000Z") });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
   });

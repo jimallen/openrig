@@ -396,7 +396,7 @@ describe("S03 bound launch across existing paths", () => {
       else f.db.exec("UPDATE occupant_tenures SET generation_uuid='changed'"); };
     const t = new TmuxAdapter(cmd => { commands.push(cmd); if (phase === "buffer" && cmd.includes("load-buffer")) change(); return Promise.resolve(""); }, {
       tmpName: () => path.join(f.root, `script-${String(writes)}`), bufferName: () => "private",
-      writeFile: () => { writes++; if (phase === "payload" && writes === 2) change(); return Promise.resolve(); }, unlink: async () => {} });
+      writeFile: () => { writes++; if (phase === "payload" && writes === 2) change(); return Promise.resolve(); }, unlink: async () => { await Promise.resolve(); } });
     const adapter = new ClaudeCodeAdapter({ tmux: t, fsOps, claudeManagedLaunch: f.managed });
     expect(await adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(commands.some(cmd => cmd.includes("paste-buffer") || cmd.includes("send-keys"))).toBe(false);
@@ -411,7 +411,7 @@ describe("S03 bound launch across existing paths", () => {
   it("does not submit after a context change following a valid paste; preserves partial-input semantics", async () => {
     const f = fixture(); const commands: string[] = [];
     const t = new TmuxAdapter(cmd => { commands.push(cmd); if (cmd.includes("paste-buffer")) f.env["CLAUDE_CONFIG_DIR"] = "./changed"; return Promise.resolve(""); }, {
-      tmpName: () => path.join(f.root,"inert-script"), bufferName: () => "private", writeFile: async () => {}, unlink: async () => {} });
+      tmpName: () => path.join(f.root,"inert-script"), bufferName: () => "private", writeFile: async () => { await Promise.resolve(); }, unlink: async () => { await Promise.resolve(); } });
     const result = await new ClaudeCodeAdapter({ tmux: t, fsOps, claudeManagedLaunch: f.managed }).launchHarness(f.binding, { name: mintSessionName("seat") });
     expect(result).toMatchObject({ ok: false }); expect(commands.some(c => c.includes("paste-buffer"))).toBe(true);
     expect(commands.some(c => c.includes("send-keys") && c.includes("Enter"))).toBe(false);

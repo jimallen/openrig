@@ -613,8 +613,8 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
         { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } },
         ...(scenario === "missing-turn" ? [] : [{ type: "event_msg", payload: { type: "task_complete", turn_id: scenario === "wrong-turn" ? "other" : "turn" } }]),
       ];
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
-      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => { return; });
+      const err = vi.spyOn(console, "error").mockImplementation(() => { return; });
       const oldExit = process.exitCode;
       process.exitCode = undefined;
       let sends = 0;
@@ -648,7 +648,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
               return Promise.resolve({ status: 200, data: JSON.parse('{"ok":true}') as T });
             },
           }),
-          sleep: async () => {},
+          sleep: async () => { await Promise.resolve(); },
         }));
         await command.parseAsync(["node", "rig", "walk", seat, "--through", "piece.md", "--json", "--pace", "0ms",
           "--consume-timeout", "20ms", "--consume-poll", "1ms", "--turn-timeout", "20ms"]);

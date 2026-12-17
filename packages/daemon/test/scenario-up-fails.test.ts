@@ -41,7 +41,7 @@ function runnerDeps(up: RigResult): ScenarioRunnerDeps & { records: RunRecord[];
     runAction: vi.fn((verb: string) => { verbs.push(verb); return Promise.resolve(verb === "up" ? up : { code: 0, stdout: "", stderr: "" }); }),
     observe: vi.fn(() => Promise.resolve({})),
     now: () => (t += 1000),
-    sleep: async () => {},
+    sleep: async () => { await Promise.resolve(); },
     appendRecord: (r: RunRecord) => records.push(r),
     defaults: { withinMs: 1000, pollIntervalMs: 100 },
     records,
@@ -103,8 +103,8 @@ describe("o9o.29: a failed up's rig is still the one down stops", () => {
     const daemon = {
       readEnv: { OPENRIG_URL: "http://127.0.0.1:9", HOME: "/x" } as Record<string, string | undefined>,
       baseUrl: "http://127.0.0.1:9",
-      sigterm: vi.fn(async () => {}),
-      restart: vi.fn(async () => {}),
+      sigterm: vi.fn(async () => { await Promise.resolve(); }),
+      restart: vi.fn(async () => { await Promise.resolve(); }),
     };
     const deps = buildRealDeps({ daemon, rigBin: "/bin/rig", topologyPath: "/t/spec.yaml", runRig });
     expect((await deps.runAction("up", { fails: { contains: "x" } }, undefined)).code).toBe(1);

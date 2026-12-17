@@ -77,7 +77,7 @@ function world() {
   for (const f of ["hooks/a.cjs", "hooks/b.cjs", "skills/x/SKILL.md", "skills/y/SKILL.md", "hooks/dropped.cjs"]) put(installed, f, `old ${f}\n`);
   const errors: string[] = [];
   const service = new PluginVendorService({ vendoredAssetsDir: assets, userPluginsDir: plugins, fs: nodePluginVendorFs(),
-    httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => {}, errorLogger: (...args) => errors.push(args.join(" ")) });
+    httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => { return; }, errorLogger: (...args) => errors.push(args.join(" ")) });
   return { plugins, source, installed, service, errors };
 }
 
@@ -86,7 +86,7 @@ describe("o9o.55: the vendor refresh swaps the whole tree, never leaves a mixed 
     const w = world();
     const before = tree(w.installed);
     failing.afterWrites = 2;
-    await w.service.ensureVendored("openrig-core").catch(() => {});
+    await w.service.ensureVendored("openrig-core").catch(() => { return; });
     failing.afterWrites = -1;
     expect(tree(w.installed)).toEqual(before);
     expect(fs.readdirSync(w.plugins)).toEqual(["openrig-core"]);
@@ -135,7 +135,7 @@ describe("o9o.55: a staged copy is swapped in only when it is right, and a faile
     const w = world();
     const errors: string[] = [];
     const service = new PluginVendorService({ vendoredAssetsDir: nodePath.dirname(w.source), userPluginsDir: w.plugins, fs: wrap(nodePluginVendorFs()),
-      httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => {}, errorLogger: (...args) => errors.push(args.join(" ")) });
+      httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => { return; }, errorLogger: (...args) => errors.push(args.join(" ")) });
     return { ...w, service, errors };
   }
 

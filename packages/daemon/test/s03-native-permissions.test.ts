@@ -61,7 +61,7 @@ import { must } from "./helpers/must.js";
 function fakeManaged(modes: readonly string[] | null): ClaudeManagedLaunch {
   return stubOf<ClaudeManagedLaunch>({ prepare: (_target, mode) => {
     validateNativePermissionSelection("claude-code", mode, modes);
-    return Promise.resolve(stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert/.claude", assertCurrent: () => {}, command: (args: readonly string[]) => "claude " + args.join(" ") }));
+    return Promise.resolve(stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert/.claude", assertCurrent: () => { return; }, command: (args: readonly string[]) => "claude " + args.join(" ") }));
   } });
 }
 const opened: Database.Database[] = [];
@@ -298,7 +298,7 @@ describe("the native permission store is handed in on the handle the domain used
 });
 
 // The adapters run their real command builders; injected transport refuses before any input.
-const fsOps = { readFile: () => { throw new Error("absent fixture"); }, writeFile: () => { throw new Error("unexpected write"); }, exists: () => false, mkdirp: () => {}, copyFile: () => {} };
+const fsOps = { readFile: () => { throw new Error("absent fixture"); }, writeFile: () => { throw new Error("unexpected write"); }, exists: () => false, mkdirp: () => { return; }, copyFile: () => { return; } };
 function refusedTransport() {
   const send = vi.fn<(...args: unknown[]) => Promise<{ ok: false; code: string; message: string }>>(() => Promise.resolve({ ok: false as const, code: "offline", message: "offline transport" }));
   return { tmux: stubOf<TmuxAdapter>({ sendShellCommand: send, sendText: send }), send };

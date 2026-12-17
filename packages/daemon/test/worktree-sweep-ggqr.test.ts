@@ -118,10 +118,10 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
       ledger: { lastFiled: (id) => ledger.get(id) ?? null, record: (id, fp) => { ledger.set(id, fp); } },
       closedNoticeBodies: () => closedBodies,
       file: (n) => { filed.push(n); return Promise.resolve(); },
-      subscribe: () => () => {},
-      defer: (run) => { run(); return { cancel: () => {} }; },
+      subscribe: () => () => { return; },
+      defer: (run) => { run(); return { cancel: () => { return; } }; },
       now: () => new Date("2026-12-08T20:35:00.000Z"),
-      log: () => {},
+      log: () => { return; },
     };
 
     const service = new WorktreeSweepService(ports);

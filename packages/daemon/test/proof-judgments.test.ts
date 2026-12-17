@@ -50,7 +50,7 @@ describe("attributed proof judgments and derived readiness", () => {
     fs.renameSync(f.missions, nested);
     const alpha = join(nested, "trial", "slices", "01-alpha");
     const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }> = new Hono();
-    app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: nested, invalidate() {} }); await next(); });
+    app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: nested, invalidate() { return; } }); await next(); });
     app.route("/api/proof", proofRoutes());
     const read = await app.request("/api/proof?scope=trial/slices/01-alpha&evidence=proof/evidence.md");
     expect(read.status).toBe(200);
@@ -147,7 +147,7 @@ describe("attributed proof judgments and derived readiness", () => {
   });
   it("enforces the existing transport identity precedence through the public route", async () => {
     const f = fixture(), app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }> = new Hono();
-    app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: f.missions, invalidate: () => {} }); await next(); });
+    app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: f.missions, invalidate: () => { return; } }); await next(); });
     app.route("/api/proof", proofRoutes());
     const post = (actor: string, body: unknown) => app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": actor }, body: JSON.stringify(body) });
     const rejected = await post("other@trial", { ...f.input(), actorSession: "judge@trial" });
@@ -311,7 +311,7 @@ describe("retained authority negative controls", () => {
     let fileChanged: (() => void) | undefined;
     const watcher: SourceTreeWatcher = {
       proofFs: nodeProofFs,
-      watch: (_dir, _options, onChange) => { fileChanged = () => { onChange("evidence.md"); }; return { close() {} }; },
+      watch: (_dir, _options, onChange) => { fileChanged = () => { onChange("evidence.md"); }; return { close() { return; } }; },
       unwatched: () => [],
     };
     vi.useFakeTimers();

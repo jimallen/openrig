@@ -140,7 +140,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const row = await refusal(); const posts: unknown[] = []; const wakeTargets: string[] = [];
     const result = await runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null,
       readPromptState: () => state, retryIntervalSeconds: 1, now: new Date(Date.now() + 60_000), deliveryEngine: engine(posts),
-      attemptWake: (_id, target) => { wakeTargets.push(target); return Promise.resolve("failed:fixture"); }, log: () => {},
+      attemptWake: (_id, target) => { wakeTargets.push(target); return Promise.resolve("failed:fixture"); }, log: () => { return; },
     });
     expect(result.outcome).not.toBe("failed");
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -155,7 +155,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null,
       readPromptState: () => state, retryIntervalSeconds: 1, now: new Date(Date.now() + 60_000), deliveryEngine: engine(posts),
       humanRung: "explicit-only", loadHumanRegistry: () => ({ ok: true as const, entities: [] }),
-      attemptWake: () => Promise.resolve("failed:fixture"), log: () => {},
+      attemptWake: () => Promise.resolve("failed:fixture"), log: () => { return; },
     });
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(posts).toHaveLength(1);
@@ -185,7 +185,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   function tick(port: ReturnType<typeof engine>, opts: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) {
     return runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null, readPromptState: () => state,
       retryIntervalSeconds: 60, now: new Date(Date.now() + 120_000), deliveryEngine: port,
-      attemptWake: () => Promise.reject(new Error("unexpected seat input")), log: () => {}, ...opts });
+      attemptWake: () => Promise.reject(new Error("unexpected seat input")), log: () => { return; }, ...opts });
   }
 
   it("several rows share one alert, persisted acceptance and receipt across reconstructed ticks", async () => {

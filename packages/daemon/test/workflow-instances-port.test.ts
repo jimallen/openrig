@@ -331,11 +331,11 @@ class MemoryInstances implements WorkflowInstances {
     return this.revisionOutcome;
   }
   applyFrontierChange() { return this.conflictNext ? "version_conflict" as const : "applied" as const; }
-  insertFrontierBinding() {}
-  removeFrontierBinding() {}
+  insertFrontierBinding() { return; }
+  removeFrontierBinding() { return; }
   findFrontierBinding(instanceId: string, packetId: QitemId): StoredFrontierBinding | null { return { instanceId, packetId, createdAt: { at: instantOf(AT), text: AT.toISOString() } } as StoredFrontierBinding; }
   listFrontierBindings() { return []; }
-  insertFailureOccurrence() {}
+  insertFailureOccurrence() { return; }
   findFailureOccurrence(instanceId: string, occurrenceId: string): StoredFailureOccurrence | null { return { instanceId, occurrenceId, failedAt: { at: instantOf(AT), text: AT.toISOString() }, resolvedAt: null } as StoredFailureOccurrence; }
   listFailureOccurrences() { return []; }
   resolveFailureOccurrence() { return this.resolution; }

@@ -47,7 +47,7 @@ beforeAll(async () => {
     });
     await next();
   });
-  app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => {} }));
+  app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => { return; } }));
   registerTerminalWs(app, upgradeWebSocket, {});
   server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
   PORT = await listeningPort(server);
@@ -161,7 +161,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
       await next();
     });
     app.use("/api/*", browserBoundary({
-      webUiEnabled: true, warn: () => {},
+      webUiEnabled: true, warn: () => { return; },
       allowedOrigins: "https://custom-dashboard.corp,https://custom-dashboard.corp:8443",
     }));
     registerTerminalWs(app, upgradeWebSocket, {});
@@ -633,7 +633,7 @@ describe("terminal WebSocket attach rejection", () => {
       });
       await next();
     });
-    app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => {} }));
+    app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => { return; } }));
     app.get("/healthz", (c) => c.text("ok"));
     registerTerminalWs(app, upgradeWebSocket, {});
     const localServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });

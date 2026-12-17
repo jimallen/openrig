@@ -92,7 +92,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       status,
       resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60,
-      log: () => {},
+      log: () => { return; },
       // Hermetic default: no registered hosts. Tests that exercise the
       // proof-at-write trust arm inject their own registry view.
       isRegisteredHost: () => false,
@@ -1178,7 +1178,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       status,
       resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60,
-      log: () => {},
+      log: () => { return; },
       isRegisteredHost: () => false,
       ...overrides,
     });
@@ -1691,7 +1691,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   async function sweep() {
     const mod = await sweepMod();
     return mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: mod.createStuckSweepStatus(), resolveOrchestrator: () => null,
-      unclaimedAgeMinutes: 60, log: () => {}, isRegisteredHost: () => false });
+      unclaimedAgeMinutes: 60, log: () => { return; }, isRegisteredHost: () => false });
   }
   async function findingsFor(qitemId: string): Promise<QueueItem[]> {
     const mod = await sweepMod();

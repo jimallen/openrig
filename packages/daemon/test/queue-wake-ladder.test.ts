@@ -188,7 +188,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       retryCap: 3,
       unconfirmedWindowMinutes: 30,
       swapGraceSeconds: 180,
-      log: () => {},
+      log: () => { return; },
       ...overrides,
     });
   }
@@ -801,7 +801,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       status: createStuckSweepStatus(),
       resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60,
-      log: () => {},
+      log: () => { return; },
     });
     const findings = repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG));
     expect(findings.filter((f) => (f.tags ?? []).some((t) => t.endsWith(`:${baton.qitemId}`)))).toHaveLength(0);
@@ -829,7 +829,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         status: createStuckSweepStatus(),
         resolveOrchestrator: () => null,
         unclaimedAgeMinutes: 60,
-        log: () => {},
+        log: () => { return; },
       });
     await sweep();
     await sweep();

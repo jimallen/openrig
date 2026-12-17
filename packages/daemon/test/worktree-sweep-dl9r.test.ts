@@ -117,10 +117,10 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       ledger: { lastFiled: (id) => ledger.get(id) ?? null, record: (id, fp) => { ledger.set(id, fp); } },
       closedNoticeBodies: (destination) => closedBodiesByRecipient.get(destination) ?? [],
       file: (n) => { filed.push(n); return Promise.resolve(); },
-      subscribe: () => () => {},
-      defer: (run) => { run(); return { cancel: () => {} }; },
+      subscribe: () => () => { return; },
+      defer: (run) => { run(); return { cancel: () => { return; } }; },
       now: () => new Date("2026-12-06T00:00:00.000Z"),
-      log: () => {},
+      log: () => { return; },
     };
 
     const service = new WorktreeSweepService(ports);
