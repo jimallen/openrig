@@ -205,7 +205,7 @@ describe("ClaudeResumeAdapter", () => {
       const capturePaneContent = vi.fn(() => Promise.resolve("No conversation found with session ID: abc123\nuser@example.test %"));
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
-        { pollMs: 0, maxWaitMs: 0, sleep: async () => {} }
+        { pollMs: 0, maxWaitMs: 0, sleep: async () => { await Promise.resolve(); } }
       );
 
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "missing-session", "/repo");
@@ -288,7 +288,7 @@ describe("ClaudeResumeAdapter", () => {
       const capturePaneContent = vi.fn(() => Promise.resolve(""));
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
-        { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
+        { pollMs: 0, maxWaitMs: 1, sleep: async () => { await Promise.resolve(); } }
       );
 
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
@@ -315,7 +315,7 @@ describe("ClaudeResumeAdapter", () => {
         .mockResolvedValue(tui);
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
-        { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
+        { pollMs: 0, maxWaitMs: 1, sleep: async () => { await Promise.resolve(); } }
       );
 
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
@@ -342,7 +342,7 @@ describe("ClaudeResumeAdapter", () => {
       ].join("\n")));
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ sendText, sendKeys, getPaneCommand, capturePaneContent }),
-        { pollMs: 0, maxWaitMs: 0, sleep: async () => {} },
+        { pollMs: 0, maxWaitMs: 0, sleep: async () => { await Promise.resolve(); } },
       );
 
       const result = await adapter.resume(mintSessionName("r99-worker"), "claude_name", "my-session", "/repo");
@@ -374,7 +374,7 @@ describe("ClaudeResumeAdapter", () => {
     it("current resume-mode chooser returns attention immediately with no selection input", async () => {
       const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
       const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
-      const sleep = vi.fn(async () => {});
+      const sleep = vi.fn(async () => { await Promise.resolve(); });
       const adapter = new ClaudeResumeAdapter(
         mockTmux({
           sendText,
@@ -409,7 +409,7 @@ describe("ClaudeResumeAdapter", () => {
             "  ⏵⏵ accept edits on (shift+tab to cycle)                     ● high · /effort",
           ].join("\n"))),
         }),
-        { pollMs: 0, maxWaitMs: 0, sleep: async () => {} },
+        { pollMs: 0, maxWaitMs: 0, sleep: async () => { await Promise.resolve(); } },
       );
 
       const result = await adapter.resume(mintSessionName("r99-worker"), "claude_name", "my-session", "/repo");
@@ -435,7 +435,7 @@ describe("ClaudeResumeAdapter", () => {
         );
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
-        { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
+        { pollMs: 0, maxWaitMs: 1, sleep: async () => { await Promise.resolve(); } }
       );
 
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
@@ -456,7 +456,7 @@ describe("ClaudeResumeAdapter", () => {
       const adapter = new ClaudeResumeAdapter(tmux, {
         pollMs: 0,
         maxWaitMs: 0,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
         listProcesses: () => Promise.resolve([
           { pid: 1234, ppid: 1, pgid: 1234, tpgid: 1235, command: "bash", executableName: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
           { pid: 1235, ppid: 1234, pgid: 1235, tpgid: 1235, command: "claude --permission-mode acceptEdits --resume resume-id", executableName: "claude", startedAt: "Sat Jan  1 12:00:00 2000" },
@@ -481,7 +481,7 @@ describe("ClaudeResumeAdapter", () => {
       const adapter = new ClaudeResumeAdapter(tmux, {
         pollMs: 0,
         maxWaitMs: 0,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
         listProcesses: () => Promise.resolve([
           { pid: 1234, ppid: 1, pgid: 1234, tpgid: 1235, command: "bash", executableName: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
           { pid: 1235, ppid: 1234, pgid: 1235, tpgid: 1235, command: "claude --permission-mode acceptEdits --resume another-session", executableName: "claude", startedAt: "Sat Jan  1 12:00:00 2000" },

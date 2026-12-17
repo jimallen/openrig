@@ -48,7 +48,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function runRelay(label: string, payload: Record<string, unknown>, prepare: (home: string) => void = () => {}): Promise<Run> {
+async function runRelay(label: string, payload: Record<string, unknown>, prepare: (home: string) => void = () => { return; }): Promise<Run> {
   const home = join(root, label);
   mkdirSync(home, { recursive: true });
   prepare(home);
@@ -100,7 +100,7 @@ describe("a forged source changes nothing", () => {
   });
 
   it.each([
-    ["a message marker", () => marker, () => {}],
+    ["a message marker", () => marker, () => { return; }],
     ["a spooled note", () => `${spoolNote}\n${marker}`, withSpool],
   ])("a prompt ending in %s is handled the same with and without source poll_event", async (_name, prompt, prepare) => {
     const plain = await runRelay("plain", { ...captured["typedPrompt"], prompt: prompt() }, prepare);

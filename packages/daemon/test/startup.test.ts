@@ -811,7 +811,7 @@ describe("createDaemon startup composition", () => {
     process.env["HOME"] = path.join(root, "daemon-home");
     fs.mkdirSync(process.env["HOME"], { recursive: true });
     delete process.env["CODEX_HOME"];
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { return; });
     let result: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
       result = await createDaemon({
@@ -1073,7 +1073,7 @@ describe("createDaemon startup composition", () => {
       if (cmd.includes("has-session")) return Promise.reject(new Error("can't find session: gone"));
       return Promise.resolve("");
     };
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { return; });
     try {
       const { db } = await createDaemon({ dbPath, tmuxExec });
       expect(statusesBySession(db)).toEqual({ "exec-cos@cel-track": "detached", "dev@live-rig": "detached" });
@@ -1171,7 +1171,7 @@ describe("createDaemon startup composition", () => {
       return Promise.resolve("");
     };
 
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { return; });
     try {
       const { db } = await createDaemon({ dbPath, tmuxExec });
 

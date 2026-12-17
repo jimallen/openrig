@@ -94,7 +94,7 @@ describe("(b) the seat's existing auth.json is judged whether or not a shared so
     fs.mkdirSync(nodePath.dirname(seatAuth), { recursive: true });
     put(nodePath.join(dir, "other.json"), '{"note":"other"}', 0o600);
     fs.symlinkSync(nodePath.join(dir, "other.json"), seatAuth);
-    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => {}, credentialFiles: nodeCredentialFileReader, fs: nodeCodexSeatHomeFs }))
+    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => { return; }, credentialFiles: nodeCredentialFileReader, fs: nodeCodexSeatHomeFs }))
       .rejects.toThrow(/auth\.json.*other\.json|auth\.json.*somewhere other than/);
     expect(fs.readlinkSync(seatAuth)).toBe(nodePath.join(dir, "other.json"));
   });
@@ -127,7 +127,7 @@ describe("(c) a hard-linked credential file is refused before any read or chmod"
     put(nodePath.join(codex, "auth.json"), '{"note":"login"}', 0o600);
     fs.linkSync(nodePath.join(codex, "auth.json"), nodePath.join(dir, "auth-second-name.json"));
     const openrigHome = nodePath.join(dir, "openrig");
-    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => {}, credentialFiles: nodeCredentialFileReader, fs: nodeCodexSeatHomeFs })).rejects.toThrow(/hard link/);
+    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => { return; }, credentialFiles: nodeCredentialFileReader, fs: nodeCodexSeatHomeFs })).rejects.toThrow(/hard link/);
     expect(exists(nodePath.join(codexSeatHomePath(openrigHome, "dev@r"), "auth.json"))).toBe(false);
   });
 });

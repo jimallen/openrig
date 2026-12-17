@@ -95,7 +95,7 @@ describe.runIf(findHc() !== null)("a scenario daemon never reaches a herdr-app o
   let scaffold: HermeticScaffold | undefined;
   let daemon: ScenarioDaemon | undefined;
   afterEach(async () => {
-    if (daemon) await daemon.stop().catch(() => {});
+    if (daemon) await daemon.stop().catch(() => { return; });
     else scaffold?.cleanup();
     daemon = undefined;
     scaffold = undefined;

@@ -307,7 +307,7 @@ describe("QueueRepository", () => {
   });
 
   it("delegates closure clearing only for active states", () => {
-    const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => {});
+    const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => { return; });
     const id = mintQitemId("fixture");
     repo["clearActiveClosure"](id, "pending");
     repo["clearActiveClosure"](id, "in-progress");

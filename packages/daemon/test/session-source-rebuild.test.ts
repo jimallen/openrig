@@ -357,7 +357,7 @@ describe("StartupOrchestrator rebuild integration", () => {
     return composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus,
       tmuxAdapter: mockOrchTmux(),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
   }
 

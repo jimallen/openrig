@@ -604,7 +604,7 @@ describe("workspaces-pszz: adapter edge cases (symlink safety, fallback resoluti
     fs.mkdirSync(nodePath.join(fx.marketplaceDir, "plugins", "mixed-dir-lsp", "skills", "extra"), { recursive: true });
     fs.writeFileSync(nodePath.join(fx.marketplaceDir, "plugins", "mixed-dir-lsp", "skills", "extra", "SKILL.md"), "# extra\n", "utf-8");
 
-    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const written: string[] = [];
     const { tmux, sent } = makeTmuxRecorder();
     const adapter = new ClaudeCodeAdapter({
@@ -880,7 +880,7 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
 
   it("fails open with a logged warning and launches byte-identically when wrapper generation fails", async () => {
     const fx = createMarketplaceFixture({ corruptMarketplace: true });
-    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const written: string[] = [];
     const fsOps = makeTrackedFsOps(fx.root, written);
     const { tmux, sent } = makeTmuxRecorder();
@@ -990,7 +990,7 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
 
   it("resume leaves non-seat cwd unchanged and fails open with a warning on corrupt settings", async () => {
     const fx = createMarketplaceFixture({ corruptSettings: true });
-    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => { return; });
     const sent: string[] = [];
     const tmux = mockShellCommand(stubOf<TmuxAdapter>({
       sendText: vi.fn((_target: string, text: string) => {

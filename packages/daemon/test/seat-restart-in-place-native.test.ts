@@ -97,7 +97,7 @@ const sessions: string[] = [];
 const pids: Set<number> = new Set();
 afterAll(async () => {
   if (!runnable) return;
-  for (const name of sessions) await host().killSession(name).catch(() => {});
+  for (const name of sessions) await host().killSession(name).catch(() => { return; });
   for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
   // Then this run's own core, stopped and verified gone before its directory goes (a failure keeps both).
   core?.cleanup();
@@ -129,7 +129,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     /** The daemon's delivery guard on this adapter, as startup.ts sets it. */
     guarded?: boolean } = {}) {
     // One seat at a time: end the previous test's session and wait for its stub to exit.
-    for (const name of sessions) await host().killSession(name).catch(() => {});
+    for (const name of sessions) await host().killSession(name).catch(() => { return; });
     for (let i = 0; i < 50 && stubPids().length > 0; i++) await sleep(100);
     fs.mkdirSync(bin, { recursive: true });
     fs.mkdirSync(home, { recursive: true });
@@ -151,7 +151,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     if (opts.guarded) realTmux.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
     const adapter = new CodexRuntimeAdapter({
       tmux: realTmux, launchPath, detectDaemonSupport: () => Promise.resolve({ kind: "supported" }),
-      fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), writeFile: () => {}, exists: (p) => fs.existsSync(p), mkdirp: () => {}, homedir: root },
+      fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), writeFile: () => { return; }, exists: (p) => fs.existsSync(p), mkdirp: () => { return; }, homedir: root },
     });
     const setupApp = createTestApp(db, { tmux: realTmux, adapters: { codex: adapter },
       appDeps: { seatActivityService: stubOf<SeatActivityService>({ getSeatState: () => ({ seatNodeId: mintNodeId(""), activity: "working", needsInput: { count: 0, reason: null },

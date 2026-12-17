@@ -282,7 +282,7 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
     const h = new CodexPasteHop(client, {
       submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
       sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
-    }, () => {});
+    }, () => { return; });
     expect((await h.attempt(message(SHORT))).kind).toBe(expected);
     expect(calls).toEqual(expected === "sent" ? ["paste"] : []);
   });
@@ -332,7 +332,7 @@ describe("r8w6: the unreadable narrow pane names its width without typing", () =
     const h = new CodexPasteHop(client, {
       submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
       sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
-    }, () => {});
+    }, () => { return; });
     const result = await h.attempt(message(SHORT));
     expect(calls).toEqual([]);
     expect(result).toEqual({ kind: "paused", reason: "screen_unreadable" });

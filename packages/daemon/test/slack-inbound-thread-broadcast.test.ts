@@ -19,7 +19,7 @@ function memFs() {
     writeFileSync: (p: string, d: string) => { files.set(p, d); },
     appendFileSync: (p: string, d: string) => { files.set(p, (files.get(p) ?? "") + d); },
     rename: (a: string, b: string) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 const clock = () => new Date("2026-10-06T01:00:00Z");
@@ -52,7 +52,7 @@ function harness(mapped: Record<string, string>) {
 
 async function deliver(h: ReturnType<typeof harness>, ev: SlackEvent) {
   const logs: string[] = [];
-  const result = await handleEnvelope({ envelope_id: "env-1", type: "events_api", payload: { event: ev } }, () => {}, h.router, (m) => logs.push(m));
+  const result = await handleEnvelope({ envelope_id: "env-1", type: "events_api", payload: { event: ev } }, () => { return; }, h.router, (m) => logs.push(m));
   return { result, logs };
 }
 

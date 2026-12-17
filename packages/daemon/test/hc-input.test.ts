@@ -68,7 +68,7 @@ function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttac
       return {
         terminal: terminal(), observe: false,
         write: (data) => { seen.events.push("write"); seen.written.push(typeof data === "string" ? Buffer.from(data) : data); },
-        resize: () => {},
+        resize: () => { return; },
         detach: () => { seen.detached++; seen.events.push("detach"); return Promise.resolve(options.detach ?? { reason: "detached" }); },
       };
     },
@@ -321,7 +321,7 @@ describe("the delivery guard", () => {
   });
 
   it("returns the lease's refusal when the guard will not give one", async () => {
-    const guard: HcInputGuard = { input: () => Promise.reject(new DeliveryGuardError("typing_guard_enabled", "paused")), checkInput: () => {} };
+    const guard: HcInputGuard = { input: () => Promise.reject(new DeliveryGuardError("typing_guard_enabled", "paused")), checkInput: () => { return; } };
     const { client, calls } = fakeClient({ "terminal.keys": {} });
     await expect(new HcInput(client, fakeAttach(null).opener, { guard }).sendKeys(SEAT, ["Enter"])).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
     expect(calls).toEqual([]);
@@ -431,7 +431,7 @@ describe("HcInput.submitText", () => {
 });
 
 function noFiles(): TmuxFileOps {
-  return { writeFile: async () => {}, unlink: async () => {}, tmpName: () => "/tmp/openrig-tmux-send-1-00000000-0000-0000-0000-000000000000.txt", bufferName: () => "b" };
+  return { writeFile: async () => { await Promise.resolve(); }, unlink: async () => { await Promise.resolve(); }, tmpName: () => "/tmp/openrig-tmux-send-1-00000000-0000-0000-0000-000000000000.txt", bufferName: () => "b" };
 }
 
 describe("HcInput.sendShellCommand", () => {

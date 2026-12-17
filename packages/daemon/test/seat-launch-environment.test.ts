@@ -104,7 +104,7 @@ function fixture() {
 describe.skipIf(process.platform === "win32")("seat launch environment after shell rc", () => {
   it.each(["fresh", "resume", "fork"] as const)("classic Claude %s reaches its daemon without replacing user settings", async kind => {
     const f = fixture(); await f.serve();
-    const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch, sleep: async () => {} });
+    const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch, sleep: async () => { await Promise.resolve(); } });
     vi.spyOn(Object(adapter) as { verifyResumeLaunch: (...args: unknown[]) => Promise<{ ok: true }> }, "verifyResumeLaunch").mockResolvedValue({ ok: true });
     const result = await adapter.launchHarness(f.binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
     expect(result.ok).toBe(true); expect(f.commands).toHaveLength(1);
@@ -114,7 +114,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
   it.each(["fresh", "resume", "fork"] as const)("Codex %s pins its probed executable but preserves the child tool PATH", async kind => {
     const f = fixture(); await f.serve(); f.identity["OPENRIG_RUNTIME"] = "codex";
     const adapter = new CodexRuntimeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch, launchPath: f.env.PATH,
-      detectDaemonSupport: () => Promise.resolve({ kind: "supported" }), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => {} });
+      detectDaemonSupport: () => Promise.resolve({ kind: "supported" }), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => { await Promise.resolve(); } });
     const adapterInternal = Object(adapter) as {
       dismissSkippableCodexUpdatePrompt: (...args: unknown[]) => Promise<void>;
       verifyResumeLaunch: (...args: unknown[]) => Promise<{ ok: true }>;
@@ -154,7 +154,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
   });
   it("managed Claude whose seat PATH head cannot be built still launches on its bound PATH, with one diagnostic and no refusal", async () => {
     const f = fixture();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const db = new Database(":memory:"); cleanup.push(() => { db.close(); });
     db.exec("CREATE TABLE nodes(id TEXT,runtime TEXT,cwd TEXT); CREATE TABLE bindings(id TEXT,node_id TEXT,tmux_session TEXT,tmux_pane TEXT); CREATE TABLE occupant_tenures(node_id TEXT,generation_uuid TEXT,generation_ordinal INTEGER)");
     db.prepare("INSERT INTO nodes VALUES ('node-current','claude-code',?)").run(f.binding.cwd);
@@ -168,7 +168,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
   it("managed Claude keeps a non-public URL on its inherited channel without changing the native context", async () => {
     const f = fixture();
     f.env.OPENRIG_URL = "http://user:synthetic-private-value@localhost:7433";
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const db = new Database(":memory:"); cleanup.push(() => { db.close(); });
     db.exec("CREATE TABLE nodes(id TEXT,runtime TEXT,cwd TEXT); CREATE TABLE bindings(id TEXT,node_id TEXT,tmux_session TEXT,tmux_pane TEXT); CREATE TABLE occupant_tenures(node_id TEXT,generation_uuid TEXT,generation_ordinal INTEGER)");
     db.prepare("INSERT INTO nodes VALUES ('node-current','claude-code',?)").run(f.binding.cwd);

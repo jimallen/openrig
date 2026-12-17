@@ -67,7 +67,7 @@ describe("#192 channel map through the real Slack wire", () => {
     saveConfig(cfg, home);
     activeWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
-      wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
+      wsFactory: () => { const ws: WsLike = { send: () => { return; }, close: () => { return; }, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
       inboundMaxConnects: 1,
       transport: slackTransportFromFetch((url, init) => {
         if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));

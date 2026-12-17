@@ -87,7 +87,7 @@ describe("run-evals --provider rig — the wired runner seam (r2 round-6 HIGH-1)
         if (args[0] === "send") { fs.appendFileSync(currentJsonl, `{"type":"user","message":{"role":"user","content":[{"type":"text","text":${JSON.stringify(args[3])}}]}}\n{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"completed"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n`); return "sent"; }
         return undefined;
       });
-      const session = await buildRigProviderSession({ seat: "s@r", exec, stateDir, session: { pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {} } }).spawn();
+      const session = await buildRigProviderSession({ seat: "s@r", exec, stateDir, session: { pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => { await Promise.resolve(); } } }).spawn();
       // case 1 binds the session generation g1 (via the real ContextUsageStore sidecar reader)
       await session.sendPrompt("case-1");
       expect(await session.captureSince("case-1")).toContain("completed");

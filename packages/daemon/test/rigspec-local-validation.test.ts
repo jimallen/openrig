@@ -36,7 +36,7 @@ it.each([
   'version: "1"\nname: broken\nnodes: [null]\n',
   'version: "1"\nname: broken\nnodes: []\nedges: [null]\n',
 ])("preserves HTTP 500 for validator exceptions: %s", async (yaml) => {
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "error").mockImplementation(() => { return; });
   try {
     const app = new Hono().route("/api/rigs/import", rigspecImportRoutes);
     const response = await app.request("/api/rigs/import/validate", { method: "POST", body: yaml });

@@ -529,7 +529,7 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
       bootTimeoutMs: 2_000,
       turnTimeoutMs: 2_000,
     });
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => { return; });
     try {
       const out = await runner({
         request: claudeRequest(),

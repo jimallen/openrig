@@ -65,7 +65,7 @@ function mockTmux(): TmuxAdapter {
   }));
 }
 const mockFs = (): CodexAdapterFsOps => ({
-  readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [],
+  readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [],
 });
 const sentCommands = (tmux: TmuxAdapter) => (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));
 
@@ -79,13 +79,13 @@ function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { po
   const nodeId = opts.nodeId ?? "n1";
   const reader = selection ? vi.fn((id: string) => (id === "n1" ? selection : { ok: true as const, servers: [] })) : undefined;
   const adapter = new CodexRuntimeAdapter({
-    tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
+    tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => { await Promise.resolve(); },
     verifyProfilePreflight: (name) => Promise.resolve({ ok: true, profile: name }), resolveGitAddDirs: () => Promise.resolve([]),
     ...(reader ? { readSeatMcpServers: reader } : {}),
     ...(names ? { existingMcpServerNames: names } : {}),
     ...(opts.noIo ? {} : { mcpTrustIo: TRUST }),
   });
-  const restore = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve(""), ...(names ? { existingMcpServerNames: names } : {}), ...(opts.noIo ? {} : { mcpTrustIo: TRUST }) });
+  const restore = new CodexResumeAdapter(tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 0, exec: () => Promise.resolve(""), ...(names ? { existingMcpServerNames: names } : {}), ...(opts.noIo ? {} : { mcpTrustIo: TRUST }) });
   const posture = opts.posture ?? "floor";
   const binding: NodeBinding = {
     id: "b1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("r01-ops"), tmuxWindow: null, tmuxPane: null,
@@ -386,7 +386,7 @@ describe("placement: a foreign owner anywhere on the path is refused", () => {
 describe("unsandboxed-server warning on every launch path", () => {
   for (const kind of kinds) {
     it(`${kind}: logged once under the floor, never under full_bypass`, async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
       try {
         await fixture(kind, ON, { posture: "floor" }).run();
         const floor = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("runs outside Codex's sandbox"));

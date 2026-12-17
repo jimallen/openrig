@@ -86,7 +86,7 @@ function fakeWorld(statuses: readonly SessionStatus[]): World {
   const ids = statuses.map((_, i) => `S${String(i + 1)}`);
   seats.add({ id: DEV, runtime: null, binding: null, sessions: statuses.map((st, i) => ({ ...row(must(ids[i]), st), sessionName: i === statuses.length - 1 ? OLD : sessionName(`dev-impl${String(i)}@r1`) })) });
   seats.add({ id: QA, runtime: null, binding: null, sessions: [{ ...row("QA1", "running"), sessionName: sessionName("dev-qa@r1") }] });
-  return { writer: seats, ids, qaId: "QA1", rows: () => (seats.seat(DEV)?.sessions ?? []).map(show), close: () => {} };
+  return { writer: seats, ids, qaId: "QA1", rows: () => (seats.seat(DEV)?.sessions ?? []).map(show), close: () => { return; } };
 }
 
 function sqliteWorld(statuses: readonly SessionStatus[]): World {

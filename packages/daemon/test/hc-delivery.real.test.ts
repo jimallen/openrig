@@ -103,7 +103,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
 
   /** A person at the keyboard: one key every 400 ms, so the core's ~3 s quiet window never opens until `stop`. */
   async function person(address: string): Promise<{ stop: () => Promise<void> }> {
-    const viewer: HcAttachment = await attach.open({ terminal: address, cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+    const viewer: HcAttachment = await attach.open({ terminal: address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
     viewer.write("p");
     const timer = setInterval(() => { try { viewer.write("p"); } catch { /* the viewer ended with a core restart */ } }, 400);
     return { stop: async () => { clearInterval(timer); await viewer.detach().catch(() => undefined); } };
@@ -181,7 +181,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     const addressBefore = (await core.client.call<HcTerminal>("terminal.get", { terminal: stub.address })).address;
     // One key, typed and then left: the core holds a send for 3 s after it, and the key is already on the screen when the send is
     // issued. A person who KEEPS typing changes the screen, and then nothing proves the send gone (see the next test).
-    const viewer = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+    const viewer = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
     viewer.write("p");
     await viewer.detach();
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -447,7 +447,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
 
   it("N1: a send lost in a core restart, then a person presses Enter on their own text: a turn, not this send's: waiting, never delivered", async () => {
     const stub = await launch("turns");
-    const viewer = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+    const viewer = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
     viewer.write("p");
     await viewer.detach();
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -460,7 +460,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(stub.stdin()).not.toContain("hello n1");
     // The person types their own line and presses Enter: the program starts a turn that is not this send's.
-    const person2 = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+    const person2 = await attach.open({ terminal: stub.address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
     person2.write("my own line\r");
     await until(async () => (await core.client.call<HcTerminal>("terminal.get", { terminal: stub.address })).turn, (turn) => (turn ?? 0) >= 1, "the person's turn", 10_000);
     await person2.detach();

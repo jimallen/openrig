@@ -166,7 +166,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     try {
       await waitUntil(() => Promise.resolve(messages.join("")), (text) => text.includes("READY"), "the paint");
       expect(messages[0]).toBe(terminalSizeFrame(terminal.cols, terminal.rows));  // the size precedes every byte of the paint
-      const writer = await new HcAttach(socket).open({ terminal: terminal.address, cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
+      const writer = await new HcAttach(socket).open({ terminal: terminal.address, cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: () => { return; } });
       await waitUntil(() => Promise.resolve(sizes()), (all) => all.includes(terminalSizeFrame(100, 30)), "the writer's size");
       await writer.detach();
       await waitUntil(() => Promise.resolve(sizes().at(-1)), (last) => last === terminalSizeFrame(terminal.cols, terminal.rows), "the original size again");

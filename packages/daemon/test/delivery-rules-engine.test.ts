@@ -895,7 +895,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
       resolveOrchestrator: () => null, // self-skip -> operator rung immediately
       retryIntervalSeconds: 1,
       retryCap: 0,
-      log: () => {},
+      log: () => { return; },
       deliveryEngine: {
         dispatchEscalation: (row: QueueItem) => {
           calls.push({ qitemId: row.qitemId });
@@ -1082,7 +1082,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null,
       retryIntervalSeconds: 1, retryCap: 0,
-      log: () => {},
+      log: () => { return; },
       deliveryEngine: {
         dispatchEscalation: () => Promise.resolve({ decision: "interrupt", resolved: false, notificationKey: KEY }),
       },
@@ -1118,7 +1118,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null,
       retryIntervalSeconds: 1, retryCap: 0,
-      log: () => {},
+      log: () => { return; },
       deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "interrupt", resolved: false, notificationKey: KEY }) },
     };
     await runWakeLadderTick(tickDeps); // dispatches, marker keyed
@@ -1165,7 +1165,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
         attemptWake: () => Promise.resolve("failed:tmux session not found"),
         resolveOrchestrator: () => null,
         retryIntervalSeconds: 1, retryCap: 0,
-        log: () => {},
+        log: () => { return; },
         deliveryEngine: port,
       };
       await runWakeLadderTick(tickDeps);

@@ -90,13 +90,13 @@ describe("workspaces-hjy1: one timed-out OS path read in one sweep does not mark
   });
 
   it("control: the read answers with no path for the process, so nothing proves it and the seat stays a mismatch", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     osascript.mockResolvedValue({ stdout: JSON.stringify([[4300, null]]) });
     expect(await sweep()).toEqual({ verdict: "mismatch", reason: "process_identity_ambiguous" });
   });
 
   it("the read times out (osascript killed at its 2 s bound): the sweep records process_table_unavailable, not process_identity_ambiguous", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     osascript.mockRejectedValue(Object.assign(new Error("Command failed: /usr/bin/osascript -l JavaScript"), { killed: true, signal: "SIGTERM", code: null }));
     expect(await sweep()).toEqual({ verdict: "process_table_unavailable", reason: "process_table_unavailable" });
   });

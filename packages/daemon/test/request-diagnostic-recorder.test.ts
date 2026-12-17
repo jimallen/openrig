@@ -47,11 +47,11 @@ it("retains write-failure and worker-loss drain refusal", async () => {
   try {
     fs.mkdirSync(file); recorder.recordDiagnostic({ phase: "write_failure" });
     await expect(recorder.flush()).rejects.toThrow("recorder_write_failed");
-  } finally { await recorder.close().catch(() => {}); }
+  } finally { await recorder.close().catch(() => { return; }); }
   expect(recorder.recordDiagnostic({ phase: "after_close" })).toBe(false);
   const second = fixture();
   await (Reflect.get(second.sink, "worker") as { terminate(): Promise<number> }).terminate();
   expect(second.recorder.recordDiagnostic({ phase: "lost" })).toBe(false);
   await expect(second.recorder.flush()).rejects.toThrow("terminated");
-  await second.recorder.close().catch(() => {});
+  await second.recorder.close().catch(() => { return; });
 }, WORKER_ROUND_TRIP_CEILING_MS);

@@ -62,7 +62,7 @@ function harness() {
   };
   const out: string[] = [];
   vi.spyOn(console, "log").mockImplementation((...args) => out.push(args.join(" ")));
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => { return; });
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   async function run(args: string[]) {
     out.length = 0;
@@ -74,7 +74,7 @@ function harness() {
       clientFactory: () => new DaemonClient("http://queue.invalid", { fetchImpl, timeoutMs: 2000 }),
     }));
     const code = await runProgram(program, ["node", "rig", "queue", ...args, "--json"], {
-      out: (line) => out.push(line), err: () => {}, exit: () => {},
+      out: (line) => out.push(line), err: () => { return; }, exit: () => { return; },
     });
     await Promise.all(pending);
     const currentExitCode = (): NodeJS.Process["exitCode"] => process.exitCode;

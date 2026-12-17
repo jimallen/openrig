@@ -34,7 +34,7 @@ beforeEach(async () => {
 afterEach(async () => { await fs.rm(tmp, { recursive: true, force: true }); });
 
 const launchWith = (seatFs: CodexSeatHomeFs) => ensureCodexSeatHome(mintSessionName(SEAT), {
-  host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: seatFs, openrigHome, sharedCodexHome: shared, log: () => {},
+  host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: seatFs, openrigHome, sharedCodexHome: shared, log: () => { return; },
 });
 
 /** A seat home whose profile copy carries another seat's identity, so the next launch moves it aside. */

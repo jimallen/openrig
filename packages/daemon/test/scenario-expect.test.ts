@@ -36,7 +36,7 @@ describe("containsMatch (the `contains` mode)", () => {
 });
 
 describe("pollUntilMatch", () => {
-  const immediateSleep = async () => {};
+  const immediateSleep = async () => { await Promise.resolve(); };
 
   it("resolves ok on the first observation that matches", async () => {
     let calls = 0;

@@ -139,7 +139,7 @@ describe("lwpv: the identity lock pruner", () => {
     for (const gone of [released.lock, killedLock, `${killedLock}-journal`]) expect(existsSync(gone)).toBe(false);
     expect(existsSync(liveLock)).toBe(true);
     expect(inodeOf(liveJournal)).toBe(liveJournalInode);
-    const third = createDatabaseOwnershipClaim(() => Database, () => root, { waitBusy: () => {} })(alias(liveDb), { waitMs: 0 });
+    const third = createDatabaseOwnershipClaim(() => Database, () => root, { waitBusy: () => { return; } })(alias(liveDb), { waitMs: 0 });
     expect(third).toEqual({ kind: "owned_elsewhere", lockPath: liveLock });
   });
 
@@ -311,7 +311,7 @@ describe("lwpv: the identity lock pruner", () => {
         holdLockFile(lock);
         holderJournal = inodeOf(`${lock}-journal`);
       },
-      waitBusy: () => {},
+      waitBusy: () => { return; },
     });
     const outcome = claimB(db, { waitMs: 0 });
     expect(report?.removed).toEqual([identityLockName(identityOf(db))]);

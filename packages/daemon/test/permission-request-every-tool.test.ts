@@ -80,7 +80,7 @@ describe("the every-tool group can never approve a prompt", () => {
     let asked = 0;
     const fetch = () => { asked++; return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, action: "answer", updatedInput: { a: 1 } }) }); };
     const out = await qw.run({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: {} },
-      { OPENRIG_SESSION_NAME: "dev@rig", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "t" }, { fetch, sleep: async () => {} });
+      { OPENRIG_SESSION_NAME: "dev@rig", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "t" }, { fetch, sleep: async () => { await Promise.resolve(); } });
     expect(out).toBeNull();
     expect(asked).toBe(0);
   });

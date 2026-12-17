@@ -116,7 +116,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     const outbox = new OutboxHandler(db);
 
     // One key, then left: the core holds a send for 3 s after it, and the key is already on the screen when the send is issued.
-    const viewer = await attach.open({ terminal: hcTerminalName(SEAT), cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+    const viewer = await attach.open({ terminal: hcTerminalName(SEAT), cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
     viewer.write("p");
     await viewer.detach();
     await new Promise((resolve) => setTimeout(resolve, 100));

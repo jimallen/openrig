@@ -287,7 +287,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       });
       const workspaceRepository = createNodeWorkspaceRepository();
       const topLevelSpy = vi.spyOn(workspaceRepository, "topLevel");
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => { return; });
 
       const tmux = stubOf<TmuxAdapter>({
         createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -454,7 +454,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         fs: nodeCodexSeatHomeFs,
         openrigHome,
         sharedCodexHome: shared,
-        log: () => {},
+        log: () => { return; },
       });
       expect(res.path).toBe(seatHome);
     });

@@ -52,7 +52,7 @@ it("retains the existing watch boundary for roots without project.yaml", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "proof-legacy-root-"));
   const missions = path.join(root, "missions");
   fs.mkdirSync(missions);
-  const watch = watchProofSources(missions, () => {}, stubOf<EventBus>({ emit: () => stubOf<PersistedEvent>({}) }), { watcher: nodeSourceTreeWatcher() });
+  const watch = watchProofSources(missions, () => { return; }, stubOf<EventBus>({ emit: () => stubOf<PersistedEvent>({}) }), { watcher: nodeSourceTreeWatcher() });
   try { const observed = watch.observation(); expect(observed.state, unlessWatching(observed)).toBe("watching"); }
   finally { watch.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });

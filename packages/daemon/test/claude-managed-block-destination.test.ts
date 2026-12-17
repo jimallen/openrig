@@ -179,7 +179,7 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
   const tmux = mockTmux();
   const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
   const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
-  const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {} });
+  const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => { await Promise.resolve(); } });
   const resolverFs: AgentResolverFsOps = {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
@@ -318,7 +318,7 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     tmpDirs.push(root);
     const src = nodePath.join(root, "guide.md");
     fs.writeFileSync(src, "profile guidance body");
-    const claude = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFs(root), sleep: async () => {} });
+    const claude = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFs(root), sleep: async () => { await Promise.resolve(); } });
     const plan = {
       runtime: "claude-code", cwd: root, conflicts: [], noOps: [], diagnostics: [], startup: { files: [], actions: [] },
       entries: [{ category: "guidance" as const, effectiveId: "guide.md", sourceSpec: "impl", sourcePath: root, resourcePath: "guide.md", absolutePath: src, classification: "safe_projection" as const, mergeStrategy: "managed_block" as const }],
@@ -340,7 +340,7 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     tmpDirs.push(root);
     const src = nodePath.join(root, "culture.md");
     fs.writeFileSync(src, "codex guidance");
-    const codex = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFs(root), sleep: async () => {} });
+    const codex = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFs(root), sleep: async () => { await Promise.resolve(); } });
     await codex.deliverStartup(
       [{ path: "culture.md", absolutePath: src, ownerRoot: root, deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }],
       { cwd: root, claudeManagedBlockFile: "CLAUDE.local.md" } as NodeBinding,

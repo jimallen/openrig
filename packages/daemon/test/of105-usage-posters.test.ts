@@ -21,7 +21,7 @@ function gatedRunner() {
   let inFlight = 0;
   let maxInFlight = 0;
   const io: RunnerIo = {
-    sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
+    sendRpc: () => { return; }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
     sessionFileExists: () => true, now: () => new Date(BASE).toISOString(), readFirstLine: () => HEADER,
     postUsageFacts: async (payload) => {
       posts.push((payload as { facts: { entryId: string }[] }).facts.map((f) => f.entryId));
@@ -84,7 +84,7 @@ describe("OF-105 charges poster: more than 5000 unposted outcomes post in chunks
     const l = new OpenRouterChargeLookup({
       fetchGeneration: () => Promise.resolve({ error: "network" }),
       postCharges: (_s, charges) => { posted.push(charges.map((c) => c.entryId)); return Promise.resolve(new Set(charges.map((c) => c.entryId))); },
-      schedule: () => {},
+      schedule: () => { return; },
     });
     // The pump keeps `unposted` to a handful, so the branch cannot be reached through enqueue(); seed the backlog.
     const unposted = Reflect.get(l, "unposted") as Map<string, unknown>;

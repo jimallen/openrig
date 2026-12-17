@@ -119,7 +119,7 @@ describe("OF-208 real simctl is fail-closed", () => {
       const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("eztrack");
       const node = repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
-      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
+      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => { return; } });
       expect(sim.enabled).toBe(false);
       expect(await sim.sweepOverCap()).toEqual({ status: "disabled", outcomes: [] });
       const removed = sim.seatsForRemoval(rig.id, node.id);
@@ -140,7 +140,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     const savedPath = process.env["PATH"];
     process.env["PATH"] = `${stub.dir}:/usr/bin:/bin`;
     try {
-      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
+      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => { return; } });
       sim.enableRealSimctl(nodeSimctlExec);
       expect(sim.enabled).toBe(true);
       expect((await sim.sweepOverCap()).status).toBe("ok");
@@ -842,7 +842,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("planOverCap on a disabled service, a zero cap or an unreadable cap does nothing", async () => {
       seedRig("eztrack", SEATS);
-      const noExec = composeSimulatorLifecycle({ db, eventBus, capGb: () => 20, log: () => {} });
+      const noExec = composeSimulatorLifecycle({ db, eventBus, capGb: () => 20, log: () => { return; } });
       expect(await noExec.planOverCap()).toEqual({ status: "disabled", rows: [] });
       const fake = fakeSimctl([]);
       expect(await make(fake, () => 0).planOverCap()).toEqual({ status: "disabled", rows: [] });
@@ -963,7 +963,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   function wire(devices: FakeDevice[]) {
     const fake = fakeSimctl(devices);
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const simulatorLifecycle = composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => {} });
+    const simulatorLifecycle = composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => { return; } });
     const setup = createTestApp(db, { simulatorLifecycle });
     return { fake, setup, simulatorLifecycle };
   }

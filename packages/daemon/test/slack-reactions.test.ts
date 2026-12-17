@@ -18,7 +18,7 @@ function memFs() {
     writeFileSync: (p: string, d: string) => { files.set(p, d); },
     appendFileSync: (p: string, d: string) => { files.set(p, (files.get(p) ?? "") + d); },
     rename: (a: string, b: string) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 const clock = () => new Date("2026-10-07T07:00:00Z");
@@ -77,7 +77,7 @@ const reaction = (over?: Partial<SlackEvent>): SlackEvent => ({
   ...over,
 });
 const deliver = (h: ReturnType<typeof harness>, ev: SlackEvent) =>
-  handleEnvelope({ envelope_id: "env-1", type: "events_api", payload: { event: ev } }, () => {}, h.router);
+  handleEnvelope({ envelope_id: "env-1", type: "events_api", payload: { event: ev } }, () => { return; }, h.router);
 
 describe("#899 reactions on an ask", () => {
   it("reach the seat that asked, naming who reacted, the emoji and the ask, without answering it", async () => {

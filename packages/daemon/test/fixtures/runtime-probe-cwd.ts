@@ -89,7 +89,7 @@ const bootstrap = new BootstrapOrchestrator(bootstrapOrchestratorDeps(
 const bootstrapApp = new Hono();
 bootstrapApp.use("*", async (c, next) => {
   setContextValue(c, "bootstrapOrchestrator", bootstrap);
-  setContextValue(c, "eventBus", { emit: () => {} });
+  setContextValue(c, "eventBus", { emit: () => { return; } });
   await next();
 });
 bootstrapApp.route("/api/bootstrap", bootstrapRoutes);

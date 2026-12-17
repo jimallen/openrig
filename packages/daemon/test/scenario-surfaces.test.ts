@@ -83,7 +83,7 @@ describe.runIf(findHc() !== null)("surface readers — live daemon (integration)
   let scaffold: HermeticScaffold | undefined;
   let daemon: ScenarioDaemon | undefined;
   afterEach(async () => {
-    if (daemon) await daemon.stop().catch(() => {});
+    if (daemon) await daemon.stop().catch(() => { return; });
     else if (scaffold) scaffold.cleanup();
     core?.cleanup();
     daemon = undefined; scaffold = undefined; core = undefined;

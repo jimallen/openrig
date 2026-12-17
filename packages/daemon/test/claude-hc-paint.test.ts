@@ -151,7 +151,7 @@ describe("hc styled recheck", () => {
     const opener: HcAttachOpener = { open: (_params, handlers) => {
       const interval = setInterval(() => { handlers.onData(Buffer.from("❯\u00a0x\r\n")); }, 5);
       const deadline = setTimeout(() => { clearInterval(interval); }, 500);
-      return Promise.resolve({ terminal: terminal(), observe: true, write: () => {}, resize: () => {},
+      return Promise.resolve({ terminal: terminal(), observe: true, write: () => { return; }, resize: () => { return; },
         detach: () => { clearInterval(interval); clearTimeout(deadline); detached++; return Promise.resolve({ reason: "detached" }); } });
     } };
     const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 30, maxMs: 45 } });
@@ -169,7 +169,7 @@ describe("hc styled recheck", () => {
     let detached = 0;
     const opener: HcAttachOpener = { open: (_params, handlers) => {
       setTimeout(() => { handlers.onData(Buffer.from("❯\u00a0\x1b[2mx\x1b[0m\r\n")); handlers.onEnd({ reason: "core_lost" }); }, 1);
-      return Promise.resolve({ terminal: terminal(), observe: true, write: () => {}, resize: () => {}, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
+      return Promise.resolve({ terminal: terminal(), observe: true, write: () => { return; }, resize: () => { return; }, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
     } };
     const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 60, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
@@ -178,7 +178,7 @@ describe("hc styled recheck", () => {
   });
 
   it("times out an attach that never completes", async () => {
-    const opener: HcAttachOpener = { open: () => new Promise(() => {}) };
+    const opener: HcAttachOpener = { open: () => new Promise(() => { return; }) };
     const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
   });
@@ -190,7 +190,7 @@ describe("hc styled recheck", () => {
     const capture = new HcCapture(new FakeHc({}), { paintOpener: opener, paintTiming: { firstMs: 10, settleMs: 5, maxMs: 50 } });
     expect(await capture.capturePaneContent("t1", 20, { escapeSequences: true })).toBeNull();
     expect(resolveOpen).toBeDefined();
-    resolveOpen?.({ terminal: terminal(), observe: true, write: () => {}, resize: () => {}, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
+    resolveOpen?.({ terminal: terminal(), observe: true, write: () => { return; }, resize: () => { return; }, detach: () => { detached++; return Promise.resolve({ reason: "detached" }); } });
     await new Promise<void>((resolve) => { setImmediate(resolve); });
     expect(detached).toBe(1);
   });

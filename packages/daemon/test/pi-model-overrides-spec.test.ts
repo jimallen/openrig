@@ -176,7 +176,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
   it("a fresh launch asks for this session's overrides", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
-      sleep: async () => {}, modelOverridesFor: (s) => { asked.push(s); return LUNA; } });
+      sleep: async () => { await Promise.resolve(); }, modelOverridesFor: (s) => { asked.push(s); return LUNA; } });
     expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
     expect(asked).toEqual([SESSION]);
     expect(typed[0]).toContain(FLAG);
@@ -184,7 +184,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
 
   it("a fork launch carries them too", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {}, modelOverridesFor: () => LUNA });
+    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); }, modelOverridesFor: () => LUNA });
     await adapter.launchHarness(binding, { name: mintSessionName(SESSION), forkSource: { kind: "native_id", value: "abc" } });
     expect(typed[0]).toContain("--fork 'abc'");
     expect(typed[0]).toContain(FLAG);
@@ -192,7 +192,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
 
   it("a launch whose lookup throws (a damaged stored value) does not type a command", async () => {
     const fs = memFs(); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {},
+    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); },
       modelOverridesFor: () => { throw new Error("nodes.model_overrides is not valid"); } });
     await expect(adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).rejects.toThrow(/not valid/);
     expect(typed).toEqual([]);
@@ -201,16 +201,16 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
   it("a resume asks for this session's overrides too", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const adapter = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
-      { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, modelOverridesFor: (s) => (s === SESSION ? LUNA : undefined) });
+      { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); }, modelOverridesFor: (s) => (s === SESSION ? LUNA : undefined) });
     await adapter.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(typed[0]).toContain(FLAG);
   });
 
   it("control: without a lookup, no --model-overrides on either path", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
-    const launch = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {} });
+    const launch = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); } });
     await launch.launchHarness(binding, { name: mintSessionName(SESSION) });
-    const resume = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" }, { pollMs: 1, maxWaitMs: 5, sleep: async () => {} });
+    const resume = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" }, { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); } });
     await resume.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(typed).toHaveLength(2);
     for (const t of typed) expect(t).not.toContain("--model-overrides");

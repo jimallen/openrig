@@ -25,7 +25,7 @@ function startStub(path: string, ackAll: boolean): Promise<Stub> {
   const received: OutboundDecision[] = []; const sockets: Socket[] = [];
   try { if (existsSync(path)) unlinkSync(path); } catch { /* fresh */ }
   const server = createServer((sock) => {
-    sockets.push(sock); sock.setEncoding("utf8"); sock.on("error", () => {});
+    sockets.push(sock); sock.setEncoding("utf8"); sock.on("error", () => { return; });
     sock.write(encodeGatewayMessage(CAP));
     let acc = "";
     sock.on("data", (chunk: string) => {

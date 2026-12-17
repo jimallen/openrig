@@ -36,7 +36,7 @@ function createFixture(rigSpec: string, author: unknown) {
   fs.writeFileSync(path.join(root, "README.md"), "# Fixture\n");
   fs.writeFileSync(path.join(root, "bundle.yaml"), stringify(author));
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
-  app.use("*", async (c, next) => { c.set("eventBus", { emit() {} }); c.set("bundleIo", bundleIo); await next(); });
+  app.use("*", async (c, next) => { c.set("eventBus", { emit() { return; } }); c.set("bundleIo", bundleIo); await next(); });
   app.route("/api/bundles", bundleRoutes);
   const post = (route: string, body: unknown) => app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const bundlePath = path.join(root, "fixture.rigbundle");
@@ -56,7 +56,7 @@ describe("authored bundle setup preconditions", () => {
     fs.writeFileSync(path.join(root, "bundle.yaml"), stringify({ preconditions }));
     const source = { repository: "https://github.com/example/team", folder: "rig", requestedRef: "main", resolvedCommit: "a".repeat(40), canonicalUrl: `https://github.com/example/team/tree/${"a".repeat(40)}/rig` };
     const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
-    app.use("*", async (c, next) => { c.set("eventBus", { emit() {} }); c.set("bundleIo", bundleIo); await next(); });
+    app.use("*", async (c, next) => { c.set("eventBus", { emit() { return; } }); c.set("bundleIo", bundleIo); await next(); });
     app.route("/api/bundles", bundleRoutes);
     const post = async (route: string, body: unknown) => app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const bundlePath = path.join(root, "fixture.rigbundle");

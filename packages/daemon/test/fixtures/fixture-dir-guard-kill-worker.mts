@@ -44,4 +44,4 @@ process.stdout.write(`${JSON.stringify({
   type: "ready", pid: process.pid, dir, guard: guard.pid,
   recorded: recorded.pid, named: named.pid, fake: fakeProc.pid, bystander: bystander.pid,
 })}\n`);
-setInterval(() => {}, 60_000);
+setInterval(() => { return; }, 60_000);

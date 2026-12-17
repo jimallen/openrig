@@ -116,7 +116,7 @@ describe("RequirementsProbeRegistry", () => {
 
   // T6: Probe timeout — status='unknown', error contains 'timed out'
   it("probe timeout returns unknown with timeout error", async () => {
-    const exec: ExecFn = () => new Promise(() => {}); // Never resolves
+    const exec: ExecFn = () => new Promise(() => { return; }); // Never resolves
     const registry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { timeoutMs: 50 });
 
     const result = await registry.probeCli("slow-tool");

@@ -33,7 +33,7 @@ describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integrati
   let daemon: ScenarioDaemon | undefined;
 
   afterEach(async () => {
-    if (daemon) await daemon.stop().catch(() => {});
+    if (daemon) await daemon.stop().catch(() => { return; });
     else if (scaffold) scaffold.cleanup();
     core?.cleanup();
     daemon = undefined;

@@ -289,7 +289,7 @@ describe("long human asks (#897)", () => {
 
   // #192 channel map: a long ask can post to a mapped channel, so the check for its first message
   // looks there, and each part is reported with the channel it went to.
-  const channelAware = (posted: ChannelPost[], scanned: string[], onPost: (n: number) => void = () => {}): SlackTransport => slackTransportFromFetch((url, init) => {
+  const channelAware = (posted: ChannelPost[], scanned: string[], onPost: (n: number) => void = () => { return; }): SlackTransport => slackTransportFromFetch((url, init) => {
     const raw = typeof init?.body === "string" ? init.body : "";
     const fields = raw.startsWith("{") ? JSON.parse(raw) as Record<string, string> : Object.fromEntries(new URLSearchParams(raw));
     if (!url.endsWith("chat.postMessage")) {

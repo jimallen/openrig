@@ -22,7 +22,7 @@ describe("workspaces-s4jl: external database held by a private daemon", () => {
       expect(existsSync(dbPath)).toBe(true);
       const deps: DestroyDeps = {
         stopDaemon: vi.fn(() => Promise.resolve()), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-        findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
+        findListeningPid: () => null, killProcess: () => { return; }, exists: existsSync,
         renamePath: renameSync, removePath: (p) => { rmSync(p, { recursive: true, force: true }); },
         mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
         listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("killed" as const), sleep: () => Promise.resolve(), now: () => new Date("2026-01-01T00:00:00Z"),

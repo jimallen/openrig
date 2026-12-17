@@ -759,7 +759,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
         retryCap: 3,
         unconfirmedWindowMinutes: 30,
         swapGraceSeconds: 180,
-        log: () => {},
+        log: () => { return; },
       }));
     backdate();
     await tick(); // entry: consumer prefix selects the row; retry persists GENERIC

@@ -55,7 +55,7 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
     try {
       expect(repo.getById(source.qitemId)?.handoffAdvisory).toBeUndefined();
       const sweep = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
-        isRegisteredHost: () => false, log: () => {} });
+        isRegisteredHost: () => false, log: () => { return; } });
       expect(sweep.outcome).toBe("clean");
       expect(prepare.mock.calls.some(([sql]) => sql.includes("FROM queue_items s"))).toBe(false);
     } finally { prepare.mockRestore(); }
@@ -79,7 +79,7 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
         transitionNote: `custody-verified: ${target} synthetic remote verification disposition`,
       });
       const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
-        isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
+        isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; } });
       const first = await sweep();
       expect(first.outcome).toBe(custody === "missing" ? "findings" : "clean");
       expect(first.findings.filter(f => f.qitemId === source.qitemId)).toHaveLength(custody === "missing" ? 1 : 0);

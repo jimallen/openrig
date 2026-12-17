@@ -64,9 +64,9 @@ function mockTmux(): TmuxAdapter {
 
 const mockFs = (): CodexAdapterFsOps => ({
   readFile: () => { throw new Error("not found"); },
-  writeFile: () => {},
+  writeFile: () => { return; },
   exists: () => false,
-  mkdirp: () => {},
+  mkdirp: () => { return; },
   listFiles: () => [],
 });
 
@@ -83,7 +83,7 @@ async function launch(kind: LaunchKind, support: CodexDaemonSupport | undefined)
   const tmux = mockTmux();
   const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(must(support)));
   const adapter = new CodexRuntimeAdapter({
-    tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
+    tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => { await Promise.resolve(); },
     ...(support ? { detectDaemonSupport } : {}),
   });
   const opts = kind === "fork"
@@ -158,7 +158,7 @@ describe("#69 CodexResumeAdapter (legacy restore path)", () => {
   async function resume(support: CodexDaemonSupport | undefined) {
     const tmux = mockTmux();
     const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(must(support)));
-    const adapter = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, ...(support ? { detectDaemonSupport } : {}) });
+    const adapter = new CodexResumeAdapter(tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 0, ...(support ? { detectDaemonSupport } : {}) });
     const result = await adapter.resume(mintSessionName("r01-qa"), "codex_id", "sess 456", "/project", null, undefined, "gpt-5.5");
     return { result, commands: sentCommands(tmux), detectDaemonSupport };
   }
@@ -210,11 +210,11 @@ describe("#69 production detector with a fake executor", () => {
     const tmux = mockTmux();
     const model = "model's name";
     const adapter = new CodexRuntimeAdapter({
-      tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
+      tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => { await Promise.resolve(); },
       launchPath, detectDaemonSupport, verifyProfilePreflight: (p) => Promise.resolve({ ok: true, profile: p }),
     });
     const restore = new CodexResumeAdapter(tmux, {
-      launchPath, detectDaemonSupport, sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve(""),
+      launchPath, detectDaemonSupport, sleep: async () => { await Promise.resolve(); }, maxWaitMs: 0, exec: () => Promise.resolve(""),
     });
     const run = () => kind === "restore" || kind === "last"
       ? restore.resume(mintSessionName("r01-qa"), kind === "last" ? "codex_last" : "codex_id", "thread's id", cwd, profile, posture, model)

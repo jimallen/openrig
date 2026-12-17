@@ -76,9 +76,9 @@ describe("auto-mode startup content requires the launched Claude identity", () =
       get submitInput() { return submitAlias(this); },
       sendKeys: vi.fn((_target: string, keys: string[]) => { calls.push({ kind: "submit", keys }); return Promise.resolve({ ok: true as const }); }),
     });
-    const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {}, sessionIdFactory: () => token,
-      claudeManagedLaunch: stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve(stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ command: (args: readonly string[]) => `claude ${args.join(" ")}`, assertCurrent: () => {}, configDir: "/fixture", ...(isNative ? { executable: mode === "selected-changed" ? "/fixture/custom/2.1.286" : ["selected-wrong-named", "selected-title"].includes(mode) ? "/fixture/custom/2.1.285" : mode === "selected-wrong-conventional" ? "/opt/a/claude" : executable } : {}) })) }),
-      fsOps: { exists: () => false, readFile: () => payload, writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} },
+    const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => token,
+      claudeManagedLaunch: stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve(stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ command: (args: readonly string[]) => `claude ${args.join(" ")}`, assertCurrent: () => { return; }, configDir: "/fixture", ...(isNative ? { executable: mode === "selected-changed" ? "/fixture/custom/2.1.286" : ["selected-wrong-named", "selected-title"].includes(mode) ? "/fixture/custom/2.1.285" : mode === "selected-wrong-conventional" ? "/opt/a/claude" : executable } : {}) })) }),
+      fsOps: { exists: () => false, readFile: () => payload, writeFile: () => { return; }, mkdirp: () => { return; }, copyFile: () => { return; } },
     });
     const binding: NodeBinding = { id: "binding", nodeId: node.id, tmuxSession: mintSessionName(name), tmuxPane: "%1", tmuxWindow: null,
       updatedAt: timeTextOf(""), cwd: "/fixture", permissionMode: "auto" };

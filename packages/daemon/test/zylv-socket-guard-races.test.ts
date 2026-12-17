@@ -52,7 +52,7 @@ it.each(cases)("$name", async (c) => {
   try {
     const target = () => ({ nodeId: node, session: "dev@rig", occupant, pane: "pane" });
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: (_s, fn) => fn(), outsideLifecycle: (_s, fn) => fn(() => clearFlag) },
       client: { call: <T,>() => Promise.resolve({} as T) },
       input: { submitText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }) },

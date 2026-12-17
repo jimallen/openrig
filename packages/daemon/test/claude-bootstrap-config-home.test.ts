@@ -117,7 +117,7 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
     check?.(); launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { HOME: daemonHome, PATH: "/usr/bin:/bin" } })) as LaunchRecord);
     return Promise.resolve({ ok: true as const });
   }, getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => Promise.resolve("Claude Code\n>") });
-  const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fixture-fresh", sleep: async () => {} });
+  const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fixture-fresh", sleep: async () => { await Promise.resolve(); } });
   const binding = { id: "binding", nodeId: "node", cwd, tmuxSession: "seat", tmuxPane: "%1", permissionMode: "acceptEdits" } as NodeBinding;
   return { root, cwd, env, statePath, untouched, reads, writes, launches, adapter, binding, fsOps, tmux, db };
 }
@@ -382,7 +382,7 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
   it.each(["{broken", "[]", "null"])("unmergeable selected-home state (%s) is preserved with a warning; HOME is still provisioned", async text => {
     const f = fixture("alternate", false, true);
     fs.writeFileSync(f.statePath, text);
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "error").mockImplementation(() => { return; });
     cleanup.push(() => { warn.mockRestore(); });
     expect(await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }))).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(fs.readFileSync(f.statePath, "utf8")).toBe(text);
@@ -395,7 +395,7 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     const f = fixture("alternate", false, true);
     const homeFile = path.join(f.env["HOME"], ".claude.json");
     fs.writeFileSync(homeFile, "[]"); fs.writeFileSync(f.statePath, "{broken");
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "error").mockImplementation(() => { return; });
     cleanup.push(() => { warn.mockRestore(); });
     await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }));
     expect(fs.readFileSync(homeFile, "utf8")).toBe("[]");

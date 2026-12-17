@@ -210,7 +210,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     db = createFullTestDb();
     migrate(db, [classifierLeasesSchema]); // not part of the shared fixture
     probes = [];
-    duringGap = () => {};
+    duringGap = () => { return; };
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));

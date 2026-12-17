@@ -666,7 +666,7 @@ describe("the hops", () => {
       const LONG = "y".repeat(PASTE_LIMIT);
       const spooled: string[] = [];
       let refusal = "socket_missing";
-      const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, _m: SeatMarker, t: string) => { spooled.push(t); }, discardSpool: () => {} };
+      const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, _m: SeatMarker, t: string) => { spooled.push(t); }, discardSpool: () => { return; } };
       const hop = (over: { version?: number | null; spoolRoute?: boolean; inlineAfterMs?: number } = {}) => new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now, spool: { ...spool, declaredVersion: () => (over.version === undefined ? 2 : over.version) }, ...(over.spoolRoute === undefined ? {} : { spoolRoute: over.spoolRoute }),
         ...(over.inlineAfterMs === undefined ? {} : { inlineAfterMs: over.inlineAfterMs }),
@@ -1166,7 +1166,7 @@ describe("the hops", () => {
     });
     describe("a long message", () => {
       const spooled: { id: string; text: string; after: number }[] = [];
-      const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, m: SeatMarker, text: string) => { spooled.push({ id: m.id, text, after: calls.length }); }, discardSpool: () => {} };
+      const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, m: SeatMarker, text: string) => { spooled.push({ id: m.id, text, after: calls.length }); }, discardSpool: () => { return; } };
       const hop = (s: SeatSpool = spool) => new CodexSeatHop({ rows: store, guard, client, input, spool: s });
       beforeEach(() => { spooled.length = 0; screen = `› Ask Codex to do anything\n\n${FOOTER}`; });
 
@@ -1448,7 +1448,7 @@ describe("the hops", () => {
       foreground = { pid: 1, name: "sh", argv: ["/bin/sh", "/run/tmp/openrig-tmux-send-1-2"], cwd: "/w" };
       screen = "› Ask Codex to do anything\n\n  GPT-6-Luna low · /work\n";
       const spooled: { id: string; text: string }[] = [];
-      const spool: SeatSpool = { declaredVersion: () => 2, spool: (_s, marker, text) => { spooled.push({ id: marker.id, text }); }, discardSpool: () => {} };
+      const spool: SeatSpool = { declaredVersion: () => 2, spool: (_s, marker, text) => { spooled.push({ id: marker.id, text }); }, discardSpool: () => { return; } };
       const body = "a".repeat(9000) + "b".repeat(9000) + "c";
       const hop = new CodexSeatHop({ rows: store, guard, client, input, spool });
       await hop.attempt({ ...message, body, part: 1 });

@@ -132,7 +132,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
   it("workspaces-8en0: a respawn that names no credential starts its program with a fresh one; no argv, label or process carries it", async () => {
     const CRED = `orseat1_${"h".repeat(43)}`;
     const issued: string[] = [];
-    adapter.issueSeatCredentialsWith({ issue: (seat) => { issued.push(seat); return { ok: true, value: CRED, giveBack: () => {} }; } });
+    adapter.issueSeatCredentialsWith({ issue: (seat) => { issued.push(seat); return { ok: true, value: CRED, giveBack: () => { return; } }; } });
     expect((await adapter.createSession("of8en0-resp", home, { OPENRIG_NODE_ID: "n8" })).ok).toBe(true);
     const out = path.join(home, "8en0.out");
     try {

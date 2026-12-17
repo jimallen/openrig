@@ -125,7 +125,7 @@ describe("bundle create: the culture file is read through the culture-file guard
       exists: (p: string) => fs.existsSync(p),
       mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
       writeFile: (p: string, c: string | Uint8Array) => { fs.writeFileSync(p, c); },
-      copyDir: () => {},
+      copyDir: () => { return; },
       listFiles: () => [],
     });
     const out = path.join(tmpDir, "staged");

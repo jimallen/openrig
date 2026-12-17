@@ -57,7 +57,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
 
   async function unclaimedFindings(qitemId: string): Promise<QueueItem[]> {
     await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
-      status: createStuckSweepStatus(), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, now: NOW, log: () => {},
+      status: createStuckSweepStatus(), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, now: NOW, log: () => { return; },
       isRegisteredHost: () => false });
     return repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)
       && (i.tags ?? []).includes(`stuck-sweep:unclaimed-obligation:${qitemId}`));

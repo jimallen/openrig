@@ -125,7 +125,7 @@ for (const mode of ["code", "plain"] as const) {
       const service = new SeatQuestionService({
         store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
         resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
-        emit: () => {}, tell: async () => {}, howToOverride: (seat) => `rig send ${seat}`,
+        emit: () => { return; }, tell: async () => { await Promise.resolve(); }, howToOverride: (seat) => `rig send ${seat}`,
       });
       // The context the routes read, typed, so the test sets it with no cast.
       app = new Hono<RouteEnv>();

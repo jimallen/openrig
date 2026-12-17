@@ -449,7 +449,7 @@ process.exit(result.status ?? 1);
   // on Linux, every process carrying this scaffold's private OPENRIG_HOME) once this process dies. cleanup() disarms it only
   // after the server is verified stopped and the root removed.
   // Arming is a setup step too: a throw while arming removes the root like any other.
-  let reaper: { disarm: () => void } = { disarm: () => {} };
+  let reaper: { disarm: () => void } = { disarm: () => { return; } };
   removeRootOnFailure(() => {
     reaper = reapWhenOwnerDies({
       tmuxSockets: [tmuxSocketPath], environ: hasProcFs() ? [`OPENRIG_HOME=${openrigHome}`] : [], label: "hermetic-scaffold",

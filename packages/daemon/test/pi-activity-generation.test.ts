@@ -57,7 +57,7 @@ function fixture(generation: string | null = GENERATION) {
   const payloads: Record<string, unknown>[] = [];
   const pending: Promise<Response>[] = [];
   const io: RunnerIo = {
-    sendRpc() {}, mirrorLine() {}, mirrorAppend() {}, writeSidecar() {}, now: () => NOW.toISOString(),
+    sendRpc() { return; }, mirrorLine() { return; }, mirrorAppend() { return; }, writeSidecar() { return; }, now: () => NOW.toISOString(),
     postActivity(payload) {
       payloads.push(payload);
       if (!payload["eventFamily"]) pending.push(Promise.resolve(post(payload)));

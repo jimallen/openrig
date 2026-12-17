@@ -122,7 +122,7 @@ function makeBaseDeps(
     specsDir,
     cwdOverride: specsDir,
     probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }),
-    log: () => {},
+    log: () => { return; },
     degradedTimeoutMs: 0, // disable degraded timer for default tests
     ...overrides,
   };
@@ -255,7 +255,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
   it("fires bootstrap in the background with the resolved variant + correct opts", async () => {
     // Hold the bootstrap mock open so we can observe the in-flight
     // booting state deterministically before the promise resolves.
-    let release: () => void = () => {};
+    let release: () => void = () => { return; };
     const blocked: Promise<void> = new Promise((r) => { release = r; });
     const bootstrapSpy = vi.fn<(opts: Parameters<BootstrapOrchestrator["bootstrap"]>[0]) => Promise<BootstrapResult>>(async () => {
       await blocked;

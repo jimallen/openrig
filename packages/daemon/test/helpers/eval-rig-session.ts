@@ -291,7 +291,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
       // If ANY post-up step fails, retire the rig we created.
       const cleanupOnFailure = async (err: unknown): Promise<never> => {
         if (spawnedRig !== undefined) {
-          await withRetry(() => exec(["down", must(spawnedRig)])).catch(() => {});
+          await withRetry(() => exec(["down", must(spawnedRig)])).catch(() => { return; });
         }
         throw err;
       };

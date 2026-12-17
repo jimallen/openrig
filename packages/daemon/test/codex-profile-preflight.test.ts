@@ -72,7 +72,7 @@ describe("verifyCodexProfileLoads", () => {
   });
 
   it("FAIL: probe is bounded by timeout (never hangs indefinitely)", async () => {
-    const exec = vi.fn(() => new Promise<string>(() => {}));
+    const exec = vi.fn(() => new Promise<string>(() => { return; }));
     const result = await verifyCodexProfileLoads("stuck", exec, 50, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.error).toContain("timed out");

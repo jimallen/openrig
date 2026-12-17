@@ -4,7 +4,7 @@ import { makePendingDigestMemberships } from "../src/domain/gateway/digest-membe
 function keysFor(pending: unknown): readonly string[] {
   return makePendingDigestMemberships("/home/seat", {
     read: () => JSON.stringify({ pending }),
-    write: () => {},
+    write: () => { return; },
   }).pendingNotificationKeys();
 }
 
@@ -37,7 +37,7 @@ describe("Gateway pending digest membership read", () => {
 
   it("reads the current durable buffer on every call", () => {
     let body = JSON.stringify({ pending: [{ decisionId: "digest:first", payload: { notificationKey: "one" } }] });
-    const reader = makePendingDigestMemberships("/home/seat", { read: () => body, write: () => {} });
+    const reader = makePendingDigestMemberships("/home/seat", { read: () => body, write: () => { return; } });
     expect(reader.pendingNotificationKeys()).toEqual(["one"]);
     body = JSON.stringify({ pending: [{ decisionId: "digest:next", payload: { notificationKey: "two" } }] });
     expect(reader.pendingNotificationKeys()).toEqual(["two"]);
@@ -45,7 +45,7 @@ describe("Gateway pending digest membership read", () => {
 
   it("returns an empty read for absent, corrupt, or unreadable buffer data", () => {
     for (const read of [() => undefined, () => "not json", () => { throw new Error("unreadable"); }]) {
-      expect(makePendingDigestMemberships("/home/seat", { read, write: () => {} }).pendingNotificationKeys()).toEqual([]);
+      expect(makePendingDigestMemberships("/home/seat", { read, write: () => { return; } }).pendingNotificationKeys()).toEqual([]);
     }
   });
 });

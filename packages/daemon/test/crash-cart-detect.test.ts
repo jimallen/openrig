@@ -72,32 +72,32 @@ describe("resolveDaemonState — bounded retry (injected clock; timeout never pr
     isProcessAlive: () => false,
     probeHealthz: seq(["timeout"]),
     openrigUrl: undefined as string | undefined,
-    sleep: vi.fn(async () => {}),
+    sleep: vi.fn(async () => { await Promise.resolve(); }),
     maxProbes: 3,
     retryDelayMs: 400,
     ...over,
   });
 
   it("resolves UP on the first answered probe, no retry", async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["answered"]), sleep }))).state).toBe("up");
     expect(sleep).not.toHaveBeenCalled();
   });
 
   it("resolves DOWN immediately on refused + pid-dead (decisive, no retry)", async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["refused"]), sleep }))).state).toBe("down");
     expect(sleep).not.toHaveBeenCalled();
   });
 
   it("retries through a transient timeout then resolves UP", async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["timeout", "answered"]), sleep }))).state).toBe("up");
     expect(sleep).toHaveBeenCalledTimes(1);
   });
 
   it("persistent timeout → UNVERIFIED after the bound (never DOWN), with maxProbes-1 sleeps", async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["timeout"]), sleep, maxProbes: 3 }))).state).toBe("unverified");
     expect(sleep).toHaveBeenCalledTimes(2);
   });

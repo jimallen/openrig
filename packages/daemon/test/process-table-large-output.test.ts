@@ -121,7 +121,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
     scratch = fs.mkdtempSync(underRoot("o9o67-psfail-"));
     fs.writeFileSync(path.join(scratch, "ps"), "#!/bin/sh\necho 'PID PPID STARTED COMMAND'\necho 'ps: fixture failure' >&2\nexit 1\n", { mode: 0o755 });
     vi.stubEnv("PATH", scratch);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     await expect(defaultListProcessesStrict(createNodeProcessTable())).rejects.toThrow(/exited 1: ps: fixture failure/);
   });
 
@@ -139,7 +139,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
   });
 
   it("listNativeProcesses rejects as unavailable (never []) and warns once with the reason, and again when it can read", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     scratch = fs.mkdtempSync(underRoot("o9o67-nops-"));
     vi.stubEnv("PATH", scratch);
 

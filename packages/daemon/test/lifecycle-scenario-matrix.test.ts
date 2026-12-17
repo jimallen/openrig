@@ -274,7 +274,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         return Promise.resolve("");
       };
 
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => { return; });
       const { value, lines } = await captureLog(async () =>
         createDaemon({ dbPath, tmuxExec }),
       );
@@ -442,7 +442,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const pane = paneOf(screen);
         const capture = new TmuxAdapter((cmd: string) => Promise.resolve((cmd.includes(" -J ") ? pane.joined : pane.wrapped)));
         resumeTmux.capturePaneContent = capture.capturePaneContent.bind(capture);
-        const fast = { pollMs: 1, maxWaitMs: 1, settleMs: 0, sleep: async () => {} };
+        const fast = { pollMs: 1, maxWaitMs: 1, settleMs: 0, sleep: async () => { await Promise.resolve(); } };
         const orchestrator = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
           db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
           checkpointStore, nodeLauncher: composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db }), tmuxAdapter: tmux,
@@ -486,7 +486,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
     describe("Codex verifyResume (driver patch in this slice)", () => {
       // Use the real CodexResumeAdapter against a controlled tmux mock so we
       // verify the patch wires probe + tmux honestly. No new probe patterns.
-      const fastOptions = { pollMs: 1, maxWaitMs: 5, sleep: async () => {} };
+      const fastOptions = { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); } };
 
       it("probe sees an interactive Codex prompt → {ok: true}", async () => {
         const tmux = mockTmuxForRestore({ paneCommand: "codex", paneContent: "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything" });

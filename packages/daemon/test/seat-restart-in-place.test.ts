@@ -371,7 +371,7 @@ function world(options: WorldOptions = {}) {
 
   // The no-probe row below shows a build from the running choices asks none of the adapter's optional probes.
   const real = options.realCodex
-    ? new CodexRuntimeAdapter({ tmux, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} }, prepareTeamWorkspace: () => [] })
+    ? new CodexRuntimeAdapter({ tmux, fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } }, prepareTeamWorkspace: () => [] })
     : null;
   type InPlaceCodex = ConstructorParameters<typeof CodexInPlaceRestart>[0]["codex"];
   const runtimeCodex: RuntimeAdapter & InPlaceCodex = stubOf<RuntimeAdapter & InPlaceCodex>(real ? Object.assign(codex, {
@@ -391,9 +391,9 @@ function world(options: WorldOptions = {}) {
       if (replacementReadsLeft > 0 && --replacementReadsLeft === 0) relaunch();
       return options.identityFails && rows.some((row) => row.pid === 300) ? [] : rows;
     } }),
-    activityOracle: { declareOccupantSwap: () => {}, getSeatState: () => options.activity ?? null },
+    activityOracle: { declareOccupantSwap: () => { return; }, getSeatState: () => options.activity ?? null },
     inPlaceRestartIo: io,
-    inPlaceRestartTiming: { pollMs: 1, timeoutMs: 2, sleep: async () => {} },
+    inPlaceRestartTiming: { pollMs: 1, timeoutMs: 2, sleep: async () => { await Promise.resolve(); } },
     inPlaceRestartDaemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"),
   }));
   const events = (): ({ type: string } & Record<string, unknown>)[] => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as { type: string; payload: string }[])
@@ -621,7 +621,7 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
     fs.writeFileSync(path.join(dir, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     const savedPath = process.env["PATH"];
     const warn = console.warn;
-    process.env["PATH"] = dir; console.warn = () => {};
+    process.env["PATH"] = dir; console.warn = () => { return; };
     try {
       const w = world({ productionLister: true });
       expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "process_table_unavailable" });
@@ -721,7 +721,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
   // workspaces-hjy1 (exec-cos 17:28Z): a table that cannot be read after TERM is unknown. Nothing throws, the report is kept, and no KILL goes
   // to a pid that cannot be confirmed to still be the same process (the pid may have been reused).
   it.each(["shell_backed", "script_backed"] as const)("%s: the table unreadable after TERM is native_unknown, with no KILL and nothing thrown", async (shape) => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const w = world({ tableFailsAtTerm: true, ...(shape === "script_backed" ? { shape, hc: {} } : {}) });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, outcome: "native_unknown", paneShape: shape });
@@ -1308,7 +1308,7 @@ describe("#1196 round 1: launch choices come from the running Codex (LOW-1); ver
     const probes: string[] = [];
     const adapter = new CodexRuntimeAdapter({
       tmux: stubOf<TmuxAdapter>({ getPaneCommand: () => Promise.resolve("codex") }),
-      fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} },
+      fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } },
       detectDaemonSupport: () => { probes.push("daemon-support"); return Promise.resolve({ kind: "supported" as const }); },
       readNetworkDefault: () => { probes.push("network"); return Promise.resolve(stubOf<Awaited<ReturnType<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["readNetworkDefault"]>>>>({ apply: true, elapsedMs: 1 })); },
       verifyProfilePreflight: () => { probes.push("profile"); return Promise.resolve(stubOf<Awaited<ReturnType<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["verifyProfilePreflight"]>>>>({ ok: true })); },
@@ -1368,7 +1368,7 @@ describe("#1196 round 2: the shell branch keeps the running settings (F1)", () =
     const sent: string[] = [];
     const adapter = new CodexRuntimeAdapter({
       tmux: stubOf<TmuxAdapter>({ sendShellCommand: (_s: string, text: string) => { sent.push(text); return Promise.resolve({ ok: true as const }); } }),
-      fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} },
+      fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } },
     });
     const verified: string[] = [];
     adapter.verifyResumeInPane =

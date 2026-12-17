@@ -77,7 +77,7 @@ describe("daemon cwd anchor (OF-31)", () => {
   // not "<cwd>/true" (which the store rejected, falling back to the default off). Control: OPENRIG_DB beside it is still rebased.
   it("leaves OPENRIG_TRANSPORT_CODEX_SOCKET=true as it is, and the settings store then reads transport.codex_socket as true from env", () => {
     const env: NodeJS.ProcessEnv = { OPENRIG_TRANSPORT_CODEX_SOCKET: "true", OPENRIG_DB: "state/x.sqlite" };
-    anchorDaemonCwd(env, { cwd: () => "/launch", chdir: () => {}, home: () => "/home/u" });
+    anchorDaemonCwd(env, { cwd: () => "/launch", chdir: () => { return; }, home: () => "/home/u" });
     expect(env).toEqual({ OPENRIG_TRANSPORT_CODEX_SOCKET: "true", OPENRIG_DB: "/launch/state/x.sqlite" });
     const file: SettingsFile = { path: "/mem/.openrig/config.json", read: () => ({ ok: false, problem: "missing", message: "no config.json" }),
       exists: () => false, write: () => { throw new Error("never written"); }, remove: () => undefined };
@@ -86,7 +86,7 @@ describe("daemon cwd anchor (OF-31)", () => {
 
   it("does not rewrite :memory:, ~ or file: values", () => {
     const env: NodeJS.ProcessEnv = { OPENRIG_DB: ":memory:", OPENRIG_HOME: "~/x", OPENRIG_SKILLS_ROOT: "file:y" };
-    anchorDaemonCwd(env, { cwd: () => "/launch", chdir: () => {}, home: () => "/home/u" });
+    anchorDaemonCwd(env, { cwd: () => "/launch", chdir: () => { return; }, home: () => "/home/u" });
     expect(env).toEqual({ OPENRIG_DB: ":memory:", OPENRIG_HOME: "~/x", OPENRIG_SKILLS_ROOT: "file:y" });
   });
 

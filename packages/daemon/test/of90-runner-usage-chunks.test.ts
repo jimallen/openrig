@@ -49,7 +49,7 @@ function runner(script?: (payload: Record<string, unknown>, n: number) => boolea
   const posts: { facts: number; bytes: number; status: number | null }[] = [];
   const lines: string[] = [];
   const io: RunnerIo = {
-    sendRpc: () => {}, mirrorLine: (l) => lines.push(l), mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
+    sendRpc: () => { return; }, mirrorLine: (l) => lines.push(l), mirrorAppend: () => { return; }, postActivity: () => { return; }, writeSidecar: () => { return; },
     sessionFileExists: () => true, now: () => new Date(BASE).toISOString(), readFirstLine: () => HEADER,
     postUsageFacts: async (payload) => {
       const typed = payload as { facts: unknown[] } & Record<string, unknown>;

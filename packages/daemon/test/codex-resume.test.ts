@@ -218,7 +218,7 @@ describe("CodexResumeAdapter", () => {
   // left open. Mirrors ClaudeResumeAdapter.verifyResume; uses the existing
   // Codex shape in assessNativeResumeProbe (no new probe patterns).
   describe("verifyResume", () => {
-    const fastOptions = { pollMs: 1, maxWaitMs: 5, sleep: async () => {} };
+    const fastOptions = { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); } };
 
     it("does not claim readiness from a Codex process name alone", async () => {
       const adapter = new CodexResumeAdapter(mockTmux({
@@ -336,7 +336,7 @@ describe("CodexResumeAdapter", () => {
           getPaneCommand: () => Promise.resolve((attempt++ === 0 ? "node" : "codex")),
           capturePaneContent: () => Promise.resolve(attempt > 1 ? "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything" : ""),
         }),
-        { pollMs: 1, maxWaitMs: 50, sleep: async () => {} },
+        { pollMs: 1, maxWaitMs: 50, sleep: async () => { await Promise.resolve(); } },
       );
 
       const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");

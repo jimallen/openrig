@@ -46,7 +46,7 @@ function makeMemFs(initial: Record<string, string> = {}): AgyAdapterFsOps & { fi
     },
     writeFile: (p, content) => { files.set(p, content); },
     exists: (p) => files.has(p) || [...files.keys()].some((k) => k.startsWith(`${p}/`)),
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     readdir: (dir) => {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
       const children: Set<string> = new Set();

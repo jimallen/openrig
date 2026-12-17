@@ -1049,7 +1049,7 @@ describe("Session routes", () => {
 
   it("GET /api/rigs/:id/nodes?refresh=true calls contextMonitor.pollOnce before projection", async () => {
     const db2 = createFullTestDb();
-    const pollOnceSpy = vi.fn(async () => {});
+    const pollOnceSpy = vi.fn(async () => { await Promise.resolve(); });
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
     const appWithMonitor = createApp({ ...setup.appDependencies, contextMonitor: { pollOnce: pollOnceSpy } });
@@ -1064,7 +1064,7 @@ describe("Session routes", () => {
 
   it("GET /api/rigs/:id/nodes without refresh does not call pollOnce", async () => {
     const db2 = createFullTestDb();
-    const pollOnceSpy = vi.fn(async () => {});
+    const pollOnceSpy = vi.fn(async () => { await Promise.resolve(); });
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
     const appWithMonitor = createApp({ ...setup.appDependencies, contextMonitor: { pollOnce: pollOnceSpy } });

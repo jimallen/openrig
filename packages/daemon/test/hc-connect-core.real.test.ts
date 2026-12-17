@@ -13,20 +13,20 @@ describe.skipIf(!HC)("connectHcCore on a private core", () => {
   afterAll(() => { core.stop(); });
 
   it("streams from a core on the pinned version", async () => {
-    const watch = await connectHcCore({ socketPath: core.client.socketPath, env: core.env, log: () => {} });
+    const watch = await connectHcCore({ socketPath: core.client.socketPath, env: core.env, log: () => { return; } });
     expect(watch.state()).toBe("streaming");
     watch.stop();
   });
 
   it("refuses a core on any other version, so the daemon does not start", async () => {
-    await expect(connectHcCore({ socketPath: core.client.socketPath, env: core.env, log: () => {}, pin: { versions: ["9.9.9"] } }))
+    await expect(connectHcCore({ socketPath: core.client.socketPath, env: core.env, log: () => { return; }, pin: { versions: ["9.9.9"] } }))
       .rejects.toBeInstanceOf(HcCoreRefusedError);
   });
 
   it("does not refuse a core that is down, and starts none when told not to", async () => {
     let started = 0;
     const watch = await connectHcCore({
-      socketPath: `${core.root}/none.sock`, env: { OPENRIG_HC_NO_START_CORE: "1" }, log: () => {}, startCore: () => { started += 1; return Promise.resolve(); }, firstAttemptMs: 2_000,
+      socketPath: `${core.root}/none.sock`, env: { OPENRIG_HC_NO_START_CORE: "1" }, log: () => { return; }, startCore: () => { started += 1; return Promise.resolve(); }, firstAttemptMs: 2_000,
     });
     expect(watch.state()).not.toBe("refused");
     expect(started).toBe(0);
@@ -36,7 +36,7 @@ describe.skipIf(!HC)("connectHcCore on a private core", () => {
   it("starts the core when it may", async () => {
     let started = 0;
     const watch = await connectHcCore({
-      socketPath: `${core.root}/none.sock`, env: {}, log: () => {}, startCore: () => { started += 1; return Promise.resolve(); }, firstAttemptMs: 2_000,
+      socketPath: `${core.root}/none.sock`, env: {}, log: () => { return; }, startCore: () => { started += 1; return Promise.resolve(); }, firstAttemptMs: 2_000,
     });
     expect(started).toBeGreaterThan(0);
     watch.stop();
@@ -73,7 +73,7 @@ describe.skipIf(!HC)("connectHcCore judges the core by this instance's state dir
 
   it("refuses a core whose id is not the one this instance's state dir names, so the daemon does not start", async () => {
     expect(foreignId).not.toBe(ownId);
-    const err: unknown = await connectHcCore({ socketPath: core.client.socketPath, env: { ...core.env, OPENRIG_HC_NO_START_CORE: "1" }, log: () => {} })
+    const err: unknown = await connectHcCore({ socketPath: core.client.socketPath, env: { ...core.env, OPENRIG_HC_NO_START_CORE: "1" }, log: () => { return; } })
       .then((watch) => { watch.stop(); return null; }, (e: unknown) => e);
     expect(err).toBeInstanceOf(HcCoreRefusedError);
     expect((err as HcCoreRefusedError).kind).toBe("core_not_this_instance");
@@ -83,7 +83,7 @@ describe.skipIf(!HC)("connectHcCore judges the core by this instance's state dir
 
   it("joins it from an instance whose state dir has never held a core (the scenario scaffold's shape), and from the instance it belongs to", async () => {
     for (const env of [other("fresh"), foreignEnv]) {
-      const watch = await connectHcCore({ socketPath: core.client.socketPath, env: { ...env, OPENRIG_HC_NO_START_CORE: "1" }, log: () => {} });
+      const watch = await connectHcCore({ socketPath: core.client.socketPath, env: { ...env, OPENRIG_HC_NO_START_CORE: "1" }, log: () => { return; } });
       expect(watch.state()).toBe("streaming");
       expect(watch.pinnedCoreId()).toBe(foreignId);
       watch.stop();

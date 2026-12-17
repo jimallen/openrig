@@ -103,13 +103,13 @@ describe("the stub adapter preseeds under the daemon's HOME before the runner st
       tmux,
       runnerEntryPath: "/r.js",
       newLaunchId: () => "launch-136",
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       daemonHome,
       fsOps: {
         readFile: (p: string) => (p === stubSeatSidecarPath(cwd) ? JSON.stringify({ ready: true, launchId: "launch-136", updatedAt: "t" }) : files.get(p) ?? ""),
         writeFile: (p: string, c: string) => { order.push(`write ${p}`); files.set(p, c); },
         exists: (p: string) => p === stubSeatSidecarPath(cwd) || files.has(p),
-        mkdirp: () => {},
+        mkdirp: () => { return; },
       },
     };
     const adapter = new StubRuntimeAdapter(deps);

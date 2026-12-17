@@ -852,7 +852,7 @@ resources:
         mkdirSync(join(dirs.specLibraryDir, "a-fifo"), { recursive: true });
         execFileSync("mkfifo", [join(dirs.specLibraryDir, "a-fifo", "agent.yaml")]);
         writeGood("z-good");
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
         try {
           const refs = service().findUsedBy("openrig-core");
           expect(refs.map((r) => r.agentName)).toEqual(["ok-agent"]);
@@ -864,7 +864,7 @@ resources:
         mkdirSync(join(dirs.specLibraryDir, "big"), { recursive: true });
         writeFileSync(join(dirs.specLibraryDir, "big", "agent.yaml"), PLUGIN_AGENT + "# " + "x".repeat(300 * 1024) + "\n");
         writeGood("z-good");
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
         try {
           const refs = service().findUsedBy("openrig-core");
           expect(refs).toHaveLength(1);
@@ -876,7 +876,7 @@ resources:
         writeGood("z-good");
         mkdirSync(join(dirs.specLibraryDir, "linked"), { recursive: true });
         linkSync(join(dirs.specLibraryDir, "z-good", "agent.yaml"), join(dirs.specLibraryDir, "linked", "agent.yaml"));
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
         try {
           // Both names now have two links: neither is trusted.
           expect(service().findUsedBy("openrig-core")).toEqual([]);

@@ -79,9 +79,9 @@ class InMemorySelfHostIdentity implements SelfHostIdentityRecords {
 describe("reconcileSelfHostIdentity over an in-memory SelfHostIdentityRecords", () => {
   it("first boot mints once; the next boot keeps the id and only marks it reconciled", () => {
     const fake = new InMemorySelfHostIdentity();
-    const first = reconcileSelfHostIdentity(fake, { nowIso: T0, hostNameCandidate: "mars-01", log: () => {} });
+    const first = reconcileSelfHostIdentity(fake, { nowIso: T0, hostNameCandidate: "mars-01", log: () => { return; } });
     expect(first).toEqual({ hostId: "mars-01", minted: true, conflict: null });
-    const second = reconcileSelfHostIdentity(fake, { nowIso: T1, hostNameCandidate: "mars-01", log: () => {} });
+    const second = reconcileSelfHostIdentity(fake, { nowIso: T1, hostNameCandidate: "mars-01", log: () => { return; } });
     expect(second).toEqual({ hostId: "mars-01", minted: false, conflict: null });
     expect(fake.calls).toEqual(["current", "mint", "current", "markReconciled"]);
     expect(fake.record?.mintedAt.at).toBe(T0);

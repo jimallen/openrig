@@ -98,7 +98,7 @@ describe("workspaces-egy6.13: the enforcer takes the host's OpenRig home when no
     vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
     try {
       const { transport, send } = makeSessionTransport();
-      const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { files: nodeCompactionEnforcerFiles, manualPrepWaitMs: 1, sleep: async () => {}, resolveOccupantGeneration: () => "g" });
+      const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { files: nodeCompactionEnforcerFiles, manualPrepWaitMs: 1, sleep: async () => { await Promise.resolve(); }, resolveOccupantGeneration: () => "g" });
       await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
       const sent = send.mock.calls.map((c) => String(c[1])).join("\n");
       expect(sent).toContain(`${hostHome}/compaction/preparation/`);
@@ -307,7 +307,7 @@ describe("ClaudeCompactionEnforcer", () => {
   it("publishes one target-generation-keyed width receipt callback after restore compliance", async () => {
     const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
     const { transport } = makeSessionTransport();
-    const onPostRestoreComplete = vi.fn(async () => {});
+    const onPostRestoreComplete = vi.fn(async () => { await Promise.resolve(); });
     const enforcer = new ClaudeCompactionEnforcer(settings, transport, {
       postCompactRestoreCooldownMs: 0,
       openrigHome: "/tmp/openrig-test-home",
@@ -553,7 +553,7 @@ describe("ClaudeCompactionEnforcer", () => {
   it("a sample-less drain records no width receipt, because no current usage is known", async () => {
     const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
     const { transport } = makeSessionTransport();
-    const onPostRestoreComplete = vi.fn(async () => {});
+    const onPostRestoreComplete = vi.fn(async () => { await Promise.resolve(); });
     const enforcer = new ClaudeCompactionEnforcer(settings, transport, {
       dedupWindowMs: 60_000, postCompactRestoreCooldownMs: 0, openrigHome: "/tmp/openrig-test-home",
       resolveOccupantGeneration: () => "gen-uuid-1", onPostRestoreComplete,
@@ -1501,7 +1501,7 @@ describe("ClaudeCompactionEnforcer", () => {
       const enforcer = new ClaudeCompactionEnforcer(settings, transport, { openrigHome: HOME });
 
       // Hold phase 1 open so we can observe "preparing".
-      let resolvePrep: (v: { ok: boolean }) => void = () => {};
+      let resolvePrep: (v: { ok: boolean }) => void = () => { return; };
       send.mockImplementationOnce(() => new Promise<{ ok: boolean }>((r) => { resolvePrep = r; }));
       const pending = enforcer.triggerManualCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",

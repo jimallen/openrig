@@ -410,7 +410,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
       outboundSeen: stubOf<SlackDeliverOpts["outboundSeen"]>(outboundSeen),
       transport,
       log: (message: string) => logs.push(message),
-      onPosted: opts?.onPostedImpl ?? (() => {}),
+      onPosted: opts?.onPostedImpl ?? (() => { return; }),
       // OPR.0.5.6.14: the transport-failure receipt callback (RED: does not exist).
       onTransportFailed: opts?.onTransportFailed,
     }));

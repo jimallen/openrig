@@ -65,7 +65,7 @@ function fakeTmux() {
     if (latency.ms > 0) await new Promise((r) => setTimeout(r, latency.ms));
     if (gate && argv.includes("capture-pane")) await gate;
     // A stalled session's chain never settles, as a hung tmux client.
-    if (argv.some((a) => fail.stall.has(a.slice(1, -1)))) await new Promise(() => {});
+    if (argv.some((a) => fail.stall.has(a.slice(1, -1)))) await new Promise(() => { return; });
     return run(argv);
   });
   const captureCalls = () => calls.filter((a) => a.includes("capture-pane"));
@@ -73,7 +73,7 @@ function fakeTmux() {
   const capturedTargets = () => captureCalls().filter((a) => a.includes("capture-pane"))
     // The `-t` of each capture-pane (its flags, such as -J, sit between): the last command before it is capture-pane.
     .map((a) => a.flatMap((x, i) => (a[i - 1] === "-t" && a.lastIndexOf("capture-pane", i) > a.lastIndexOf("display-message", i) ? [x.slice(1, -1)] : [])));
-  let release: () => void = () => {};
+  let release: () => void = () => { return; };
   return {
     adapter, sessions, calls, fail, latency, captureCalls, capturedTargets,
     add: (name: string, text = `${name} output\n`) => sessions.set(name, { text, activity: 1 }),

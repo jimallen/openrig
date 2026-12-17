@@ -43,7 +43,7 @@ describe("F2: a Codex seat's auth.json link is made and kept only to a shared lo
   const shared = () => nodePath.join(dir, "codex");
   const openrigHome = () => nodePath.join(dir, "openrig");
   const seatAuth = () => nodePath.join(codexSeatHomePath(openrigHome(), "dev@r"), "auth.json");
-  const launch = () => ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome: openrigHome(), sharedCodexHome: shared(), log: () => {} });
+  const launch = () => ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome: openrigHome(), sharedCodexHome: shared(), log: () => { return; } });
   beforeEach(() => { fs.mkdirSync(shared(), { mode: 0o700 }); fs.mkdirSync(openrigHome(), { mode: 0o700 }); });
 
   it("CONTROL: a 0600 shared auth.json of ours is linked", async () => {

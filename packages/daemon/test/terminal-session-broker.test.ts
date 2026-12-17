@@ -483,7 +483,7 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
       received: [],
       closed: [],
       send: () => { throw new Error("dead socket"); },
-      close: () => {},
+      close: () => { return; },
     };
     await broker.attach(good);
     await broker.attach(bad);
@@ -502,12 +502,12 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
     process.on("unhandledRejection", onUnhandled);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux(), {
         pollMs: 10, onEmpty: () => { throw new Error("evict-boom"); },
       });
-      const bad: FakeSub = { received: [], closed: [], send: () => { throw new Error("dead socket"); }, close: () => {} };
+      const bad: FakeSub = { received: [], closed: [], send: () => { throw new Error("dead socket"); }, close: () => { return; } };
       await broker.attach(bad);
       fs.appendFileSync(must(broker.pipeOutputPath), "TAIL-DATA");
       await vi.waitFor(() => {

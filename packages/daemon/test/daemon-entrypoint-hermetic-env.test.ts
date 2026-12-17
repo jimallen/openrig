@@ -56,7 +56,7 @@ function withCallerEnv(values: Record<string, string>): void {
 async function fakeCore(socketPath: string): Promise<{ connections: () => number }> {
   fs.mkdirSync(path.dirname(socketPath), { recursive: true });
   let n = 0;
-  const server = net.createServer((sock) => { n += 1; sock.on("error", () => {}); sock.destroy(); });
+  const server = net.createServer((sock) => { n += 1; sock.on("error", () => { return; }); sock.destroy(); });
   servers.push(server);
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(socketPath, () => { resolve(); }); });
   return { connections: () => n };

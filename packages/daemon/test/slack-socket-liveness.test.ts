@@ -24,7 +24,7 @@ function memFs(): StateFsOps {
     appendFileSync: (p, d) => { files.set(p, (files.get(p) ?? "") + d); },
     writeFileSync: (p, d) => files.set(p, d),
     rename: (from, to) => { files.set(to, files.get(from) ?? ""); files.delete(from); },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 
@@ -74,7 +74,7 @@ describe("Socket Mode liveness", () => {
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
-      log: () => {},
+      log: () => { return; },
     });
     handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
       transport: openTransport,
@@ -87,7 +87,7 @@ describe("Socket Mode liveness", () => {
       },
       pingChannel,
       receipts,
-      log: () => {},
+      log: () => { return; },
     });
   });
   afterEach(() => { handle?.stop(); vi.useRealTimers(); });

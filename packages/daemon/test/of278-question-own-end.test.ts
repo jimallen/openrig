@@ -112,7 +112,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     const service = new SeatQuestionService({
       store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
       resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
-      emit: () => {}, tell: async () => {}, howToOverride: (seat) => `rig send ${seat}`,
+      emit: () => { return; }, tell: async () => { await Promise.resolve(); }, howToOverride: (seat) => `rig send ${seat}`,
     });
     app = new Hono();
     app.use("*", async (c, next) => {

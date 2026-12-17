@@ -249,7 +249,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
       rows: {
         listTransitions: (id) => queueRepo.listTransitions(id).map((t) => ({ ts: t.tsText, transitionNote: t.transitionNote ?? null })),
         appendNote: () => ({ ok: true }),
-        recordNudgeResult: () => {},
+        recordNudgeResult: () => { return; },
         listOpenIds: (dest) => queueRepo.list({ destinationSession: dest, state: ["pending", "in-progress", "blocked"], limit: 500 }).map((r) => r.qitemId),
       },
     });

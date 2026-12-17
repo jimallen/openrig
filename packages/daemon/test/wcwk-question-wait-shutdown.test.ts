@@ -109,7 +109,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
     const exit = vi.fn();
     const shutdown = createDaemonShutdown({
       phases: [["seat-questions", () => { svc.stop(); }], ["connections", () => closeHttpServer(server, 20)]],
-      markClean: () => {}, exit, log: () => {}, receiptPath: path.join(dir, "result.json"), timeoutMs: 3_000,
+      markClean: () => { return; }, exit, log: () => { return; }, receiptPath: path.join(dir, "result.json"), timeoutMs: 3_000,
     });
     try {
       shutdown("SIGTERM");

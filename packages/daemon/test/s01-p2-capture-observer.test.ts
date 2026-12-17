@@ -87,7 +87,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter: adapter, now, sleep: async () => { await Promise.resolve(); }, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {
@@ -257,8 +257,8 @@ describe("S01/S02 P2 capture observer", () => {
         const o = new CaptureObserver({ capacity });
         for (let i = 0; i < DEFAULT_OBSERVER_CAPACITY + 1; i++) o.record(input(i));
         expect(o.stats()).toMatchObject({ queued: DEFAULT_OBSERVER_CAPACITY, dropped: 1 });
-        expect(await o.drain(() => {}, NaN)).toBe(DEFAULT_DRAIN_BATCH);
-        expect(await o.drain(() => {}, Infinity)).toBe(DEFAULT_DRAIN_BATCH);
+        expect(await o.drain(() => { return; }, NaN)).toBe(DEFAULT_DRAIN_BATCH);
+        expect(await o.drain(() => { return; }, Infinity)).toBe(DEFAULT_DRAIN_BATCH);
       }
     });
 
@@ -308,7 +308,7 @@ describe("S01/S02 P2 capture observer", () => {
       await tr.send("dev-impl@obs-rig", "one"); // seq 1 probe, 2 send
       let release!: () => void;
       const slow = o.drain(() => new Promise<void>((r) => { release = r; }));
-      expect(await o.drain(() => {})).toBe(0); // concurrent drain refused, not awaited
+      expect(await o.drain(() => { return; })).toBe(0); // concurrent drain refused, not awaited
       await tr.send("dev-impl@obs-rig", "two"); // seq 3, 4: recording continues while the consumer is stuck
       expect(o.stats().queued).toBe(2);
       release();

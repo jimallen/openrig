@@ -131,7 +131,7 @@ describe("startup text through the pump", () => {
   afterEach(() => { pump.stop(); db.close(); });
 
   const orchestrator = (waitMs = 300) => composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: must(tmux), sleep: async () => {}, startupTextWaitMs: waitMs,
+    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: must(tmux), sleep: async () => { await Promise.resolve(); }, startupTextWaitMs: waitMs,
     readinessSettings: stubOf<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>>({ resolveOne: () => stubOf<ReturnType<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>["resolveOne"]>>({ value: 5, source: "default" }) }),
   });
 

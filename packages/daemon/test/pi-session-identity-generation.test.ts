@@ -65,7 +65,7 @@ function fixture() {
   });
   const pending: Promise<Response>[] = [];
   const runner = (generation: string | undefined = CURRENT) => new RunnerCore({
-    sendRpc() {}, mirrorLine() {}, mirrorAppend() {}, writeSidecar() {},
+    sendRpc() { return; }, mirrorLine() { return; }, mirrorAppend() { return; }, writeSidecar() { return; },
     now: () => "2026-09-27T16:20:00.000Z",
     postActivity(payload) { pending.push(Promise.resolve(post(payload))); },
   }, { nodeId: NODE, sessionName: NAME, generation });

@@ -42,15 +42,15 @@ function mockTmux(): TmuxAdapter {
 }
 
 const fsOps = stubOf<ClaudeAdapterFsOps>({
-  readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false,
-  mkdirp: () => {}, copyFile: () => {}, listFiles: () => [],
+  readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false,
+  mkdirp: () => { return; }, copyFile: () => { return; }, listFiles: () => [],
 });
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null,
   updatedAt: timeTextOf(""), cwd: "/project", ...extra,
 });
-const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
+const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sess-1" });
 const sent = (tmux: TmuxAdapter): string => {
   const calls = (Object(Reflect.get(tmux, "sendText")) as { mock: { calls: unknown[][] } }).mock.calls;
   return (calls[calls.length - 1]?.[1] as string | undefined) ?? "";

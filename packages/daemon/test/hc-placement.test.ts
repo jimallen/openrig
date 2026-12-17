@@ -98,7 +98,7 @@ class FakeApp implements AppPort {
   selectTab(): Promise<never> { return Promise.reject(new Error("not used here")); }
 }
 
-const noSleep = async (): Promise<void> => {};
+const noSleep = async (): Promise<void> => { await Promise.resolve(); };
 const setup = (stripAfterReads = 0) => {
   const core = new FakeCore();
   const app = new FakeApp(core, stripAfterReads);

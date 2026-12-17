@@ -109,7 +109,7 @@ describe("the notice follows the real client's refusal", () => {
     await core.listen();
     const client = new HcClient(core.socketPath);
     const source = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => T0);
-    watches.push(await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => {} }));
+    watches.push(await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => { return; } }));
     expect(source.coverage()).toEqual([]);  // control: a core on the pinned version shows nothing
     core.helloReply = hello({ version: "9.9.9" });
     core.dropConnections();
@@ -124,7 +124,7 @@ describe("the notice follows the real client's refusal", () => {
     await core.listen();
     const client = new HcClient(core.socketPath);
     const source = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => T0);
-    const watch = await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => {} });
+    const watch = await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => { return; } });
     watches.push(watch);
     await core.close();
     cores.splice(0);

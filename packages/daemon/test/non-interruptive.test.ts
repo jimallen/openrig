@@ -129,7 +129,7 @@ describe("non-interruptive launch choice", () => {
 
   it.each(["fresh", "resume", "fork"] as const)("Claude %s emits only the selected per-launch settings", async mode => {
     const { tmux, fsOps, binding } = fixture("claude-code");
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "fresh-id" });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "fresh-id" });
     const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     const result = await adapter.launchHarness(binding, opts);
@@ -148,7 +148,7 @@ describe("non-interruptive launch choice", () => {
 
   it.each(["fresh", "resume", "fork"] as const)("Codex %s uses the same notices without changing model, sandbox or profile", async mode => {
     const { tmux, fsOps, binding } = fixture("codex");
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, sleep: async () => {} });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); } });
     const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     const result = await adapter.launchHarness(binding, opts);
@@ -200,8 +200,8 @@ describe("non-interruptive launch choice", () => {
   it.each(["fresh", "resume", "fork"] as const)("managed Claude %s keeps explicit native mode precedence", async mode => {
     const { tmux, fsOps, binding } = fixture("claude-code");
     const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-    const managed = { prepare: () => Promise.resolve({ configDir: "/inert/claude", executable: "claude", assertCurrent: () => {}, command }) };
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {},
+    const managed = { prepare: () => Promise.resolve({ configDir: "/inert/claude", executable: "claude", assertCurrent: () => { return; }, command }) };
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); },
       claudeManagedLaunch: stubOf<ClaudeManagedLaunch>(managed) });
     const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
@@ -217,8 +217,8 @@ describe("non-interruptive launch choice", () => {
 
   it("legacy restore adapters also receive the launch-only override", async () => {
     const claude = fixture("claude-code"); const codex = fixture("codex");
-    await new ClaudeResumeAdapter(claude.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "claude_id", "old-id", "/work", "full_bypass", null, undefined, undefined, undefined, true);
-    await new CodexResumeAdapter(codex.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "codex_id", "old-id", "/work", undefined, "full_bypass", null, undefined, true);
+    await new ClaudeResumeAdapter(claude.tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "claude_id", "old-id", "/work", "full_bypass", null, undefined, undefined, undefined, true);
+    await new CodexResumeAdapter(codex.tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "codex_id", "old-id", "/work", undefined, "full_bypass", null, undefined, true);
     expect(must(spyOf(claude.tmux, "sendText").mock.calls[0])[1]).toContain("skipDangerousModePermissionPrompt");
     expect(must(spyOf(codex.tmux, "sendShellCommand").mock.calls[0])[1]).toContain("notice.hide_full_access_warning=true");
   });

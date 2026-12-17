@@ -110,7 +110,7 @@ function harness() {
       clientFactory: () => new DaemonClient(endpoint ?? "http://queue.invalid", endpoint ? { timeoutMs: 1500 } : { fetchImpl, timeoutMs: 40 }),
     }));
     const code = await runProgram(program, ["node", "rig", "queue", ...args, ...(json ? ["--json"] : [])], {
-      out: (line) => stdout.push(line), err: (line) => stderr.push(line), exit: () => {},
+      out: (line) => stdout.push(line), err: (line) => stderr.push(line), exit: () => { return; },
     });
     if (json) expect(stdout).toHaveLength(1); // no pre-request receipt on machine stdout
     const currentExitCode = (): NodeJS.Process["exitCode"] => process.exitCode;

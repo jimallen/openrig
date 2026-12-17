@@ -186,7 +186,7 @@ function createFakeHarness(): ContractHarness {
     addEdge: (rigId, sourceId, targetId, kind = "delegates_to") => { fake.addEdge(rigId, sourceId, targetId, kind); },
     addSession: (nodeId, id, sessionName, createdAt) => { fake.addSession(nodeId, id, sessionName, createdAt); },
     injectFault: (fault) => { fake.injectFault(fault); },
-    close: () => {},
+    close: () => { return; },
   };
 }
 
@@ -347,7 +347,7 @@ describe("pure domain tests over in-memory RigTopologyFacts (zero SQLite)", () =
     const queue: NoticeQueue = {
       create: (input) => { filed.push(input); return Promise.resolve(); },
     };
-    const notify = makeSimulatorErasedNotifier({ topology, queue, log: () => {} });
+    const notify = makeSimulatorErasedNotifier({ topology, queue, log: () => { return; } });
     const notice: SimulatorErasedNotice = {
       rigId,
       reason: "over_size_cap",

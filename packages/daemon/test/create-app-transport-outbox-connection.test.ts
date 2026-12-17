@@ -30,7 +30,7 @@ function compose(db: Database.Database, transportDb?: Database.Database, outboxD
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   const setup = createTestApp(db, { tmux });
   const sessionTransport = transportDb
-    ? new SessionTransport({ seatHistory: testSeatHistory(transportDb), seatInventoryFacts: testSeatInventoryFacts(transportDb), seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(new SqliteSessionRecords(transportDb))), host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(transportDb)), sessionRecords: new SqliteSessionRecords(transportDb), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
+    ? new SessionTransport({ seatHistory: testSeatHistory(transportDb), seatInventoryFacts: testSeatInventoryFacts(transportDb), seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(new SqliteSessionRecords(transportDb))), host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(transportDb)), sessionRecords: new SqliteSessionRecords(transportDb), outboxPorts: testOutboxPorts(transportDb), sleep: async () => { await Promise.resolve(); } })
     : undefined;
   return () => createApp({ ...setup.appDependencies, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }

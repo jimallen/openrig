@@ -180,7 +180,7 @@ describe("workspaces-pocg.15: StoredEvent.createdAt as StoredTime", () => {
         sent.push({ deliveryId: o.deliveryId, text });
         return Promise.resolve({ ok: true, verified: true });
       },
-      log: () => {},
+      log: () => { return; },
       timing: {
         now: () => new Date("2026-05-04T11:00:00.000Z"),
         sleep: () => Promise.resolve(),

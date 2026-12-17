@@ -63,9 +63,9 @@ function mockTmux(): TmuxAdapter {
 
 const fsOps: CodexAdapterFsOps = {
   readFile: (p: string) => { throw new Error(`Not found: ${p}`); },
-  writeFile: () => {},
+  writeFile: () => { return; },
   exists: () => false,
-  mkdirp: () => {},
+  mkdirp: () => { return; },
 };
 
 function binding(cwd: string): NodeBinding {
@@ -79,7 +79,7 @@ async function freshLaunchCommand(cwd: string): Promise<string> {
   const tmux = mockTmux();
   const sendText = vi.spyOn(tmux, "sendText");
   const adapter = new CodexRuntimeAdapter({
-    tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, workspaceRepository: createNodeWorkspaceRepository(),
+    tmux, fsOps, sleep: async () => { await Promise.resolve(); }, listProcesses: () => [], readThreadIdByPid: () => undefined, workspaceRepository: createNodeWorkspaceRepository(),
   });
   await adapter.launchHarness(binding(cwd), { name: mintSessionName("dev@issue121-rig") });
   return must(sendText.mock.calls[0])[1];
@@ -126,7 +126,7 @@ describe("Codex fresh launch git add-dirs (issue #121)", () => {
     const sendText = vi.spyOn(tmux, "sendText");
     const resolveGitAddDirs = vi.fn(() => Promise.resolve(["/should/not/appear"]));
     const adapter = new CodexRuntimeAdapter({
-      tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, resolveGitAddDirs,
+      tmux, fsOps, sleep: async () => { await Promise.resolve(); }, listProcesses: () => [], readThreadIdByPid: () => undefined, resolveGitAddDirs,
     });
     await adapter.launchHarness(binding(root), { name: mintSessionName("dev@issue121-rig"), resumeToken: "thread-1" });
     expect(resolveGitAddDirs).not.toHaveBeenCalled();

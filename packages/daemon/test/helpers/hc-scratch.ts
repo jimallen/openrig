@@ -467,7 +467,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
   const sessionEntry = `HC_SESSION=${session}`;
   let identities: ProcessIdentity[] = [];
   let core: ProcessIdentity | null = null;
-  let reaper: { disarm: () => void } = { disarm: () => {} };
+  let reaper: { disarm: () => void } = { disarm: () => { return; } };
   const arm = () => {
     reaper.disarm();
     // workspaces-1lk: the core is first stopped through its own `hc server stop` (its runtime dir and session): a core over the

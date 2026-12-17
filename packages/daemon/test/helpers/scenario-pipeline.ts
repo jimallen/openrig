@@ -549,7 +549,7 @@ export async function runScenarioFile(
     return returned;
   } finally {
     // Teardown on EVERY path — success, assertion failure, or provisioning error.
-    await tui?.stop().catch(() => {});
+    await tui?.stop().catch(() => { return; });
     // A daemon that cannot be verified stopped keeps its scaffold and watchdog (stop()'s contract) and is SURFACED, never
     // swallowed: a run that returned (PASS or FAIL) is thrown as a ScenarioTeardownError that still carries its result
     // (a FAIL's step and diff reach the caller); when the run itself threw, that error is the one kept and this failure is

@@ -55,7 +55,7 @@ describe("echo registration for every post", () => {
         return Promise.resolve(reply({ ok: true, messages: [] }));
       }),
       wsFactory: () => {
-        const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null };
+        const ws: WsLike = { send: () => { return; }, close: () => { return; }, onopen: null, onmessage: null, onclose: null, onerror: null };
         sockets.push(ws);
         return ws;
       },

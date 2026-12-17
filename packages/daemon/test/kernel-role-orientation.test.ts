@@ -59,7 +59,7 @@ function memory(seed: Record<string, string> = {}) {
   const writes: string[] = [];
   const ops = { homedir: "/fixture/home", exists: (p: string) => files.has(p) || fs.existsSync(p),
     readFile: (p: string) => files.get(p) ?? readFile(p),
-    writeFile(p: string, s: string) { files.set(p, s); writes.push(p); }, mkdirp() {},
+    writeFile(p: string, s: string) { files.set(p, s); writes.push(p); }, mkdirp() { return; },
     copyFile(s: string, d: string) { this.writeFile(d, this.readFile(s)); } };
   const noNative = stubOf<TmuxAdapter>(new Proxy<Partial<TmuxAdapter>>({}, { get: () => () => { throw Error("Native operations forbidden"); } }));
   const adapters = {

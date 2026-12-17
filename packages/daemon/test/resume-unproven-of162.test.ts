@@ -120,7 +120,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
       capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")) });
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
     const orch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: reg.sessionRecords, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
-      readinessSettings: settings, sleep: async () => {} });
+      readinessSettings: settings, sleep: async () => { await Promise.resolve(); } });
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,
       ...(opts.resume ? { resumeToken: CLAUDE_ID, resumeType: "claude_id", allowFreshFallback: false } : {}),

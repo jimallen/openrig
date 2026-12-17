@@ -82,7 +82,7 @@ describe("the shared window snapshot (TmuxAdapter)", () => {
     await expect(t.exec(["tmux", "capture-pane", "-t", "=a@r:"])).resolves.toBe("a@r text\n");
   });
   it("callers in flight share one list-windows, a recent one is reused, an older one reads again", async () => {
-    let open: () => void = () => {};
+    let open: () => void = () => { return; };
     const gate: Promise<void> = new Promise((resolve) => { open = resolve; });
     const t = fakeTmux([{ session: "a@r", active: true, stamp: "100" }], { gate: () => gate });
     const both = Promise.all([t.adapter.readSessionWindowSnapshot(0), t.adapter.readSessionWindowSnapshot(0)]);

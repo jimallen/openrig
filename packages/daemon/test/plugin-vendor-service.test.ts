@@ -27,7 +27,7 @@ function mockFs(initialFiles?: Record<string, string>) {
     readFile: (p: string) => { const content = store.get(p); if (content !== undefined) return content; throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store.set(p, c); },
     exists: (p: string) => store.has(p) || Array.from(store.keys()).some((k) => k.startsWith(p + "/")),
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     listFiles: (dir: string) => Array.from(store.keys()).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     lstat: (p: string): "file" | "directory" | null => store.has(p) ? "file" : Array.from(store.keys()).some((k) => k.startsWith(p + "/")) ? "directory" : null,
     removeFile: (p: string) => { store.delete(p); },

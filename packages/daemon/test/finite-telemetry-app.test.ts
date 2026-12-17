@@ -105,7 +105,7 @@ describe("finite telemetry app registration", () => {
   describe.each(["series", "cost", "top"] as const)("usage %s unavailable", (endpoint) => {
     it("returns 503 JSON when the usage port is unwired", async () => {
       const db = createFullTestDb();
-      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
       try {
         const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), telemetryUsage: undefined } });
         const response = await app.request(`/api/telemetry/usage/${endpoint}`);
@@ -122,7 +122,7 @@ describe("finite telemetry app registration", () => {
       const samples = new SqliteUsageSamples(usageDb); const pi = new SqlitePiUsage(usageDb);
       const { app } = createTestApp(db, { appDeps: { telemetryUsage: { usageSamples: () => samples, piUsage: () => pi } } });
       usageDb.close();
-      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });
       try {
         const response = await app.request(`/api/telemetry/usage/${endpoint}`);
         expect(response.status).toBe(503);

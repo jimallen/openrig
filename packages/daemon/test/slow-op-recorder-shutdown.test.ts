@@ -104,7 +104,7 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
   it("is bounded: returns nonzero within the timeout when the drain hangs", async () => {
     const { drainSlowOpRecorderOnShutdown } = await loadIndex();
     const logs: string[] = [];
-    const recorder = { close: () => new Promise<void>(() => {}) }; // never resolves
+    const recorder = { close: () => new Promise<void>(() => { return; }) }; // never resolves
     const started = process.hrtime.bigint();
     const code = await drainSlowOpRecorderOnShutdown(recorder, { timeoutMs: 50, log: (m: string) => logs.push(m) });
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;

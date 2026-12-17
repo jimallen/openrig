@@ -157,7 +157,7 @@ describe("workspaces-d3a7: daemon reports applied schema version and logs migrat
 
   it("fresh DB: /healthz reports the latest applied migration and count, and start logs one line per applied migration", async () => {
     const dbPath = makePrivateDbPath("d3a7-fresh-");
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const daemon = await createDaemon({ dbPath, tmuxExec: () => Promise.resolve("") });
     try {
       const res = await daemon.app.request("/healthz");
@@ -196,7 +196,7 @@ describe("workspaces-d3a7: daemon reports applied schema version and logs migrat
       seededDb.close();
     }
 
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const daemon = await createDaemon({ dbPath, tmuxExec: () => Promise.resolve("") });
     try {
       const res = await daemon.app.request("/healthz");
@@ -220,7 +220,7 @@ describe("workspaces-d3a7: daemon reports applied schema version and logs migrat
     const dbPath = makePrivateDbPath("d3a7-restart-");
 
     // First boot applies all migrations.
-    const firstLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    const firstLog = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const first = await createDaemon({ dbPath, tmuxExec: () => Promise.resolve("") });
     first.eventLoopMonitor.stop();
     first.contextMonitor.stop();
@@ -228,7 +228,7 @@ describe("workspaces-d3a7: daemon reports applied schema version and logs migrat
     firstLog.mockRestore();
 
     // Second boot against the same private DB applies zero new migrations.
-    const secondLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    const secondLog = vi.spyOn(console, "log").mockImplementation(() => { return; });
     const second = await createDaemon({ dbPath, tmuxExec: () => Promise.resolve("") });
     try {
       const res = await second.app.request("/healthz");

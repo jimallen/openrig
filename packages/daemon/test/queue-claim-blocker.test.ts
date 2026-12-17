@@ -193,7 +193,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     db.prepare("UPDATE queue_items SET last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
       .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", row.qitemId);
     const result = await runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled retry refusal"),
-      resolveOrchestrator: () => "orch@rig", retryIntervalSeconds: 300, retryCap: 3, log: () => {} });
+      resolveOrchestrator: () => "orch@rig", retryIntervalSeconds: 300, retryCap: 3, log: () => { return; } });
     expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@rig" });
     expect(repo.listTransitions(row.qitemId).at(-1)?.transitionNote).toMatch(/^wake-attempt:/);
     expect(repo.listTransitions(row.qitemId).at(-1)).toMatchObject({ closureReason: null, closureTarget: cleared ? null : gate });
@@ -251,7 +251,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
       return created;
     };
     const tick = () => runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled transport refusal"),
-      resolveOrchestrator: () => "orch@rig", retryCap: 0, log: () => {} });
+      resolveOrchestrator: () => "orch@rig", retryCap: 0, log: () => { return; } });
     await baton();
     await tick();
     const aggregate = must(repo.list().find((row) => row.tags?.includes(escalationDedupTag("worker@rig"))));

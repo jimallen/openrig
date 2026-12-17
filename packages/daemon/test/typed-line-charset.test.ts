@@ -63,7 +63,7 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
       sessionNameFrom: (label: string) => TmuxAdapter.prototype.sessionNameFrom(label),
     };
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
-      sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux), sleep: async () => {}, homeDir: "/tmp",
+      sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux), sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp",
     });
     const probeClaude = Reflect.get(refresher, "defaultProbeClaudeResume") as (s: string, t: string, c: string) => Promise<string>;
     return { tmux, result: probeClaude.call(refresher, sessionName, token, "/tmp") };
@@ -147,7 +147,7 @@ describe("the codex thread id read from a live process is stored only when well-
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(100)) }),
       listProcesses: () => Promise.resolve([{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }]),
       readCodexThreadIdByPid: () => Promise.resolve(threadId),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     return { writeResumeToken, run: () => refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("seat@rig"), runtime: "codex", resumeType: null, resumeToken: null },
@@ -242,8 +242,8 @@ describe("the claude launch line quotes the seat name (OF-108)", () => {
       listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
       getPanePid: vi.fn(() => Promise.resolve(null)), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     }));
-    const fsOps = stubOf<ClaudeAdapterFsOps>({ readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] });
-    const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
+    const fsOps = stubOf<ClaudeAdapterFsOps>({ readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, copyFile: () => { return; }, listFiles: () => [] });
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sess-1" });
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/project" };
     await adapter.launchHarness(binding, { name: mintSessionName(name), ...extra });
     const calls = sendText.mock.calls;

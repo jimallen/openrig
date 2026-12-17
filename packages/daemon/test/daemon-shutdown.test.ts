@@ -40,7 +40,7 @@ it.each(["object", "array", "reason", "cached"])("closes active event streams wi
     const request = httpGet(`http://127.0.0.1:${String(address.port)}/events`);
     request.once("error", reject);
     request.once("response", (response) => {
-      response.on("error", () => {});
+      response.on("error", () => { return; });
       response.resume();
       responseClosed = new Promise<void>((resolve) => response.once("close", resolve));
       resolve(response);
@@ -70,9 +70,9 @@ it("ends an SSE response whose headers arrive after the shutdown grace period", 
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const request = httpGet(`http://127.0.0.1:${String(address.port)}/events`);
-  request.on("error", () => {});
+  request.on("error", () => { return; });
   const responseDone: Promise<import("node:http").IncomingMessage> = new Promise((resolve) => request.once("response", (response) => {
-    response.on("error", () => {}); response.resume(); response.once("end", () => { resolve(response); });
+    response.on("error", () => { return; }); response.resume(); response.once("end", () => { resolve(response); });
   }));
   await acceptedRequest;
   const f = fixture([["connections", () => closeHttpServer(server, 20)]], 500);
@@ -102,7 +102,7 @@ it.each([false, true])("does not report clean shutdown before an ordinary reques
   const openResponse = (route: string) => new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
     const request = httpGet(`http://127.0.0.1:${String(address.port)}${route}`);
     request.once("error", reject);
-    request.once("response", response => { response.on("error", () => {}); response.resume(); resolve(response); });
+    request.once("response", response => { response.on("error", () => { return; }); response.resume(); resolve(response); });
   });
   const eventStream = await openResponse("/events");
   const ordinary = await openResponse("/write");
@@ -136,7 +136,7 @@ it.each([false, true])("does not report clean shutdown before an ordinary reques
 
 it("writes clean lifecycle evidence only after every phase has drained", async () => {
   vi.useFakeTimers(); let release!: () => void;
-  const f = fixture([["connections", () => new Promise<void>(r => { release = r; })], ["recorder", () => {}]]);
+  const f = fixture([["connections", () => new Promise<void>(r => { release = r; })], ["recorder", () => { return; }]]);
   f.shutdown("SIGTERM"); await Promise.resolve();
   expect(f.markClean).not.toHaveBeenCalled(); expect(f.exit).not.toHaveBeenCalled();
   release(); await vi.runAllTimersAsync();
@@ -144,7 +144,7 @@ it("writes clean lifecycle evidence only after every phase has drained", async (
   expect(f.receipt()).toMatchObject({ outcome: "clean", phase: "complete", failures: [] });
 });
 it.each(["health-diagnosis", "watchdog", "wake-ladder", "connections", "recorder"])("bounds an unresolved %s phase from the first await", async (phase) => {
-  vi.useFakeTimers(); const f = fixture([[phase, () => new Promise(() => {})]]);
+  vi.useFakeTimers(); const f = fixture([[phase, () => new Promise(() => { return; })]]);
   f.shutdown("SIGTERM"); await vi.advanceTimersByTimeAsync(DAEMON_SHUTDOWN_TIMEOUT_MS - 1);
   expect(f.exit).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
@@ -217,7 +217,7 @@ it("wcwk: a shutdown that times out while a request is open names the request in
   const ordinary = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
     const request = httpGet(`http://127.0.0.1:${String(address.port)}/api/slow/thing?token=secret-value`);
     request.once("error", reject);
-    request.once("response", (response) => { response.on("error", () => {}); response.resume(); resolve(response); });
+    request.once("response", (response) => { response.on("error", () => { return; }); response.resume(); resolve(response); });
   });
   const f = fixture([["connections", () => closeHttpServer(server, 20)]], 150,
     (phase) => (phase === "connections" ? openHttpRequests(server) : []));
@@ -288,7 +288,7 @@ it("wcwk: an open upgraded connection (the terminal WebSocket) is ended after th
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const client = new WebSocket(`ws://127.0.0.1:${String(address.port)}/api/terminal/seat`);
-  client.on("error", () => {});
+  client.on("error", () => { return; });
   await once(client, "message");
   const clientClosed = once(client, "close");
   const f = fixture([["connections", () => closeHttpServer(server, 20)]], 1_000);
@@ -311,7 +311,7 @@ it("wcwk: an open upgraded connection is listed as open until it closes", async 
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const client = new WebSocket(`ws://127.0.0.1:${String(address.port)}/api/terminal/seat?token=secret-value`);
-  client.on("error", () => {});
+  client.on("error", () => { return; });
   await once(client, "message");
   try {
     expect(openHttpRequests(server)).toEqual([expect.stringMatching(/^upgrade GET \/api\/terminal\/seat \(\d+(\.\d)? s\)$/)]);
@@ -333,7 +333,7 @@ it("wcwk: an upgrade that arrives after the grace period is ended at once", asyn
   const ordinary = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
     const request = httpGet(`http://127.0.0.1:${String(address.port)}/api/write`);
     request.once("error", reject);
-    request.once("response", (response) => { response.on("error", () => {}); response.resume(); resolve(response); });
+    request.once("response", (response) => { response.on("error", () => { return; }); response.resume(); resolve(response); });
   });
   const closing = closeHttpServer(server, 20);
   try {

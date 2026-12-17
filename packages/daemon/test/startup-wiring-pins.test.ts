@@ -129,7 +129,7 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
 describe("P16 — domain-internal safety injections (the recurred class, pinned at the wire)", () => {
   it("wires native settlement failures to the startup warning", async () => {
     const failure = new Error("handler storage failed");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const failover = vi.spyOn(nativeSettlement, "failOverToTmux").mockImplementation((_deps, io) => {
       io.reportHandlerError("wake-intent-wiring", failure);
       return Promise.resolve();
@@ -680,7 +680,7 @@ describe("projection manifest startup composition", () => {
   it("warns when the composed manifest is unreadable", async () => {
     const { SqliteProjectionManifest } = await import("../src/adapters/sqlite-projection-manifest.js");
     const readable = vi.spyOn(SqliteProjectionManifest.prototype, "isReadable").mockReturnValue(false);
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const savedHome = process.env["OPENRIG_HOME"];
     process.env["OPENRIG_HOME"] = path.join(scratch, "projection-unreadable");
     try {

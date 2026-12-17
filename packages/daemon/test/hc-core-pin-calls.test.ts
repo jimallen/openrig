@@ -28,7 +28,7 @@ async function fakeCore(answer: HcHello | (() => HcHello)): Promise<{ path: stri
   const server = createServer((socket) => {
     let buffer = "";
     socket.setEncoding("utf8");
-    socket.on("error", () => {});
+    socket.on("error", () => { return; });
     socket.on("data", (chunk: string) => {
       buffer += chunk;
       for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
@@ -140,7 +140,7 @@ describe("a pinned core, after startup", () => {
     const core = await fakeCore(inOrder(hello({ core: { id: "core-1", name: "n" } }, true), idless()));
     const watch = watchOf(undefined);
     lifts.push(pinCallsToCore(core.path, watch));
-    const noop = { onData: () => {}, onEnd: () => {} };
+    const noop = { onData: () => { return; }, onEnd: () => { return; } };
     // The fake speaks no framed attach after the hello, so the open fails once its hello has been checked; the pin is what is asked.
     await new HcAttach(core.path, 300).open({ terminal: "s-x", cols: 80, rows: 24, observe: true }, noop).then((a) => a.detach(100), () => undefined);
     expect(watch.pinnedCoreId()).toBe("core-1");
@@ -150,9 +150,9 @@ describe("a pinned core, after startup", () => {
   it("refuses an attach and a size watch the same way, before they ask for anything", async () => {
     const core = await fakeCore(hello({ version: "0.1.14" }, true));
     lifts.push(pinCallsToCore(core.path, watchOf("core-1")));
-    const noop = { onData: () => {}, onEnd: () => {} };
+    const noop = { onData: () => { return; }, onEnd: () => { return; } };
     await expect(new HcAttach(core.path).open({ terminal: "s-x", cols: 80, rows: 24, observe: true }, noop)).rejects.toMatchObject({ kind: "unsupported_version" });
-    await expect(new CoreSizeSource(core.path).watch("s-x", { size: () => {}, lost: () => {} })).rejects.toMatchObject({ kind: "unsupported_version" });
+    await expect(new CoreSizeSource(core.path).watch("s-x", { size: () => { return; }, lost: () => { return; } })).rejects.toMatchObject({ kind: "unsupported_version" });
     expect(core.asked).toEqual([]);
   });
 

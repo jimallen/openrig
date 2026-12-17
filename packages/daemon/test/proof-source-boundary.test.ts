@@ -73,7 +73,7 @@ it("uses only the existing recursive watcher when the policy root is the same di
 function evidenceWatcher(gaps: { current: string[] | null }) {
   const errors: ((err: Error) => void)[] = [];
   const port: SourceTreeWatcher = {
-    watch: (_dir, _options, _onChange, onError) => { errors.push(onError); return { close() {} }; },
+    watch: (_dir, _options, _onChange, onError) => { errors.push(onError); return { close() { return; } }; },
     unwatched: () => gaps.current,
   };
   return { port, fail: (err: Error) => { must(errors[0])(err); } };
@@ -196,7 +196,7 @@ it("o9o.38: close stops the re-check", () => {
   vi.useFakeTimers();
   const missions = legacyRoot();
   const unwatched = vi.fn(() => []);
-  const instance = watchProofSources(missions, vi.fn(), realBus().bus, { watcher: { watch: () => ({ close() {} }), unwatched }, recheckMs: 1000 });
+  const instance = watchProofSources(missions, vi.fn(), realBus().bus, { watcher: { watch: () => ({ close() { return; } }), unwatched }, recheckMs: 1000 });
   const armed = unwatched.mock.calls.length;
   instance.close();
   vi.advanceTimersByTime(5000);
@@ -209,7 +209,7 @@ it("o9o.38 review: evidence that cannot be read is unavailable with its cause, a
   const missions = legacyRoot();
   const gaps = { current: [] as string[] | null };
   const port: SourceTreeWatcher = {
-    watch: () => ({ close() {} }),
+    watch: () => ({ close() { return; } }),
     unwatched: () => { if (gaps.current === null) throw new Error("could not read this process's inotify watches from /proc/self: EACCES"); return gaps.current; },
   };
   gaps.current = null;

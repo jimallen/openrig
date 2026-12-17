@@ -64,7 +64,7 @@ async function readSSEEvents(res: Response, count: number, timeoutMs = 500): Pro
       if (value) buffer = takeSSEBlocks(buffer + decoder.decode(value, { stream: true }), events);
     }
   } finally {
-    reader.cancel().catch(() => {});
+    reader.cancel().catch(() => { return; });
   }
   return events;
 }
@@ -84,7 +84,7 @@ async function collectSSEEvents(res: Response, ms: number): Promise<SSEEvent[]> 
     if (done && !value) break;
     if (value) buffer = takeSSEBlocks(buffer + decoder.decode(value, { stream: true }), events);
   }
-  reader.cancel().catch(() => {});
+  reader.cancel().catch(() => { return; });
   return events;
 }
 
@@ -308,7 +308,7 @@ describe("SSE events route", () => {
     // Cancel the stream
     if (res.body) {
       const reader = res.body.getReader();
-      reader.cancel().catch(() => {});
+      reader.cancel().catch(() => { return; });
     }
   });
 

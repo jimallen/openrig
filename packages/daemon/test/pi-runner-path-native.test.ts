@@ -59,7 +59,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
       });
       let output = "", ready = false, timedOut = false;
       const stop = () => { if (child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch { /* already exited */ } };
-      child.stdin.on("error", () => {});
+      child.stdin.on("error", () => { return; });
       const take = (d: Buffer) => {
         output += d.toString();
         if (!ready && output.includes(PI_RUNNER_READY_MARKER)) { ready = true; stop(); }

@@ -24,14 +24,14 @@ async function launch(kind: typeof kinds[number], posture?: "floor" | "full_bypa
     getPanePid: vi.fn(() => Promise.resolve(null)),
     listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
   }));
-  const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+  const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] };
   const profile = "named profile";
   const binding: NodeBinding = { id: "b1", nodeId: nodeId("n1"), tmuxSession: sessionName("r01-ops"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/seat-dir", codexConfigProfile: profile, ...(posture ? { launchPosture: posture } : {}) };
   if (kind === "restore") {
-    const adapter = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve("") });
+    const adapter = new CodexResumeAdapter(tmux, { sleep: async () => { await Promise.resolve(); }, maxWaitMs: 0, exec: () => Promise.resolve("") });
     await adapter.resume(sessionName("r01-ops"), "codex_id", "thread-7", binding.cwd, profile, posture);
   } else {
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => {}, verifyProfilePreflight: (name) => Promise.resolve({ ok: true as const, profile: name }), resolveGitAddDirs: () => Promise.resolve([]) });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => { await Promise.resolve(); }, verifyProfilePreflight: (name) => Promise.resolve({ ok: true as const, profile: name }), resolveGitAddDirs: () => Promise.resolve([]) });
     await adapter.launchHarness(binding, { name: sessionName("dev-impl@test-rig"), ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-7" } } : kind === "resume" ? { resumeToken: "thread-7" } : {}) });
   }
   const commands = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));

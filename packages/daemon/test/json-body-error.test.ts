@@ -35,7 +35,7 @@ describe("jsonBodyErrorHandler", () => {
     return app;
   }
   let errorLog: { mockRestore(): void };
-  beforeEach(() => { errorLog = vi.spyOn(console, "error").mockImplementation(() => {}); });
+  beforeEach(() => { errorLog = vi.spyOn(console, "error").mockImplementation(() => { return; }); });
   afterEach(() => { errorLog.mockRestore(); });
 
   it("answers 400 for the error thrown by parsing the request body", async () => {

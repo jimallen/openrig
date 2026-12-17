@@ -143,7 +143,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       rebuildPrimingResolver: rebuildChain,
       rebuildArtifactExists: artifactExists,
       readinessTimeoutMs: 50,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
   }
 

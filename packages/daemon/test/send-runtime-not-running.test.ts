@@ -143,7 +143,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     updateResumeToken(sessionRegistry, session.id, "codex", nativeToken);
     const ports = tmuxWithPane(db, () => Promise.resolve("bash"));
     ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
-    const deps = { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
+    const deps = { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => { await Promise.resolve(); } };
     return { ...ports, node, session, listProcesses, transport: new SessionTransport(deps) };
   }
 
@@ -247,7 +247,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const ports = tmuxWithPane(db, () => Promise.resolve("sh"));
     ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
     return { ...ports, node, session, listProcesses,
-      transport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => {} }) };
+      transport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => { await Promise.resolve(); } }) };
   }
 
   it.each(["fresh", "resume", "versioned process title", "queue nudge"])("#197 wrapped Claude receives %s", async kind => {

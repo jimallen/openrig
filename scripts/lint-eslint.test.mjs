@@ -1472,7 +1472,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 308);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 681);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1845,6 +1845,459 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_185_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.185 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_74_files = [
+    "packages/daemon/test/successor-session-launcher.test.ts",
+    "packages/daemon/test/codex-runtime-adapter.test.ts",
+    "packages/daemon/test/hc-attach.test.ts",
+    "packages/daemon/test/codex-seat-home.test.ts",
+    "packages/daemon/test/gateway-persistence-ports.test.ts",
+    "packages/daemon/test/startup-orchestrator.test.ts",
+    "packages/daemon/test/claude-runtime-adapter.test.ts",
+    "packages/daemon/test/permission-policy-lifecycle.test.ts",
+    "packages/daemon/test/restore-orchestrator.test.ts",
+    "packages/daemon/test/session-source-fork.test.ts",
+    "packages/daemon/test/claude-full-restore.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_74_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.74 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_75_files = [
+    "packages/daemon/test/siv6-5-dead-start-and-resume-hooks.test.ts",
+    "packages/daemon/test/hc-input.real.test.ts",
+    "packages/daemon/test/eval-rig-session.test.ts",
+    "packages/daemon/test/pi-transport-recovery.test.ts",
+    "packages/daemon/test/slow-op-recorder.test.ts",
+    "packages/daemon/test/tmux-adapter.test.ts",
+    "packages/daemon/test/daemon-shutdown.test.ts",
+    "packages/daemon/test/domain-connection-identity-census.test.ts",
+    "packages/daemon/test/occupant-invalidator.test.ts",
+    "packages/daemon/test/pi-openrouter-charge.test.ts",
+    "packages/daemon/test/pi-usage-cost.test.ts",
+    "packages/daemon/test/seat-restart-in-place.test.ts",
+    "packages/daemon/test/watchdog-auto-registration.test.ts",
+    "packages/daemon/test/claude-resume.test.ts",
+    "packages/daemon/test/codex-seat-gate-restart.test.ts",
+    "packages/daemon/test/codex-socket-hop.test.ts",
+    "packages/daemon/test/scenario-tui.test.ts",
+    "packages/daemon/test/seat-delivery-guard.test.ts",
+    "packages/daemon/test/slack-socket-inbound.test.ts",
+    "packages/daemon/test/claude-resume-rotation-recovery.test.ts",
+    "packages/daemon/test/hc-delivery.real.test.ts",
+    "packages/daemon/test/package-catalog-connection-census.test.ts",
+    "packages/daemon/test/rig-add-culture-guard.test.ts",
+    "packages/daemon/test/slack-inbound-files.test.ts",
+    "packages/daemon/test/ask-in-modal-guard.test.ts",
+    "packages/daemon/test/claude-hc-paint.test.ts",
+    "packages/daemon/test/claude-resume-rotation-replacement.test.ts",
+    "packages/daemon/test/claude-rig-body-guard-launch.test.ts",
+    "packages/daemon/test/hc-core-pin-calls.test.ts",
+    "packages/daemon/test/pi-runtime-adapter.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_75_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.75 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_186_files = [
+    "packages/daemon/test/worktree-sweep-weaq.test.ts",
+    "packages/daemon/test/claude-resume-rotation-restore.test.ts",
+    "packages/daemon/test/codex-daemon-optout.test.ts",
+    "packages/daemon/test/hc-connect-core.real.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_186_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.186 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_76_files = [
+    "packages/daemon/test/non-interruptive.test.ts",
+    "packages/daemon/test/occupant-shadow-integration.test.ts",
+    "packages/daemon/test/of105-usage-posters.test.ts",
+    "packages/daemon/test/pi-model-overrides-spec.test.ts",
+    "packages/daemon/test/pi-operator-login-spec.test.ts",
+    "packages/daemon/test/proof-source-watcher-evidence.test.ts",
+    "packages/daemon/test/seat-launch-environment-regression.test.ts",
+    "packages/daemon/test/typed-line-charset.test.ts",
+    "packages/daemon/test/typed-lines-widget-safe.test.ts",
+    "packages/daemon/test/background-held-seat-notice.test.ts",
+    "packages/daemon/test/claude-auto-startup.test.ts",
+    "packages/daemon/test/claude-code-mode-launch.test.ts",
+    "packages/daemon/test/codex-hc-launch-guards.test.ts",
+    "packages/daemon/test/codex-mcp-servers-launch.test.ts",
+    "packages/daemon/test/crash-cart-detect.test.ts",
+    "packages/daemon/test/effort-lifecycle-e2e.test.ts",
+    "packages/daemon/test/hc-held-sends.test.ts",
+    "packages/daemon/test/ktio-domain-http-boundary-census.test.ts",
+    "packages/daemon/test/process-table-unavailable-verdicts.test.ts",
+    "packages/daemon/test/remote-control-lifecycle-census.test.ts",
+    "packages/daemon/test/seat-handover-service.test.ts",
+    "packages/daemon/test/seat-mcp-switch.test.ts",
+    "packages/daemon/test/slack-channel-recovery.test.ts",
+    "packages/daemon/test/slack-post-rate-limit.test.ts",
+    "packages/daemon/test/claude-compaction-enforcer.test.ts",
+    "packages/daemon/test/claude-native-wiring.test.ts",
+    "packages/daemon/test/claude-remote-control-launch.test.ts",
+    "packages/daemon/test/codex-git-add-dirs.test.ts",
+    "packages/daemon/test/codex-legacy-yolo-profile.test.ts",
+    "packages/daemon/test/codex-network-default.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_76_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.76 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_187_files = [
+    "packages/daemon/test/d3a7-schema-version-reporting.test.ts",
+    "packages/daemon/test/delivery-rules-engine.test.ts",
+    "packages/daemon/test/hc-client.test.ts",
+    "packages/daemon/test/hc-host.real.test.ts",
+    "packages/daemon/test/hc-input.test.ts",
+    "packages/daemon/test/of90-runner-usage-chunks.test.ts",
+    "packages/daemon/test/pi-activity-generation.test.ts",
+    "packages/daemon/test/pi-session-identity-generation.test.ts",
+    "packages/daemon/test/resume-identity-launch.test.ts",
+    "packages/daemon/test/s01-p2-capture-observer.test.ts",
+    "packages/daemon/test/same-connection-guards-census.test.ts",
+    "packages/daemon/test/scenario-pipeline.test.ts",
+    "packages/daemon/test/seat-launch-environment.test.ts",
+    "packages/daemon/test/seat-restart-in-place-native.test.ts",
+    "packages/daemon/test/seat-restart-in-place-route.test.ts",
+    "packages/daemon/test/simulator-lifecycle.test.ts",
+    "packages/daemon/test/tmux-argv-legacy-equivalence.test.ts",
+    "packages/daemon/test/w1-damaged-safety-2.test.ts",
+    "packages/daemon/test/xzle-urgent-past-attempted-head.test.ts",
+    "packages/daemon/test/yolo-mode.test.ts",
+    "packages/daemon/test/activity-hook-rip-proof.test.ts",
+    "packages/daemon/test/adapter-plugin-projection.test.ts",
+    "packages/daemon/test/attention-aggregate-route.test.ts",
+    "packages/daemon/test/claude-bootstrap-config-home.test.ts",
+    "packages/daemon/test/claude-config-dir.test.ts",
+    "packages/daemon/test/claude-interactive-launch.test.ts",
+    "packages/daemon/test/claude-launch-identity-contract.test.ts",
+    "packages/daemon/test/claude-lsp-wrapper.test.ts",
+    "packages/daemon/test/claude-managed-block-destination.test.ts",
+    "packages/daemon/test/codex-activity-hooks.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_187_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.187 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_188_files = [
+    "packages/daemon/test/codex-socket-launch-adapter.test.ts",
+    "packages/daemon/test/codex-update-input.test.ts",
+    "packages/daemon/test/control-plane-census.test.ts",
+    "packages/daemon/test/digest-memberships.test.ts",
+    "packages/daemon/test/eval-paired-live-arm.test.ts",
+    "packages/daemon/test/events-route.test.ts",
+    "packages/daemon/test/generated-file-hygiene.test.ts",
+    "packages/daemon/test/hc-viewer.test.ts",
+    "packages/daemon/test/index.test.ts",
+    "packages/daemon/test/lifecycle-scenario-matrix.test.ts",
+    "packages/daemon/test/of117-unreadable-readers.test.ts",
+    "packages/daemon/test/orphan-reaper.test.ts",
+    "packages/daemon/test/agent-starter-adapter-codex.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_188_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.188 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_77_files = [
+    "packages/daemon/test/periodic-snapshot-target-contract.test.ts",
+    "packages/daemon/test/pi-env-passthrough.test.ts",
+    "packages/daemon/test/plugin-discovery-service.test.ts",
+    "packages/daemon/test/plugin-manifest-detection.test.ts",
+    "packages/daemon/test/plugin-vendor-tree-swap.test.ts",
+    "packages/daemon/test/process-table-unavailable-consumers.test.ts",
+    "packages/daemon/test/prompt-blocked-alert.test.ts",
+    "packages/daemon/test/proof-judgments.test.ts",
+    "packages/daemon/test/proof-project-scope.test.ts",
+    "packages/daemon/test/proof-source-boundary.test.ts",
+    "packages/daemon/test/queue-stuck-sweep.test.ts",
+    "packages/daemon/test/queue-wake-ladder.test.ts",
+    "packages/daemon/test/refresh-probe-cleanup.test.ts",
+    "packages/daemon/test/s03-bound-launch.test.ts",
+    "packages/daemon/test/s03-native-permissions.test.ts",
+    "packages/daemon/test/scenario-up-fails.test.ts",
+    "packages/daemon/test/seat-fresh-launch.test.ts",
+    "packages/daemon/test/seat-hops.test.ts",
+    "packages/daemon/test/slack-socket-liveness.test.ts",
+    "packages/daemon/test/slack-subsystem-cutover.test.ts",
+    "packages/daemon/test/startup.test.ts",
+    "packages/daemon/test/terminal-session-broker.test.ts",
+    "packages/daemon/test/terminal-ws-route.test.ts",
+    "packages/daemon/test/transcript-capture-target-contract.test.ts",
+    "packages/daemon/test/urgent-steer-queue-mn5k.test.ts",
+    "packages/daemon/test/walk-consumption-primitives.test.ts",
+    "packages/daemon/test/workflow-instances-port.test.ts",
+    "packages/daemon/test/worktree-sweep-dl9r.test.ts",
+    "packages/daemon/test/worktree-sweep-ggqr.test.ts",
+    "packages/daemon/test/3gvk-mixed-queue-times.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_77_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.77 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_189_files = [
+    "packages/daemon/test/a5-retained-interact.test.ts",
+    "packages/daemon/test/a5-system-sender-controls.test.ts",
+    "packages/daemon/test/agent-image-fork-count-gate.test.ts",
+    "packages/daemon/test/agent-starter-adapter-claude.test.ts",
+    "packages/daemon/test/agnostic-rip-out.test.ts",
+    "packages/daemon/test/bundle-preconditions.test.ts",
+    "packages/daemon/test/claude-activity-hook-delivery.test.ts",
+    "packages/daemon/test/claude-adapter-record-projection.test.ts",
+    "packages/daemon/test/code-mode-question-outlives-turn.test.ts",
+    "packages/daemon/test/code-mode-relay-process.test.ts",
+    "packages/daemon/test/codex-limit-banner.test.ts",
+    "packages/daemon/test/codex-paste-hop.test.ts",
+    "packages/daemon/test/codex-resume.test.ts",
+    "packages/daemon/test/codex-seat-home-temp-swap.test.ts",
+    "packages/daemon/test/codex-team-workspace.test.ts",
+    "packages/daemon/test/daemon-cwd-anchor.test.ts",
+    "packages/daemon/test/f019-seat-writer-ownership-census.test.ts",
+    "packages/daemon/test/file-reads-in-domain-words.test.ts",
+    "packages/daemon/test/finite-telemetry-app.test.ts",
+    "packages/daemon/test/handover-park-wake-continuity.test.ts",
+    "packages/daemon/test/hc-core-refusal-health.real.test.ts",
+    "packages/daemon/test/hc-core-refusal-health.test.ts",
+    "packages/daemon/test/hc-core-systemd-scope.test.ts",
+    "packages/daemon/test/hc-held-sends.real.test.ts",
+    "packages/daemon/test/hc-input-admission.test.ts",
+    "packages/daemon/test/hc-placement-names.test.ts",
+    "packages/daemon/test/hc-unconfirmed-send.real.test.ts",
+    "packages/daemon/test/hc-viewer.real.test.ts",
+    "packages/daemon/test/held-wake-escalation.test.ts",
+    "packages/daemon/test/kernel-boot-tracker.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_189_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.189 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_190_files = [
+    "packages/daemon/test/kernel-boot.test.ts",
+    "packages/daemon/test/lwpv-lock-pruning.test.ts",
+    "packages/daemon/test/native-executable-timeout-verdict.test.ts",
+    "packages/daemon/test/of278-question-hooks.test.ts",
+    "packages/daemon/test/of278-question-own-end.test.ts",
+    "packages/daemon/test/packages-routes.test.ts",
+    "packages/daemon/test/pi-retained-launch.test.ts",
+    "packages/daemon/test/pocg27-slice1-time-values.test.ts",
+    "packages/daemon/test/pocg28-project-read-and-source-watch-boundary.test.ts",
+    "packages/daemon/test/pod-rigspec-instantiator.test.ts",
+    "packages/daemon/test/process-table-large-output.test.ts",
+    "packages/daemon/test/prompt-clear-continuation.test.ts",
+    "packages/daemon/test/ps-summary-stall-red.test.ts",
+    "packages/daemon/test/queue-claim-blocker.test.ts",
+    "packages/daemon/test/queue-decisions-read-instant.test.ts",
+    "packages/daemon/test/queue-reopened-handoff-custody.test.ts",
+    "packages/daemon/test/queue-transactional-closure.test.ts",
+    "packages/daemon/test/queue-update-metadata-reject.test.ts",
+    "packages/daemon/test/remote-daemon-http.test.ts",
+    "packages/daemon/test/request-diagnostic-recorder.test.ts",
+    "packages/daemon/test/restore-claude-activity.test.ts",
+    "packages/daemon/test/rig-teardown-boundary.test.ts",
+    "packages/daemon/test/rig-topology-facts-contract-census.test.ts",
+    "packages/daemon/test/runner-terminal-ended.test.ts",
+    "packages/daemon/test/runtime-seat-decisions.test.ts",
+    "packages/daemon/test/scenario-determinism.test.ts",
+    "packages/daemon/test/scenario-tui-action.test.ts",
+    "packages/daemon/test/scenario-tui-view-freshness.test.ts",
+    "packages/daemon/test/seat-credential-refusal.test.ts",
+    "packages/daemon/test/seat-delivery-guard-correction.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_190_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.190 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_191_files = [
+    "packages/daemon/test/seat-env-parent-session.integration.test.ts",
+    "packages/daemon/test/seat-handover-model-fidelity-e2e.test.ts",
+    "packages/daemon/test/seat-lifecycle-set-model-resume-e2e.test.ts",
+    "packages/daemon/test/seat-start-consent.test.ts",
+    "packages/daemon/test/send-runtime-not-running.test.ts",
+    "packages/daemon/test/server.test.ts",
+    "packages/daemon/test/sessions-routes.test.ts",
+    "packages/daemon/test/shared-docs-follows-openrig-home-census.test.ts",
+    "packages/daemon/test/slack-channel-map-wire.test.ts",
+    "packages/daemon/test/slack-echo-registration.test.ts",
+    "packages/daemon/test/slack-file-download.test.ts",
+    "packages/daemon/test/slack-inbound-channel-identity.test.ts",
+    "packages/daemon/test/slack-inbound-thread-broadcast.test.ts",
+    "packages/daemon/test/slack-reactions.test.ts",
+    "packages/daemon/test/slack-recovery-status.test.ts",
+    "packages/daemon/test/slack-reply-to-thread.test.ts",
+    "packages/daemon/test/slack-structured-questions.test.ts",
+    "packages/daemon/test/slack-upload-title.test.ts",
+    "packages/daemon/test/sqlite-self-host-identity-records.test.ts",
+    "packages/daemon/test/startup-wiring-pins.test.ts",
+    "packages/daemon/test/stub-launch-failure.test.ts",
+    "packages/daemon/test/stub-preseed.test.ts",
+    "packages/daemon/test/stub-runtime-adapter.test.ts",
+    "packages/daemon/test/terminal-ws-hc.test.ts",
+    "packages/daemon/test/transcript-batched-capture.test.ts",
+    "packages/daemon/test/uz3u-source-regressions.test.ts",
+    "packages/daemon/test/views-routes.test.ts",
+    "packages/daemon/test/wcwk-question-wait-shutdown.test.ts",
+    "packages/daemon/test/zylv-native-fallback-node.test.ts",
+    "packages/daemon/test/agy-runtime-adapter.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_191_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.191 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_192_files = [
+    "packages/daemon/test/bootstrap-orchestrator.test.ts",
+    "packages/daemon/test/browser-boundary-listener.test.ts",
+    "packages/daemon/test/browser-boundary.test.ts",
+    "packages/daemon/test/bundle-create-culture-guard.test.ts",
+    "packages/daemon/test/claude-conversation-rotation.test.ts",
+    "packages/daemon/test/claude-native-inbox.test.ts",
+    "packages/daemon/test/claude-resume-rotation-process-binding.test.ts",
+    "packages/daemon/test/claude-state-write.test.ts",
+    "packages/daemon/test/codex-config-credential.test.ts",
+    "packages/daemon/test/codex-hook-trust.test.ts",
+    "packages/daemon/test/codex-hooks-feature-flag.test.ts",
+    "packages/daemon/test/codex-profile-preflight.test.ts",
+    "packages/daemon/test/codex-resume-final-native.test.ts",
+    "packages/daemon/test/codex-shared-config-guard-census.test.ts",
+    "packages/daemon/test/compaction-preparation.test.ts",
+    "packages/daemon/test/context-pack-routes-shelf.test.ts",
+    "packages/daemon/test/context-usage-ports-domain.test.ts",
+    "packages/daemon/test/context-usage-sources-contract.test.ts",
+    "packages/daemon/test/create-app-transport-outbox-connection.test.ts",
+    "packages/daemon/test/credential-rmw-claude-census.test.ts",
+    "packages/daemon/test/credential-rmw-codex.test.ts",
+    "packages/daemon/test/culture-block-dedup.test.ts",
+    "packages/daemon/test/daemon-entrypoint-hermetic-env.test.ts",
+    "packages/daemon/test/eval-claude-home.test.ts",
+    "packages/daemon/test/eval-rig-runner.test.ts",
+    "packages/daemon/test/event-bus.test.ts",
+    "packages/daemon/test/f286-git-hook-override-launch-census.test.ts",
+    "packages/daemon/test/fixtures/fixture-dir-guard-kill-worker.mts",
+    "packages/daemon/test/fixtures/hermetic-scaffold-orphan-child.ts",
+    "packages/daemon/test/fixtures/private-core-owner-kill-worker.mts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_192_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.192 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_193_files = [
+    "packages/daemon/test/fixtures/reaper-tree-kill-child.ts",
+    "packages/daemon/test/fixtures/runtime-probe-cwd.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_193_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.193 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_78_files = [
+    "packages/daemon/test/fixtures/scenario-daemon-orphan-child.ts",
+    "packages/daemon/test/gateway-destination-routing.test.ts",
+    "packages/daemon/test/gateway-process.test.ts",
+    "packages/daemon/test/gateway-subsystem-wire.test.ts",
+    "packages/daemon/test/generated-file-hygiene-no-info.test.ts",
+    "packages/daemon/test/genz-activity-read-purity.test.ts",
+    "packages/daemon/test/guarded-reader-callers.test.ts",
+    "packages/daemon/test/hc-lifecycle.test.ts",
+    "packages/daemon/test/hc-placement.test.ts",
+    "packages/daemon/test/hc-seat-delivery-guard.test.ts",
+    "packages/daemon/test/hc-untested-version-health.test.ts",
+    "packages/daemon/test/helpers/eval-paired-live-arm.ts",
+    "packages/daemon/test/helpers/eval-rig-session.ts",
+    "packages/daemon/test/helpers/hc-scratch.ts",
+    "packages/daemon/test/helpers/hermetic-env.ts",
+    "packages/daemon/test/helpers/pane-fuzz-program.mts",
+    "packages/daemon/test/helpers/scenario-pipeline.ts",
+    "packages/daemon/test/helpers/source-watch-child.ts",
+    "packages/daemon/test/hermetic-tmux.test.ts",
+    "packages/daemon/test/hkrk-wake-submit-failed.test.ts",
+    "packages/daemon/test/install-engine-port.test.ts",
+    "packages/daemon/test/json-body-error.test.ts",
+    "packages/daemon/test/kernel-role-orientation.test.ts",
+    "packages/daemon/test/launch-failure-classification.test.ts",
+    "packages/daemon/test/launch-line-startup-read.real.test.ts",
+    "packages/daemon/test/ldf4-no-silent-wake-replacement.test.ts",
+    "packages/daemon/test/managed-blocks-literal-text.test.ts",
+    "packages/daemon/test/managed-blocks-strip-census.test.ts",
+    "packages/daemon/test/mission-control-remote-action.test.ts",
+    "packages/daemon/test/model-divergence-monitor.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_78_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.78 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_194_files = [
+    "packages/daemon/test/native-claude-delivery.test.ts",
+    "packages/daemon/test/of22-review-leftovers.test.ts",
+    "packages/daemon/test/of278-question-surfaces.test.ts",
+    "packages/daemon/test/openrig-compat.test.ts",
+    "packages/daemon/test/parked-owner-consumer.test.ts",
+    "packages/daemon/test/permission-request-every-tool.test.ts",
+    "packages/daemon/test/pi-runner-path-native.test.ts",
+    "packages/daemon/test/plugin-vendor-service.test.ts",
+    "packages/daemon/test/pocg-37-provider-debt.test.ts",
+    "packages/daemon/test/pocg15-stored-event-created-at.test.ts",
+    "packages/daemon/test/pod-bundle-assembler.test.ts",
+    "packages/daemon/test/prompt-answer-delivery.test.ts",
+    "packages/daemon/test/proof-source-root.test.ts",
+    "packages/daemon/test/queue-cross-host-create.test.ts",
+    "packages/daemon/test/queue-grace-reads-instant.test.ts",
+    "packages/daemon/test/queue-legacy-handoff-custody.test.ts",
+    "packages/daemon/test/queue-recovery-index.test.ts",
+    "packages/daemon/test/queue-repository.test.ts",
+    "packages/daemon/test/queue-write-reconciliation.test.ts",
+    "packages/daemon/test/remote-up-leaf.test.ts",
+    "packages/daemon/test/request-phase-http.test.ts",
+    "packages/daemon/test/requirements-probe.test.ts",
+    "packages/daemon/test/resume-unproven-of162.test.ts",
+    "packages/daemon/test/rig-add-culture.test.ts",
+    "packages/daemon/test/rigspec-local-validation.test.ts",
+    "packages/daemon/test/runtime-probe-bound.test.ts",
+    "packages/daemon/test/s4jl-private-daemon-destroy.test.ts",
+    "packages/daemon/test/scenario-daemon-herdr-app.integration.test.ts",
+    "packages/daemon/test/scenario-daemon.integration.test.ts",
+    "packages/daemon/test/scenario-expect.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_194_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.194 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_195_files = [
+    "packages/daemon/test/scenario-one-view-state-library.test.ts",
+    "packages/daemon/test/scenario-surfaces.test.ts",
+    "packages/daemon/test/seat-credential-links-fix.test.ts",
+    "packages/daemon/test/seat-credentials.test.ts",
+    "packages/daemon/test/seat-git-editor-env.test.ts",
+    "packages/daemon/test/seat-handover-pump.test.ts",
+    "packages/daemon/test/seat-handover-sources-e2e.test.ts",
+    "packages/daemon/test/seat-handover-sources.test.ts",
+    "packages/daemon/test/seat-message-compaction-restart.test.ts",
+    "packages/daemon/test/seat-names-in-domain-words.test.ts",
+    "packages/daemon/test/seat-session-row-writes.test.ts",
+    "packages/daemon/test/session-registry.test.ts",
+    "packages/daemon/test/session-source-rebuild.test.ts",
+    "packages/daemon/test/session-transport-stage-timing.test.ts",
+    "packages/daemon/test/slack-attribution.test.ts",
+    "packages/daemon/test/slack-config.test.ts",
+    "packages/daemon/test/slack-durability.test.ts",
+    "packages/daemon/test/slack-images.test.ts",
+    "packages/daemon/test/slack-inbound-gate.test.ts",
+    "packages/daemon/test/slack-long-human-ask.test.ts",
+    "packages/daemon/test/slack-mention-injection.test.ts",
+    "packages/daemon/test/slack-thread-map-ports.test.ts",
+    "packages/daemon/test/slack-thread-return.test.ts",
+    "packages/daemon/test/slack-thread-routing.test.ts",
+    "packages/daemon/test/slow-op-recorder-shutdown.test.ts",
+    "packages/daemon/test/snapshot-repository.test.ts",
+    "packages/daemon/test/spec-library-service.test.ts",
+    "packages/daemon/test/startup-pump.test.ts",
+    "packages/daemon/test/startup-route.test.ts",
+    "packages/daemon/test/terminal-pipe-utf8.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_195_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.195 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_196_files = [
+    "packages/daemon/test/test-daemon-loopback-census.test.ts",
+    "packages/daemon/test/tmux-launch-secret-channel.test.ts",
+    "packages/daemon/test/tmux-poll-load.test.ts",
+    "packages/daemon/test/tmux-session-env-native.test.ts",
+    "packages/daemon/test/topology-defaults-door.e2e.test.ts",
+    "packages/daemon/test/vendored-file-guard.test.ts",
+    "packages/daemon/test/vyp3-boot-sweep.test.ts",
+    "packages/daemon/test/waiting-backstop.test.ts",
+    "packages/daemon/test/wake-ladder-refusal-instant-hxz2.test.ts",
+    "packages/daemon/test/wake-outcome-typed.test.ts",
+    "packages/daemon/test/workflow-deadline.test.ts",
+    "packages/daemon/test/zylv-codex-socket-race.test.ts",
+    "packages/daemon/test/zylv-socket-guard-races.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_196_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.196 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

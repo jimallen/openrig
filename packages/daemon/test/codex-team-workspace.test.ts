@@ -29,7 +29,7 @@ describe("Codex team workspace preparation", () => {
     expect(fs.readFileSync(path.join(state, "brief.md"), "utf8")).toBe("brief");
   });
   it("does not grant home, an ancestor, or a symlink to home", () => {
-    const f = fixture(); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = fixture(); vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const alias = path.join(f.root, "alias"); fs.symlinkSync(f.home, alias);
     for (const candidate of [f.home, f.root, alias, "/"]) {
       const dirs = prepareCodexTeamWorkspace("dev-builder@workshop", candidate, f.shared, f.home, osRealPath, nodeMkdirRecursive);
@@ -44,7 +44,7 @@ describe("Codex team workspace preparation", () => {
   });
   it("quotes spaces and preserves launch availability when optional preparation fails", () => {
     expect(codexTeamWorkspaceArg(() => ["/custom work", "/state"], "seat")).toBe(" --add-dir '/custom work' --add-dir '/state'");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     expect(codexTeamWorkspaceArg(() => { throw new Error("settings unavailable"); }, "seat")).toBe("");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("settings unavailable"));
   });

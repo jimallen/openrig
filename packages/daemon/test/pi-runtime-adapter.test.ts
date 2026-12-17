@@ -87,7 +87,7 @@ function readyState(sessionFile: string = SESSION_FILE, launchId?: string): stri
 function adapterWith(fs: PiAdapterFsOps, tmux: TmuxAdapter, trust?: "approve" | "no-approve") {
   return new PiRuntimeAdapter({
     tmux, fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER,
-    trustPosture: trust, sleep: async () => {},
+    trustPosture: trust, sleep: async () => { await Promise.resolve(); },
   });
 }
 
@@ -311,7 +311,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
         commands.push(text);
         return Promise.resolve({ ok: true as const });
       });
-      const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => {}, ...deps });
+      const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => { await Promise.resolve(); }, ...deps });
       expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
       enabled = commands.length >= 2; // switched on before the third launch, which reads it again
     }
@@ -328,7 +328,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
         commands.push(text);
         return Promise.resolve({ ok: true as const });
       });
-      const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => {}, ...deps });
+      const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => { await Promise.resolve(); }, ...deps });
       expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
     }
     expect(commands.map((c) => c.includes("--openrouter-charge"))).toEqual([false, false, false, true]);
@@ -609,7 +609,7 @@ describe("PiRuntimeAdapter.checkReady / readSessionFile", () => {
 describe("PiResumeAdapter", () => {
   function resumeAdapter(fs: ReturnType<typeof memFs>, tmux: TmuxAdapter) {
     return new PiResumeAdapter(tmux, fs, { stateRoot: STATE_ROOT, runnerEntryPath: RUNNER }, {
-      pollMs: 1, maxWaitMs: 5, sleep: async () => {},
+      pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); },
     });
   }
 
@@ -751,7 +751,7 @@ describe("PiResumeAdapter — stale-artifact scoping", () => {
 
   function resumeAdapter(fs: ReturnType<typeof memFs>, tmux: TmuxAdapter) {
     return new PiResumeAdapter(tmux, fs, { stateRoot: STATE_ROOT, runnerEntryPath: RUNNER }, {
-      pollMs: 1, maxWaitMs: 5, sleep: async () => {},
+      pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); },
     });
   }
 
@@ -843,7 +843,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
       return Promise.resolve({ ok: true as const });
     });
     const a = new PiResumeAdapter(mockTmux({ sendShellCommand }), fs, { stateRoot: STATE_ROOT, runnerEntryPath: RUNNER }, {
-      pollMs: 1, maxWaitMs: 5, sleep: async () => {},
+      pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); },
     });
     const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result).toEqual({ ok: true, appliedLaunch: PI_FLOOR_EFFECT });
@@ -863,7 +863,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
         return Promise.resolve({ ok: true as const });
       });
       const a = new PiResumeAdapter(mockTmux({ sendShellCommand }), fs, { stateRoot: STATE_ROOT, runnerEntryPath: RUNNER }, {
-        pollMs: 1, maxWaitMs: 5, sleep: async () => {},
+        pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); },
       });
       await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
       return cmd;

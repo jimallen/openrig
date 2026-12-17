@@ -130,7 +130,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), must(refused).tsText)).toBe(oracleAlone);
     const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState,
-      retryIntervalSeconds: 1, attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => {} });
+      retryIntervalSeconds: 1, attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => { return; } });
     expect(result.outcome).not.toBe("failed");
   }
   expect(f.paste).not.toHaveBeenCalled();
@@ -170,7 +170,7 @@ it.each([["codex", "PermissionRequest", null], ["claude-code", "Notification", "
     expect((await f.transport.send(f.name, "synthetic follow-on after Stop")).ok).toBe(true);
     await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState, retryIntervalSeconds: 1,
-      attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => {} });
+      attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => { return; } });
     expect(alerts()).toHaveLength(0);
     expect((await policy.evaluate(job)).action).toBe("send");
   });

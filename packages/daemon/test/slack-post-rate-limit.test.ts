@@ -29,7 +29,7 @@ const posted = () => Response.json({ ok: true, ts: "1728400000.000100" }, { stat
 describe("postChatMessage rate limit (Retry-After)", () => {
   it("waits out a short Retry-After once and retries, then reports the posted ts", async () => {
     const { transport, calls } = scriptedSlack([rateLimited("2"), posted()]);
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const r = await postChatMessage("xoxb-fake", { channel: "C1", text: "hello" }, transport, 5_000, sleep);
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error(r.error ?? "post failed");
@@ -41,7 +41,7 @@ describe("postChatMessage rate limit (Retry-After)", () => {
 
   it("fails fast when the requested Retry-After is beyond the cap, exactly as today", async () => {
     const { transport, calls } = scriptedSlack([rateLimited("60")]);
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const r = await postChatMessage("xoxb-fake", { channel: "C1", text: "hello" }, transport, 5_000, sleep);
     expect(r.ok).toBe(false);
     expect(r.status).toBe(429);
@@ -51,7 +51,7 @@ describe("postChatMessage rate limit (Retry-After)", () => {
 
   it("fails fast on a 429 without a Retry-After header", async () => {
     const { transport, calls } = scriptedSlack([rateLimited()]);
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const r = await postChatMessage("xoxb-fake", { channel: "C1", text: "hello" }, transport, 5_000, sleep);
     expect(r.ok).toBe(false);
     expect(sleep).not.toHaveBeenCalled();
@@ -60,7 +60,7 @@ describe("postChatMessage rate limit (Retry-After)", () => {
 
   it("never sleeps for a non-429 failure", async () => {
     const { transport, calls } = scriptedSlack([Response.json({ ok: false, error: "invalid_auth" }, { status: 401 })]);
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const r = await postChatMessage("xoxb-fake", { channel: "C1", text: "hello" }, transport, 5_000, sleep);
     expect(r.ok).toBe(false);
     expect(r.status).toBe(401);
@@ -70,7 +70,7 @@ describe("postChatMessage rate limit (Retry-After)", () => {
 
   it("returns the second attempt's failure when the retry is also rate limited", async () => {
     const { transport, calls } = scriptedSlack([rateLimited("1"), rateLimited("1")]);
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async () => { await Promise.resolve(); });
     const r = await postChatMessage("xoxb-fake", { channel: "C1", text: "hello" }, transport, 5_000, sleep);
     expect(r.ok).toBe(false);
     expect(r.status).toBe(429);

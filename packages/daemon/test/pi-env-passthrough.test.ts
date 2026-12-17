@@ -221,7 +221,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
   it("a fresh launch asks for this session's names", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
-      sleep: async () => {}, envPassthroughFor: (s) => { asked.push(s); return NAMES; } });
+      sleep: async () => { await Promise.resolve(); }, envPassthroughFor: (s) => { asked.push(s); return NAMES; } });
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(true);
     expect(asked).toEqual([SESSION]);
@@ -231,14 +231,14 @@ describe("both launch paths pass the seat's names to the runner", () => {
   it("a resume asks for this session's names too", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const adapter = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
-      { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, envPassthroughFor: (s) => (s === SESSION ? NAMES : []) });
+      { pollMs: 1, maxWaitMs: 5, sleep: async () => { await Promise.resolve(); }, envPassthroughFor: (s) => (s === SESSION ? NAMES : []) });
     await adapter.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(typed[0]).toContain("--env-pass 'DOCKER_HOST,SSH_AUTH_SOCK,TYPESAFE_API_KEY'");
   });
 
   it("control: without a lookup, no --env-pass", async () => {
     const fs = memFs(); const typed: string[] = [];
-    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {} });
+    const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => { await Promise.resolve(); } });
     await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(typed[0]).not.toContain("--env-pass");
   });

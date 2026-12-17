@@ -631,7 +631,7 @@ describe("settlement: the queue write-back and the sender notice (review F3, R3)
     urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: [string, string][] = []; const notices: [string, string][] = []; const failures: unknown[] = [];
-    return { recorded, notices, failures, d: { recordNudgeAttempt: (q: string, r: string, failure?: unknown) => { recorded.push([q, r]); failures.push(failure); }, recordNativeTargetReplaced: () => {}, sendNotice: (to: string, text: string) => { notices.push([to, text]); return Promise.resolve(); },
+    return { recorded, notices, failures, d: { recordNudgeAttempt: (q: string, r: string, failure?: unknown) => { recorded.push([q, r]); failures.push(failure); }, recordNativeTargetReplaced: () => { return; }, sendNotice: (to: string, text: string) => { notices.push([to, text]); return Promise.resolve(); },
       isAgentSeat: (s: string) => s === SENDER } };
   }
 
@@ -730,7 +730,7 @@ describe("ncomms-3b: fallback outcomes that may have landed, and the gaps the re
     urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: [string, string][] = []; const notices: [string, string][] = [];
-    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: (to: string, text: string) => { notices.push([to, text]); return Promise.resolve(); },
+    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => { return; }, sendNotice: (to: string, text: string) => { notices.push([to, text]); return Promise.resolve(); },
       isAgentSeat: (s: string) => s === SENDER } };
   }
 
@@ -824,7 +824,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const sent: { body: string; ids: string[] }[] = []; const settled: [string, string][] = []; const recorded: [string, string][] = [];
     const rows = new Map([["wake-intent-a", entry("wake-intent-a", "qitem-a")], ["wake-intent-b", entry("wake-intent-b", "qitem-b")]]);
     return { sent, settled, recorded,
-      deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false },
+      deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => { return; }, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false },
       io: { reportHandlerError: (id: string, error: unknown) => { console.warn(`[native-inbox] settlement handler failed for ${id}`, error); }, seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return Promise.resolve(sendResult); },
         labelFor: () => ({ path: "tmux" as const, evidence: "render_verified" as const }),
         settleFallback: (id: string, state: string) => { settled.push([id, state]); return true; },
@@ -871,7 +871,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
       expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     }
     const seatDirectory = reason === "removed" ? { fate: () => ({ kind: "removed" as const, reason }) } : x.io.seatDirectory;
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       await expect(failOverToTmux(deps, { ...x.io, seatDirectory, getById: (id) => outbox.getById(id), settleFallback: (id, state, label) => outbox.settleFallback(id, state, label) }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: first.qitemId, wake: true }])).resolves.toBeUndefined();
       for (const id of ["wake-intent-a", "wake-intent-b"]) {

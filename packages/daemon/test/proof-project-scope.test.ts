@@ -84,7 +84,7 @@ function fixture(alphaMissions = "missions") {
   const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; proofSourceWatch: { observation: () => { state: string; revision: string } }; settingsStore: { resolveOne: (key: string) => { value: string } } } }> = new Hono();
   app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer", { isReady: () => true, slicesRoot: legacy.missions, invalidate: () => {} });
+    c.set("sliceIndexer", { isReady: () => true, slicesRoot: legacy.missions, invalidate: () => { return; } });
     c.set("proofSourceWatch", { observation: () => ({ state: "watching", revision: "workspace-1" }) }); // the selected workspace's watcher
     c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? workspace : join(workspace, "workspace.yaml") }) });
     await next();
@@ -260,7 +260,7 @@ describe("project-qualified proof scope (#132)", () => {
     const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }> = new Hono();
     app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
-      c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(root, "missions"), invalidate: () => {} });
+      c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(root, "missions"), invalidate: () => { return; } });
       c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
       await next();
     });
@@ -303,7 +303,7 @@ describe("project-qualified proof scope (#132)", () => {
     const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }> = new Hono();
     app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
-      c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(ws, "missions"), invalidate: () => {} });
+      c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(ws, "missions"), invalidate: () => { return; } });
       c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
       await next();
     });

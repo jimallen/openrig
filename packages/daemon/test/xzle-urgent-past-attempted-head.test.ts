@@ -58,7 +58,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined; gateSeen = new Set(); gateMode = "up"; reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
-  function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}, hopAvailable: () => boolean = () => true): MessagePump {
+  function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => { return; }, hopAvailable: () => boolean = () => true): MessagePump {
     const client = { call: <T,>(method: string): Promise<T> => {
       if (method === "terminal.read") reads += 1;
       return Promise.resolve((method === "terminal.get"
@@ -72,7 +72,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const gate: SeatGate = { version: 1, lookup: (_seat, id) => { onLookup(); return Promise.resolve(gateMode === "unavailable" ? { kind: "unavailable", cause: "gate down" } : gateSeen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2031-03-04T10:00:00.000Z") } : { kind: "not_seen" }); } };
     return new MessagePump({
       store, ports: { gateFor: () => gateMode === "absent" ? null : gate, hopFor: () => hopAvailable() ? wrap(hop) : null }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: () => now,
-      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => {},
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => { return; },
     });
   }
   const accept = (id: string, urgency?: SeatMessageUrgency) =>
@@ -330,7 +330,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       typedEarlier("r1", now); accept("u1", "urgent");
       unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       let available = true;
-      const p = pump((hop) => hop, () => {}, () => available);
+      const p = pump((hop) => hop, () => { return; }, () => available);
       await p.ask(SEAT);
       available = false;
       vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
@@ -526,7 +526,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() };
     const hop = (declared: number | null) => new CodexSeatHop({ rows: store, guard, client: { call: <T,>(): Promise<T> => Promise.reject(new Error("unused")) },
       input: { submitText: () => Promise.reject(new Error("unused")), sendKeys: () => Promise.reject(new Error("unused")) },
-      spool: { declaredVersion: () => declared, spool: () => { throw new Error("unused"); }, discardSpool: () => {} } });
+      spool: { declaredVersion: () => declared, spool: () => { throw new Error("unused"); }, discardSpool: () => { return; } } });
     const row = (id: string, body: string): SeatMessage => {
       store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@ez", body, urgency: "urgent" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       expect(store.nonceOf(messageId(id))).toBeNull();

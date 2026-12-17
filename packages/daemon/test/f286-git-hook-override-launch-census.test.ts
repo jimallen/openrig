@@ -124,7 +124,7 @@ describe("workspaces-f286: a runner launch refused as too long keeps the overrid
   });
 
   it("only a second launch_path_too_long sends the bare command, and the warning says the hooks stay on", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const sent: string[] = [];
     const result = await launch.retryTooLongLaunch("seat@rig", "node runner.js", (line) => {
       sent.push(line);

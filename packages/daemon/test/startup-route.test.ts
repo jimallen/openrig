@@ -196,7 +196,7 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
       const bootstrap = vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockResolvedValue({ runId: "r", status: "completed", stages: [], errors: [], warnings: [] });
       await bootKernelIfNeeded({ host: fixedHostEnvironment(), env: {}, files: nodeLifecycleFiles, credentialFiles: nodeCredentialFileReader, authStatus: nodeAuthProbe, rigRepo: setup.rigRepo,
         sessionRecords: setup.sessionRegistry.sessionRecords, eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
-        specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => {}, degradedTimeoutMs: 0 });
+        specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => { return; }, degradedTimeoutMs: 0 });
       const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });
       const body = await response.json() as Record<string, unknown>;
       const newRigId = body["reused"] === undefined ? body["rigId"] : undefined;

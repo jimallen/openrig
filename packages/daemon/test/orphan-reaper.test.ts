@@ -402,7 +402,7 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
 describe("scenario pipeline teardown surfaces a daemon that cannot be stopped (OF-175)", () => {
   const stuckDaemon = (scaffold: HermeticScaffold) => ({
     port: 9, baseUrl: "http://127.0.0.1:9", readEnv: scaffold.env,
-    sigterm: async () => {}, restart: async () => {},
+    sigterm: async () => { await Promise.resolve(); }, restart: async () => { await Promise.resolve(); },
     stop: () => { scaffold.cleanup(); return Promise.reject(new Error("the fixture daemon is still alive after stop")); },
   });
 
@@ -726,7 +726,7 @@ esac
     const scaffold = prepareHermeticEnv();
     cleanups.push(() => { scaffold.cleanup(); });
     const started = spawnScenarioDaemon(scaffold, { rigBin: bin, port, timeoutMs: 30_000, stopGraceMs: 500 });
-    started.then((d) => cleanups.push(() => { void d.stop(); }), () => {});
+    started.then((d) => cleanups.push(() => { void d.stop(); }), () => { return; });
     await expect(started).rejects.toThrow(/already has a listener/);
     if (fs.existsSync(pidFile)) killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     expect(fs.existsSync(pidFile), "rig daemon start was never run").toBe(false);

@@ -123,7 +123,7 @@ describe("SessionTransport stage timing", () => {
       rigRepo,
       sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: tmux,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
       slowOpRecorder: timer,
     });
   }

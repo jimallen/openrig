@@ -64,8 +64,8 @@ function respond(cmd: string, failing: string[]): string {
 function recordingAdapter(calls: RunCall[], opts: { failing?: string[]; guard?: boolean } = {}): TmuxAdapter {
   const execs: string[] = [];
   const fileOps: TmuxFileOps = {
-    writeFile: async () => {},
-    unlink: async () => {},
+    writeFile: async () => { await Promise.resolve(); },
+    unlink: async () => { await Promise.resolve(); },
     tmpName: () => "/tmp/a b/it's.txt",
     bufferName: () => "openrig_1_buf",
   };
@@ -78,7 +78,7 @@ function recordingAdapter(calls: RunCall[], opts: { failing?: string[]; guard?: 
       maybeTarget: () => TARGET,
       target: () => TARGET,
       ownsLifecycle: () => false,
-      checkInput: () => {},
+      checkInput: () => { return; },
       input: (_name, fn) => fn(),
       operation: (_name, fn) => fn(),
       humanInput: (_name, fn) => fn(),
@@ -113,7 +113,7 @@ async function driveEveryMethod(): Promise<RunCall[]> {
   await a.createSession(SESSION, "/w x", { ANTHROPIC_API_KEY: "it's" });
   await a.respawnPane("%1", "codex", { env: { ANTHROPIC_API_KEY: "it's" } });
   const withoutCredential = recordingAdapter(calls);
-  withoutCredential.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+  withoutCredential.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => { return; } }) });
   await withoutCredential.respawnPane("%1", "codex", { env: { OPENRIG_NODE_ID: "n1" } });
   await recordingAdapter(calls, { failing: ["source-file"] }).createSession(SESSION, undefined, { ANTHROPIC_API_KEY: "it's" });
   // A respawn that does not happen puts the session environment back (OF-113): the old value through the file, the

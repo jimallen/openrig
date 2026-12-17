@@ -77,7 +77,7 @@ describe("explicit prompt answer delivery", () => {
       : runtime === "codex" ? `› ${state.input}\n\n  test-model · ~/example`
       : `────────────────────\n❯\u00a0${state.input}\n────────────────────\n\n  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents`);
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: registry.sessionRecords, eventBus,
-      agentActivityStore: activity, tmuxAdapter: tmux, sleep: async () => {} });
+      agentActivityStore: activity, tmuxAdapter: tmux, sleep: async () => { await Promise.resolve(); } });
     return { name, state, tmux, transport, eventBus };
   }
 

@@ -64,10 +64,10 @@ function makeService(repoDir: string) {
     recipient: () => ({ ok: true, session: "exec-cos@weaq", basis: "agent_ref" }),
     ledger: { lastFiled: (rid) => ledger.get(rid) ?? null, record: (rid, fp) => { ledger.set(rid, fp); } },
     file: (n) => { filed.push(n); return Promise.resolve(); },
-    subscribe: () => () => {},
-    defer: (run) => { run(); return { cancel: () => {} }; },
+    subscribe: () => () => { return; },
+    defer: (run) => { run(); return { cancel: () => { return; } }; },
     now: () => new Date("2026-12-09T08:00:00.000Z"),
-    log: () => {},
+    log: () => { return; },
   };
   return { id, filed, ledger, service: new WorktreeSweepService(ports) };
 }
@@ -468,12 +468,12 @@ describe("workspaces-weaq: pure branch glob validator, matcher, and notice rende
       processCwds: () => Promise.resolve(procs),
       assessRemoval: assess,
       recipient: () => ({ ok: true, session: "exec-cos@openrig", basis: "agent_ref" }),
-      ledger: { lastFiled: () => null, record: () => {} },
+      ledger: { lastFiled: () => null, record: () => { return; } },
       file: () => Promise.resolve(),
-      subscribe: () => () => {},
-      defer: (run) => { run(); return { cancel: () => {} }; },
+      subscribe: () => () => { return; },
+      defer: (run) => { run(); return { cancel: () => { return; } }; },
       now: () => new Date("2026-12-09T08:00:00.000Z"),
-      log: () => {},
+      log: () => { return; },
     });
     const out = await service.sweepAndFile(rig, "seat launch");
     expect(out.filed).toBe(false);

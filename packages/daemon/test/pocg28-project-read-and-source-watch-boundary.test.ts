@@ -200,7 +200,7 @@ describe("workspaces-pocg.28: HTTP characterization (status codes, bodies, refus
       const wiredObservation: ProofSourceObservation = { state: "watching", revision: "rev-123", verified: true };
       const wiredApp = mountApp({
         sliceIndexer: fakeIndexer,
-        proofSourceWatch: { close() {}, observation: () => wiredObservation },
+        proofSourceWatch: { close() { return; }, observation: () => wiredObservation },
       });
       const wiredRes = await wiredApp.request("/api/scopes");
       expect(wiredRes.status).toBe(200);
@@ -501,7 +501,7 @@ describe("workspaces-pocg.28: HEX-002 domain boundary pins (RED at base -> GREEN
 
   it("domain functions accept plain domain values and return plain domain results/refusals", async () => {
     expect(proofSourceObservation(undefined)).toEqual({ state: "unavailable", revision: "unverified" });
-    const watch: ProofSourceWatch = { close() {}, observation: () => ({ state: "watching", revision: "abc", verified: true }) };
+    const watch: ProofSourceWatch = { close() { return; }, observation: () => ({ state: "watching", revision: "abc", verified: true }) };
     expect(proofSourceObservation(watch)).toEqual({ state: "watching", revision: "abc", verified: true });
 
     expect("projectReadRefusal" in projectReadModule).toBe(true);

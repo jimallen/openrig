@@ -293,8 +293,8 @@ function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
     },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store || (captured ? p.includes("sessions") : false),
-    mkdirp: () => {},
-    copyFile: () => {},
+    mkdirp: () => { return; },
+    copyFile: () => { return; },
     listFiles: () => [],
     readdir: () => (captured ? ["12345.json"] : []),
     homedir: "/mock-home",
@@ -448,7 +448,7 @@ describe("ClaudeCodeAdapter.launchHarness resume-selection menu (OPR.0.3.4.5)", 
     const adapter = new ClaudeCodeAdapter({
       tmux,
       fsOps: mockClaudeFs(),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), {
@@ -479,9 +479,9 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   function makeMinimalCodexFs() {
     return stubOf<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>({
       readFile: () => "",
-      writeFile: () => {},
+      writeFile: () => { return; },
       exists: () => false,
-      mkdirp: () => {},
+      mkdirp: () => { return; },
       listFiles: () => [],
     });
   }
@@ -508,7 +508,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readThreadIdByPid: (pid) => (pid === 901 && captureThreadId ? captureThreadId : undefined),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
     return { tmux, adapter };
   }
@@ -618,7 +618,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readThreadIdByPid: (pid) => (pid === 901 ? "NEW-THREAD-AFTER-TRUST" : undefined),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), {
@@ -678,7 +678,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readThreadIdByPid: (pid) => (pid === 901 && threadIdAvailable ? "DELAYED-TRUST-THREAD" : undefined),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(makeBinding(), {
@@ -804,7 +804,7 @@ describe("StartupOrchestrator forkSource integration", () => {
     return composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus,
       tmuxAdapter: mockOrchTmux(),
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
   }
 
@@ -860,9 +860,9 @@ describe("StartupOrchestrator forkSource integration", () => {
     });
     const adapter = new CodexRuntimeAdapter({
       tmux: mockShellCommand(tmux),
-      fsOps: stubOf<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>({ readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] }),
+      fsOps: stubOf<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>({ readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, listFiles: () => [] }),
       listProcesses: () => [{ pid: 900, ppid: 1, command: "-zsh" }, { pid: 901, ppid: 900, command: "codex" }],
-      readThreadIdByPid: () => undefined, sleep: async () => {},
+      readThreadIdByPid: () => undefined, sleep: async () => { await Promise.resolve(); },
     });
     const result = await orch.startNode(makeInput(s, { adapter, forkSource: { kind: "native_id", value: "PARENT-TOKEN-ABC" } }));
     expect(result.ok).toBe(false);
@@ -1041,7 +1041,7 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
       },
       stateRoot: PI_STATE_ROOT,
       runnerEntryPath: PI_RUNNER,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
 
     const result = await adapter.launchHarness(

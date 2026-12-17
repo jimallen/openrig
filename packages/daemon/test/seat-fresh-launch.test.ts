@@ -238,7 +238,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     let screen = CLAUDE_BYPASS_CONSENT;
     tmux.capturePaneContent = vi.fn(() => Promise.resolve(screen));
     const native = new ClaudeCodeAdapter({ tmux, fsOps: {
-      readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {},
+      readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, copyFile: () => { return; },
     } });
     adapter.checkReady = binding => native.checkReady(binding);
     const first = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fixture" });

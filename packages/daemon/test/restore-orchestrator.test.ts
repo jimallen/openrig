@@ -2133,7 +2133,7 @@ describe("RestoreOrchestrator", () => {
     vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(
       "No conversation found with session ID: missing-session\nuser@example.test %"
     );
-    const claude = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 0, sleep: async () => {} });
+    const claude = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 0, sleep: async () => { await Promise.resolve(); } });
     const orch = createOrchestrator({ tmux, claude });
 
     const result = await orch.restore(snap.id);
@@ -2590,7 +2590,7 @@ describe("RestoreOrchestrator", () => {
           ? "Sat Jan  1 12:00:01 2000" : row.startedAt })));
     };
     const adapter = new CodexRuntimeAdapter({ tmux, listProcesses, sleep: () => { ticks++; return Promise.resolve(); },
-      fsOps: { exists: () => false, readFile: () => { throw new Error("absent"); }, writeFile: () => {}, mkdirp: () => {}, homedir: "/fixture/home" },
+      fsOps: { exists: () => false, readFile: () => { throw new Error("absent"); }, writeFile: () => { return; }, mkdirp: () => { return; }, homedir: "/fixture/home" },
     });
     const result = await createOrchestrator({ tmux, listProcesses }).restore(snap.id, { adapters: { codex: adapter } });
     expect(result.ok).toBe(true);
@@ -2712,8 +2712,8 @@ describe("RestoreOrchestrator", () => {
         capturePaneContent: vi.fn(() => Promise.resolve(screen)),
         listPanes: vi.fn(() => Promise.resolve([{ id: mode === "replaced-pane" && samples > 0 ? "%2" : "%1", index: 0, cwd: "/fixture", width: 80, height: 24, active: true }])),
       });
-      const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
-        fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} },
+      const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => { await Promise.resolve(); },
+        fsOps: { exists: () => false, readFile: () => "", writeFile: () => { return; }, mkdirp: () => { return; }, copyFile: () => { return; } },
       });
       const result = await createOrchestrator({ tmux, listProcesses }).restore(snap.id, { adapters: { "claude-code": adapter } });
       expect(result.ok).toBe(true);
@@ -5158,13 +5158,13 @@ describe("RestoreOrchestrator", () => {
       readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
       writeFile: (name, value) => { files.set(name, value); },
       exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
-      mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+      mkdirp: () => { return; }, readdir: () => [], listFiles: () => [],
     };
     const actual = runtime === "pi"
-      ? new PiRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => {} })
+      ? new PiRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => { await Promise.resolve(); } })
       : runtime === "stub"
-        ? new StubRuntimeAdapter({ tmux, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => {} })
-        : new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => {}, readinessAttempts: 5 });
+        ? new StubRuntimeAdapter({ tmux, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => { await Promise.resolve(); } })
+        : new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 5 });
     const adapter: RuntimeAdapter = {
       runtime,
       listInstalled: () => Promise.resolve([]),
@@ -5238,9 +5238,9 @@ describe("RestoreOrchestrator", () => {
       readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
       writeFile: (name, value) => { files.set(name, value); },
       exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
-      mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+      mkdirp: () => { return; }, readdir: () => [], listFiles: () => [],
     };
-    const actual = new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => {}, readinessAttempts: 1 });
+    const actual = new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => { await Promise.resolve(); }, readinessAttempts: 1 });
     const adapter: RuntimeAdapter = {
       runtime: "agy",
       listInstalled: () => Promise.resolve([]),
@@ -5310,10 +5310,10 @@ describe("RestoreOrchestrator", () => {
       readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
       writeFile: (name, value) => { files.set(name, value); },
       exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
-      mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+      mkdirp: () => { return; }, readdir: () => [], listFiles: () => [],
     };
     const resumer = new AgyResumeAdapter(tmux, fsOps, { stateRoot: "/state/agy", statusHookPath: "/hook.mjs" },
-      { sleep: async () => {}, pollMs: 1, maxWaitMs: 4, newLaunchId: () => "launch-l4jk8-resume" });
+      { sleep: async () => { await Promise.resolve(); }, pollMs: 1, maxWaitMs: 4, newLaunchId: () => "launch-l4jk8-resume" });
     const token = "c637bdf6-8fb4-480b-ad20-20682d2269ee";
     const snapshot = seedRigAndSnapshot({ nodes: [{ logicalId: "worker", role: "worker", runtime: "agy", cwd: WORK_DIR }],
       edges: [], resumeType: "agy_id", resumeToken: token });
@@ -6713,7 +6713,7 @@ describe("RestoreOrchestrator", () => {
   // abort the whole attempt: the seat is compensated like a failed launch, reported failed, and the rest go on.
   describe("per-seat isolation of a thrown error", () => {
     let consoleError: MockInstance<typeof console.error>;
-    beforeEach(() => { consoleError = vi.spyOn(console, "error").mockImplementation(() => {}); });
+    beforeEach(() => { consoleError = vi.spyOn(console, "error").mockImplementation(() => { return; }); });
     afterEach(() => { consoleError.mockRestore(); });
 
     function seedTwoSeats() {

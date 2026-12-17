@@ -19,7 +19,7 @@ function fixture(generation: string | null = "generation-1") {
     ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
     : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
   const deps: CodexHopDeps = {
-    rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+    rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
     guard: { target: () => ({ ...target(), occupant: generation }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
     client, input: { submitText: paste, sendKeys: paste },
     socket: server, inRollout: () => false,
@@ -158,7 +158,7 @@ describe("Codex socket hop", () => {
       enqueue, steer: () => Promise.resolve("written"),
     };
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
@@ -173,7 +173,7 @@ describe("Codex socket hop", () => {
   it("does not write while a lifecycle lease is held", async () => {
     const { server } = fixture();
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, _fn, held) => held() },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
@@ -183,7 +183,7 @@ describe("Codex socket hop", () => {
   it("does not write if the rollout already holds the marker", async () => {
     const { server, paste } = fixture();
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: paste, sendKeys: paste }, socket: server, inRollout: () => true,
     };
@@ -198,7 +198,7 @@ describe("Codex socket hop", () => {
       enqueue: vi.fn(() => Promise.resolve("written" as const)), steer: vi.fn(() => Promise.resolve("written" as const)),
     };
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => onFile,
     };
@@ -212,7 +212,7 @@ describe("Codex socket hop", () => {
       enqueue: vi.fn(() => Promise.resolve("written" as const)), steer: vi.fn(() => Promise.resolve(result)),
     };
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server,
       inRollout: () => false, inGate: () => seen,
@@ -234,7 +234,7 @@ describe("Codex socket hop", () => {
       enqueue: () => Promise.resolve("written"), steer,
     };
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target: () => ({ ...target(), occupant }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
@@ -254,7 +254,7 @@ describe("Codex socket hop", () => {
       enqueue, steer: () => Promise.resolve("written"),
     };
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target: () => ({ ...target(), occupant }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
@@ -272,7 +272,7 @@ describe("Codex socket hop", () => {
       enqueue: vi.fn(() => Promise.resolve("written" as const)), steer: vi.fn(() => Promise.resolve("nothing_written" as const)),
     };
     const deps: CodexHopDeps = {
-      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => { return; } },
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };

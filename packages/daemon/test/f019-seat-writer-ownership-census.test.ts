@@ -346,7 +346,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
       { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },
-      { ensureContextCollector: () => {}, checkReady: () => Promise.resolve({ ready: true }) },
+      { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) },
     );
     await monitorReady.pollOnce();
     expect(markStartup).toHaveBeenCalledWith(
@@ -362,7 +362,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
       { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },
-      { ensureContextCollector: () => {}, checkReady: () => Promise.resolve({ ready: false, code: "trust_gate", detail: "prompt" }) },
+      { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: false, code: "trust_gate", detail: "prompt" }) },
     );
     await monitorAttn.pollOnce();
     expect(markStartup).toHaveBeenCalledWith(seat, "attention_required");

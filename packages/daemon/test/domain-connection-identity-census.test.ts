@@ -514,7 +514,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       // sqliteConnectionForOccupantInvalidator checks all present durable participants and fails closed on split or unknown ones.
       const queueA = composeQueueRepository(dbA, new EventBus(new SqliteRigEventLog(dbA)));
       const queueB = composeQueueRepository(dbB, new EventBus(new SqliteRigEventLog(dbB)));
-      const invDeps = { enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} } };
+      const invDeps = { enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } } };
       const validInvA = new DefaultOccupantInvalidator({
         ...invDeps,
         watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(dbA)),
@@ -541,7 +541,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(sqliteConnectionForOccupantInvalidator(splitInv).sharesConnectionWith(dbB)).toBe(false);
       expect(sqliteConnectionForOccupantInvalidator(unknownWatchdogInv).sharesConnectionWith(dbA)).toBe(false);
       expect(sqliteConnectionForOccupantInvalidator(unknownQueueInv).sharesConnectionWith(dbA)).toBe(false);
-      expect(sqliteConnectionForOccupantInvalidator({ invalidateRetiringOccupant() {} }).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionForOccupantInvalidator({ invalidateRetiringOccupant() { return; } }).sharesConnectionWith(dbA)).toBe(false);
       expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator(invDeps)).sharesConnectionWith(dbA)).toBe(true);
     } finally {
       dbA.close();
@@ -797,7 +797,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         tmuxAdapter: tmux,
         sessionRecords,
         outboxPorts: validOutboxPorts,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
       };
       expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, outbox: unknownOutbox } })).toThrow(
         "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
@@ -978,7 +978,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         tmuxAdapter: tmux,
         sessionRecords,
         outboxPorts: validOutboxPorts,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
       };
       expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, sessionRecords: unknownSessionRecords })).toThrow(
         "SessionTransport: sessionNameLookup must share the same db handle",
@@ -1308,7 +1308,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         tmuxAdapter: tmux,
         sessionRecords,
         outboxPorts: validOutboxPorts,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
       })).toThrow("SessionTransport: seatInventoryFacts must share the same db handle");
 
       expect(() => sqliteSeatLifecycleStore(db, {
@@ -1592,16 +1592,16 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => handoverFactory({
         ...validHandoverDeps,
         occupantInvalidator: new DefaultOccupantInvalidator({
-          enforcer: { invalidateOccupant() {} },
-          contextUsage: { invalidateOccupantSidecar() {} },
+          enforcer: { invalidateOccupant() { return; } },
+          contextUsage: { invalidateOccupantSidecar() { return; } },
           watchdog: { dropArmedByRegisteringGeneration: () => 0 },
         }),
       })).toThrow("SeatHandoverService: occupantInvalidator must share the same db handle");
       expect(() => handoverFactory({
         ...validHandoverDeps,
         occupantInvalidator: new DefaultOccupantInvalidator({
-          enforcer: { invalidateOccupant() {} },
-          contextUsage: { invalidateOccupantSidecar() {} },
+          enforcer: { invalidateOccupant() { return; } },
+          contextUsage: { invalidateOccupantSidecar() { return; } },
           queue: { releaseClaimsByGeneration: () => 0 },
         }),
       })).toThrow("SeatHandoverService: occupantInvalidator must share the same db handle");

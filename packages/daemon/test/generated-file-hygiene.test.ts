@@ -231,7 +231,7 @@ describe("generated file Git hygiene", () => {
   // B8 (the 4b review): a workspace that is not a git work tree is supported, so it is silent; git being unable to answer is a different thing and says so.
   it("a workspace that is not a git work tree is skipped without a warning", () => {
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), "hyg-plain-"));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       const generated = path.join(plain, ".codex", "plugins", "openrig-core", "p.md");
       fs.mkdirSync(path.dirname(generated), { recursive: true });
@@ -242,7 +242,7 @@ describe("generated file Git hygiene", () => {
   });
 
   it("a reader handed no repository warns that git could not answer; it never reads as a non-git workspace", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       const generated = write("unwired/.codex/plugins/openrig-core/p.md");
       const warnings = excludeNewGeneratedFiles(UNAVAILABLE_WORKSPACE_REPOSITORY, path.join(repo, "unwired"), [generated]);
@@ -333,7 +333,7 @@ describe("generated file Git hygiene", () => {
   it("warns without refusing projection when a registered sibling cannot be inspected", () => {
     const linked = path.join(root, "unavailable"); git(repo, "worktree", "add", "-q", "-b", "unavailable", linked);
     fs.renameSync(linked, path.join(root, "moved"));
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     const before = fs.readFileSync(excludePath(repo));
     const file = write(".codex/plugins/openrig-core/payload.txt", "Managed");
     const reasons = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [file]);

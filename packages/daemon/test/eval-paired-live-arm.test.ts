@@ -380,7 +380,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
     const core = defaultStartPrivateHcCore(() => ({
       env: processEnv,
       start: () => { atStart = processEnv["DISABLE_UPDATES"]; },
-      stop: () => {},
+      stop: () => { return; },
     }));
     expect(atStart).toBe("1");
     expect(core.env["DISABLE_UPDATES"]).toBe("1");
@@ -1080,7 +1080,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       const failRigId = "01ARZ3NDEKTSV4RRFFQ69G5F99";
       const failRigName = buildPairedScratchRigName("fail-case", "edg_off", 1);
       const failSession = canonicalPairedSeatSessionName(failRigName);
-      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => { return; });
       try {
         const runner = createLiveIsolatedRigArmRunner({
           startDaemon: (openrigHome) => {
@@ -1684,7 +1684,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           XDG_RUNTIME_DIR: hcRuntimeDir,
           XDG_STATE_HOME: hcStateDir,
         },
-        cleanup: () => {},
+        cleanup: () => { return; },
       };
       for (const isolateUserHome of [false, true]) {
         const openrigHome = path.join(tmp, `oh-${String(isolateUserHome)}`);

@@ -311,10 +311,10 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       tmuxAdapter: h.tmuxAdapter,
     });
     const settingsStore = new SettingsStore(
-      { path: "/dev/null", read: () => ({ ok: false, problem: "missing", message: "missing" }), exists: () => false, write: () => {}, remove: () => {} },
+      { path: "/dev/null", read: () => ({ ok: false, problem: "missing", message: "missing" }), exists: () => false, write: () => { return; }, remove: () => { return; } },
       "/tmp/ktio-boundary-test",
       {},
-      { warn: () => {} },
+      { warn: () => { return; } },
     );
     const compactionEnforcer = new ClaudeCompactionEnforcer(settingsStore, sessionTransport, fixedHostEnvironment(), {
       files: nodeCompactionEnforcerFiles,
@@ -491,7 +491,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const sUp = makeServices();
     const upRig = sUp.rigRepo.createRig("my-rig");
     vi.spyOn(sUp.bootstrapOrchestrator, "tryAcquire").mockReturnValue(true);
-    vi.spyOn(sUp.bootstrapOrchestrator, "release").mockImplementation(() => {});
+    vi.spyOn(sUp.bootstrapOrchestrator, "release").mockImplementation(() => { return; });
     vi.spyOn(sUp.upRouter, "route").mockReturnValue({ sourceKind: "rig_name", sourceRef: "my-rig" });
     vi.spyOn(sUp.rigRepo, "getRig").mockImplementation(() => { throw DG(); });
 
@@ -708,7 +708,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
         c.set("snapshotRepo", sCc.snapshotRepo);
         c.set("restoreOrchestrator", sCc.restoreOrchestrator);
       }).request("/api/crash-cart/restore-fleet", { method: "POST" }), expectedUrBody("snapshots", "cc-bad", ["topology_json"])],
-      ["attentionRoutes", mountSub("/api/attention", attentionSub, () => {}).request("/api/attention/__probe-ur"), expectedUrBody("queue_items", "att-bad", ["tags"])],
+      ["attentionRoutes", mountSub("/api/attention", attentionSub, () => { return; }).request("/api/attention/__probe-ur"), expectedUrBody("queue_items", "att-bad", ["tags"])],
       ["activityRoutes", mountSub("/api/activity", activityRoutes, (c) => {
         c.set("seatActivityService", sAct.seatActivityService);
         c.set("queueRepo", sAct.queueRepo);

@@ -53,7 +53,7 @@ describe("model monitor message (startup.ts sendToSession)", () => {
       readEffectiveModel: () => ({ ok: true as const, model: "gpt\u0003-5.\u001b[2J4-mini" }),
       sendToSession: (_target, message) => { sent.push(message); return Promise.resolve({ ok: true }); },
       resolveOrchSeats: () => ["orch-lead@r"], resolveOperatorSeat: () => "operator-admin@kernel", resolveOversightSeat: () => "watch-lead@oversight",
-      recordProclamation: () => {}, warn: () => {},
+      recordProclamation: () => { return; }, warn: () => { return; },
     });
     await monitor.checkOnce();
     expect(sent.length).toBeGreaterThan(0);

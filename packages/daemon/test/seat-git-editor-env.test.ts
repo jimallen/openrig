@@ -263,7 +263,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
           remoteControl: false,
         },
         departingSessionName: mintSessionName("dev-impl@rig"),
-        beforeReplacement: () => {},
+        beforeReplacement: () => { return; },
       });
       db.close();
       expect(res.ok).toBe(true);

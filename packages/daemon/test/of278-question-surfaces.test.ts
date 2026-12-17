@@ -75,7 +75,7 @@ describe("the activity store names a question dialog", () => {
   });
 
   it.each([
-    ["a Notification with no question before it", () => {}],
+    ["a Notification with no question before it", () => { return; }],
     ["a Notification after another tool's permission request", () => { hook("PermissionRequest", "Bash"); }],
     ["a Notification after the question was answered", () => { hook("PermissionRequest", "AskUserQuestion"); hook("PostToolUse", "AskUserQuestion"); }],
     ["a Notification after the turn moved on", () => { hook("PermissionRequest", "AskUserQuestion"); hook("Stop", null); }],

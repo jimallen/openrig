@@ -480,7 +480,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       const tmux = tmuxMock();
       const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
       const sendTextSpy = vi.spyOn(tmux, "sendText");
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]) });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]) });
       await adapter.launchHarness(binding(v.binding), opts(kind));
       const sent = sendShellSpy.mock.calls[0]?.[1] ?? must(sendTextSpy.mock.calls[0])[1];
       expectGuardMerged(classicSettings(sent), v);
@@ -488,8 +488,8 @@ describe("every managed Claude launch carries the guard in exactly one --setting
     it(`managed ${kind} / ${v.name}`, async () => {
       const tmux = tmuxMock();
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert", assertCurrent: () => {}, command })) });
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]),
+      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert", assertCurrent: () => { return; }, command })) });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]),
         claudeManagedLaunch: managed });
       await adapter.launchHarness(binding({ ...v.binding, permissionMode: "auto" }), opts(kind));
       const args = must(command.mock.calls[0])[0] as string[];
@@ -501,7 +501,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       const tmux = tmuxMock();
       const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
       const sendTextSpy = vi.spyOn(tmux, "sendText");
-      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]) })
+      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => { await Promise.resolve(); }, maxWaitMs: 1, listProcesses: () => Promise.resolve([]) })
         .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, undefined, undefined, undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
       const sent = sendShellSpy.mock.calls[0]?.[1] ?? must(sendTextSpy.mock.calls[0])[1];
@@ -510,8 +510,8 @@ describe("every managed Claude launch carries the guard in exactly one --setting
     it(`restore (managed) / ${v.name}`, async () => {
       const tmux = tmuxMock();
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert", assertCurrent: () => {}, command })) });
-      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
+      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert", assertCurrent: () => { return; }, command })) });
+      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => { await Promise.resolve(); }, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
         .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
       const args = must(command.mock.calls[0])[0] as string[];
@@ -527,7 +527,7 @@ describe("a missing hook script refuses the launch before anything is typed", ()
       const tmux = tmuxMock();
       const sendTextSpy = vi.spyOn(tmux, "sendText");
       const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, rigBodyGuardScript: MISSING });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => { await Promise.resolve(); }, rigBodyGuardScript: MISSING });
       const r = await adapter.launchHarness(binding({}), opts(kind));
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining("not launching Claude without it") as unknown });
       expect(sendTextSpy).not.toHaveBeenCalled();

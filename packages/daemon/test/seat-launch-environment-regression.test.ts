@@ -39,7 +39,7 @@ function fixture(cliOverride?: string, foregroundWait = { timeoutMs: 300, pollMs
   const env = { PATH: `${shared}:/usr/bin:/bin`, OPENRIG_HOME: path.join(root, "instance"), OPENRIG_URL: "http://127.0.0.1:7433", HOME: root };
   const identity: Record<string, string> = { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: "seat@rig", OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "generation" };
   const tmux = { getSessionEnv: vi.fn((_s: string, key: string) => Promise.resolve(identity[key])), getPaneCommand: vi.fn((): Promise<string | null> => Promise.resolve("bash")), sendShellCommand: vi.fn<(session: string, command: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const })) };
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => { return; });
   // Fourth argument injects only a fake installed CLI path; production derives its paired CLI.
   // A short foreground wait keeps the unknown-foreground rows fast; production waits up to 3 s.
   const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(tmux), env, root, nodeSeatLaunchEnvironmentFiles, cliOverride ?? cli, undefined, foregroundWait);
@@ -102,8 +102,8 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   f.env.PATH = [f.runtime, nodeBin, f.shared, "/usr/bin", "/bin"].join(":");
   const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
   const adapter = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>(f.tmux), seatLaunchEnvironment: launch, launchPath: f.env.PATH,
-    detectDaemonSupport: codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => {},
-    fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, homedir: f.root } });
+    detectDaemonSupport: codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => { await Promise.resolve(); },
+    fsOps: { readFile: () => "", writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; }, homedir: f.root } });
   const adapterInternal = Object(adapter) as {
     dismissSkippableCodexUpdatePrompt: (...args: unknown[]) => Promise<void>;
     verifyResumeLaunch: (...args: unknown[]) => Promise<{ ok: true }>;
@@ -260,7 +260,7 @@ it("I: a pane read that never answers is abandoned at the deadline, the launch f
   vi.useFakeTimers();
   try {
     const f = fixture();
-    f.tmux.getPaneCommand.mockReturnValue(new Promise<string | null>(() => {}));
+    f.tmux.getPaneCommand.mockReturnValue(new Promise<string | null>(() => { return; }));
     let settled: string | undefined;
     void f.launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" }).then(c => { settled = c; });
     await vi.advanceTimersByTimeAsync(299);
@@ -299,7 +299,7 @@ it("I: a read that hangs after earlier polls is bounded by the time LEFT, not by
   vi.useFakeTimers();
   try {
     // First read answers "" at 0 ms; the second, at 20 ms, never answers. It must be abandoned at the 300 ms deadline, not at 320 ms.
-    const f = fixture(); f.tmux.getPaneCommand.mockResolvedValueOnce("").mockReturnValue(new Promise<string | null>(() => {}));
+    const f = fixture(); f.tmux.getPaneCommand.mockResolvedValueOnce("").mockReturnValue(new Promise<string | null>(() => { return; }));
     let settled = false;
     void f.launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" }).then(() => { settled = true; });
     await vi.advanceTimersByTimeAsync(301);

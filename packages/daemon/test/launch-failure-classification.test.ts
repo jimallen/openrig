@@ -49,7 +49,7 @@ function makeMemFs(initial: Record<string, string> = {}): { files: Map<string, s
     },
     writeFile: (name, value) => { files.set(name, value); },
     exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     readdir: () => [],
     listFiles: () => [],
   };

@@ -238,7 +238,7 @@ describe("CoreSizeSource", () => {
     const server = createServer((socket) => {
       sockets.add(socket);
       socket.on("close", () => sockets.delete(socket));
-      socket.on("error", () => {});
+      socket.on("error", () => { return; });
       let buffer = "";
       socket.on("data", (chunk: Buffer) => {
         buffer += chunk.toString();
@@ -358,7 +358,7 @@ describe("CoreSizeSource", () => {
     await expect(new CoreSizeSource(absentGeneration.path).watch("t1", handlers().handlers)).rejects.toMatchObject({ kind: "unsupported_generation", message: "core did not report a numeric generation, this build 1" });
 
     await expect(new CoreSizeSource("/nonexistent/hc.sock").watch("t1", handlers().handlers)).rejects.toBeInstanceOf(HcUnavailableError);
-    const mute = await fakeCore(() => {});
+    const mute = await fakeCore(() => { return; });
     await expect(new CoreSizeSource(mute.path, { timeoutMs: 40 }).watch("t1", handlers().handlers)).rejects.toBeInstanceOf(HcUnavailableError);
   });
 });
@@ -482,7 +482,7 @@ describe("HcViewer.view", () => {
   it("never lets a throwing listener break the stream", async () => {
     const { opener, viewer } = rig();
     const seen: string[] = [];
-    await viewer.view("dev@rig", { onPaint: () => { throw new Error("x"); }, onSize: () => { throw new Error("x"); }, onData: (b) => { seen.push(b.toString()); throw new Error("x"); }, onEnd: () => {} });
+    await viewer.view("dev@rig", { onPaint: () => { throw new Error("x"); }, onSize: () => { throw new Error("x"); }, onData: (b) => { seen.push(b.toString()); throw new Error("x"); }, onEnd: () => { return; } });
     requirePresent(opener.attachments[0]).push("a");
     requirePresent(opener.attachments[0]).push("b");
     expect(seen).toEqual(["a", "b"]);

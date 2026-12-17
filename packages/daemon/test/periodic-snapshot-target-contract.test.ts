@@ -54,7 +54,7 @@ const fixture: Fixture = {
 
 describe.each(["fake", "sqlite"] as const)("latest-running rig contract: %s", (kind) => {
   it("returns each unarchived rig once based on each node's newest session", () => {
-    const store = kind === "fake" ? { targets: fake(fixture), close: () => {} } : sqlite(fixture);
+    const store = kind === "fake" ? { targets: fake(fixture), close: () => { return; } } : sqlite(fixture);
     try { expect(store.targets.rigsWithLatestRunningSessions().sort()).toEqual(["a", "d"]); }
     finally { store.close(); }
   });
@@ -63,13 +63,13 @@ describe.each(["fake", "sqlite"] as const)("latest-running rig contract: %s", (k
       rigs: [{ id: "r", archived: false }], nodes: [{ id: "n", rig: "r" }],
       sessions: [{ id: olderId, node: "n", status: "exited", created: "2026-01-01" }, { id: newerId, node: "n", status: "running", created: "2026-01-01" }],
     };
-    const store = kind === "fake" ? { targets: fake(tied), close: () => {} } : sqlite(tied);
+    const store = kind === "fake" ? { targets: fake(tied), close: () => { return; } } : sqlite(tied);
     try { expect(store.targets.rigsWithLatestRunningSessions()).toEqual(["r"]); }
     finally { store.close(); }
   });
   it("returns no rigs for an empty inventory", () => {
     const empty: Fixture = { rigs: [], nodes: [], sessions: [] };
-    const store = kind === "fake" ? { targets: fake(empty), close: () => {} } : sqlite(empty);
+    const store = kind === "fake" ? { targets: fake(empty), close: () => { return; } } : sqlite(empty);
     try { expect(store.targets.rigsWithLatestRunningSessions()).toEqual([]); }
     finally { store.close(); }
   });

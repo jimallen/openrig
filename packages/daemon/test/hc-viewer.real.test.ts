@@ -109,7 +109,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     if (!opened.ok) throw new Error("not open");
     const attacher = new HcAttach(socket);
     try {
-      const writer = await attacher.open({ terminal: hcTerminalName("sized@rig"), cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
+      const writer = await attacher.open({ terminal: hcTerminalName("sized@rig"), cols: 100, rows: 30 }, { onData: () => { return; }, onEnd: () => { return; } });
       await waitUntil(() => Promise.resolve(log.sizes.length), (n) => n >= 2, "the writer's size");
       writer.resize(64, 16);
       await waitUntil(() => Promise.resolve(log.sizes.length), (n) => n >= 3, "the writer's resize");

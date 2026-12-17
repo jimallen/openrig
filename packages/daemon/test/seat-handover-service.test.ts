@@ -195,7 +195,7 @@ describe("SeatHandoverService", () => {
       activityOracle: { declareOccupantSwap },
       predecessorRecapResolver: resolvePredecessorRecap,
       readinessTimeoutMs: 50,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
   }
 
@@ -1136,7 +1136,7 @@ describe("SeatHandoverService", () => {
         activityOracle: { declareOccupantSwap },
         predecessorRecapResolver: resolvePredecessorRecap,
         readinessTimeoutMs: 50,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
         claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
       });
     }
@@ -1182,7 +1182,7 @@ describe("SeatHandoverService", () => {
         activityOracle: { declareOccupantSwap },
         predecessorRecapResolver: resolvePredecessorRecap,
         readinessTimeoutMs: 50,
-        sleep: async () => {},
+        sleep: async () => { await Promise.resolve(); },
         sessionEnv: { OPENRIG_HOME: home, PATH: "/usr/bin:/bin" },
         shimFiles: nodeShimFiles,
       });
@@ -2044,7 +2044,7 @@ describe("SeatHandoverService", () => {
     queue.update(stubOf<Parameters<QueueRepository["update"]>[0]>({ qitemId: row.qitemId, actorSession: mintSessionName("dev-impl@seat-rig"), state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: check CI", wakeAfterSeconds: 1800 }));
     const timer = (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref;
     const handover = newService(tmux(), new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: occupantInvalidatorWatchdog(jobs), queue: occupantInvalidatorQueue(queue),
+      enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } }, watchdog: occupantInvalidatorWatchdog(jobs), queue: occupantInvalidatorQueue(queue),
     }));
 
     const result = await handover.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });

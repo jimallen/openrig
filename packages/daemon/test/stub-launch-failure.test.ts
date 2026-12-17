@@ -56,9 +56,9 @@ function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts
     sleep: () => Promise.resolve(),
     fsOps: {
       readFile: (p) => (p === stubSeatSidecarPath("/work") ? sidecar() ?? "" : files.get(p) ?? ""),
-      writeFile: () => {},
+      writeFile: () => { return; },
       exists: (p) => (p === stubSeatSidecarPath("/work") ? sidecar() !== null : files.has(p)),
-      mkdirp: () => {},
+      mkdirp: () => { return; },
     },
   });
   return adapter.launchHarness({ tmuxSession: "dev@rig", cwd: "/work" } as Parameters<StubRuntimeAdapter["launchHarness"]>[0], { name: mintSessionName("dev@rig") });

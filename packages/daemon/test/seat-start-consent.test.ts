@@ -34,8 +34,8 @@ function fixture(opts: { runtime?: string | null; rigName?: string; history?: nu
     kernelSeat: vi.fn((): Promise<KernelSeatLaunch> => later(opts.kernel ?? { matches: true, launch: () => later({ status: "launched" }) })),
     prepareResume: vi.fn((): Promise<ResumePreparation> => later(opts.resume ?? { ok: true, intendedAction: "resume-original", freshRequired: false, reason: null,
       launch: () => later({ ok: true, launched: [{ status: "resumed" }] }) })),
-    refreshNativeMetadata: vi.fn(async () => {}),
-    captureRehydrate: vi.fn(() => {}),
+    refreshNativeMetadata: vi.fn(async () => { await Promise.resolve(); }),
+    captureRehydrate: vi.fn(() => { return; }),
   } satisfies StartEffects;
   const names = vi.fn(() => SESSION);
   const seat: SeatStartSeat = { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("operator.agent"), runtime: opts.runtime === undefined ? "codex" : opts.runtime, rigName: opts.rigName ?? "selected", sessionName: () => names() };
