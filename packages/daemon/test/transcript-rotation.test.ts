@@ -44,6 +44,33 @@ afterEach(() => {
 });
 
 describe("startTranscriptRotation — capture-pane invocation contract", () => {
+  it("uses the supplied time for capture cadence and unchanged-content freshness", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    let clock = 1_000;
+    const adapter = { ...makeFakeAdapter("unchanged"), readAllSessionWindowActivity: () => Promise.resolve(new Map([["fixed@rig", 7]])) };
+    const output = path.join(tmpDir, "rig", "cadence.log");
+    startTranscriptRotation(nodeTranscriptFiles(), adapter, "fixed@rig", output,
+      { lines: 1000, pollIntervalMs: 100 }, nodeLoopYield, undefined, { pid: 4321, now: () => clock });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(adapter.capturePaneContent).toHaveBeenCalledTimes(1);
+    expect(getLastCaptureAt("fixed@rig")).toBe(1_000);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(adapter.capturePaneContent).toHaveBeenCalledTimes(1);
+    clock = 1_100;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(adapter.capturePaneContent).toHaveBeenCalledTimes(2);
+    expect(getLastCaptureAt("fixed@rig")).toBe(1_100);
+    clock = 1_200;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(adapter.capturePaneContent).toHaveBeenCalledTimes(2);
+    clock = 1_300;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(adapter.capturePaneContent).toHaveBeenCalledTimes(3);
+    expect(getLastCaptureAt("fixed@rig")).toBe(1_300);
+  });
+
   it("uses the supplied process and time for a successful capture", async () => {
     const files = nodeTranscriptFiles();
     const write = vi.spyOn(files, "write");
