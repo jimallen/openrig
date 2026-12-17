@@ -30,7 +30,7 @@ async function fetchReviewAgents(scope: string, hostId: string): Promise<ReviewA
 }
 
 /** Fetch the roster for a mission:/slice: scope. Pass null to stay idle (disabled). */
-export function useReviewAgents(scope: string | null): UseQueryResult<ReviewAgentsBand, Error> {
+export function useReviewAgents(scope: string | null): UseQueryResult<ReviewAgentsBand> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["review", "agents", scope, hostId],

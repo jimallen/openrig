@@ -39,7 +39,7 @@ export interface RigChat {
   messages: ChatMessage[];
   isLoading: boolean;
   error: Error | null;
-  send: UseMutateFunction<ChatMessage, Error, SendChatMessageRequest, unknown>;
+  send: UseMutateFunction<ChatMessage, Error, SendChatMessageRequest>;
   isSending: boolean;
 }
 

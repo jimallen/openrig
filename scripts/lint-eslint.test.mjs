@@ -3866,7 +3866,7 @@ test("oi4t.23.96+: no-unnecessary-type-arguments is enabled at error on cohort f
   const ruleName = "@typescript-eslint/no-unnecessary-type-arguments";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.length >= 60);
+  assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.length >= 71);
   const slice_workspaces_oi4t_23_96_files = [
     "packages/cli/src/commands/queue.ts",
     "packages/ui/src/hooks/mutations.ts",
@@ -3936,6 +3936,22 @@ test("oi4t.23.96+: no-unnecessary-type-arguments is enabled at error on cohort f
   ];
   for (const relPath of slice_workspaces_oi4t_23_226_files) {
     assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.includes(relPath), `workspaces-oi4t.23.226 file missing from NO_UNNECESSARY_TYPE_ARGUMENTS_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_227_files = [
+    "packages/ui/src/hooks/useReviewAgents.ts",
+    "packages/ui/src/hooks/useRigChat.ts",
+    "packages/ui/src/hooks/useRigEnv.ts",
+    "packages/ui/src/hooks/useRigGraph.ts",
+    "packages/ui/src/hooks/useRigStatus.ts",
+    "packages/ui/src/hooks/useRigSummary.ts",
+    "packages/ui/src/hooks/useScopeAudit.ts",
+    "packages/ui/src/hooks/useSnapshots.ts",
+    "packages/ui/src/hooks/useTerminalViews.ts",
+    "packages/ui/src/hooks/useWorkspace.ts",
+    "packages/ui/test/review-intent-markdown.test.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_227_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.includes(relPath), `workspaces-oi4t.23.227 file missing from NO_UNNECESSARY_TYPE_ARGUMENTS_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_TYPE_ARGUMENTS_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

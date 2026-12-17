@@ -28,7 +28,7 @@ export interface ScopeAuditResponse {
   totalFindings: number;
 }
 
-export function useScopeAudit(missionId: string | null): UseQueryResult<ScopeAuditResponse, Error> {
+export function useScopeAudit(missionId: string | null): UseQueryResult<ScopeAuditResponse> {
   return useQuery<ScopeAuditResponse>({
     queryKey: ["scope-audit", missionId],
     queryFn: async () => {

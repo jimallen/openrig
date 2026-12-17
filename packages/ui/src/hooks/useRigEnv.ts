@@ -27,7 +27,7 @@ async function fetchRigEnv(rigId: string): Promise<RigEnvData> {
   return (await res.json()) as RigEnvData;
 }
 
-export function useRigEnv(rigId: string): UseQueryResult<RigEnvData, Error> {
+export function useRigEnv(rigId: string): UseQueryResult<RigEnvData> {
   return useQuery({
     queryKey: ["rig-env", rigId],
     queryFn: () => fetchRigEnv(rigId),

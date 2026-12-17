@@ -5047,6 +5047,17 @@ export const NO_UNNECESSARY_TYPE_ARGUMENTS_FILES = [
   "packages/ui/src/hooks/usePackages.ts",
   "packages/ui/src/hooks/useProgressTree.ts",
   "packages/ui/src/hooks/usePsEntries.ts",
+  "packages/ui/src/hooks/useReviewAgents.ts",
+  "packages/ui/src/hooks/useRigChat.ts",
+  "packages/ui/src/hooks/useRigEnv.ts",
+  "packages/ui/src/hooks/useRigGraph.ts",
+  "packages/ui/src/hooks/useRigStatus.ts",
+  "packages/ui/src/hooks/useRigSummary.ts",
+  "packages/ui/src/hooks/useScopeAudit.ts",
+  "packages/ui/src/hooks/useSnapshots.ts",
+  "packages/ui/src/hooks/useTerminalViews.ts",
+  "packages/ui/src/hooks/useWorkspace.ts",
+  "packages/ui/test/review-intent-markdown.test.tsx",
 ];
 
 export default defineConfig(
