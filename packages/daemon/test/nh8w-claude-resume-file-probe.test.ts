@@ -3,10 +3,12 @@
 // read-only inspection of <seat CLAUDE_CONFIG_DIR>/projects/<cwd-slug>/<token>.jsonl through
 // the ResumeMetadataFiles outbound port.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -20,14 +22,17 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
-import { nodeResumeMetadataFiles } from "../src/adapters/node-resume-metadata-files.js";
+import {
+  claudeConversationFilePath,
+  claudeProjectSlug,
+  nodeResumeMetadataFiles,
+} from "../src/adapters/node-resume-metadata-files.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import {
   ResumeMetadataRefresher,
-  claudeProjectSlug,
   evaluateClaudeConversationFile,
   type ResumeMetadataFiles,
 } from "../src/domain/resume-metadata-refresher.js";
@@ -197,13 +202,48 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
     expect(snapSession.resumeLastProbeStatus).toBe("resumable");
   });
 
-  it("derives Claude's exact cwd-slug rule as measured on Claude Code 2.1.351", () => {
+  it("derives Claude's exact cwd-slug rule as measured on Claude Code 2.1.351 and rejects unmeasured cwd classes", () => {
     expect(claudeProjectSlug("/tmp/nh-JGFn8I/work")).toBe("-tmp-nh-JGFn8I-work");
     expect(claudeProjectSlug("/tmp/nh-ymEzK4/work")).toBe("-tmp-nh-ymEzK4-work");
     expect(claudeProjectSlug("/tmp/nh-slug-UNRyoV/Work/.workspaces/my_dir@rig.09"))
       .toBe("-tmp-nh-slug-UNRyoV-Work--workspaces-my-dir-rig-09");
     expect(claudeProjectSlug("/tmp/nh-JGFn8I/work/")).toBe("-tmp-nh-JGFn8I-work");
     expect(claudeProjectSlug("/")).toBe("-");
+    // Unmeasured character classes (spaces, non-ASCII, relative paths) fail closed -> null.
+    expect(claudeProjectSlug("/tmp/my repo/work")).toBeNull();
+    expect(claudeProjectSlug("/tmp/café/work")).toBeNull();
+    expect(claudeProjectSlug("relative/work")).toBeNull();
+    expect(claudeConversationFilePath("/seat/claude", "/tmp/my repo/work", TOKEN)).toBeNull();
+  });
+
+  it.each([
+    ["space in cwd", "/tmp/my repo/work", "-tmp-my-repo-work"],
+    ["non-ASCII in cwd", "/tmp/café/work", "-tmp-caf--work"],
+  ])("unmeasured cwd class (%s) fails closed as inconclusive (never resumable), even if a guessed path has valid JSONL", async (_label, cwd, guessedSlug) => {
+    const seatClaudeHome = path.join(tmpRoot, "seat-claude-unmeasured");
+    const guessedDir = path.join(seatClaudeHome, "projects", guessedSlug);
+    fs.mkdirSync(guessedDir, { recursive: true });
+    fs.writeFileSync(path.join(guessedDir, `${TOKEN}.jsonl`), VALID_JSONL, "utf8");
+
+    expect(
+      nodeResumeMetadataFiles.inspectClaudeConversation({ configDir: seatClaudeHome, cwd, resumeToken: TOKEN }, 64 * 1024),
+    ).toEqual({ kind: "unreadable", reason: "unmeasured_cwd_charset" });
+
+    const { rig, session, name } = makeSeat({ cwd });
+    const rec = makeRecordingTmux();
+    const refresher = new ResumeMetadataRefresher({
+      host: fixedHostEnvironment({ homeDir: tmpRoot }),
+      sessionRecords,
+      tmuxAdapter: rec.tmux,
+      claudeConfigDir: undefined,
+      seatClaudeConfigDir: () => seatClaudeHome,
+      workingDirectory: () => tmpRoot,
+      files: nodeResumeMetadataFiles,
+      sleep: () => Promise.resolve(),
+    });
+    await refresher.refresh([{ sessionId: session.id, sessionName: name, runtime: "claude-code", resumeType: "claude_id", resumeToken: TOKEN, cwd }]);
+    expect(rec.spawned).toEqual([]);
+    expect(must(sessionRegistry.getSessionsForRig(rig.id).find((s) => s.id === session.id)).resumeLastProbeStatus).toBe("inconclusive");
   });
 
   it("verdict: absent conversation file -> not_resumable (marks stale, keeps token, zero spawn)", async () => {
@@ -293,7 +333,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
     // Case 2: port returns unreadable (covers EACCES reliably regardless of uid)
     const unreadablePort: ResumeMetadataFiles = {
       readBoundedSessionFile: () => undefined,
-      inspectClaudeConversationFile: vi.fn(() => ({ kind: "unreadable" as const, reason: "EACCES" })),
+      inspectClaudeConversation: vi.fn(() => ({ kind: "unreadable" as const, reason: "EACCES" })),
     };
     const eaccesSeat = makeSeat({ cwd: seatCwd, token: "eacces-tok", name: "eacces-seat@nh8w-rig" });
     const rec2 = makeRecordingTmux();
@@ -317,15 +357,101 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       fs.writeFileSync(lockedFile, VALID_JSONL, "utf8");
       fs.chmodSync(lockedFile, 0o000);
       try {
-        expect(nodeResumeMetadataFiles.inspectClaudeConversationFile(lockedFile, 64 * 1024)).toMatchObject({ kind: "unreadable" });
+        expect(
+          nodeResumeMetadataFiles.inspectClaudeConversation(
+            { configDir: seatClaudeHome, cwd: seatCwd, resumeToken: "locked-tok" },
+            64 * 1024,
+          ),
+        ).toMatchObject({ kind: "unreadable" });
       } finally {
         fs.chmodSync(lockedFile, 0o600);
       }
     }
+
+    // Case 4: symlink pointing to a valid JSONL file is rejected (lstat + O_NOFOLLOW) -> inconclusive
+    const realTarget = path.join(tmpRoot, "real-transcript.jsonl");
+    fs.writeFileSync(realTarget, VALID_JSONL, "utf8");
+    const linkToken = "symlink-tok-1";
+    fs.symlinkSync(realTarget, path.join(projectDir, `${linkToken}.jsonl`));
+    expect(
+      nodeResumeMetadataFiles.inspectClaudeConversation(
+        { configDir: seatClaudeHome, cwd: seatCwd, resumeToken: linkToken },
+        64 * 1024,
+      ),
+    ).toEqual({ kind: "unreadable", reason: "not_a_regular_file" });
+  });
+
+  it("F2: FIFO at the conversation transcript path never blocks (self-terminating timeout) and returns inconclusive", async () => {
+    const seatCwd = path.join(tmpRoot, "seat-fifo");
+    const seatClaudeHome = path.join(tmpRoot, "seat-claude-fifo");
+    const slug = must(claudeProjectSlug(seatCwd));
+    const projectDir = path.join(seatClaudeHome, "projects", slug);
+    fs.mkdirSync(projectDir, { recursive: true });
+    const fifoToken = "fifo-tok-1";
+    const fifoPath = path.join(projectDir, `${fifoToken}.jsonl`);
+    execFileSync("mkfifo", [fifoPath]);
+
+    // Bounded child-process probe: self-terminates via SIGKILL in 2s if openSync ever blocks on a FIFO.
+    const adapterModuleUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/adapters/node-resume-metadata-files.ts", import.meta.url)),
+    ).href;
+    const probe = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { nodeResumeMetadataFiles } from ${JSON.stringify(adapterModuleUrl)};
+         const out = nodeResumeMetadataFiles.inspectClaudeConversation(
+           { configDir: process.argv[1], cwd: process.argv[2], resumeToken: process.argv[3] },
+           65536,
+         );
+         process.stdout.write(JSON.stringify(out));`,
+        seatClaudeHome,
+        seatCwd,
+        fifoToken,
+      ],
+      { encoding: "utf8", timeout: 2000, killSignal: "SIGKILL" },
+    );
+    expect(probe.signal).toBeNull();
+    expect(probe.error).toBeUndefined();
+    expect(probe.status).toBe(0);
+    expect(JSON.parse(probe.stdout)).toEqual({ kind: "unreadable", reason: "not_a_regular_file" });
+
+    // End-to-end through ResumeMetadataRefresher: returns inconclusive without blocking or spawning tmux.
+    const { rig, session, name } = makeSeat({ cwd: seatCwd, token: fifoToken, name: "fifo-seat@nh8w-rig" });
+    const rec = makeRecordingTmux();
+    const refresher = new ResumeMetadataRefresher({
+      host: fixedHostEnvironment({ homeDir: tmpRoot }),
+      sessionRecords,
+      tmuxAdapter: rec.tmux,
+      claudeConfigDir: undefined,
+      seatClaudeConfigDir: () => seatClaudeHome,
+      workingDirectory: () => tmpRoot,
+      files: nodeResumeMetadataFiles,
+      sleep: () => Promise.resolve(),
+    });
+    await refresher.refresh([{ sessionId: session.id, sessionName: name, runtime: "claude-code", resumeType: "claude_id", resumeToken: fifoToken, cwd: seatCwd }]);
+    expect(rec.spawned).toEqual([]);
+    expect(must(sessionRegistry.getSessionsForRig(rig.id).find((s) => s.id === session.id)).resumeLastProbeStatus).toBe("inconclusive");
+  }, 5000);
+
+  it("adapter resolves a relative configDir against cwd when inspecting a Claude conversation", () => {
+    const seatCwd = path.join(tmpRoot, "rel-seat");
+    const slug = must(claudeProjectSlug(seatCwd));
+    const projectDir = path.join(seatCwd, "rel-claude", "projects", slug);
+    fs.mkdirSync(projectDir, { recursive: true });
+    fs.writeFileSync(path.join(projectDir, `${TOKEN}.jsonl`), VALID_JSONL, "utf8");
+
+    expect(
+      nodeResumeMetadataFiles.inspectClaudeConversation(
+        { configDir: "rel-claude", cwd: seatCwd, resumeToken: TOKEN },
+        64 * 1024,
+      ),
+    ).toEqual({ kind: "present", sizeBytes: VALID_JSONL.length, head: VALID_JSONL });
   });
 
   it("fails closed (inconclusive, zero file reads, zero tmux) on hostile tokens or missing files port", async () => {
-    const inspectClaudeConversationFile = vi.fn<ResumeMetadataFiles["inspectClaudeConversationFile"]>(() => ({
+    const inspectClaudeConversation = vi.fn<ResumeMetadataFiles["inspectClaudeConversation"]>(() => ({
       kind: "present",
       sizeBytes: VALID_JSONL.length,
       head: VALID_JSONL,
@@ -338,12 +464,12 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
       tmuxAdapter: rec.tmux,
       claudeConfigDir: path.join(tmpRoot, "claude"),
       workingDirectory: () => tmpRoot,
-      files: { readBoundedSessionFile: () => undefined, inspectClaudeConversationFile },
+      files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation },
       sleep: () => Promise.resolve(),
     });
 
     await refresher.refresh([{ sessionId: session.id, sessionName: name, runtime: "claude-code", resumeType: "claude_id", resumeToken: "../escape", cwd: tmpRoot }]);
-    expect(inspectClaudeConversationFile).not.toHaveBeenCalled();
+    expect(inspectClaudeConversation).not.toHaveBeenCalled();
     expect(rec.spawned).toEqual([]);
     expect(must(sessionRegistry.getSessionsForRig(rig.id).find((s) => s.id === session.id)).resumeLastProbeStatus).toBe("inconclusive");
 
@@ -365,7 +491,7 @@ describe("workspaces-nh8w: read-only Claude conversation file resumability check
   it("real TmuxAdapter argv recorder sees zero `claude --resume` or `rigged-refresh-` commands during rig down", async () => {
     const seatCwd = path.join(tmpRoot, "seat-argv");
     const seatClaudeHome = path.join(tmpRoot, "seat-claude-argv");
-    const projectDir = path.join(seatClaudeHome, "projects", claudeProjectSlug(seatCwd));
+    const projectDir = path.join(seatClaudeHome, "projects", must(claudeProjectSlug(seatCwd)));
     fs.mkdirSync(projectDir, { recursive: true });
     fs.writeFileSync(path.join(projectDir, `${TOKEN}.jsonl`), VALID_JSONL, "utf8");
 

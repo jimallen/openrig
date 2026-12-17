@@ -31,6 +31,14 @@ export interface ResumeRefreshSession {
   cwd?: string | null;
 }
 
+/** Domain query describing which Claude conversation to inspect read-only (workspaces-nh8w).
+ *  Path resolution and project-slug encoding live at the filesystem adapter boundary, never in domain core. */
+export interface ClaudeConversationProbeTarget {
+  configDir: string;
+  cwd: string;
+  resumeToken: string;
+}
+
 /** Read-only inspection outcome of a Claude conversation JSONL file (workspaces-nh8w). */
 export type ClaudeConversationFileCheck =
   | { kind: "present"; sizeBytes: number; head: string }
@@ -42,7 +50,7 @@ const CLAUDE_CONVERSATION_HEAD_BYTES = 64 * 1024;
 
 export interface ResumeMetadataFiles {
   readBoundedSessionFile(file: string, minMtimeMs: number, maxBytes: number): string | undefined;
-  inspectClaudeConversationFile(file: string, maxHeadBytes: number): ClaudeConversationFileCheck;
+  inspectClaudeConversation(target: ClaudeConversationProbeTarget, maxHeadBytes: number): ClaudeConversationFileCheck;
 }
 
 interface ResumeMetadataRefresherDeps {
@@ -360,16 +368,16 @@ export class ResumeMetadataRefresher {
     return false;
   }
 
-  /** workspaces-nh8w (Option B): read-only resumability check of Claude's conversation JSONL file
-   *  (<seat CLAUDE_CONFIG_DIR>/projects/<cwd-slug>/<token>.jsonl). Never spawns `claude`, never creates
-   *  a tmux session, and never writes to the transcript or config directory. */
+  /** workspaces-nh8w (Option B): read-only resumability check of Claude's conversation JSONL
+   *  through the ResumeMetadataFiles outbound port. Never spawns `claude`, never creates a tmux
+   *  session, never constructs filesystem paths in domain core, and never writes to disk. */
   private defaultProbeClaudeResume(
     sessionName: SessionName,
     resumeToken: string,
     cwd?: string | null,
     seatClaudeConfigDir?: string | null,
   ): "resumable" | "not_resumable" | "inconclusive" {
-    // OF-75 / OF-108 / OF-160: reject malformed or path-hostile names/tokens before any filesystem read.
+    // OF-75 / OF-108 / OF-160: reject malformed or path-hostile names/tokens before any port call.
     if (
       !isTypedResumeWord(sessionName)
       || !isTypedResumeWord(resumeToken)
@@ -383,12 +391,14 @@ export class ResumeMetadataRefresher {
     if (!this.files) {
       return "inconclusive";
     }
-    const configDir = seatClaudeConfigDir
-      ? nodePath.resolve(resolvedCwd, seatClaudeConfigDir)
-      : nodePath.resolve(resolvedCwd, this.claudeConfigDir);
-    const conversationFile = claudeConversationFilePath(configDir, resolvedCwd, resumeToken);
+    const configDir = seatClaudeConfigDir !== null && seatClaudeConfigDir !== undefined && seatClaudeConfigDir.length > 0
+      ? seatClaudeConfigDir
+      : this.claudeConfigDir;
     try {
-      const check = this.files.inspectClaudeConversationFile(conversationFile, CLAUDE_CONVERSATION_HEAD_BYTES);
+      const check = this.files.inspectClaudeConversation(
+        { configDir, cwd: resolvedCwd, resumeToken },
+        CLAUDE_CONVERSATION_HEAD_BYTES,
+      );
       return evaluateClaudeConversationFile(check, CLAUDE_CONVERSATION_HEAD_BYTES);
     } catch {
       return "inconclusive";
@@ -487,23 +497,6 @@ function resolveProbeCwd(cwd: string | null | undefined, workingDirectory: () =>
     return workingDirectory();
   }
   return cwd;
-}
-
-/** Claude Code's project directory slug under `<CLAUDE_CONFIG_DIR>/projects/<slug>/`.
- *  Empirically derived on Claude Code 2.1.351 (workspaces-nh8w):
- *    /tmp/nh-JGFn8I/work -> -tmp-nh-JGFn8I-work
- *    /tmp/nh-slug-UNRyoV/Work/.workspaces/my_dir@rig.09 -> -tmp-nh-slug-UNRyoV-Work--workspaces-my-dir-rig-09
- *  Every non-ASCII-alphanumeric character becomes `-`, preserving ASCII letter case and digits after
- *  stripping trailing path separators (root `/` stays `-`). */
-export function claudeProjectSlug(cwd: string): string {
-  const normalized = nodePath.posix.normalize(cwd);
-  const trimmed = normalized.length > 1 ? normalized.replace(/\/+$/, "") : normalized;
-  return trimmed.replace(/[^a-zA-Z0-9]/g, "-");
-}
-
-/** Full read-only path to a Claude conversation transcript for `(configDir, cwd, resumeToken)`. */
-export function claudeConversationFilePath(configDir: string, cwd: string, resumeToken: string): string {
-  return nodePath.join(configDir, "projects", claudeProjectSlug(cwd), `${resumeToken}.jsonl`);
 }
 
 /** Pure domain interpretation of a read-only Claude conversation file inspection (workspaces-nh8w).

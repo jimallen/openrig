@@ -16,7 +16,8 @@ import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
-import { ResumeMetadataRefresher, claudeConversationFilePath, claudeProjectSlug } from "../src/domain/resume-metadata-refresher.js";
+import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { claudeConversationFilePath, claudeProjectSlug } from "../src/adapters/node-resume-metadata-files.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -200,9 +201,10 @@ describe("Claude current conversation at shutdown", () => {
 
 describe("the resumability check of a seat on its own Claude home", () => {
   it("looks for the conversation JSONL in the seat's home (including homes with spaces) without spawning tmux", () => {
+    const repoSlug = must(claudeProjectSlug("/repo/work"));
     expect(claudeConversationFilePath("/Users/jim/.claude-cel", "/repo/work", oldId))
-      .toBe(`/Users/jim/.claude-cel/projects/${claudeProjectSlug("/repo/work")}/${oldId}.jsonl`);
+      .toBe(`/Users/jim/.claude-cel/projects/${repoSlug}/${oldId}.jsonl`);
     expect(claudeConversationFilePath("/home/a b", "/repo/work", oldId))
-      .toBe(`/home/a b/projects/${claudeProjectSlug("/repo/work")}/${oldId}.jsonl`);
+      .toBe(`/home/a b/projects/${repoSlug}/${oldId}.jsonl`);
   });
 });

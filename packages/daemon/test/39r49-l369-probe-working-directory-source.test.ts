@@ -7,7 +7,7 @@ import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-l
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import {
   ResumeMetadataRefresher,
-  claudeProjectSlug,
+  type ClaudeConversationProbeTarget,
   type ResumeMetadataFiles,
 } from "../src/domain/resume-metadata-refresher.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
@@ -45,11 +45,11 @@ function recordingTmux(guarded: boolean) {
 }
 
 function recordingFiles() {
-  const inspected: string[] = [];
+  const inspected: ClaudeConversationProbeTarget[] = [];
   const files: ResumeMetadataFiles = {
     readBoundedSessionFile: () => undefined,
-    inspectClaudeConversationFile: vi.fn((file: string) => {
-      inspected.push(file);
+    inspectClaudeConversation: vi.fn((target: ClaudeConversationProbeTarget) => {
+      inspected.push(target);
       return { kind: "absent" as const };
     }),
   };
@@ -91,7 +91,7 @@ describe("39r49 L369 resume probe working directory comes from the injected depe
     const { tmux, createProbeSession, createSession } = recordingTmux(true);
     const { files, inspected } = recordingFiles();
     await new ResumeMetadataRefresher(deps(tmux, files, () => INJECTED_DIR)).refresh([session(null)]);
-    expect(inspected).toEqual([`/daemon-claude/projects/${claudeProjectSlug(INJECTED_DIR)}/abc-123.jsonl`]);
+    expect(inspected).toEqual([{ configDir: "/daemon-claude", cwd: INJECTED_DIR, resumeToken: "abc-123" }]);
     expect(createProbeSession).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe("39r49 L369 resume probe working directory comes from the injected depe
     const { tmux, createProbeSession, createSession } = recordingTmux(false);
     const { files, inspected } = recordingFiles();
     await new ResumeMetadataRefresher(deps(tmux, files, () => INJECTED_DIR)).refresh([session(null)]);
-    expect(inspected).toEqual([`/daemon-claude/projects/${claudeProjectSlug(INJECTED_DIR)}/abc-123.jsonl`]);
+    expect(inspected).toEqual([{ configDir: "/daemon-claude", cwd: INJECTED_DIR, resumeToken: "abc-123" }]);
     expect(createSession).not.toHaveBeenCalled();
     expect(createProbeSession).not.toHaveBeenCalled();
   });
@@ -109,7 +109,7 @@ describe("39r49 L369 resume probe working directory comes from the injected depe
     const { tmux } = recordingTmux(true);
     const { files, inspected } = recordingFiles();
     await new ResumeMetadataRefresher(deps(tmux, files, () => INJECTED_DIR)).refresh([session("/the/seat/own/cwd")]);
-    expect(inspected).toEqual([`/daemon-claude/projects/${claudeProjectSlug("/the/seat/own/cwd")}/abc-123.jsonl`]);
+    expect(inspected).toEqual([{ configDir: "/daemon-claude", cwd: "/the/seat/own/cwd", resumeToken: "abc-123" }]);
   });
 
   it("with no working directory injected the check never falls back to process.cwd()", async () => {

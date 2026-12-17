@@ -5,7 +5,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
-import { ResumeMetadataRefresher, claudeProjectSlug } from "../src/domain/resume-metadata-refresher.js";
+import { ResumeMetadataRefresher, type ClaudeConversationProbeTarget } from "../src/domain/resume-metadata-refresher.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
@@ -430,7 +430,7 @@ describe("workspaces-nh8w: a code_mode seat's resumability check reads its conve
   it.each([[true], [false]])("codeMode=%s verifies via read-only file check with zero tmux spawns", async (codeMode) => {
     const db = createFullTestDb();
     try {
-      const inspected: string[] = [];
+      const inspected: ClaudeConversationProbeTarget[] = [];
       const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
       const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = tmuxStub({ createSession, sendText });
@@ -442,8 +442,8 @@ describe("workspaces-nh8w: a code_mode seat's resumability check reads its conve
         tmuxAdapter: tmux,
         files: {
           readBoundedSessionFile: () => undefined,
-          inspectClaudeConversationFile: (file) => {
-            inspected.push(file);
+          inspectClaudeConversation: (target) => {
+            inspected.push(target);
             return { kind: "present", sizeBytes: 18, head: '{"type":"user"}\n' };
           },
         },
@@ -453,7 +453,7 @@ describe("workspaces-nh8w: a code_mode seat's resumability check reads its conve
       await refresher.refresh([
         { sessionId: "sess-cm", sessionName: mintSessionName(SEAT), runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/repo" },
       ]);
-      expect(inspected).toEqual([`/seat/home/projects/${claudeProjectSlug("/repo")}/tok-1.jsonl`]);
+      expect(inspected).toEqual([{ configDir: "/seat/home", cwd: "/repo", resumeToken: "tok-1" }]);
       expect(createSession).not.toHaveBeenCalled();
       expect(sendText).not.toHaveBeenCalled();
     } finally {

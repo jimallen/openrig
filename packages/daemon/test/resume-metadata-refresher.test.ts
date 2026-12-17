@@ -740,31 +740,31 @@ describe("workspaces-pocg.32.8: a session with no cwd uses the injected working 
   it("resolves a session with underscores in its seat name without spawning a tmux probe session", async () => {
     const { records } = mockRecords();
     const createSession = vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: false as const, code: "probe_refused", message: "stop here" }));
-    const inspectClaudeConversationFile = vi.fn<ResumeMetadataFiles["inspectClaudeConversationFile"]>(() => ({ kind: "absent" as const }));
+    const inspectClaudeConversation = vi.fn<ResumeMetadataFiles["inspectClaudeConversation"]>(() => ({ kind: "absent" as const }));
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: "/claude-home", host: fixedHostEnvironment(), sessionRecords: records,
-      tmuxAdapter: mockTmux({ createSession }), files: { readBoundedSessionFile: () => undefined, inspectClaudeConversationFile },
+      tmuxAdapter: mockTmux({ createSession }), files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation },
       sleep: noopSleep, workingDirectory: () => "/injected" });
     await refresher.refresh([
       { sessionId: "sess-1", sessionName: mintSessionName("dev_design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: null },
     ]);
     expect(createSession).not.toHaveBeenCalled();
-    expect(inspectClaudeConversationFile).toHaveBeenCalledTimes(1);
-    expect(inspectClaudeConversationFile.mock.calls[0]?.[0]).toBe("/claude-home/projects/-injected/abc-123.jsonl");
+    expect(inspectClaudeConversation).toHaveBeenCalledTimes(1);
+    expect(inspectClaudeConversation.mock.calls[0]?.[0]).toEqual({ configDir: "/claude-home", cwd: "/injected", resumeToken: "abc-123" });
   });
 
   it.each([null, "."])("a session with no cwd inspects the injected working directory's project slug (cwd %s)", async (cwd) => {
     const { records } = mockRecords();
     const createSession = vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: false as const, code: "probe_refused", message: "stop here" }));
-    const inspectClaudeConversationFile = vi.fn<ResumeMetadataFiles["inspectClaudeConversationFile"]>(() => ({ kind: "absent" as const }));
+    const inspectClaudeConversation = vi.fn<ResumeMetadataFiles["inspectClaudeConversation"]>(() => ({ kind: "absent" as const }));
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: "/claude-home", host: fixedHostEnvironment(), sessionRecords: records,
-      tmuxAdapter: mockTmux({ createSession }), files: { readBoundedSessionFile: () => undefined, inspectClaudeConversationFile },
+      tmuxAdapter: mockTmux({ createSession }), files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation },
       sleep: noopSleep, workingDirectory: () => "/injected" });
     await refresher.refresh([
       { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd },
     ]);
     expect(createSession).not.toHaveBeenCalled();
-    expect(inspectClaudeConversationFile).toHaveBeenCalledTimes(1);
-    expect(inspectClaudeConversationFile.mock.calls[0]?.[0]).toBe("/claude-home/projects/-injected/abc-123.jsonl");
+    expect(inspectClaudeConversation).toHaveBeenCalledTimes(1);
+    expect(inspectClaudeConversation.mock.calls[0]?.[0]).toEqual({ configDir: "/claude-home", cwd: "/injected", resumeToken: "abc-123" });
   });
 
   // verify-qa2 N1: "." and "" are no cwd at the probe (resolveProbeCwd), so the config dir treats them the same way.
@@ -778,7 +778,7 @@ describe("workspaces-pocg.32.8: a session with no cwd uses the injected working 
     const readBoundedSessionFile = vi.fn<ResumeMetadataFiles["readBoundedSessionFile"]>(() => undefined);
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: "relative-claude", host: fixedHostEnvironment(), sessionRecords: records,
       tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) }), listClaudeProcesses: vi.fn(() => Promise.resolve(rows)),
-      files: { readBoundedSessionFile, inspectClaudeConversationFile: () => ({ kind: "absent" as const }) }, probeClaudeResume: () => Promise.resolve("resumable" as const), sleep: noopSleep,
+      files: { readBoundedSessionFile, inspectClaudeConversation: () => ({ kind: "absent" as const }) }, probeClaudeResume: () => Promise.resolve("resumable" as const), sleep: noopSleep,
       workingDirectory: () => "/injected" });
     await refresher.refresh([
       { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd },

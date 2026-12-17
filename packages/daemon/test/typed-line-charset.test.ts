@@ -59,57 +59,57 @@ describe("resume probe accepts only shell-inert words and reads files without to
       hasSession: vi.fn(() => Promise.resolve(true)),
       sessionNameFrom: (label: string) => TmuxAdapter.prototype.sessionNameFrom(label),
     };
-    const inspectClaudeConversationFile = vi.fn(() => ({ kind: "present" as const, sizeBytes: 18, head: '{"type":"user"}\n' }));
+    const inspectClaudeConversation = vi.fn(() => ({ kind: "present" as const, sizeBytes: 18, head: '{"type":"user"}\n' }));
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: "/claude", host: fixedHostEnvironment(),
       sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux),
-      files: { readBoundedSessionFile: () => undefined, inspectClaudeConversationFile },
+      files: { readBoundedSessionFile: () => undefined, inspectClaudeConversation },
       sleep: async () => { await Promise.resolve(); }, homeDir: "/tmp",
     });
     const probeClaude = Reflect.get(refresher, "defaultProbeClaudeResume") as (s: string, t: string, c: string) => string;
-    return { tmux, inspectClaudeConversationFile, result: Promise.resolve(probeClaude.call(refresher, sessionName, token, "/tmp")) };
+    return { tmux, inspectClaudeConversation, result: Promise.resolve(probeClaude.call(refresher, sessionName, token, "/tmp")) };
   }
 
   it.each([
     ["a token of 201 characters", "seat@rig", "t".repeat(201)],
     ["a seat name of 201 characters", `${"s".repeat(199)}@r`, "tok-1"],
   ])("%s is inconclusive and nothing is inspected or typed (OF-108)", async (_label, name, token) => {
-    const { tmux, inspectClaudeConversationFile, result } = probeWith(name, token);
+    const { tmux, inspectClaudeConversation, result } = probeWith(name, token);
     expect(await result).toBe("inconclusive");
-    expect(inspectClaudeConversationFile).not.toHaveBeenCalled();
+    expect(inspectClaudeConversation).not.toHaveBeenCalled();
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
 
   it("control: a token and a seat name of exactly 200 characters are inspected read-only without touching tmux (OF-108)", async () => {
-    const { tmux, inspectClaudeConversationFile, result } = probeWith(`${"s".repeat(198)}@r`, "t".repeat(200));
+    const { tmux, inspectClaudeConversation, result } = probeWith(`${"s".repeat(198)}@r`, "t".repeat(200));
     expect(await result).toBe("resumable");
-    expect(inspectClaudeConversationFile).toHaveBeenCalledTimes(1);
+    expect(inspectClaudeConversation).toHaveBeenCalledTimes(1);
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
 
   it.each(HOSTILE)("a token holding %s is inconclusive and nothing is inspected or typed", async (_label, token) => {
-    const { tmux, inspectClaudeConversationFile, result } = probeWith("seat@rig", token);
+    const { tmux, inspectClaudeConversation, result } = probeWith("seat@rig", token);
     expect(await result).toBe("inconclusive");
-    expect(inspectClaudeConversationFile).not.toHaveBeenCalled();
+    expect(inspectClaudeConversation).not.toHaveBeenCalled();
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
   });
 
   it.each(HOSTILE)("a seat name holding %s is inconclusive and nothing is inspected or typed", async (_label, name) => {
-    const { tmux, inspectClaudeConversationFile, result } = probeWith(name, "tok-1");
+    const { tmux, inspectClaudeConversation, result } = probeWith(name, "tok-1");
     expect(await result).toBe("inconclusive");
-    expect(inspectClaudeConversationFile).not.toHaveBeenCalled();
+    expect(inspectClaudeConversation).not.toHaveBeenCalled();
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
 
   it.each(["dev-impl@my-rig", "r01-dev1.impl_2", "0f8fad5b-d9cb-469f-a165-70867728950e"])(
     "control: the typed-word set admits %s (reaches read-only file check, never tmux)", async (word) => {
-      const { tmux, inspectClaudeConversationFile, result } = probeWith(word.includes("@") || word.startsWith("r01") ? word : "seat@rig", word.includes("@") || word.startsWith("r01") ? "tok-1" : word);
+      const { tmux, inspectClaudeConversation, result } = probeWith(word.includes("@") || word.startsWith("r01") ? word : "seat@rig", word.includes("@") || word.startsWith("r01") ? "tok-1" : word);
       expect(await result).toBe("resumable");
-      expect(inspectClaudeConversationFile).toHaveBeenCalledTimes(1);
+      expect(inspectClaudeConversation).toHaveBeenCalledTimes(1);
       expect(tmux.createSession).not.toHaveBeenCalled();
       expect(tmux.sendText).not.toHaveBeenCalled();
     });
