@@ -183,7 +183,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     // The what/why/fix contract: names the rig, lists registered rigs.
     expect(e.message).toContain("no-such-rig");
     expect(e.message).toContain("factory-a");
-    expect((e.details?.["registeredRigs"] as string[]) ?? []).toContain("factory-b");
+    expect((e.details?.["registeredRigs"] as string[] | undefined) ?? []).toContain("factory-b");
     // No instance row was created (validation-before-mutation).
     const after = db.prepare(`SELECT COUNT(*) as c FROM workflow_instances`).get() as { c: number };
     expect(after.c).toBe(before.c);

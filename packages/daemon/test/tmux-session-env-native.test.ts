@@ -14,16 +14,18 @@ import { must } from "./helpers/must.js";
 // written at launch (HcHost.createSession, sessionEnvLabels) and finds the terminal by the digest of the whole name.
 describe.skipIf(!findHc())("hc seat launch environment, read back by exact name", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let adapter: HcAdapter;
   beforeAll(async () => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     adapter = new HcAdapter(scratch.client());
     vi.stubEnv("SHELL", "/bin/sh");
     await expect(adapter.createSession("worker-long", scratch.root, {
       OPENRIG_NODE_ID: "neighbor-node", OPENRIG_SESSION_NAME: "worker-long", OPENRIG_RUNTIME: "terminal",
     })).resolves.toEqual({ ok: true });
   }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   it("rejects an absent prefix rather than reading its neighbor", async () => {
     await expect(adapter.getSessionEnv("worker", "OPENRIG_NODE_ID")).rejects.toThrow("Cannot read the session's launch environment.");

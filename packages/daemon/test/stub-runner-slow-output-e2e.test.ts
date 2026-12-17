@@ -21,7 +21,7 @@ const SEAT = "dev-worker@slow-output-e2e";
 
 async function waitFor(pred: () => boolean, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
-  while (true) {
+  for (;;) {
     if (pred()) return;
     if (bound.expired()) throw waitTimedOut(`condition not met within ${String(timeoutMs)}ms`, bound);
     await new Promise((r) => setTimeout(r, 50));

@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
-import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { createApp, createAppWithWebSocket, WEB_UI_OFF_MESSAGE, type AppDeps, type CreateAppDeps } from "../src/server.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
@@ -27,7 +27,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
   const s = createTestApp(db);
   return stubOf<CreateAppDeps>({
     composedRigRepo: s.composedRigRepo, sessionRegistry: s.sessionRegistry, sessionRecords: s.sessionRecords, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
-    tmuxAdapter: s.tmuxAdapter ?? mockTmuxAdapter(),
+    tmuxAdapter: s.tmuxAdapter,
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.composedRestore,
     rigEdges: s.rigEdges,
     rigSpecExporter: s.composedRigSpecExporter, rigSpecPreflight: s.composedRigSpecPreflight, rigInstantiator: s.rigInstantiator,

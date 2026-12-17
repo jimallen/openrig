@@ -13,8 +13,9 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.
 
 describe.skipIf(!findHc())("seat launch beside another terminal (hc)", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; }, 60_000);
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   it("launches the seat without the parent identity; the existing terminal keeps its process", async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hc-parent-env-"));

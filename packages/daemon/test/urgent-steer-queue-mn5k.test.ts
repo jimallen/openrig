@@ -77,7 +77,9 @@ function harness() {
       out: (line) => out.push(line), err: () => {}, exit: () => {},
     });
     await Promise.all(pending);
-    return { code: process.exitCode ?? code, out: [...out] };
+    const currentExitCode = (): NodeJS.Process["exitCode"] => process.exitCode;
+    const exitCode = currentExitCode();
+    return { code: typeof exitCode === "number" ? exitCode : code, out: [...out] };
   }
   const wakeRow = (recipient: string) => db.prepare("SELECT urgency, class FROM outbox_entries WHERE outbox_id = ?").get(`wake-intent-${recipient}`);
   const successorOf = (source: string) => (db.prepare("SELECT qitem_id FROM queue_items WHERE handed_off_from = ?").get(source) as { qitem_id: string } | undefined)?.qitem_id;

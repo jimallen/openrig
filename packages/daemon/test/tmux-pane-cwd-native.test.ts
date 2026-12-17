@@ -9,8 +9,9 @@ import { must } from "./helpers/must.js";
 
 describe.skipIf(!findHc())("hc seat paths", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   it("preserves pipe characters in the seat's cwd and still reports geometry", async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hc-cwd-"));

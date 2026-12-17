@@ -12,10 +12,12 @@ import { must } from "./helpers/must.js";
 // is the one scenario, run once, with the same observations.
 describe.skipIf(!findHc())("hc adapter against a real core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let root: string;
   let result: Record<string, unknown>;
   beforeAll(async () => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     root = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-exec-"));
     vi.stubEnv("SHELL", "/bin/sh");
     const adapter = new HcAdapter(scratch.client());
@@ -61,7 +63,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
     result["noCoreProbe"] = probe.state;
     result["noCoreSessions"] = await unreachable.listSessions().then(() => "listed", (err: unknown) => (err instanceof Error ? err.message : String(err)));
   }, 120_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
 
   it("creates, refuses a duplicate, types, captures, lists, probes, kills and reads an unreachable core", () => {
     expect(result).toMatchObject({

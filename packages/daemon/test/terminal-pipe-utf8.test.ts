@@ -41,9 +41,11 @@ function subscriber() {
 // the program, and the broker's decoder must carry the half character to the next frame, for a live and for a late viewer.
 describe.skipIf(!findHc())("terminal view keeps UTF-8 intact across writes, on a private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let viewer: HcViewer;
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     const input = () => new HcInput(scratch.client(), new HcAttach(scratch.socketPath));
     viewer = new HcViewer({
       socketPath: scratch.socketPath,
@@ -53,7 +55,7 @@ describe.skipIf(!findHc())("terminal view keeps UTF-8 intact across writes, on a
       },
     });
   }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   it("preserves a four-byte character split across two writes for live and late viewers", async () => {
     const seat = "unicode@fixture";

@@ -263,7 +263,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   // (+16,+15,+19,+15,+17,+15,+17,+16 — segment sizes, NOT source newlines; sum 130) followed by
   // the piece's own literal tail, wrapped across pane lines; placeholder tokens themselves wrap
   // across lines ("+19\n  lines]").
-  const FIXTURES = join(import.meta.dirname ?? __dirname, "fixtures", "walk-staged-specimen");
+  const FIXTURES = join(import.meta.dirname, "fixtures", "walk-staged-specimen");
   const PIECE_2 = () => readFileSync(join(FIXTURES, "piece-02-permission-self-sleep.md"), "utf8");
   const PANE_SINGLE = () => readFileSync(join(FIXTURES, "pane-single-piece-2.txt"), "utf8");
   const PANE_COALESCED = () => readFileSync(join(FIXTURES, "pane-coalesced-pieces-2-and-3.txt"), "utf8");

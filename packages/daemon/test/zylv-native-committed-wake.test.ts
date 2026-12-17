@@ -45,7 +45,7 @@ try {
  const nativeWrites:string[]=[];
  const inbox=new ClaudeNativeInbox({endpoints:new SqliteNativeEndpoints(db),sessionNames:records.sessionNameLookup,seatDirectory:ports.seatDirectory,eventLog:new SqliteRigEventLog(db),outbox:ports.outbox,enabled:()=>true,panePid:()=>Promise.resolve(100),listProcesses:()=>Promise.resolve([{pid:100,ppid:1,args:"shell"},{pid:4242,ppid:100,args:ACCEPT_SETTING_ARGV_FRAGMENT}]),socketExists:()=>true,write:()=>{nativeWrites.push("write");return Promise.resolve("all" as const)},fileIncludes:()=>false,probeBinary:()=>Promise.resolve({version:null,literal:false,replacedSinceStart:false}),liveGeneration:()=>null});
  const eligible=await inbox.eligibility(seat); assert.equal(eligible.ok, aNewest === aEndpoint); if (eligible.ok) assert.equal(eligible.nodeId,aNewest ? a.id : b.id);
- const boundEligibility=await inbox.eligibility(seat,a.id); if (aNewest) { assert.equal(boundEligibility.ok,true); if (boundEligibility.ok) assert.equal(boundEligibility.nodeId,a.id); } else assert.deepEqual(boundEligibility,{ok:false,reason:"guard_target_changed"});
+ const boundEligibility=await inbox.eligibility(seat,a.id); if (aNewest) { assert.equal(boundEligibility.ok,true); assert.equal(boundEligibility.nodeId,a.id); } else assert.deepEqual(boundEligibility,{ok:false,reason:"guard_target_changed"});
  const nodeLookup=vi.spyOn(records.sessionNameLookup,"runningSeatOnNode");
  const lifecycle=vi.spyOn(guard,"outsideLifecycle");
  const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});

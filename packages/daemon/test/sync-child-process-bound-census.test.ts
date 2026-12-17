@@ -128,9 +128,13 @@ type LocalBinding =
   | { kind: "non_const" }
   | { kind: "unknown" };
 
+function parentOf(n: ts.Node): ts.Node | undefined {
+  return ts.isSourceFile(n) ? undefined : n.parent;
+}
+
 /** Resolve an identifier lexically from `fromNode` upward to enclosing params, consts, non-consts, or file imports. */
 function resolveLocalBinding(name: string, fromNode: ts.Node, sf: ts.SourceFile): LocalBinding {
-  let cur: ts.Node | undefined = fromNode.parent;
+  let cur: ts.Node | undefined = parentOf(fromNode);
   while (cur) {
     if (ts.isFunctionLike(cur)) {
       for (const param of cur.parameters) {
@@ -150,7 +154,7 @@ function resolveLocalBinding(name: string, fromNode: ts.Node, sf: ts.SourceFile)
         }
       }
     }
-    cur = cur.parent;
+    cur = parentOf(cur);
   }
 
   for (const stmt of sf.statements) {

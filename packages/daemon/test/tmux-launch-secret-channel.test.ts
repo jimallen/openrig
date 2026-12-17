@@ -43,15 +43,17 @@ async function until(read: () => string | undefined, ms = 10_000): Promise<strin
 
 describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never an argv or a label", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let adapter: HcAdapter;
   let home: string;
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     home = fs.mkdtempSync(path.join(os.tmpdir(), "of46-"));
     vi.stubEnv("SHELL", "/bin/sh");
     adapter = new HcAdapter(scratch.client());
   }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); if (home) fs.rmSync(home, { recursive: true, force: true }); });
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); if (home) fs.rmSync(home, { recursive: true, force: true }); });
 
   /** Type `command` into the seat's shell and return what it wrote to a file (the seat's own view, as the launch types into it). */
   async function inSeat(name: string, command: string): Promise<string> {

@@ -199,6 +199,6 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
     );
     // Direct workflow_instances read succeeded — policy returned a meaningful
     // outcome rather than throwing on missing markdown source.
-    expect(out.action === "send" || out.action === "terminal" || out.action === "skip").toBe(true);
+    expect(["send", "terminal", "skip"]).toContain(out.action);
   });
 });

@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 544);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 570);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1292,6 +1292,37 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_213_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.213 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_214_files = [
+    "packages/daemon/test/stub-runner-slow-output-e2e.test.ts",
+    "packages/daemon/test/sync-child-process-bound-census.test.ts",
+    "packages/daemon/test/terminal-pipe-utf8.test.ts",
+    "packages/daemon/test/terminal-session-broker.test.ts",
+    "packages/daemon/test/terminal-ws-route.test.ts",
+    "packages/daemon/test/tmux-capture-pane-text-error.test.ts",
+    "packages/daemon/test/tmux-exec-transport-native.test.ts",
+    "packages/daemon/test/tmux-launch-line-widgets.test.ts",
+    "packages/daemon/test/tmux-launch-secret-channel.test.ts",
+    "packages/daemon/test/tmux-pane-cwd-native.test.ts",
+    "packages/daemon/test/tmux-parent-env-hook-native.test.ts",
+    "packages/daemon/test/tmux-session-env-native.test.ts",
+    "packages/daemon/test/tmux-session-names-native.test.ts",
+    "packages/daemon/test/transcript-batched-capture-native.test.ts",
+    "packages/daemon/test/transcript-boundary-dedup.test.ts",
+    "packages/daemon/test/transcript-capture-native.test.ts",
+    "packages/daemon/test/transcript-seat-env-native.test.ts",
+    "packages/daemon/test/unclaim-older-row.test.ts",
+    "packages/daemon/test/unclaim-terminal-row.test.ts",
+    "packages/daemon/test/urgent-steer-queue-mn5k.test.ts",
+    "packages/daemon/test/walk-consumption-primitives.test.ts",
+    "packages/daemon/test/web-ui-default-off.test.ts",
+    "packages/daemon/test/workflow-bound-rig.test.ts",
+    "packages/daemon/test/workflow-keepalive-policy.test.ts",
+    "packages/daemon/test/zylv-native-committed-wake.test.ts",
+    "packages/daemon/test/zylv-native-fallback-node.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_214_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.214 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
