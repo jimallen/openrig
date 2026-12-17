@@ -12,7 +12,9 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
+import config, {
+  NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES, TYPED_FILES,
+} from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -1467,27 +1469,119 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   );
 });
 
+const EXPECTED_ALL_TS_GLOBS = ["**/*.{ts,tsx,mts,cts}"];
+const EXPECTED_TYPED_FILE_GLOBS = [
+  "packages/{daemon,cli,ui,tui}/src/**/*.{ts,tsx,mts,cts}",
+  "packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx,mts,cts}",
+  "packages/ui/twin/**/*.{ts,tsx,mts,cts}",
+  "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.d.mts",
+  "packages/cli/scripts/**/*.{mts,cts}",
+  "scripts/**/*.{mts,cts}",
+];
+const EXPECTED_DOT_NOTATION_TEST_GLOBS = ["packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx,mts,cts}"];
+const ALL_TYPED_SAMPLES = [
+  "packages/daemon/src/server.ts",
+  "packages/daemon/test/example.test.ts",
+  "packages/cli/src/index.ts",
+  "packages/cli/test/example.test.ts",
+  "packages/ui/src/App.tsx",
+  "packages/ui/test/example.test.tsx",
+  "packages/ui/twin/example.ts",
+  "packages/tui/src/index.ts",
+  "packages/tui/test/example.test.ts",
+  "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.d.mts",
+  "packages/cli/scripts/example.mts",
+  "scripts/example.mts",
+];
+const ALL_NON_TEST_TYPED_SAMPLES = ALL_TYPED_SAMPLES.filter((rel) => !rel.includes("/test/"));
+const ALL_TEST_TYPED_SAMPLES = ALL_TYPED_SAMPLES.filter((rel) => rel.includes("/test/"));
+
+let trackedTsIgnoredCheck;
+function assertNoTrackedTsFilesIgnored(eslint) {
+  trackedTsIgnoredCheck ??= (async () => {
+    const tracked = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "ls-files", "--", "*.ts", "*.tsx", "*.mts", "*.cts"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    }).split("\n").filter(Boolean);
+    assert.ok(tracked.length > 0, "control: git ls-files must return tracked TypeScript files");
+    const ignored = [];
+    for (const rel of tracked) {
+      if (rel.startsWith("packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/")) continue;
+      if (await eslint.isPathIgnored(join(ROOT, rel))) ignored.push(rel);
+    }
+    assert.deepEqual(ignored, [], `global ignores must not exclude tracked TypeScript files: ${ignored.join(", ")}`);
+  })();
+  return trackedTsIgnoredCheck;
+}
+
+function assertNoGlobalSourceOrTestIgnores() {
+  const globalIgnoreBlocks = config.filter((b) => Array.isArray(b.ignores) && !b.files && !b.rules);
+  assert.ok(globalIgnoreBlocks.length >= 1, "openrig/ignores global ignores block must exist");
+  for (const block of globalIgnoreBlocks) {
+    for (const pat of block.ignores) {
+      if (pat === "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/**") continue;
+      assert.ok(
+        typeof pat === "string"
+          && !/(^|\/)(src|test|twin|scripts)\//i.test(pat)
+          && !/\.(ts|tsx|mts|cts)$/i.test(pat),
+        `global ignore block ${block.name ?? "(unnamed)"} must not exclude source/test/TypeScript files: ${String(pat)}`,
+      );
+    }
+  }
+}
+
+function assertUniqueFullCoverageBlock(blockName, expectedFiles) {
+  const matches = config.filter((b) => b.name === blockName);
+  assert.equal(matches.length, 1, `expected exactly one ${blockName} config block`);
+  const [block] = matches;
+  assert.deepEqual(block.files, expectedFiles, `${blockName}.files must cover the full expected glob set without omissions`);
+  assert.ok(block.ignores === undefined || block.ignores.length === 0, `${blockName} must not declare ignores`);
+  return block;
+}
+
+function assertNoUnexpectedRuleBlocks(ruleName, allowedBlockNames) {
+  const allowed = new Set(allowedBlockNames);
+  const unexpected = config
+    .filter((b) => b.rules && Object.prototype.hasOwnProperty.call(b.rules, ruleName) && !allowed.has(b.name))
+    .map((b) => b.name ?? "(unnamed)");
+  assert.deepEqual(unexpected, [], `${ruleName} must only be configured in [${[...allowed].join(", ")}], found in: ${unexpected.join(", ")}`);
+}
+
+async function assertFullTsPatternRulePinned(eslint, ruleName) {
+  assertNoGlobalSourceOrTestIgnores();
+  await assertNoTrackedTsFilesIgnored(eslint);
+  const patternBlock = assertUniqueFullCoverageBlock("openrig/pattern-rules", EXPECTED_ALL_TS_GLOBS);
+  assert.equal(severity(patternBlock.rules?.[ruleName]), "error", `openrig/pattern-rules must enable ${ruleName} at error`);
+  assertNoUnexpectedRuleBlocks(ruleName, ["openrig/pattern-rules"]);
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  for (const rel of [...ALL_TYPED_SAMPLES, "packages/cli/vitest.config.ts"]) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
+  }
+}
+
+async function assertFullTypedRulePinned(eslint, ruleName, { allowedOverrideBlocks = [], exactRuleValue = "error" } = {}) {
+  assertNoGlobalSourceOrTestIgnores();
+  await assertNoTrackedTsFilesIgnored(eslint);
+  for (const glob of EXPECTED_TYPED_FILE_GLOBS) {
+    assert.ok(TYPED_FILES.includes(glob), `TYPED_FILES must include ${glob}`);
+  }
+  const typeAwareBlock = assertUniqueFullCoverageBlock("openrig/type-aware", TYPED_FILES);
+  assert.deepEqual(typeAwareBlock.rules?.[ruleName], exactRuleValue, `openrig/type-aware must enable ${ruleName} as ${JSON.stringify(exactRuleValue)}`);
+  assertNoUnexpectedRuleBlocks(ruleName, ["openrig/type-aware", ...allowedOverrideBlocks]);
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  for (const rel of ALL_TYPED_SAMPLES) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
+  }
+}
+
 test("oi4t.23.456: no-empty-function is enabled at error across all TypeScript files, off on JS, and detects an empty function", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-empty-function";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  const tsSamples = [
-    "packages/daemon/src/server.ts",
-    "packages/daemon/test/example.test.ts",
-    "packages/cli/src/index.ts",
-    "packages/cli/test/example.test.ts",
-    "packages/ui/src/App.tsx",
-    "packages/ui/test/example.test.tsx",
-    "packages/ui/twin/example.ts",
-    "packages/tui/src/index.ts",
-    "packages/tui/test/example.test.ts",
-    "scripts/example.mts",
-  ];
-  for (const rel of tsSamples) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
-  }
+  await assertFullTsPatternRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
@@ -1500,24 +1594,7 @@ test("oi4t.23.456: no-empty-function is enabled at error across all TypeScript f
 test("oi4t.23.459: no-meaningless-void-operator is enabled at error across all typed files, off on JS, and detects a meaningless void", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-meaningless-void-operator";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  const typedSamples = [
-    "packages/daemon/src/server.ts",
-    "packages/daemon/test/example.test.ts",
-    "packages/cli/src/index.ts",
-    "packages/cli/test/example.test.ts",
-    "packages/ui/src/App.tsx",
-    "packages/ui/test/example.test.tsx",
-    "packages/ui/twin/example.ts",
-    "packages/tui/src/index.ts",
-    "packages/tui/test/example.test.ts",
-    "scripts/example.mts",
-  ];
-  for (const rel of typedSamples) {
-    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
-  }
+  await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/adapters/code-mode-executor.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
@@ -1530,24 +1607,7 @@ test("oi4t.23.459: no-meaningless-void-operator is enabled at error across all t
 test("oi4t.23.460: no-unnecessary-boolean-literal-compare is enabled at error across all typed files, off on JS, and detects a boolean literal compare", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-unnecessary-boolean-literal-compare";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  const typedSamples = [
-    "packages/daemon/src/server.ts",
-    "packages/daemon/test/example.test.ts",
-    "packages/cli/src/index.ts",
-    "packages/cli/test/example.test.ts",
-    "packages/ui/src/App.tsx",
-    "packages/ui/test/example.test.tsx",
-    "packages/ui/twin/example.ts",
-    "packages/tui/src/index.ts",
-    "packages/tui/test/example.test.ts",
-    "scripts/example.mts",
-  ];
-  for (const rel of typedSamples) {
-    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
-  }
+  await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
@@ -1560,34 +1620,22 @@ test("oi4t.23.460: no-unnecessary-boolean-literal-compare is enabled at error ac
 test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed on private/protected in test/**, off on JS, and pins no src file in openrig/dot-notation-test", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/dot-notation";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  const testBlock = config.find((b) => b.name === "openrig/dot-notation-test");
-  assert.ok(testBlock && Array.isArray(testBlock.files) && testBlock.files.length > 0, "openrig/dot-notation-test block must declare test file globs");
+  await assertFullTypedRulePinned(eslint, ruleName, { allowedOverrideBlocks: ["openrig/dot-notation-test"] });
+  const testBlock = assertUniqueFullCoverageBlock("openrig/dot-notation-test", EXPECTED_DOT_NOTATION_TEST_GLOBS);
+  assert.deepEqual(testBlock.rules?.[ruleName], ["error", {
+    allowPrivateClassPropertyAccess: true,
+    allowProtectedClassPropertyAccess: true,
+  }], "openrig/dot-notation-test must relax only private and protected property access");
   for (const pat of testBlock.files) {
     assert.ok(typeof pat === "string" && pat.includes("/test/") && !pat.includes("/src/"), `src glob must never land in openrig/dot-notation-test: ${String(pat)}`);
   }
-  const strictSamples = [
-    "packages/daemon/src/server.ts",
-    "packages/cli/src/index.ts",
-    "packages/ui/src/App.tsx",
-    "packages/ui/twin/example.ts",
-    "packages/tui/src/index.ts",
-    "scripts/example.mts",
-  ];
-  for (const rel of strictSamples) {
+  for (const rel of ALL_NON_TEST_TYPED_SAMPLES) {
     const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
     assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
     const opts = Array.isArray(resolved.rules[ruleName]) ? resolved.rules[ruleName][1] : undefined;
     assert.ok(!opts?.allowPrivateClassPropertyAccess && !opts?.allowProtectedClassPropertyAccess, `strict ${rel} must not get relaxed private/protected dot-notation options`);
   }
-  const testSamples = [
-    "packages/daemon/test/example.test.ts",
-    "packages/cli/test/example.test.ts",
-    "packages/ui/test/example.test.tsx",
-    "packages/tui/test/example.test.ts",
-  ];
-  for (const rel of testSamples) {
+  for (const rel of ALL_TEST_TYPED_SAMPLES) {
     const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
     assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
     const opts = Array.isArray(resolved.rules[ruleName]) ? resolved.rules[ruleName][1] : undefined;
@@ -1623,24 +1671,7 @@ test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed o
 test("oi4t.23.465: prefer-nullish-coalescing is enabled at error across all typed files, off on JS, and detects a logical-or fallback", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  const typedSamples = [
-    "packages/daemon/src/server.ts",
-    "packages/daemon/test/example.test.ts",
-    "packages/cli/src/index.ts",
-    "packages/cli/test/example.test.ts",
-    "packages/ui/src/App.tsx",
-    "packages/ui/test/example.test.tsx",
-    "packages/ui/twin/example.ts",
-    "packages/tui/src/index.ts",
-    "packages/tui/test/example.test.ts",
-    "scripts/example.mts",
-  ];
-  for (const rel of typedSamples) {
-    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
-  }
+  await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
