@@ -22,7 +22,7 @@ export function composeMessageLedger(db: Database.Database, outbox: OutboxCustod
           outbox.record(decision.entry, decision.target);
         }
         return decision.outcome;
-      })(),
+      }).immediate(),
   };
   return new MessageLedger(storage, outbox);
 }

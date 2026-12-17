@@ -126,7 +126,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((col) => col.name === name);
   }
 
-  atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
+  // workspaces-gukv1: BEGIN IMMEDIATE acquires the write lock up front so callers doing read-then-write
+  // (e.g., session-transport.ts getById -> retain) do not downgrade nested .immediate() calls to SAVEPOINT inside DEFERRED.
+  atomically<T>(work: () => T): T { return this.db.transaction(work).immediate(); }
   messageLedger(): MessageLedger { return composeMessageLedger(this.db, this); }
 
   claimDelivery(ids: readonly string[], mode: "direct" | "wake" = "direct"): DeliveryCustody | null {
@@ -155,7 +157,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           previous.push({ id, state, path: row.delivery_path ?? null, evidence: row.ack_evidence ?? null,
             detail: row.ack_detail ?? null, messageState: row.message_state ?? null });
         }
-      })();
+      }).immediate();
     } catch (error) {
       if (error === rejected) return null;
       throw error;
@@ -279,7 +281,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       const attempts = safeSqliteInteger(row.attempts, "outbox_entries.attempts");
       safeSqliteInteger(attempts + 1, "outbox_entries.attempts");
       this.db.prepare("UPDATE outbox_entries SET attempts = attempts + 1 WHERE outbox_id = ?").run(outboxId);
-    })();
+    }).immediate();
   }
 
   /** A row settled by today's paths is out of the pump's hands. */
@@ -329,7 +331,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         WHERE outbox_id=? AND delivery_state IN ('pending','sending')`)
         .run(JSON.stringify(binding), ...set.values, input.outboxId);
       return this.getByIdOrThrow(input.outboxId);
-    })();
+    }).immediate();
   }
 
   assertRetentionCapacity(nodeId: NodeId, body: string): void {
@@ -471,7 +473,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         claimed.push({ id: entry.outboxId, nonce, created: true });
       }
       return claimed;
-    })();
+    }).immediate();
   }
 
   releaseNativeClaims(claims: readonly { id: string; created: boolean }[]): void {
@@ -479,7 +481,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   completeNativeWrites(ids: readonly string[]): void {
-    this.db.transaction(() => { for (const id of ids) this.completeNativeWrite(id); })();
+    this.db.transaction(() => { for (const id of ids) this.completeNativeWrite(id); }).immediate();
   }
 
   // A native claim begins indeterminate before the socket write. A completed write may enter the native sweep;
@@ -1302,7 +1304,7 @@ export class MessageStore implements SeatMessages {
       for (const message of messages) if (!this.claimAttemptRow(message, nextAttemptAtMs)) throw new LostClaim();
     });
     try {
-      claimAll();
+      claimAll.immediate();
       // The pump calls this outside another transaction. An outer rollback after a savepoint remains conservative (workspaces-vsxw).
       for (const message of messages) this.clearFirstWrite(message.id);
       return issuePumpCustody(messages.map(message => message.id));
@@ -1412,7 +1414,7 @@ export class MessageStore implements SeatMessages {
       safeSqliteInteger(current.attempts, "outbox_entries.attempts");
       this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = ?, message_pause_reason = ?${tracking}
         WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
-    })();
+    }).immediate();
   }
 
   /** The gate cannot be read, or says to wait: no attempt was claimed, so there is none to give back. */
@@ -1429,7 +1431,7 @@ export class MessageStore implements SeatMessages {
       if (!current) return;
       safeSqliteInteger(current.attempts, "outbox_entries.attempts");
       this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
-    })();
+    }).immediate();
   }
 
   seatOf(id: MessageId): string | null {
@@ -1460,7 +1462,7 @@ export class MessageStore implements SeatMessages {
       if (due.state === "retained") this.db.prepare("UPDATE outbox_entries SET delivery_state = 'pending' WHERE outbox_id = ? AND delivery_state = 'retained' AND message_hold_released_at IS NOT NULL").run(id);
       const row = this.outbox.markIndeterminate(id, { path: "hc", evidence: "send_timeout", detail });
       return row.deliveryState === "indeterminate" && row.ackDetail === detail;
-    })();
+    }).immediate();
   }
 
   /** A complete write is attributable only to a row's first claim, observed before it is claimed. */
@@ -1537,7 +1539,7 @@ export class MessageStore implements SeatMessages {
         ack_detail = CASE WHEN ack_evidence IS NULL AND attempts = 1 AND delivery_path IS NULL THEN ? ELSE NULL END,
         delivery_path = CASE WHEN ack_evidence IS NULL AND attempts = 1 AND delivery_path IS NULL THEN ? ELSE NULL END, ack_evidence = ?
       WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAtText, gateVersion, record.nonce, record.recordedAtText, write?.fallback ?? null, write?.path ?? null, record.evidence ?? "gate_seen", record.id).changes === 1;
-    })();
+    }).immediate();
     if (received) this.firstWrites.delete(record.id);
     return received;
   }
@@ -1621,7 +1623,7 @@ export class MessageStore implements SeatMessages {
           message_parts_done = CASE WHEN message_parts IS NULL THEN message_parts_done ELSE 0 END WHERE outbox_id = ? AND ${OPEN}`);
       for (const id of plan.reissueIds) reissue.run(randomBytes(16).toString("hex"), id);
       return { carried, reissued: [...plan.reissueIds] };
-    })();
+    }).immediate();
   }
 
   /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
