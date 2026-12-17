@@ -88,8 +88,9 @@ describe("kernel per-seat role orientation", () => {
       expect(current.config.selectedResources[key]).toEqual(old.config.selectedResources[key]);
     }
     expect(current.config.startup.files.find(f => f.orientation === "role")).toMatchObject({ path: "guidance/role.md", deliveryHint: "send_text", required: true });
-    const withoutMarkers = current.config.startup.files.map(({ orientation, ...file }) => {
-      void orientation;
+    const withoutMarkers = current.config.startup.files.map((item) => {
+      const file = { ...item };
+      Reflect.deleteProperty(file, "orientation");
       return file;
     });
     expect(withoutMarkers).toEqual(old.config.startup.files);

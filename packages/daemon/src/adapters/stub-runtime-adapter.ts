@@ -109,8 +109,8 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     this.daemonHome = deps.daemonHome;
   }
 
-  listInstalled(_binding: NodeBinding): Promise<InstalledResource[]> {
-    void _binding;
+  listInstalled(binding: NodeBinding): Promise<InstalledResource[]>;
+  listInstalled(): Promise<InstalledResource[]> {
     // A fresh stub seat tracks nothing until projection runs; nothing durable to
     // enumerate at MVP (mirrors terminal/pi-with-no-skills). Honest empty.
     return Promise.resolve([]);

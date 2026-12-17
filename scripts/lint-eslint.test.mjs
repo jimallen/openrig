@@ -1867,7 +1867,7 @@ test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort fi
   const ruleName = "@typescript-eslint/no-meaningless-void-operator";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 30);
+  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 60);
   const slice_workspaces_oi4t_23_93_files = [
     "packages/cli/src/daemon-lifecycle.ts",
     "packages/cli/src/host-registry.ts",
@@ -1902,6 +1902,41 @@ test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort fi
   ];
   for (const relPath of slice_workspaces_oi4t_23_93_files) {
     assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.93 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_222_files = [
+    "packages/cli/test/import-running-name-render.test.ts",
+    "packages/cli/test/provider-usage-across-hosts.test.ts",
+    "packages/cli/test/send.test.ts",
+    "packages/daemon/src/adapters/hc-capture.ts",
+    "packages/daemon/src/adapters/sqlite-classifier-leases.ts",
+    "packages/daemon/src/adapters/sqlite-project-classifications.ts",
+    "packages/daemon/src/adapters/stub-runtime-adapter.ts",
+    "packages/daemon/src/adapters/tmux.ts",
+    "packages/daemon/src/domain/codex-thread-id.ts",
+    "packages/daemon/src/domain/event-bus.ts",
+    "packages/daemon/src/domain/gateway/operator-delivery-engine.ts",
+    "packages/daemon/src/domain/gateway/slack/config.ts",
+    "packages/daemon/src/domain/health/health-passive-ceremony.ts",
+    "packages/daemon/src/domain/queue-wake-ladder.ts",
+    "packages/daemon/src/domain/rigspec-codec.ts",
+    "packages/daemon/src/domain/workflow/workflow-projector.ts",
+    "packages/daemon/src/startup.ts",
+    "packages/daemon/test/a3-createapp-handle-siblings.test.ts",
+    "packages/daemon/test/claude-compaction-enforcer.test.ts",
+    "packages/daemon/test/codex-update-input.test.ts",
+    "packages/daemon/test/failed-launch-token-shadow.test.ts",
+    "packages/daemon/test/hc-delivery-outbox.test.ts",
+    "packages/daemon/test/kernel-role-orientation.test.ts",
+    "packages/daemon/test/parked-query.test.ts",
+    "packages/daemon/test/permission-policy-bootstrap-provenance.test.ts",
+    "packages/daemon/test/permission-policy-lifecycle.test.ts",
+    "packages/daemon/test/process-census.test.ts",
+    "packages/daemon/test/provider-usage-across-hosts.test.ts",
+    "packages/daemon/test/queue-whoami-recent-port.test.ts",
+    "packages/daemon/test/relaunch-checks.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_222_files) {
+    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.222 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
   }
   for (const rel of NO_MEANINGLESS_VOID_OPERATOR_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -447,32 +447,51 @@ export class WorkflowProjector {
   private readonly guidanceFiles: WorkflowGuidanceFiles;
   private readonly projectionCommitter: WorkflowProjectionCommitter;
   constructor(
-    rigDirectory: WorkflowRigDirectory,
-    sessionNames: SessionNameLookup,
-    inventory: SeatInventory,
-    eventBus: Pick<EventBus, "notifySubscribers">,
-    queueRepo: QueueRepository,
-    instanceStore: WorkflowInstanceStore,
-    trailLog: WorkflowStepTrailLog,
-    specCache: WorkflowSpecCache,
-    now: () => Date = () => new Date(),
-    workspaceRepository: WorkspaceRepository,
-    /** OPR.0.4.6.WF1 FR-3: optional — composeWorkflowProjector threads this into SqliteWorkflowProjectionCommitter. */
-    _watchdogJobsRepo?: WatchdogJobsRepository,
-    exceptionDial?: {
-      hostDefault: () => "orchestrator" | "human_only" | null;
-      humanFallbackSeat: WorkflowHumanDestination;
-    },
-    guidanceLibrary?: GuidanceInput["library"],
-    ambient: WorkflowAmbient = {},
-    guidanceFiles: WorkflowGuidanceFiles = {
-      readText: () => { throw new Error("WorkflowProjector: guidanceFiles port not wired"); },
-      realpath: (p) => p,
-    },
-    projectionCommitter: WorkflowProjectionCommitter = {
-      commitLinearProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
-      commitDependencyGraphProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
-    },
+    ...[
+      rigDirectory,
+      sessionNames,
+      inventory,
+      eventBus,
+      queueRepo,
+      instanceStore,
+      trailLog,
+      specCache,
+      now = () => new Date(),
+      workspaceRepository,
+      ,
+      exceptionDial,
+      guidanceLibrary,
+      ambient = {},
+      guidanceFiles = {
+        readText: () => { throw new Error("WorkflowProjector: guidanceFiles port not wired"); },
+        realpath: (p) => p,
+      },
+      projectionCommitter = {
+        commitLinearProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
+        commitDependencyGraphProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
+      },
+    ]: [
+      rigDirectory: WorkflowRigDirectory,
+      sessionNames: SessionNameLookup,
+      inventory: SeatInventory,
+      eventBus: Pick<EventBus, "notifySubscribers">,
+      queueRepo: QueueRepository,
+      instanceStore: WorkflowInstanceStore,
+      trailLog: WorkflowStepTrailLog,
+      specCache: WorkflowSpecCache,
+      now: (() => Date) | undefined,
+      workspaceRepository: WorkspaceRepository,
+      /** OPR.0.4.6.WF1 FR-3: optional — composeWorkflowProjector threads this into SqliteWorkflowProjectionCommitter. */
+      watchdogJobsRepo?: WatchdogJobsRepository,
+      exceptionDial?: {
+        hostDefault: () => "orchestrator" | "human_only" | null;
+        humanFallbackSeat: WorkflowHumanDestination;
+      },
+      guidanceLibrary?: GuidanceInput["library"],
+      ambient?: WorkflowAmbient,
+      guidanceFiles?: WorkflowGuidanceFiles,
+      projectionCommitter?: WorkflowProjectionCommitter,
+    ]
   ) {
     this.rigDirectory = rigDirectory;
     this.sessionNames = sessionNames;
@@ -489,7 +508,6 @@ export class WorkflowProjector {
     this.ambient = ambient;
     this.guidanceFiles = guidanceFiles;
     this.projectionCommitter = projectionCommitter;
-    void _watchdogJobsRepo;
     // workspaces-pocg.9.52 / pocg.9.65: the projector holds no connection and opens no EventBus envelope.
     // composeWorkflowProjector (adapters/sqlite-workflow-composition.ts) verifies connection identity and supplies SqliteWorkflowProjectionCommitter.
   }

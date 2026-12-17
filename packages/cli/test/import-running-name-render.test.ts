@@ -49,9 +49,7 @@ describe("rig import rendering — rig_name_running teaching refusal (S5b r2)", 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       void (async () => {
-        for await (const _chunk of req) {
-          void _chunk;
-        }
+        await new Promise<void>((resolve) => { req.on("end", resolve); req.resume(); });
         if ((req.url === "/api/rigs/import" || req.url === "/api/rigs/import/materialize") && req.method === "POST") {
           res.writeHead(409, { "Content-Type": "application/json" });
           res.end(JSON.stringify({

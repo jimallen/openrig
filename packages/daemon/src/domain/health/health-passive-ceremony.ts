@@ -244,9 +244,10 @@ export class PassiveCeremonySource implements HealthObservationSource {
   private projectContext(workspace: string, missionRoot?: string): PassiveCeremony["context"] {
     return [
       ...["SPEC.md", "project.yaml"].map(path => ({ ...readHealthArtifact(this.files, workspace, join(workspace, path), 65536), role: "project authority / selected SDLC" })),
-      ...healthSelectedContext(this.files, workspace, missionRoot).map(({ content: _content, ...ref }) => {
-        void _content;
-        return { ...ref, role: ref.role ?? "selected context" };
+      ...healthSelectedContext(this.files, workspace, missionRoot).map((item) => {
+        const ref = { ...item, role: item.role ?? "selected context" };
+        Reflect.deleteProperty(ref, "content");
+        return ref;
       }),
     ];
   }

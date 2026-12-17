@@ -64,8 +64,7 @@ export function makeOperatorDeliveryEngine(deps: {
   registry?: { loadHumanRegistry: () => LoadResult };
 }): OperatorDeliveryEngine {
   return {
-    dispatchEscalation(row: QueueItem, _reason: string) {
-      void _reason;
+    dispatchEscalation(row: QueueItem) {
       try {
         // The episode identity the receipt must carry (Slice 14's ledger accepts
         // only the current qitemId:transitionId key; a baton row with no owner

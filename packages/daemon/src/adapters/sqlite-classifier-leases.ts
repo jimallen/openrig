@@ -23,12 +23,9 @@ interface ClassifierLeaseRow {
 
 export class SqliteClassifierLeases implements ClassifierLeases {
   private readonly db: Database.Database;
-  constructor(
-    db: Database.Database,
-    _eventBus?: EventBus,
-  ) {
+  constructor(db: Database.Database, eventBus?: EventBus);
+  constructor(db: Database.Database) {
     this.db = db;
-    void _eventBus;
   }
 
   findActive(): ClassifierLease | null {

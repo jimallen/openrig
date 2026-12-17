@@ -34,13 +34,14 @@ function oracleState(overrides: Partial<ArbitratedSeatState>): ArbitratedSeatSta
 }
 
 function deps(
-  state: ArbitratedSeatState | null,
-  rows: ObligationRow[],
-  limit = PARKED_OBLIGATION_LIMIT,
-  wakes: Record<string, unknown> = {},
+  ...[state, rows, , wakes = {}]: [
+    state: ArbitratedSeatState | null,
+    rows: ObligationRow[],
+    limit?: number,
+    wakes?: Record<string, unknown>,
+  ]
 ): ParkedQueryDeps & { scopes: string[]; getParkWake: (qitemId: string) => unknown } {
   const scopes: string[] = [];
-  void limit;
   return {
     scopes,
     getSeatState: () => state,

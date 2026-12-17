@@ -34,7 +34,7 @@ function sqlite(): Harness {
       if (fault === "closed") db.close();
       if (fault === "missing-table") db.exec("DROP TABLE queue_items");
       if (fault === "missing-column") { db.exec("DROP TABLE queue_items; CREATE TABLE queue_items (qitem_id TEXT)"); }
-      if (fault === "function-error") db.function("stored_instant_ms", (value: unknown) => { void value; throw new Error("time read failed"); });
+      if (fault === "function-error") db.function("stored_instant_ms", (value: unknown) => { throw new Error(`time read failed (${String(value)})`); });
       if (fault === "missing-function") {
         const saved = db.prepare("SELECT * FROM queue_items").all() as { qitem_id: string; destination_session: string; state: string; ts_updated: string | null }[];
         db.close(); db = new Database(":memory:");

@@ -457,10 +457,8 @@ function readSuspension(
 ): { reason: string; until: string } | null {
   if (override) {
     for (const entry of override.split(",")) {
-      const idx = entry.lastIndexOf(":");
       const session = entry.slice(0, entry.indexOf(":"));
       const untilIso = entry.slice(entry.indexOf(":") + 1);
-      void idx;
       if (session === destination) {
         const until = Date.parse(untilIso);
         if (!Number.isNaN(until) && now.getTime() < until) {

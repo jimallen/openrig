@@ -668,8 +668,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     return probe.state === "present";
   }
 
-  async createSession(name: string, cwd?: string, env?: Record<string, string>, _hints?: SeatLaunchHints): Promise<TmuxResult> {
-    void _hints;
+  createSession(name: string, cwd?: string, env?: Record<string, string>, hints?: SeatLaunchHints): Promise<TmuxResult>;
+  async createSession(name: string, cwd?: string, env?: Record<string, string>): Promise<TmuxResult> {
     if (this.deliveryGuard && (!env?.["OPENRIG_NODE_ID"] || !this.deliveryGuard.ownsLifecycle(mintNodeId(env["OPENRIG_NODE_ID"])))) {
       return { ok: false, code: "guard_lease_required", message: "Managed launch requires a lifecycle lease before terminal creation." };
     }
