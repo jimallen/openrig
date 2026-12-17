@@ -192,7 +192,7 @@ function parseRecordLines(suffix: string): GenerationRecordLine[] {
     const trimmed = line.trim();
     if (trimmed.length === 0) continue;
     try {
-      const parsed = JSON.parse(trimmed) as GenerationRecordLine;
+      const parsed: unknown = JSON.parse(trimmed);
       if (parsed !== null && typeof parsed === "object") out.push(parsed);
     } catch {
       // Partial/corrupt line — not a message; skipped, never graded.
@@ -219,7 +219,7 @@ function isExternalUserInput(rec: GenerationRecordLine): boolean {
   if (rec.isMeta === true) return false;                                 // runtime-injected content (e.g. a loaded skill body)
   if (typeof rec.sourceToolUseID === "string" && rec.sourceToolUseID.length > 0) return false; // caused by the assistant's own tool use
   const blocks = contentBlocks(rec);
-  if (typeof rec.message?.content === "string") return true;             // the native prompt shape (string content)
+  if (typeof rec.message.content === "string") return true;             // the native prompt shape (string content)
   if (blocks.some((b) => b.type === "tool_result")) return false;        // the tool cycle's result record
   return blocks.some((b) => b.type === "text");
 }

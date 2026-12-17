@@ -436,7 +436,7 @@ describe("agent image source_cwd — operator-override safety", () => {
   it("rigspec-instantiator does NOT mutate member.cwd from agent_image manifest", async () => {
     const fs = await import("node:fs/promises");
     const src = await fs.readFile(
-      join(import.meta.dirname ?? __dirname, "../src/domain/rigspec-instantiator.ts"),
+      join(import.meta.dirname, "../src/domain/rigspec-instantiator.ts"),
       "utf-8",
     );
     // Negative assertion: no code path reads sourceCwd from the
@@ -448,7 +448,7 @@ describe("agent image source_cwd — operator-override safety", () => {
   it("snippet generator emits cwd ONLY from manifest source_cwd (no inferred fallback)", async () => {
     const fs = await import("node:fs/promises");
     const src = await fs.readFile(
-      join(import.meta.dirname ?? __dirname, "../src/routes/agent-images.ts"),
+      join(import.meta.dirname, "../src/routes/agent-images.ts"),
       "utf-8",
     );
     // Positive assertion: snippet generator gates the cwd line on

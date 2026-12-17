@@ -59,7 +59,7 @@ describe("assembleFourBlock — proof-4 mixed-provider shape", () => {
     for (const row of shared) {
       const anomaly = row.anomalies.find((a) => a.kind === "same_account_on_n_seats");
       expect(anomaly).toBeDefined();
-      if (anomaly && anomaly.kind === "same_account_on_n_seats") {
+      if (anomaly) {
         expect(anomaly.count).toBe(2);
         expect(anomaly.seats).toEqual(["seat-1", "seat-2"]); // deterministic sorted
         expect(anomaly.asOf).toBe(ASOF);
@@ -84,7 +84,7 @@ describe("assembleFourBlock — proof-4 mixed-provider shape", () => {
     expect(must(unbound).boundAt).toBeNull();
     const anomaly = must(unbound).anomalies.find((a) => a.kind === "seat_with_no_account");
     expect(anomaly).toBeDefined();
-    if (anomaly && anomaly.kind === "seat_with_no_account") {
+    if (anomaly) {
       expect(anomaly.seat).toBe("seat-9");
       expect(anomaly.asOf).toBe(ASOF);
     }

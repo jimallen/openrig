@@ -24,7 +24,8 @@ const TERM_PROOF = "process.on('SIGTERM',()=>{});process.on('SIGHUP',()=>{});set
 interface Id { pid: number; token: string }
 const idOf = (pid: number | undefined): Id => ({ pid: pid ?? -1, token: pid === undefined ? "" : startToken(pid, source) });
 const same = (id: Id): boolean => id.token !== "" && startToken(id.pid, source) === id.token;
-const argsOf = (pid: number): string => spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" }).stdout?.trim() ?? "";
+const spawnText = (value: string | null | undefined): string => value ?? "";
+const argsOf = (pid: number): string => spawnText(spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" }).stdout).trim();
 /** Whether a process's arguments name `dir` (a unique mkdtemp path) as a whole argument or a path under it. */
 const namesDir = (args: string, dir: string): boolean => ` ${args} `.includes(` ${dir} `) || ` ${args}`.includes(` ${dir}/`);
 const namingDir = (dir: string): number[] => spawnSync("ps", ["-A", "-o", "pid=,args="], { encoding: "utf8", maxBuffer: 256 << 20 }).stdout

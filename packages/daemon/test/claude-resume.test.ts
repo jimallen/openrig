@@ -356,10 +356,10 @@ describe("ClaudeResumeAdapter", () => {
       // THE GUARD: no numeric selection keystroke was sent.
       // sendText has only the initial `claude --resume ...` command.
       // sendKeys has only the initial Enter. Nothing else — no "1", no "2".
-      const allSendTextArgs = sendText.mock.calls.map((c) => c[1] ?? "");
+      const allSendTextArgs = sendText.mock.calls.map((c) => c[1]);
       const allSendKeysArgs = sendKeys.mock.calls.flatMap((c) => {
         const arg = c[1];
-        return Array.isArray(arg) ? arg : [String(arg ?? "")];
+        return Array.isArray(arg) ? arg : [String(arg)];
       });
       for (const s of [...allSendTextArgs, ...allSendKeysArgs]) {
         expect(s).not.toMatch(/^[0-9]+$/);

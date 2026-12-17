@@ -31,29 +31,32 @@ async function until<T>(read: () => T, ok: (v: T) => boolean, what: string, ms =
 }
 
 describe.skipIf(!findHc())("a Codex seat's self-report read from a real HcCoreWatch view (private core)", () => {
-  let scratch: HcScratch;
-  let watch: HcCoreWatch;
+  let scratch: HcScratch | undefined;
+  let watch: HcCoreWatch | undefined;
   let read: (sessionName: string, seatNodeId: NodeId, nowMs: number) => ActivityEvidence | null;
   let boundAddress: string | null = null; // the seat's binding names the terminal hc made for it
 
   beforeAll(async () => {
-    scratch = startHcScratch();
-    watch = new HcCoreWatch({ socketPath: scratch.socketPath });
-    await watch.start();
-    read = createCodexHcSelfReportReader(() => watch.view(), () => ({ attachmentType: "hc", terminalAddress: boundAddress }), () => watch.heardAt());
+    const s = startHcScratch();
+    scratch = s;
+    const w = new HcCoreWatch({ socketPath: s.socketPath });
+    watch = w;
+    await w.start();
+    read = createCodexHcSelfReportReader(() => w.view(), () => ({ attachmentType: "hc", terminalAddress: boundAddress }), () => w.heardAt());
   }, 60_000);
   afterAll(() => { watch?.stop(); scratch?.cleanup(); });
 
   // workspaces-ljrm: the clock that bounds every answer is the watch's own: when it last heard the core on this connection.
   it("the watch's heard clock: set while it streams from the core, recent, and never ahead of now", () => {
-    const heard = watch.heardAt();
+    const heard = must(watch).heardAt();
     if (heard === null) throw new Error("a streaming watch has heard the core: heardAt() is null");
     expect(Date.now() - heard).toBeGreaterThanOrEqual(0);
     expect(Date.now() - heard, "heard within the heartbeat timeout").toBeLessThan(HC_HEARTBEAT_TIMEOUT_MS);
   });
 
   it("follows the program's own status through the watch: working, blocked (needs input), done, then finished on exit", async () => {
-    const dir = fs.mkdtempSync(path.join(scratch.root, "oqvx-"));
+    const activeScratch = must(scratch);
+    const dir = fs.mkdtempSync(path.join(activeScratch.root, "oqvx-"));
     const control = path.join(dir, "control");
     // Writes the OSC 7501 state named in `control` in the runner's wire format (runner-hc-status.ts hcStatusRecord: state and app,
     // one word per line, the last one wins); exits on "exit".
@@ -70,7 +73,7 @@ setInterval(() => {
 }, 50);\n`);
     const setState = (s: string) => { fs.appendFileSync(control, `${s}\n`); };
     setState("idle");
-    const started = await scratch.client().call<{ address: string }>("terminal.run", {
+    const started = await activeScratch.client().call<{ address: string }>("terminal.run", {
       argv: [process.execPath, path.join(dir, "fake-codex.cjs")], name: hcTerminalName(SEAT), cwd: dir,
       env: { PATH: path.dirname(process.execPath) }, labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true,
     });

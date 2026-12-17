@@ -128,8 +128,8 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
   for (;;) {
     const meta = readMeta(metaFile);
     const root = meta.find((m) => m.type === "root");
-    if (root && root.type === "root") { row.root = root.root; row.coreEnv = root.env; row.worker = root.worker; row.runtimeDir = root.runtimeDir; }
-    if (root && root.type === "root" && meta.some((m) => m.type === "ready")) {
+    if (root) { row.root = root.root; row.coreEnv = root.env; row.worker = root.worker; row.runtimeDir = root.runtimeDir; }
+    if (root && meta.some((m) => m.type === "ready")) {
       row.recorded = runProcesses(must(runner.pid), root.runtimeDir);
       return row;
     }

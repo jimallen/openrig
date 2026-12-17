@@ -6,6 +6,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Each row drives a real hc terminal and polls it for output that arrives on its own; the polls resolve the
@@ -15,8 +16,9 @@ const POLL_CEILING_MS = 60_000;
 const TEST_CEILING_MS = 150_000;
 // Controlled provider-shaped output, not an authenticated Codex invocation.
 // The actual terminal process receives the real production resume command.
-let scratch: HcScratch;
+let scratch: HcScratch | undefined;
 async function finalObservation(output: string) {
+  const activeScratch = must(scratch);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "codex-final-"));
   const gate = path.join(home, "final-output.txt");
   const bin = path.join(home, "bin");
@@ -28,10 +30,10 @@ async function finalObservation(output: string) {
     `const tick = setInterval(() => { if (fs.existsSync(${JSON.stringify(gate)})) {\n` +
     `process.stdout.write(fs.readFileSync(${JSON.stringify(gate)}, "utf8") + "\\n"); clearInterval(tick);\n` +
     `setInterval(() => {}, 1000); } }, 5);\n`, { mode: 0o755 });
-  const adapter = new HcAdapter(scratch.client());
+  const adapter = new HcAdapter(activeScratch.client());
   try {
     // The pane's interactive bash saves history into HOME as it exits, racing the teardown's rmSync (ENOTEMPTY); keep that file out of home.
-    await scratch.client().call("terminal.run", {
+    await activeScratch.client().call("terminal.run", {
       argv: ["/bin/bash", "--noprofile", "--norc", "-i"], env: { HOME: home, HISTFILE: "/dev/null" }, name: hcTerminalName("fixture"),
       labels: { [SEAT_LABEL]: "fixture" }, cwd: home, no_parent: true, no_notify: true, outlive_parent: true,
     });
@@ -63,7 +65,7 @@ async function finalObservation(output: string) {
     const result = await resume.resume(mintSessionName("fixture"), "codex_id", "fixture-id", home);
     // A resume the poll accepts takes one more read after the settle window (OF-167). An attention outcome takes one more
     // too: its evidence is read again with soft wraps joined (workspaces-o9o.3). A fresh-retry outcome takes neither.
-    expect(capture).toHaveBeenCalledTimes(result.ok || (!result.ok && result.code === "attention_required") ? 28 : 27);
+    expect(capture).toHaveBeenCalledTimes(result.ok || result.code === "attention_required" ? 28 : 27);
     if (!result.ok && result.code === "attention_required") expect(capture).toHaveBeenLastCalledWith("fixture", 40, { joinWrappedLines: true });
     return result;
   } finally {

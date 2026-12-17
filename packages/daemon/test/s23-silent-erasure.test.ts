@@ -63,7 +63,7 @@ function roundTripMember(member: Partial<RigSpecPodMember> & { id: string }): { 
   const yaml = RigSpecCodec.serialize(rigWith(member));
   const parsed = RigSpecCodec.parse(yaml);
   const validation = RigSpecSchema.validate(parsed);
-  expect(validation.errors, `round-trip must stay schema-valid: ${validation.errors?.join("; ")}`).toEqual([]);
+  expect(validation.errors, `round-trip must stay schema-valid: ${validation.errors.join("; ")}`).toEqual([]);
   const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
   return { yaml, member: must(must(normalized.pods[0]).members[0]) };
 }
@@ -134,7 +134,7 @@ describe("OPR.0.5.6.23 member (c) — the codec emits the optional top-level ser
     const yaml = RigSpecCodec.serialize(spec);
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
     const validation = RigSpecSchema.validate(parsed);
-    expect(validation.errors, `round-trip must stay schema-valid: ${validation.errors?.join("; ")}`).toEqual([]);
+    expect(validation.errors, `round-trip must stay schema-valid: ${validation.errors.join("; ")}`).toEqual([]);
     // base RED: serialize reads no spec.services — the YAML has no services key
     const rawServices = parsed["services"] as Record<string, unknown> | undefined;
     expect(rawServices, "the serialized YAML must carry the services block").toBeDefined();

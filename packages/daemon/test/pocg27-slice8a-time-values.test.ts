@@ -58,7 +58,7 @@ function readAstMemberType(relPath: string, ownerName: string, memberName: strin
   const visit = (node: ts.Node): void => {
     if (ts.isInterfaceDeclaration(node) && node.name.text === ownerName) {
       for (const member of node.members) {
-        if ((ts.isPropertySignature(member) || ts.isMethodSignature(member)) && member.name && ts.isIdentifier(member.name) && member.name.text === memberName) {
+        if ((ts.isPropertySignature(member) || ts.isMethodSignature(member)) && ts.isIdentifier(member.name) && member.name.text === memberName) {
           found = member.type ? member.type.getText(sf) : null;
         }
       }
@@ -68,7 +68,7 @@ function readAstMemberType(relPath: string, ownerName: string, memberName: strin
           for (const part of t.types) checkTypeNode(part);
         } else if (ts.isTypeLiteralNode(t)) {
           for (const member of t.members) {
-            if (ts.isPropertySignature(member) && member.name && ts.isIdentifier(member.name) && member.name.text === memberName) {
+            if (ts.isPropertySignature(member) && ts.isIdentifier(member.name) && member.name.text === memberName) {
               found = member.type ? member.type.getText(sf) : null;
             }
           }

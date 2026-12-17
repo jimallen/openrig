@@ -47,7 +47,10 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
   beforeEach(() => {
     db = createFullTestDb();
     printed = [];
-    const keep = (...args: unknown[]) => { printed.push(args.map((a) => typeof a === "string" ? a : JSON.stringify(a) ?? String(a)).join(" ")); };
+    const maybeString = (v: string | undefined): string | undefined => v;
+    const keep = (...args: unknown[]) => {
+      printed.push(args.map((a) => (typeof a === "string" ? a : (maybeString(JSON.stringify(a)) ?? String(a)))).join(" "));
+    };
     for (const level of ["log", "error", "warn", "info", "debug"] as const) vi.spyOn(console, level).mockImplementation(keep);
     for (const stream of [process.stdout, process.stderr]) {
       vi.spyOn(stream, "write").mockImplementation((chunk: string | Uint8Array) => { printed.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("latin1")); return true; });
@@ -185,7 +188,7 @@ function headerCollectionReads(source: string): number {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && node.arguments.length === 0 && isHeaderMethodExpr(node.expression)) count++;
     if (ts.isPropertyAccessExpression(node) && names.has(node.name.text)) count++;
-    if (ts.isElementAccessExpression(node) && node.argumentExpression) {
+    if (ts.isElementAccessExpression(node)) {
       const key = staticName(node.argumentExpression);
       if ((key !== undefined && names.has(key)) ||
         (key === undefined && isRequestName(node.expression))) count++;

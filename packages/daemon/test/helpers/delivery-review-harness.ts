@@ -129,6 +129,7 @@ export function createDeliveryReviewHarness(tag: string) {
       hop: () => lines("hop.log"),
       flag: (f: string, text = "") => { writeFileSync(join(dir, f), text); },
       read: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>),
+      tryRead: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown> | undefined),
       accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => { withDb((c) => { new MessageStore(c).accept({ messageClass: "content", id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }); },
     };
   }
@@ -141,7 +142,7 @@ export function createDeliveryReviewHarness(tag: string) {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: HOME, MPD_DB: s.db, MPD_DIR: s.dir, MPD_CRASH: crash,
       CODEX_HOME: join(core.root, "h", "codex"), DELIVERY_PORT: String(s.qport), OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, ...env,
     } });
-    child.stderr?.on("data", (b: Buffer) => { err.push(b.toString()); if (err.length > 40) err.shift(); writeFileSync(join(s.dir, "stderr.log"), err.join("")); });
+    child.stderr.on("data", (b: Buffer) => { err.push(b.toString()); if (err.length > 40) err.shift(); writeFileSync(join(s.dir, "stderr.log"), err.join("")); });
     child.on("exit", (code) => { if (code) writeFileSync(join(s.dir, "child-failed"), err.join("")); });
     children.push(child);
     return child;
@@ -166,7 +167,7 @@ export function createDeliveryReviewHarness(tag: string) {
     await until(() => { failed(s); return http(s, "/api/health").text; }, (t) => words.every((w) => t.includes(w)), `health names ${words.join(" + ")}`, 20_000);
   };
 
-  const state = (s: F, id: string, want: string, ms = 20_000) => until(() => { failed(s); return s.read(id); }, (r) => r?.["message_state"] === want, `${id} ${want}`, ms);
+  const state = (s: F, id: string, want: string, ms = 20_000) => until(() => { failed(s); return s.tryRead(id); }, (r) => r?.["message_state"] === want, `${id} ${want}`, ms);
   const agent = (s: F, id: string) => s.log().filter((l) => l.startsWith(`agent ${id} `));
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const screen = async (s: F) => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text;

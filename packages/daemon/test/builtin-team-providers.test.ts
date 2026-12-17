@@ -78,7 +78,7 @@ describe("built-in team names and resource resolution", () => {
         expect(resolved.config.cwd).toBe(cwd);
         expect(resolved.config.restorePolicy).toBe("resume_if_possible");
         expect(resolved.config.startup.files.length).toBeGreaterThan(0);
-        for (const file of agent.resolved.spec.startup?.files ?? []) {
+        for (const file of agent.resolved.spec.startup.files) {
           expect(existsSync(resolve(agent.resolved.sourcePath, file.path))).toBe(true);
         }
         for (const skill of resolved.config.selectedResources.skills) {

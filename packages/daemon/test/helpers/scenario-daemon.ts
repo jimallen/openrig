@@ -100,9 +100,10 @@ export function runRig(
       [rigBin, ...args],
       { env: cleanEnv, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, ...(cwd === undefined ? {} : { cwd }) },
       (err, stdout, stderr) => {
+        const execText = (value: string | null | undefined): string => value ?? "";
         const errCode = err ? (err as NodeJS.ErrnoException & { code?: number | string }).code : undefined;
         const code = typeof errCode === "number" ? errCode : err ? 1 : 0;
-        resolve({ stdout: stdout ?? "", stderr: stderr ?? "", code, ...(err && (err as NodeJS.ErrnoException & { killed?: boolean }).killed ? { timedOut: true as const } : {}) });
+        resolve({ stdout: execText(stdout), stderr: execText(stderr), code, ...(err && (err as NodeJS.ErrnoException & { killed?: boolean }).killed ? { timedOut: true as const } : {}) });
       },
     );
   });
