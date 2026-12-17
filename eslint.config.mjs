@@ -4234,55 +4234,6 @@ export const NO_UNNECESSARY_CONDITION_FILES = [
   "packages/daemon/test/zylv-native-fallback-node.test.ts",
 ];
 
-/** Monotone positive scope for @typescript-eslint/no-unnecessary-boolean-literal-compare (workspaces-oi4t.23.94+). */
-export const NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES = [
-  // workspaces-oi4t.23.94
-  "packages/cli/src/commands/ps.ts",
-  "packages/cli/src/commands/seat.ts",
-  "packages/cli/src/commands/slack.ts",
-  "packages/cli/src/commands/tui.ts",
-  "packages/cli/src/front-door.ts",
-  "packages/cli/src/lib/queued-listing.ts",
-  "packages/cli/src/worktree-seat-inventory.ts",
-  "packages/daemon/src/adapters/pi-runner-protocol.ts",
-  "packages/daemon/src/adapters/pi-runtime-adapter.ts",
-  "packages/daemon/src/adapters/seat-hops.ts",
-  "packages/daemon/src/adapters/tmux-option-defaults.ts",
-  "packages/daemon/src/domain/policies/parked-owner-consumer.ts",
-  "packages/daemon/src/domain/provider/agy/agy-seat-home.ts",
-  "packages/daemon/src/domain/provider/provider-seat-accounts.ts",
-  "packages/daemon/src/domain/provider/provider-service-impl.ts",
-  "packages/daemon/src/domain/rigspec-schema.ts",
-  "packages/daemon/src/domain/seat-lifecycle-service.ts",
-  "packages/daemon/src/domain/seat-messaging/seen-retention.ts",
-  "packages/daemon/test/claude-code-mode-launch.test.ts",
-  "packages/daemon/test/codex-network-default-reader.test.ts",
-  "packages/daemon/test/gateway-protocol.test.ts",
-  "packages/daemon/test/gateway-spawn-e2e.test.ts",
-  "packages/daemon/test/h07j-escaping-library-atom-refusal.test.ts",
-  "packages/daemon/test/hc-input.test.ts",
-  "packages/daemon/test/hc-viewer.test.ts",
-  "packages/daemon/test/helpers/eval-paired-runner.ts",
-  "packages/daemon/test/restore-check-routes.test.ts",
-  "packages/daemon/test/rig-archive.test.ts",
-  "packages/daemon/test/spec-library-service.test.ts",
-  "packages/daemon/test/terminal-service.test.ts",
-  // workspaces-oi4t.23.224
-  "packages/daemon/test/helpers/eval-paired-cli.ts",
-  "packages/daemon/test/helpers/eval-paired-report.ts",
-  "packages/daemon/test/provider-service-impl.test.ts",
-  "packages/daemon/test/q0ygw-8-code-mode-phase2-part-a.test.ts",
-  "packages/daemon/test/reread-skill-reconcile.test.ts",
-  "packages/daemon/test/restore-check-service.test.ts",
-  "packages/daemon/test/rigspec-routes.test.ts",
-  "packages/daemon/test/seat-handover-planner.test.ts",
-  "packages/daemon/test/seat-skill-drift.test.ts",
-  "packages/daemon/test/session-source-rebuild.test.ts",
-  "packages/daemon/test/settings-browser.test.ts",
-  "packages/daemon/test/shrink-exited-session.test.ts",
-  "packages/tui/test/held-seat.test.ts",
-  "packages/tui/test/slack-print-link.test.ts",
-];
 /** Monotone positive scope for @typescript-eslint/prefer-nullish-coalescing (workspaces-oi4t.23.99+). */
 export const PREFER_NULLISH_COALESCING_FILES = [
   // workspaces-oi4t.23.99
@@ -4537,6 +4488,7 @@ export default defineConfig(
       "@typescript-eslint/related-getter-setter-pairs": "error",
       "@typescript-eslint/dot-notation": "error",
       "@typescript-eslint/no-meaningless-void-operator": "error",
+      "@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
       "@typescript-eslint/restrict-template-expressions": ["error", {
         allow: [],
         allowAny: false,
@@ -4572,13 +4524,6 @@ export default defineConfig(
     files: NO_UNNECESSARY_CONDITION_FILES,
     rules: {
       "@typescript-eslint/no-unnecessary-condition": "error",
-    },
-  },
-  {
-    name: "openrig/no-unnecessary-boolean-literal-compare",
-    files: NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES,
-    rules: {
-      "@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
     },
   },
   {

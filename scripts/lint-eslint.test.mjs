@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -1527,81 +1527,36 @@ test("oi4t.23.459: no-meaningless-void-operator is enabled at error across all t
   assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on void of void expression`);
 });
 
-test("oi4t.23.94+: no-unnecessary-boolean-literal-compare is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+test("oi4t.23.460: no-unnecessary-boolean-literal-compare is enabled at error across all typed files, off on JS, and detects a boolean literal compare", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-unnecessary-boolean-literal-compare";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.length >= 44);
-  const slice_workspaces_oi4t_23_94_files = [
-    "packages/cli/src/commands/ps.ts",
-    "packages/cli/src/commands/seat.ts",
-    "packages/cli/src/commands/slack.ts",
-    "packages/cli/src/commands/tui.ts",
-    "packages/cli/src/front-door.ts",
-    "packages/cli/src/lib/queued-listing.ts",
-    "packages/cli/src/worktree-seat-inventory.ts",
-    "packages/daemon/src/adapters/pi-runner-protocol.ts",
-    "packages/daemon/src/adapters/pi-runtime-adapter.ts",
-    "packages/daemon/src/adapters/seat-hops.ts",
-    "packages/daemon/src/adapters/tmux-option-defaults.ts",
-    "packages/daemon/src/domain/policies/parked-owner-consumer.ts",
-    "packages/daemon/src/domain/provider/agy/agy-seat-home.ts",
-    "packages/daemon/src/domain/provider/provider-seat-accounts.ts",
-    "packages/daemon/src/domain/provider/provider-service-impl.ts",
-    "packages/daemon/src/domain/rigspec-schema.ts",
-    "packages/daemon/src/domain/seat-lifecycle-service.ts",
-    "packages/daemon/src/domain/seat-messaging/seen-retention.ts",
-    "packages/daemon/test/claude-code-mode-launch.test.ts",
-    "packages/daemon/test/codex-network-default-reader.test.ts",
-    "packages/daemon/test/gateway-protocol.test.ts",
-    "packages/daemon/test/gateway-spawn-e2e.test.ts",
-    "packages/daemon/test/h07j-escaping-library-atom-refusal.test.ts",
-    "packages/daemon/test/hc-input.test.ts",
-    "packages/daemon/test/hc-viewer.test.ts",
-    "packages/daemon/test/helpers/eval-paired-runner.ts",
-    "packages/daemon/test/restore-check-routes.test.ts",
-    "packages/daemon/test/rig-archive.test.ts",
-    "packages/daemon/test/spec-library-service.test.ts",
-    "packages/daemon/test/terminal-service.test.ts",
+  const typedSamples = [
+    "packages/daemon/src/server.ts",
+    "packages/daemon/test/example.test.ts",
+    "packages/cli/src/index.ts",
+    "packages/cli/test/example.test.ts",
+    "packages/ui/src/App.tsx",
+    "packages/ui/test/example.test.tsx",
+    "packages/ui/twin/example.ts",
+    "packages/tui/src/index.ts",
+    "packages/tui/test/example.test.ts",
+    "scripts/example.mts",
   ];
-  for (const relPath of slice_workspaces_oi4t_23_94_files) {
-    assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.includes(relPath), `workspaces-oi4t.23.94 file missing from NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES: ${relPath}`);
+  for (const rel of typedSamples) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
   }
-  const slice_workspaces_oi4t_23_224_files = [
-    "packages/daemon/test/helpers/eval-paired-cli.ts",
-    "packages/daemon/test/helpers/eval-paired-report.ts",
-    "packages/daemon/test/provider-service-impl.test.ts",
-    "packages/daemon/test/q0ygw-8-code-mode-phase2-part-a.test.ts",
-    "packages/daemon/test/reread-skill-reconcile.test.ts",
-    "packages/daemon/test/restore-check-service.test.ts",
-    "packages/daemon/test/rigspec-routes.test.ts",
-    "packages/daemon/test/seat-handover-planner.test.ts",
-    "packages/daemon/test/seat-skill-drift.test.ts",
-    "packages/daemon/test/session-source-rebuild.test.ts",
-    "packages/daemon/test/settings-browser.test.ts",
-    "packages/daemon/test/shrink-exited-session.test.ts",
-    "packages/tui/test/held-seat.test.ts",
-    "packages/tui/test/slack-print-link.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_224_files) {
-    assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.includes(relPath), `workspaces-oi4t.23.224 file missing from NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES: ${relPath}`);
-  }
-  for (const rel of NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
-  }
-  const probeFile = join(ROOT, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES[0]);
+  const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
     `${original}\nexport function oi4tBoolProbe(flag: boolean): boolean { return flag === true; }\n`,
     { filePath: probeFile },
   );
-  assert.ok(
-    result.messages.some((m) => m.ruleId === ruleName),
-    `${ruleName} control must fire on strict boolean compared to true literal`,
-  );
+  assert.ok(result.messages.some((m) => m.ruleId === ruleName), `${ruleName} control must fire on strict boolean compared to true literal`);
 });
+
 test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed on private/protected in test/**, off on JS, and pins no src file in openrig/dot-notation-test", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/dot-notation";
