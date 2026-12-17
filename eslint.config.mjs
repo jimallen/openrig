@@ -2978,6 +2978,27 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/test/workflow-projector.test.ts",
   "packages/daemon/test/workflow-specs-diagnostic-migration.test.ts",
   "packages/daemon/test/xlcs-periodic-retry.test.ts",
+  // workspaces-oi4t.23.116
+  "packages/daemon/test/provider-host-usage-rollup.test.ts",
+  "packages/daemon/test/public-world-pack.test.ts",
+  "packages/daemon/test/requirements-probe.test.ts",
+  "packages/daemon/test/restore-check-compact.test.ts",
+  "packages/daemon/test/restore-startup-source-kinds.test.ts",
+  "packages/daemon/test/resume-identity-launch.test.ts",
+  "packages/daemon/test/retired-target-outcome-pins.test.ts",
+  "packages/daemon/test/review-brief-spine.test.ts",
+  "packages/daemon/test/review-freeze-domain.test.ts",
+  "packages/daemon/test/rig-down-then-up-duplicates.test.ts",
+  "packages/daemon/test/rig-lifecycle-route.test.ts",
+  "packages/daemon/test/rig-spec-source-cli.integration.test.ts",
+  "packages/daemon/test/role-resolver.test.ts",
+  "packages/daemon/test/runtime-value-object-census.test.ts",
+  "packages/daemon/test/saved-startup-contexts.test.ts",
+  "packages/daemon/test/scenario-stage.test.ts",
+  "packages/daemon/test/seat-admission-route.test.ts",
+  "packages/daemon/test/seat-apply-spec.test.ts",
+  "packages/daemon/test/seat-delivery-order-contract.test.ts",
+  "packages/daemon/test/seat-identity-reconciler.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23). */

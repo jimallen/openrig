@@ -23,6 +23,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 interface TmuxState {
   /** session names tmux reports as live via listSessions(). */
@@ -42,13 +43,13 @@ function makeTmux(state: TmuxState): Pick<TmuxAdapter, "listSessions" | "getPane
       return Promise.resolve((state.sessions ?? []).map((name) => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })));
     }),
     getPanePid: vi.fn((paneId: string) =>
-      Promise.resolve(Object.prototype.hasOwnProperty.call(state.panePid ?? {}, paneId)
-        ? state.panePid![paneId]!
+      Promise.resolve(state.panePid && Object.prototype.hasOwnProperty.call(state.panePid, paneId)
+        ? (state.panePid[paneId] ?? null)
         : null),
     ),
     getPaneCommand: vi.fn((paneId: string) =>
-      Promise.resolve(Object.prototype.hasOwnProperty.call(state.paneCommand ?? {}, paneId)
-        ? state.paneCommand![paneId]!
+      Promise.resolve(state.paneCommand && Object.prototype.hasOwnProperty.call(state.paneCommand, paneId)
+        ? (state.paneCommand[paneId] ?? null)
         : null),
     ),
   };
@@ -167,8 +168,8 @@ describe("A3 Claude shell sampling", () => {
 
   it.each(["token", "fingerprint", "final-pid"])("does not accept changed wrapper identity: %s", async mode => {
     const f = fixture();
-    if (mode === "token") f.listProcesses.mockImplementation(() => { const rows = f.rows(); rows[1]!.command = "claude --resume different"; return Promise.resolve(rows); });
-    if (mode === "fingerprint") f.listProcesses.mockResolvedValueOnce(f.rows()).mockImplementation(() => { const rows = f.rows(); rows[1]!.startedAt = "changed"; return Promise.resolve(rows); });
+    if (mode === "token") f.listProcesses.mockImplementation(() => { const rows = f.rows(); must(rows[1]).command = "claude --resume different"; return Promise.resolve(rows); });
+    if (mode === "fingerprint") f.listProcesses.mockResolvedValueOnce(f.rows()).mockImplementation(() => { const rows = f.rows(); must(rows[1]).startedAt = "changed"; return Promise.resolve(rows); });
     if (mode === "final-pid") vi.mocked(f.tmux.getPanePid).mockResolvedValueOnce(10).mockResolvedValueOnce(10).mockResolvedValueOnce(12);
     await f.rec.reconcileAll();
     expect(f.verdict()?.verdict).toBe("mismatch");

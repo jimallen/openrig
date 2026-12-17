@@ -12,6 +12,7 @@ import {
   RUNTIME_PROGRAMS, RUNTIMES, SKILL_RUNTIMES, vendorForWake, vendorOf, VENDORS,
   type NativeRuntime, type PluginType, type Runtime, type RuntimeHint, type SkillRuntime, type Vendor,
 } from "../src/domain/runtime.js";
+import { must } from "./helpers/must.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
@@ -33,10 +34,10 @@ const PROGRAM_COMPARE = /executableName\([^)]*\) === "claude"|commandBasenameIs\
 
 describe("the Runtime value object", () => {
   it("is exactly the runtimes the daemon registers an adapter for (startup.ts runtimeAdapterMap)", () => {
-    const startup = SOURCES.find((file) => file.path === "startup.ts")!.text;
+    const startup = must(SOURCES.find((file) => file.path === "startup.ts")).text;
     const line = /const runtimeAdapterMap: Record<string, RuntimeAdapter> = \{([^}]*)\}/.exec(startup.replace(/\n/g, " "));
     expect(line, "positive control: the registry line is found").not.toBeNull();
-    const keys = [...line![1]!.matchAll(/"([a-z-]+)":/g)].map((match) => match[1]!);
+    const keys = [...must(must(line)[1]).matchAll(/"([a-z-]+)":/g)].map((match) => must(match[1]));
     expect(keys.length, "positive control: the registry has its keys").toBeGreaterThanOrEqual(5);
     expect([...RUNTIMES].sort()).toEqual([...keys].sort());
   });
@@ -216,7 +217,7 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
       const isValue = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
       if ((isValue && node.text === "claude") || (isTemplatePart && node.text === "claude")) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
-        found.push({ file: path, line: line + 1, form: isTemplatePart ? "template" : vendorFormOf(node), text: text.split("\n")[line]!.trim() });
+        found.push({ file: path, line: line + 1, form: isTemplatePart ? "template" : vendorFormOf(node), text: must(text.split("\n")[line]).trim() });
       }
       ts.forEachChild(node, visit);
     };
@@ -236,7 +237,7 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
       "compared": 'if (provider === "claude") {}', "property value": 'const a = { provider: "claude" };',
       "table or list member": 'const MANIFESTS = [["claude", ".claude-plugin/plugin.json"]];', "pushed or passed": 'if (hasClaude) runtimes.push("claude");', "property key": 'const x = profiles["claude"];',
     };
-    for (const form of KNOWN) expect(vendorHitsIn("sample.ts", sample[form]!).map((hit) => hit.form), `the ${form} form is found in its sample`).toEqual([form]);
+    for (const form of KNOWN) expect(vendorHitsIn("sample.ts", must(sample[form])).map((hit) => hit.form), `the ${form} form is found in its sample`).toEqual([form]);
     const unclassified = claudeHits().filter((hit) => !KNOWN.includes(hit.form));
     expect(unclassified, "a use of the spelling in a form this census does not know").toEqual([]);
     const seen = new Set(claudeHits().map((hit) => hit.form));

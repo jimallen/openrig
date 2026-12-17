@@ -7,6 +7,7 @@ import { seedClaimedSession } from "./helpers/claimed-session.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 interface ReleaseResponse {
   ok: boolean;
@@ -144,7 +145,7 @@ describe("Rig lifecycle routes", () => {
       "SELECT payload FROM events WHERE rig_id = ? AND type = 'topology.roster_recorded' ORDER BY seq DESC LIMIT 1",
     ).get(rig.id) as { payload: string };
     expect(JSON.parse(materializedRoster.payload)).toMatchObject({
-      intendedNodeIds: [materializedNode!.id],
+      intendedNodeIds: [must(materializedNode).id],
       source: "materialized_topology",
     });
 
@@ -588,20 +589,20 @@ describe("Rig lifecycle routes", () => {
     const queueRepo = composeQueueRepository(db, setup.eventBus);
     const qitems = await Promise.all(dev.nodes.map((node) => queueRepo.create({
       sourceSession: "source@shrink-fallback-rig",
-      destinationSession: node.sessionName!,
+      destinationSession: must(node.sessionName),
       body: `must move before ${node.logicalId} is removed`,
       nudge: false,
     })));
     qitems.push(await queueRepo.create({
       sourceSession: "source@shrink-fallback-rig",
-      destinationSession: dev.nodes[0]!.sessionName!,
+      destinationSession: must(must(dev.nodes[0]).sessionName),
       body: "pending work must move too",
       nudge: false,
     }));
     const hasSession = vi.spyOn(setup.tmuxAdapter, "hasSession");
     hasSession.mockResolvedValue(true);
-    db.prepare("UPDATE queue_items SET state = 'in-progress' WHERE qitem_id = ?").run(qitems[0]!.qitemId);
-    db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(qitems[1]!.qitemId);
+    db.prepare("UPDATE queue_items SET state = 'in-progress' WHERE qitem_id = ?").run(must(qitems[0]).qitemId);
+    db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(must(qitems[1]).qitemId);
 
     const res = await setup.app.request(
       `/api/rigs/${rig.id}/pods/dev?fallback=${encodeURIComponent(fallbackSession)}`,

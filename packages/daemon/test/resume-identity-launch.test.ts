@@ -35,6 +35,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
 
@@ -85,7 +86,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     seedSeatBinding(reg, node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     updateResumeToken(reg, session.id, "codex_id", RETIREE_ID, "scrape");
-    const retireeGeneration = reg.currentOccupantTenure(node.id)!.generationUuid;
+    const retireeGeneration = must(reg.currentOccupantTenure(node.id)).generationUuid;
     return { node, retiree: session.id, retireeGeneration };
   }
 
@@ -245,7 +246,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     const reserve = vi.spyOn(built.launchGenerations, "reserve");
     let during: string | null = null;
     onLaunch = launch ?? (async () => {
-      const generation = reserve.mock.results[0]!.value as string;
+      const generation = must(reserve.mock.results[0]).value as string;
       during = built.launchGenerations.ledger.inFlight(node.id);
       await hook("handover-own-id", generation);
       return LAUNCHED;
@@ -302,7 +303,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     db = createFullTestDb();
     const box: { built?: ReturnType<typeof createTestApp> } = {};
     const createSession = vi.fn(async (_name: string, _cwd: string, env: Record<string, string | undefined>) => {
-      await box.built!.app.request("/api/activity/hooks", {
+      await must(box.built).app.request("/api/activity/hooks", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
         body: JSON.stringify({ eventFamily: "session_identity", sessionName: env["OPENRIG_SESSION_NAME"], nodeId: env["OPENRIG_NODE_ID"],
@@ -335,7 +336,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const launched = await built.nodeLauncher.launchNode(rig.id, mintLogicalId("dev.impl"));
     expect(launched.ok, JSON.stringify(launched)).toBe(true);
     const row = db.prepare("SELECT id, session_name FROM sessions WHERE node_id = ?").get(node.id) as { id: string; session_name: string };
-    const generation = built.sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(built.sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     const res = await built.app.request("/api/activity/hooks", {
       method: "POST",
       headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
@@ -353,8 +354,8 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     db = createFullTestDb();
     const box: { built?: ReturnType<typeof createTestApp>; during?: string | null; nodeId?: string } = {};
     const createSession = vi.fn(async (_name: string, _cwd: string, env: Record<string, string | undefined>) => {
-      box.during = box.built!.launchGenerations.ledger.inFlight(mintNodeId(env["OPENRIG_NODE_ID"] ?? ""));
-      await box.built!.app.request("/api/activity/hooks", {
+      box.during = must(box.built).launchGenerations.ledger.inFlight(mintNodeId(env["OPENRIG_NODE_ID"] ?? ""));
+      await must(box.built).app.request("/api/activity/hooks", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
         body: JSON.stringify({ eventFamily: "session_identity", sessionName: env["OPENRIG_SESSION_NAME"], nodeId: env["OPENRIG_NODE_ID"],

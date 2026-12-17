@@ -7,6 +7,7 @@ import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-en
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
+import { must } from "./helpers/must.js";
 
 // OF-102, typed through the shipped CLI against a scratch daemon (own OPENRIG_HOME, ephemeral port, private hc
 // core; never port 7433 or ~/.openrig), on the stub runtime, with NO operator bearer configured (as the live
@@ -52,11 +53,11 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
   let typedSpec = "";   // through ~/.agents-release/current (a link inside a trusted root)
   let realSpec = "";
   let exactSpec = "";   // <shared-docs rigs>/<rig name>/rig.yaml
-  const rig = (args: string[], t = 180_000) => runRig(args, ctx.daemon!.readEnv, rigBin, t);
-  const withDb = <T>(fn: (db: Database.Database) => T): T => { const d = new Database(join(ctx.scaffold!.stateDir, "scenario.db")); try { return fn(d); } finally { d.close(); } };
+  const rig = (args: string[], t = 180_000) => runRig(args, must(ctx.daemon).readEnv, rigBin, t);
+  const withDb = <T>(fn: (db: Database.Database) => T): T => { const d = new Database(join(must(ctx.scaffold).stateDir, "scenario.db")); try { return fn(d); } finally { d.close(); } };
   const storedRole = () => withDb((d) => {
     const row = d.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = (SELECT id FROM nodes WHERE logical_id = 'dev.impl')").get() as { resolved_files_json: string };
-    return (JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string }[]).find((f) => f.path === "guidance/role.md")!.absolutePath;
+    return must((JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string }[]).find((f) => f.path === "guidance/role.md")).absolutePath;
   });
   const recordedSource = () => withDb((d) => (d.prepare("SELECT spec_source_path AS p FROM rigs WHERE name = ?").get(rigName) as { p: string | null }).p);
   const changeEvents = (): Record<string, unknown>[] =>
@@ -114,7 +115,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     const rigs = dir(ctx.scaffold.openrigHome, "shared-docs", "rigs");
     exactSpec = join(dir(rigs, rigName), "rig.yaml");
     file(exactSpec, RIG(`path:${join(root, "current", "agents", "impl")}`));
-    const released = join(ctx.scaffold.env["HOME"]!, ".agents-release");
+    const released = join(must(ctx.scaffold.env["HOME"]), ".agents-release");
     realSpec = join(dir(released, "rel1", "rigs", "team"), "rig.yaml");
     file(realSpec, RIG(`path:${join(root, "current", "agents", "impl")}`));
     symlinkSync(join(released, "rel1"), join(released, "current"));
@@ -147,7 +148,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     expect(recordedSource()).toBeNull();
     expect(changeEvents()).toEqual([]);
     // Codex seats get <shared-docs>/rigs/<rig>/state/<pod> as a writable folder: inside the trusted root, but never a place a spec may be recorded from.
-    const state = dir(ctx.scaffold!.openrigHome, "shared-docs", "rigs", rigName, "state", "verify");
+    const state = dir(must(ctx.scaffold).openrigHome, "shared-docs", "rigs", rigName, "state", "verify");
     file(join(state, "rig.yaml"), RIG(`path:${join(root, "current", "agents", "impl")}`));
     const inState = await rig(["spec-source", "set", rigName, join(state, "rig.yaml"), "--operator", "dev-impl@x"]);
     expect(inState.code).not.toBe(0);
@@ -164,7 +165,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
   }, 60_000);
 
   it("a spec for another rig is refused, and nothing is recorded", async () => {
-    const other = dir(ctx.scaffold!.openrigHome, "shared-docs", "rigs", "not-this-rig");
+    const other = dir(must(ctx.scaffold).openrigHome, "shared-docs", "rigs", "not-this-rig");
     file(join(other, "rig.yaml"), RIG(`path:${join(root, "current", "agents", "impl")}`, "not-this-rig"));
     const res = await rig(["spec-source", "set", rigName, join(other, "rig.yaml"), "--operator", "jim@ops"]);
     expect(res.code).not.toBe(0);

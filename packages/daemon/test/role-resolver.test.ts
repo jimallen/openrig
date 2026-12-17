@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveExports } from "../src/domain/role-resolver.js";
 import { normalizeManifest, parseManifest } from "../src/domain/bundle/package-manifest.js";
+import { must } from "./helpers/must.js";
 
 function makeManifest(yaml: string) {
   return normalizeManifest(parseManifest(yaml));
@@ -45,7 +46,7 @@ roles:
 describe("RoleResolver", () => {
   it("a stale hook reference does not block actionable exports or another role", () => {
     const manifest = structuredClone(FULL_MANIFEST);
-    manifest.roles![0]!.hooks = ["hooks/missing.yaml"];
+    must(must(manifest.roles)[0]).hooks = ["hooks/missing.yaml"];
     const result = resolveExports(manifest, "reviewer");
     expect(result.skills.map((skill) => skill.name)).toEqual(["foo"]);
     expect(result.guidance.map((guidance) => guidance.name)).toEqual(["review-guidelines"]);
@@ -65,7 +66,7 @@ describe("RoleResolver", () => {
   it("role with hooks -> hooks deferred, skills still in actionable", () => {
     const result = resolveExports(FULL_MANIFEST, "reviewer");
     expect(result.skills).toHaveLength(1);
-    expect(result.skills[0]!.name).toBe("foo");
+    expect(must(result.skills[0]).name).toBe("foo");
     expect(result.deferred.some((d) => d.exportType === "hook")).toBe(true);
   });
 
@@ -103,11 +104,11 @@ roles:
     const result = resolveExports(FULL_MANIFEST);
     const hook = result.deferred.find((d) => d.exportType === "hook");
     expect(hook).toBeDefined();
-    expect(hook!.reason).toContain("Phase 5");
+    expect(must(hook).reason).toContain("Phase 5");
 
     const mcp = result.deferred.find((d) => d.exportType === "mcp");
     expect(mcp).toBeDefined();
-    expect(mcp!.reason).toContain("Phase 5");
+    expect(must(mcp).reason).toContain("Phase 5");
   });
 
   // Test 6: Mixed role -> correct split
@@ -130,7 +131,7 @@ roles:
   it("role filter preserves all agent exports unchanged", () => {
     const result = resolveExports(FULL_MANIFEST, "reviewer");
     expect(result.agents).toHaveLength(1);
-    expect(result.agents[0]!.source).toBe("agents/reviewer.yaml");
+    expect(must(result.agents[0]).source).toBe("agents/reviewer.yaml");
   });
 
   // Test 9: Role with context -> context ignored

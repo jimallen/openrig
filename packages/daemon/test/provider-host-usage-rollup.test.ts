@@ -18,6 +18,7 @@ import {
 } from "../src/domain/provider/host-usage-rollup.js";
 import { collectFourBlockReadModel } from "../src/domain/provider/provider-collect.js";
 import type { ProviderSignal } from "../src/domain/provider/provider-types.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-08-05T00:00:00.000Z";
 const RESETS = "2026-08-05T03:00:00.000Z";
@@ -51,7 +52,7 @@ function codexEventRow(over: Partial<ProviderSignal> = {}): ProviderSignal {
 function rowFor(rows: HostUsageRow[], provider: string): HostUsageRow {
   const r = rows.find((x) => x.provider === provider);
   expect(r, `expected a ${provider} rollup row`).toBeDefined();
-  return r!;
+  return must(r);
 }
 
 describe("S-A host-level usage rollup (pure)", () => {
@@ -107,7 +108,7 @@ describe("S-A host-level usage rollup (pure)", () => {
     expect(r.state).toBe("explicit_unknown");
     expect(r.unknownReason).toMatch(/conflict/i);
     expect(r.anomalies).toHaveLength(1);
-    const a = r.anomalies[0]!;
+    const a = must(r.anomalies[0]);
     expect(a.kind).toBe("conflicting_seat_windows");
     expect(a.window).toBe("five_hour");
     expect(a.seats.sort()).toEqual(["a@r", "b@r"]);
@@ -121,7 +122,7 @@ describe("S-A host-level usage rollup (pure)", () => {
     delete missing.resetsAt;
     const otherReset = "2026-08-05T06:30:00.000Z";
     const rows = rollupHostUsage({ signals: [claudeRow("a@r", 30), missing, claudeRow("b@r", 90, { resetsAt: otherReset })], codexProfilesPresent: false, now: NOW });
-    expect(rowFor(rows, "claude").anomalies[0]!.evidence).toBe(`seats report divergent five_hour reset schedules on one host: a@r resets_at=${RESETS} vs b@r resets_at=${otherReset}`);
+    expect(must(rowFor(rows, "claude").anomalies[0]).evidence).toBe(`seats report divergent five_hour reset schedules on one host: a@r resets_at=${RESETS} vs b@r resets_at=${otherReset}`);
   });
 
   it("(ii) tolerance: resets_at sampling skew INSIDE the epsilon does not conflict", () => {
@@ -154,8 +155,8 @@ describe("S-A host-level usage rollup (pure)", () => {
     const r = rowFor(rows, "claude");
     expect(r.state).toBe("explicit_unknown");
     expect(r.anomalies).toHaveLength(1);
-    expect(r.anomalies[0]!.kind).toBe("conflicting_seat_windows");
-    expect(r.anomalies[0]!.seats.sort()).toEqual(["a@r", "b@r"]);
+    expect(must(r.anomalies[0]).kind).toBe("conflicting_seat_windows");
+    expect(must(r.anomalies[0]).seats.sort()).toEqual(["a@r", "b@r"]);
   });
 
   it("claude all-unknown seat rows → explicit_unknown carrying the unknownReason (never ok-by-absence)", () => {
@@ -232,7 +233,7 @@ describe("S-A composition — hostUsage rides the read model (additive block)", 
       now: () => NOW,
     });
     expect(model.hostUsage).toBeDefined();
-    const codex = model.hostUsage!.find((r) => r.provider === "codex");
+    const codex = must(model.hostUsage).find((r) => r.provider === "codex");
     expect(codex?.state).toBe("limited");
     expect(JSON.stringify(model.hostUsage)).not.toContain("accountRef");
   });

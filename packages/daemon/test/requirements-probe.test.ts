@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { RequirementsProbeRegistry, type RequirementSpec } from "../src/domain/requirements-probe.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { execCommand } from "../src/adapters/tmux-exec.js";
+import { must } from "./helpers/must.js";
 
 function createMockExec(responses: Record<string, string | Error>): ExecFn {
   return vi.fn((cmd: string) => {
@@ -142,12 +143,12 @@ describe("RequirementsProbeRegistry", () => {
     const results = await registry.probeAll(specs);
 
     expect(results).toHaveLength(3);
-    expect(results[0]!.name).toBe("git");
-    expect(results[0]!.status).toBe("installed");
-    expect(results[1]!.name).toBe("missing");
-    expect(results[1]!.status).toBe("missing");
-    expect(results[2]!.name).toBe("node");
-    expect(results[2]!.status).toBe("installed");
+    expect(must(results[0]).name).toBe("git");
+    expect(must(results[0]).status).toBe("installed");
+    expect(must(results[1]).name).toBe("missing");
+    expect(must(results[1]).status).toBe("missing");
+    expect(must(results[2]).name).toBe("node");
+    expect(must(results[2]).status).toBe("installed");
   });
 
   // T8: command field matches exact shell-quoted command string

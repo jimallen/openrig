@@ -6,6 +6,7 @@ import { applyBriefSpine, renderBriefSpine } from "../src/domain/review/brief-sp
 import { MISSION_BRIEF_HEADERS } from "../src/domain/scope/scope-audit.js";
 import { composeMissionReview, composeSliceReview } from "../src/domain/review/compose.js";
 import type { SliceComposeInputs } from "../src/domain/review/compose.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -81,11 +82,11 @@ describe("FR-8 brief spine", () => {
     const m = mission();
     const applied = applyBriefSpine(BRIEF, m.briefSpine);
     expect(applied).not.toBeNull();
-    expect(applied!).toContain("Hand-authored prose the generator must never touch.");
-    expect(applied!).toContain("hand-authored pointer, untouched");
-    expect(applied!).not.toContain("stale hand line");
+    expect(must(applied)).toContain("Hand-authored prose the generator must never touch.");
+    expect(must(applied)).toContain("hand-authored pointer, untouched");
+    expect(must(applied)).not.toContain("stale hand line");
     // The pinned exact-order H2 schema survives (the scope-audit contract).
-    const headers = [...applied!.matchAll(/^##\s+(.+?)\s*$/gm)].map((x) => x[1]);
+    const headers = [...must(applied).matchAll(/^##\s+(.+?)\s*$/gm)].map((x) => x[1]);
     expect(headers).toEqual(MISSION_BRIEF_HEADERS);
   });
 
@@ -99,8 +100,8 @@ describe("FR-8 brief spine", () => {
 
   it("is idempotent: applying the same spine twice yields identical bytes", () => {
     const m = mission();
-    const once = applyBriefSpine(BRIEF, m.briefSpine)!;
-    const twice = applyBriefSpine(once, m.briefSpine)!;
+    const once = must(applyBriefSpine(BRIEF, m.briefSpine));
+    const twice = must(applyBriefSpine(once, m.briefSpine));
     expect(twice).toBe(once);
   });
 });

@@ -16,6 +16,7 @@ const deriveRole = (
 import type { SavedStartupContexts } from "../src/domain/saved-startup-contexts.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { parseInstant, sqliteUtcOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const NODE = mintNodeId("node-1");
 
@@ -44,8 +45,8 @@ describe("SqliteSavedStartupContexts", () => {
     const saved = new SqliteSavedStartupContexts(db).resolvedFilesOf(NODE);
     expect(saved?.recordedAt).not.toBeNull();
     expect(saved?.recordedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$/);
-    expect(sqliteUtcOf(saved!.recordedAt!)).toBe(saved!.recordedAtText);
-    expect(parseInstant(saved!.recordedAt!)).toBe(saved!.recordedAt); // canonical: parseInstant takes it back unchanged
+    expect(sqliteUtcOf(must(must(saved).recordedAt))).toBe(must(saved).recordedAtText);
+    expect(parseInstant(must(must(saved).recordedAt))).toBe(must(saved).recordedAt); // canonical: parseInstant takes it back unchanged
   });
   it("a malformed created_at is not an Instant: recordedAt is null and the stored text is kept as written", () => {
     put("[]", "yesterday-ish");
