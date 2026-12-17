@@ -44,6 +44,7 @@ vi.mock("node:fs", async () => {
 });
 import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
 import { listRecapChain as listChain, writeSeatRecap as writeRecap } from "../src/domain/context-packs/seat-recap-store.js";
+import { must } from "./helpers/must.js";
 
 const shelf = createNodeSeatRecapShelf();
 const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => { writeRecap(shelf, opts); };
@@ -162,7 +163,7 @@ describe("recap publication durability", () => {
     expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 2 }); }).toThrow();
     expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
     expect(listRecapChain(dir)).toEqual(chain);
-    expect(readFileSync(chain[0]!.path, "utf8")).toBe("## Decisions\nfirst recap");
+    expect(readFileSync(must(chain[0]).path, "utf8")).toBe("## Decisions\nfirst recap");
     expect(readdirSync(join(dir, "recap-superseded"))).toHaveLength(1);
     expect(readdirSync(dir).sort()).toEqual(["RECAP.md", "recap-superseded"]);
   });
@@ -174,7 +175,7 @@ describe("recap publication durability", () => {
     expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 2 }); }).toThrow("unreadable archive source");
     expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
     expect(listRecapChain(dir)).toEqual(chain);
-    expect(readFileSync(chain[0]!.path, "utf8")).toBe("## Decisions\nfirst recap");
+    expect(readFileSync(must(chain[0]).path, "utf8")).toBe("## Decisions\nfirst recap");
     expect(readdirSync(join(dir, "recap-superseded"))).toHaveLength(1);
     expect(readdirSync(dir).sort()).toEqual(["RECAP.md", "recap-superseded"]);
   });
@@ -186,7 +187,7 @@ describe("recap publication durability", () => {
       expect(() => { writeSeatRecap({ seatDir: dir, content: "## Decisions\nnew recap", now: () => 3 }); }).toThrow();
       expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
       expect(listRecapChain(dir)).toEqual(chain);
-      expect(readFileSync(chain[0]!.path, "utf8")).toBe("## Decisions\nfirst recap");
+      expect(readFileSync(must(chain[0]).path, "utf8")).toBe("## Decisions\nfirst recap");
       expect(readdirSync(join(dir, "recap-superseded"))).toHaveLength(1);
       expect(readdirSync(dir).sort()).toEqual(["RECAP.md", "recap-superseded"]);
     });

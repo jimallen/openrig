@@ -24,6 +24,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { reserveGeneration } from "./helpers/reserve-generation.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
 const SUCCESSOR_GEN = "22222222-2222-4222-8222-222222222222";
@@ -71,7 +72,7 @@ function handedOver(runtime: "pi", retireeFile: string, forked: boolean) {
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   const rows = () => db.prepare("SELECT id, status, resume_token, resume_provenance FROM sessions ORDER BY id").all() as Row[];
-  const successorRow = () => rows().find((r) => r.id === successor.id)!;
+  const successorRow = () => must(rows().find((r) => r.id === successor.id));
   return { db, reg: sessionRegistry, nodeId: node.id, resumeType, post, rows, successorRow, successorId: successor.id, retireeId: retiree.id };
 }
 
@@ -85,7 +86,7 @@ for (const runtime of ["pi"] as const) {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ ok: true, tokenPersisted: false });
       expect(f.successorRow().resume_token).toBeNull();
-      expect(f.rows().find((r) => r.id === f.retireeId)!.resume_token, "the parent's own row keeps its file").toBe(files.parent);
+      expect(must(f.rows().find((r) => r.id === f.retireeId)).resume_token, "the parent's own row keeps its file").toBe(files.parent);
     });
 
     it("control: a forked seat records its OWN new session file", async () => {
@@ -114,7 +115,7 @@ for (const runtime of ["pi"] as const) {
       // runner's first post can land before that launch records 'resumed', so it meets the cleared column.
       new RigRepository(new SqliteRigRepositoryRecords(f.db)).recordNodeContinuityOutcome(f.nodeId, null);
       expect((await f.post(files.own, RESTORED_GEN)).body).toMatchObject({ ok: true, tokenPersisted: true });
-      expect(f.rows().find((r) => r.id === restored.id)!.resume_token).toBe(files.own);
+      expect(must(f.rows().find((r) => r.id === restored.id)).resume_token).toBe(files.own);
     });
 
     it("tokenPersisted reports the stored state: a file the write refused (an operator token holds the row) is not persisted", async () => {

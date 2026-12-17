@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
 import { writeSeatRecap as writeRecap, listRecapChain as listChain, validateRecapContract } from "../src/domain/context-packs/seat-recap-store.js";
+import { must } from "./helpers/must.js";
 
 const shelf = createNodeSeatRecapShelf();
 const writeSeatRecap = (opts: Parameters<typeof writeRecap>[1]) => { writeRecap(shelf, opts); };
@@ -39,7 +40,7 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe(content);
     const chain = listRecapChain(seatDir);
     expect(chain).toHaveLength(1);
-    expect(readFileSync(chain[0]!.path, "utf-8")).toBe(GOOD_RECAP);
+    expect(readFileSync(must(chain[0]).path, "utf-8")).toBe(GOOD_RECAP);
   });
 
   it("still refuses a named unaddressable heading after a blank boundary", () => {
@@ -57,10 +58,10 @@ describe("writeSeatRecap — superseded-chain retention (Q2-Amendment 1(b))", ()
     expect(readFileSync(join(seatDir, "RECAP.md"), "utf-8")).toBe(GOOD_RECAP);
     const chain = listRecapChain(seatDir);
     expect(chain).toHaveLength(1);
-    expect(readFileSync(chain[0]!.path, "utf-8")).toBe("## Recent Decisions\nfirst era");
+    expect(readFileSync(must(chain[0]).path, "utf-8")).toBe("## Recent Decisions\nfirst era");
     // The chain lives UNDER the seat directory (seat-directory lifecycle owns
     // cleanup) and its names sort by supersession time.
-    expect(chain[0]!.path.startsWith(seatDir)).toBe(true);
+    expect(must(chain[0]).path.startsWith(seatDir)).toBe(true);
   });
 
   it("three eras: the chain lists oldest-first and the current file is always the newest", () => {

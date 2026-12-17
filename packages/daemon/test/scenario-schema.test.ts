@@ -5,6 +5,7 @@ import {
   EMIT_BEHAVIORS,
   type ValidationResult,
 } from "./helpers/scenario-schema.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-02 — proof item 1: schema fidelity + LOUD NAMED rejection. The
 // validator accepts the arch-shape step forms and rejects, with a distinctly
@@ -37,9 +38,9 @@ describe("validateScenario — schema fidelity + loud rejection", () => {
     const r = validateScenario(doc);
     expect(r.ok).toBe(false);
     expect(errCodes(r)).toContain("UNKNOWN_EXPECT_SURFACE");
-    const e = (r as { ok: false; errors: { code: string; message: string }[] }).errors.find(
+    const e = must((r as { ok: false; errors: { code: string; message: string }[] }).errors.find(
       (x) => x.code === "UNKNOWN_EXPECT_SURFACE",
-    )!;
+    ));
     expect(e.message).toContain("database");
     // names the allowed surfaces so the author can self-correct
     for (const s of EXPECT_SURFACES) expect(e.message).toContain(s);
@@ -50,9 +51,9 @@ describe("validateScenario — schema fidelity + loud rejection", () => {
     const r = validateScenario(doc);
     expect(r.ok).toBe(false);
     expect(errCodes(r)).toContain("UNKNOWN_EMIT_BEHAVIOR");
-    const e = (r as { ok: false; errors: { code: string; message: string }[] }).errors.find(
+    const e = must((r as { ok: false; errors: { code: string; message: string }[] }).errors.find(
       (x) => x.code === "UNKNOWN_EMIT_BEHAVIOR",
-    )!;
+    ));
     for (const b of EMIT_BEHAVIORS) expect(e.message).toContain(b);
   });
 
@@ -63,9 +64,9 @@ describe("validateScenario — schema fidelity + loud rejection", () => {
     expect(errCodes(r)).toContain("USAGE_LIMIT_IN_STUB_TOPOLOGY");
     // must NOT be misfiled as an unknown behavior — it is a KNOWN real-runtime-only behavior
     expect(errCodes(r)).not.toContain("UNKNOWN_EMIT_BEHAVIOR");
-    const e = (r as { ok: false; errors: { code: string; message: string }[] }).errors.find(
+    const e = must((r as { ok: false; errors: { code: string; message: string }[] }).errors.find(
       (x) => x.code === "USAGE_LIMIT_IN_STUB_TOPOLOGY",
-    )!;
+    ));
     expect(e.message).toContain("usage_limit");
     expect(e.message.toLowerCase()).toContain("real-runtime");
   });

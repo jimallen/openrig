@@ -164,7 +164,7 @@ describe("RigSpecPreflight", () => {
     }));
     const claudeCall = exec.mock.calls.find((c: unknown[]) => (c[0] as string).includes("claude"));
     expect(claudeCall).toBeDefined();
-    expect(claudeCall![0]).toBe("claude --version");
+    expect(must(claudeCall)[0]).toBe("claude --version");
   });
 
   it("codex probes 'codex --version' (exact command)", async () => {
@@ -175,7 +175,7 @@ describe("RigSpecPreflight", () => {
     }));
     const codexCall = exec.mock.calls.find((c: unknown[]) => (c[0] as string).includes("codex"));
     expect(codexCall).toBeDefined();
-    expect(codexCall![0]).toBe("codex --version");
+    expect(must(codexCall)[0]).toBe("codex --version");
   });
 
   it("refuses retired OMP runtime for a legacy rig", async () => {
@@ -303,10 +303,11 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   });
 }

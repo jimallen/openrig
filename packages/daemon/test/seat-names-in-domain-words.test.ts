@@ -15,6 +15,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 const DIRTY = 'approval_policy = "never"\n[shell_environment_policy.set]\nOPENRIG_SESSION_NAME = "verify-ops@jims-team"\n';
 const SEAT = "a-b@r";
@@ -110,7 +111,7 @@ describe("moving a refused profile aside: the domain reads the claim and the rem
     const again = await launchWith(seatFs);
     expect(again.refusedProfiles).toEqual(["rig-yolo.config.toml"]);
     expect(tried.map((t) => t.slice(-2))).toEqual(["-0", "-1"]);
-    expect(await asidesIn(home)).toEqual([path.basename(tried[1]!)]);
+    expect(await asidesIn(home)).toEqual([path.basename(must(tried[1]))]);
   });
   it("a copy already gone when its name is claimed is the outcome wanted: nothing is removed, the launch carries on", async () => {
     const home = await dirtySeatCopy();
@@ -170,8 +171,8 @@ describe("the seat's rig link: the launch environment reads the link answer, nev
     });
     try {
       const [seatBin] = f.launch.pathHead();
-      expect(claims).toEqual([path.join(seatBin!, "rig")]);
-      expect(readlinkSync(path.join(seatBin!, "rig"))).toBe(f.cli);
+      expect(claims).toEqual([path.join(must(seatBin), "rig")]);
+      expect(readlinkSync(path.join(must(seatBin), "rig"))).toBe(f.cli);
     } finally { f.cleanup(); }
   });
   it("a link answered as there but not readable refuses the launch", () => {

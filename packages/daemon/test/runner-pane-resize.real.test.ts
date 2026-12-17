@@ -19,6 +19,7 @@ import { physicalRows } from "./helpers/hc-physical-screen.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { panePi, until, type PanePi } from "./helpers/pi-runner-pane.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Restated here, not imported: what the rule is for a pane `columns` wide (the label cut to the width, else the label, a space and rule characters).
 const LABEL = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ──";
@@ -41,7 +42,7 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
     const screen = await rowsNow();
     expect(screen, `${String(columns)}x${String(rows)}: the screen has the pane's rows`).toHaveLength(rows);
     expect(screen[rows - 2], `${String(columns)}x${String(rows)}: the rule, one unwrapped row, on the second-last row`).toBe(ruleFor(columns));
-    expect(screen[rows - 1]!.trimEnd(), `${String(columns)}x${String(rows)}: the input row on the last row`).toBe("❯");
+    expect(must(screen[rows - 1]).trimEnd(), `${String(columns)}x${String(rows)}: the input row on the last row`).toBe("❯");
     const above = screen.slice(0, rows - 2);
     expect(above.filter((r) => /^─+$/.test(r) || r.startsWith("── verify-qa")), `${String(columns)}x${String(rows)}: no stale rule row above the frame`).toEqual([]);
     expect(above.filter((r) => r.startsWith("❯")), `${String(columns)}x${String(rows)}: no stale input row above the frame`).toEqual([]);
@@ -139,8 +140,8 @@ describe.skipIf(!findHc())(title, () => {
     const at = `${String(columns)}x${String(rows)}`;
     expect(screen, `${at}: the screen has the pane's rows`).toHaveLength(rows);
     expect(screen[rows - 2], `${at}: the rule, one unwrapped row, on the second-last row`).toBe(ruleFor(columns));
-    expect(screen[rows - 1]!.startsWith("❯ "), `${at}: the input row on the last row`).toBe(true);
-    expect(screen[rows - 1]!.includes(mark), `${at}: the typed line is still on the input row`).toBe(true);
+    expect(must(screen[rows - 1]).startsWith("❯ "), `${at}: the input row on the last row`).toBe(true);
+    expect(must(screen[rows - 1]).includes(mark), `${at}: the typed line is still on the input row`).toBe(true);
     const above = screen.slice(0, rows - 2);
     expect(above.filter((r) => /^─+$/.test(r) || r.startsWith("── verify-qa")), `${at}: no stale rule row above the frame`).toEqual([]);
     expect(above.filter((r) => r.startsWith("❯") || r.includes(mark)), `${at}: no stale input row above the frame`).toEqual([]);

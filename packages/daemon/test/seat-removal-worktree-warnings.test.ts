@@ -23,6 +23,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 const LINE = "Worktree /r/.rig-worktrees/x (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run";
 
@@ -60,8 +61,8 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
     const result = await lifecycle((_rig, nodeId, sessionNames) => { asked.push({ nodeId, sessionNames }); return Promise.resolve([LINE]); }).removeNode(rig.id, "dev.impl2");
     expect(result).toMatchObject({ ok: true, warnings: [LINE] });
     expect(asked.map((a) => a.nodeId)).toEqual([node.id]);
-    expect(asked[0]!.sessionNames).toContain("dev-impl2@team");
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(0);
+    expect(must(asked[0]).sessionNames).toContain("dev-impl2@team");
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(0);
   });
 
   it("rig remove: a failed worktree read is a warning and the removal still happens", async () => {
@@ -69,7 +70,7 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
     seat(rig.id, "dev.impl2", "dev-impl2@team");
     const result = await lifecycle(() => Promise.reject(new Error("inventory down"))).removeNode(rig.id, "dev.impl2");
     expect(result).toMatchObject({ ok: true, warnings: ["Could not inspect seat worktrees: inventory down"] });
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(0);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(0);
   });
 
   it("rig shrink: each removed member carries its own trees", async () => {

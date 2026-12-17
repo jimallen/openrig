@@ -6,6 +6,7 @@ import { decideRehydrateEligibility, decideSnapshotOccupants } from "../src/doma
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
   it("retains malformed completion text as evidence that a failed launch reached startup", () => {
@@ -20,7 +21,7 @@ describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
       db.prepare("UPDATE sessions SET status='exited', resume_type='claude_id', resume_token='old-token', startup_status='ready' WHERE id=?").run(old.id);
       db.prepare("UPDATE sessions SET status='detached', resume_type=NULL, resume_token=NULL, startup_status='failed', startup_completed_at='damaged', fresh_start=0 WHERE id=?").run(current.id);
       const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
-      const live = setup.rigRepo.getRig(rig.id)!; const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
+      const live = must(setup.rigRepo.getRig(rig.id)); const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
       const reader = new SqliteRehydrateSnapshotFacts(db); const rows = reader.sessionsOfRig(rig.id);
       const recorded = readFreshOccupantRelations(occupants, events, rig.id);
       expect(rows.find((row) => row.id === current.id)?.startupCompletedAt).toEqual({ at: null, text: "damaged" });
@@ -33,7 +34,7 @@ describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
     try {
       const setup = createTestApp(db); const rig = setup.rigRepo.createRig("ij3o-empty");
       const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
-      const live = setup.rigRepo.getRig(rig.id)!; const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
+      const live = must(setup.rigRepo.getRig(rig.id)); const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
       const reader = new SqliteRehydrateSnapshotFacts(db); const recorded = readFreshOccupantRelations(occupants, events, rig.id);
       const facts = { sessions: reader.sessionsOfRig(rig.id), activeSessions: reader.activeSessionsOfNodes([]), startupContexts: new Set<never>() };
       expect(decideSnapshotOccupants(live, snapshot, facts.sessions, recorded)).toBe(true);
@@ -62,7 +63,7 @@ describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
         db.prepare("UPDATE sessions SET resume_type=NULL, resume_token=NULL WHERE node_id=?").run(node.id);
         db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
       }
-      const live = setup.rigRepo.getRig(rig.id)!; const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
+      const live = must(setup.rigRepo.getRig(rig.id)); const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
       const recorded = readFreshOccupantRelations(occupants, events, rig.id);
       const reader = new SqliteRehydrateSnapshotFacts(db);
       const sessions = reader.sessionsOfRig(rig.id);

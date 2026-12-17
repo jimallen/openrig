@@ -19,10 +19,11 @@ import type { Binding, BindingFields } from "../src/domain/types.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 interface Fixture { db: Database.Database; rigRepo: RigRepository; registry: SessionRegistry; records: SqliteSessionRecords; seat: () => NodeId }
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function fixture(db: Database.Database): Fixture {
   open.push(db);
@@ -59,7 +60,7 @@ describe("bindingOf", () => {
   it("answers the row as a Binding: every column, the default type, and the row's own id and updated_at", () => {
     const seat = f.seat();
     seedSeatBinding(f.registry, seat, first());
-    const row = rows(f.db, seat)[0]!;
+    const row = must(rows(f.db, seat)[0]);
     expect(f.records.bindingOf(seat)).toEqual({
       id: row["id"], nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
       terminalAddress: "t1", externalSessionName: "ext-a", updatedAt: row["updated_at"],
@@ -184,7 +185,7 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
     seedSeatBinding(f.registry, seat, first());
     const timestamp = "2031-02-03T04:05:06.789+02:30";
     f.db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run(timestamp, seat);
-    const row = rows(f.db, seat)[0]!;
+    const row = must(rows(f.db, seat)[0]);
     expect(f.registry.getBindingForNode(seat)).toEqual({
       id: row["id"], nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
       terminalAddress: "t1", externalSessionName: "ext-a", updatedAt: timestamp,

@@ -10,6 +10,7 @@ import type { ComposedView } from "../src/domain/terminal/terminal-provider.js";
 import { PANES_PER_PAGE } from "../src/domain/terminal/view-composer.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 const RIG = "big";
 const rows = Array.from({ length: 17 }, (_, i) => {
@@ -63,8 +64,8 @@ describe("S08 — the rig opens as one Herdr space, 16 cells per tab", () => {
     expect([...result.opened].sort()).toEqual(rows.map((r) => r.canonicalSessionName).sort());
     const count = (c: string) => f.commands.filter((x) => x.command === c).length;
     expect([count("openSpace"), count("openTab"), count("splitPane"), count("selectTab")]).toEqual([1, 1, 15, 1]);
-    expect(f.commands.at(-1)!.command).toBe("selectTab");
-    const attached = f.commands.filter((c) => c.command !== "selectTab").map((c) => /'(s-[0-9a-f]{24})'$/.exec(((c.args["argv"] as string[])[2]!))![1]);
+    expect(must(f.commands.at(-1)).command).toBe("selectTab");
+    const attached = f.commands.filter((c) => c.command !== "selectTab").map((c) => must(/'(s-[0-9a-f]{24})'$/.exec((must((c.args["argv"] as string[])[2]))))[1]);
     expect(new Set(attached).size).toBe(17);
   });
 

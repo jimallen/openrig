@@ -44,10 +44,11 @@ import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
 const scratch: string[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); while (scratch.length) rmSync(scratch.pop()!, { recursive: true, force: true }); });
+afterEach(() => { for (const db of open.splice(0)) db.close(); for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 /** One request per acting route: method, path, body. The ids name nothing; the refusal comes before any read. */
 const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; body?: Record<string, unknown> }> = {
@@ -90,7 +91,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const records = new SqliteSessionRecords(db);
   const creds = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
   const launch = (seat: typeof me, name: string, generation: string) => {
-    const minted = creds.mint(seat, generation, "launch")!;
+    const minted = must(creds.mint(seat, generation, "launch"));
     records.registerSession(seat, mintSessionName(name), { reservedGeneration: generation });
     return minted.credential.reveal();
   };

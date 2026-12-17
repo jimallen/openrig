@@ -7,6 +7,7 @@ import { RigSpecSchema } from '../src/domain/rigspec-schema.js';
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const agents = resolve(import.meta.dirname, '../specs/agents');
 const roles = ['development/implementer', 'development/qa', 'review/independent-reviewer', 'orchestration/orchestrator'];
@@ -18,14 +19,14 @@ describe('packaged SDLC entry', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(JSON.stringify(result));
     const rig = RigSpecSchema.normalize({ version: '0.2', name: 'entry-fixture', pods: [{ id: 'work', members: [{ id: 'seat', agent_ref: `local:${role}`, profile: 'default', runtime: 'codex', cwd: '/isolated-sdlc-fixture' }] }] });
-    const pod = rig.pods[0]!;
-    const config = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: result.resolved, importedSpecs: result.imports, collisions: result.collisions, profileName: 'default', member: pod.members[0]!, pod, rig, homedir: '/isolated-sdlc-fixture-home', skillsRoot: '/isolated-sdlc-fixture-catalog' });
+    const pod = must(rig.pods[0]);
+    const config = resolveNodeConfig({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: result.resolved, importedSpecs: result.imports, collisions: result.collisions, profileName: 'default', member: must(pod.members[0]), pod, rig, homedir: '/isolated-sdlc-fixture-home', skillsRoot: '/isolated-sdlc-fixture-catalog' });
     expect(config.ok).toBe(true);
     if (!config.ok) throw new Error(config.errors.join('\n'));
     const startup = config.config.startup;
     expect(startup.actions).toEqual([]);
     expect(startup.files).toHaveLength(1);
-    const file = startup.files[0]!;
+    const file = must(startup.files[0]);
     // Role-specific bytes must stay on the seat's wire: a shared cwd overlay
     // would let one role replace another's instructions on the next launch.
     expect(file.deliveryHint).toBe('send_text');

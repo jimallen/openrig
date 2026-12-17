@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const packagesDir = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const OWNER = "daemon/src/domain/session-status.ts";
@@ -43,7 +44,7 @@ const listOf = (re: RegExp, text: string): boolean => {
 describe("the SessionStatus rule has one owner", () => {
   it("the census covers the daemon's, the cli's and the tui's source (the population is printed, not assumed)", () => {
     const perPackage: Map<string, number> = new Map();
-    for (const f of files) perPackage.set(f.rel.split("/")[0]!, (perPackage.get(f.rel.split("/")[0]!) ?? 0) + 1);
+    for (const f of files) perPackage.set(must(f.rel.split("/")[0]), (perPackage.get(must(f.rel.split("/")[0])) ?? 0) + 1);
     expect(files.length, `files scanned: ${JSON.stringify([...perPackage])}`).toBeGreaterThan(300);
     expect(perPackage.get("daemon") ?? 0).toBeGreaterThan(200);
     expect(files.some((f) => f.rel === OWNER), "the owner is in the population").toBe(true);
@@ -84,7 +85,7 @@ describe("the SessionStatus rule has one owner", () => {
     expect(writers, `files scanned: ${String(files.length)}`).toEqual([ADAPTER]);
     // two forward-or-backward writes (transition's allowed branch, restoreStatus) and supersedeLiveSessions' set-based supersede
     for (const rel of [ADAPTER]) {
-      const writes = files.find((f) => f.rel === rel)!.text.match(/UPDATE\s+sessions\s+SET\s+status\b/gi) ?? [];
+      const writes = must(files.find((f) => f.rel === rel)).text.match(/UPDATE\s+sessions\s+SET\s+status\b/gi) ?? [];
       expect(writes.length, `${rel}'s writes of status: transition, restoreStatus, supersedeLiveSessions`).toBe(3);
     }
   });

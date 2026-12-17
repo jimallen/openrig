@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { composeSeatNameSql } from "../src/adapters/sqlite-seat-name-sql.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 9.4 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(9_400) });
 
@@ -104,7 +105,7 @@ function sqlCompositions(source: string, file: string): string[] {
       let start = (match.index ?? 0) + match[0].length;
       const args: string[] = [];
       for (let i = start; i < sql.length; i++) {
-        const char = sql[i]!;
+        const char = must(sql[i]);
         if (quote) {
           if (char === quote && sql[i + 1] === quote) i++;
           else if (char === quote) quote = "";
@@ -118,7 +119,7 @@ function sqlCompositions(source: string, file: string): string[] {
           start = i + 1;
         }
       }
-      if (args.length === 3 && (/logical_?id/i.test(args[0]!) || /^["']\.["']$/.test(args[1]!))) positions.push(match.index ?? 0);
+      if (args.length === 3 && (/logical_?id/i.test(must(args[0])) || /^["']\.["']$/.test(must(args[1])))) positions.push(match.index ?? 0);
     }
     return positions;
   };

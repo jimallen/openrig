@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HC } from "./hc-private-core.js";
 import { hasProcFs } from "./helpers/orphan-reaper.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = join(here, "fixtures", "runner-interrupt");
@@ -129,11 +130,11 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
     const root = meta.find((m) => m.type === "root");
     if (root && root.type === "root") { row.root = root.root; row.coreEnv = root.env; row.worker = root.worker; row.runtimeDir = root.runtimeDir; }
     if (root && root.type === "root" && meta.some((m) => m.type === "ready")) {
-      row.recorded = runProcesses(runner.pid!, root.runtimeDir);
+      row.recorded = runProcesses(must(runner.pid), root.runtimeDir);
       return row;
     }
     if (runner.exitCode !== null || runner.signalCode !== null || bound.expired()) {
-      if (runner.exitCode === null && runner.signalCode === null) row.recorded = runProcesses(runner.pid!, row.runtimeDir);
+      if (runner.exitCode === null && runner.signalCode === null) row.recorded = runProcesses(must(runner.pid), row.runtimeDir);
       throw waitTimedOut(`the inner run never got ready (exit ${fixtureNumberText(runner.exitCode)})`, bound, out.slice(-2000));
     }
     await sleep(50);
@@ -169,7 +170,7 @@ describe.skipIf(!HC || !hasProcFs())("an interrupted vitest run leaves none of i
   it("a run whose readiness wait gives up is stopped whole by afterEach", async ({ onTestFinished }) => {
     const failure = await startRun(600_000, { readyMs: 15_000, noReady: true }).then(() => null, (e: unknown) => e);
     expect(String(failure)).toMatch(/never got ready/);
-    const row = rows.at(-1)!;
+    const row = must(rows.at(-1));
     // The test's own census, independent of what startRun recorded and of how stopRun selects.
     const run = runProcesses(row.runnerProc.pid, row.runtimeDir).filter((p) => p.pid !== row.runnerProc.pid || p.start === row.runnerProc.start);
     // Positive controls: the wait gave up on a live run, with its runner, worker, core and both terminal programs in it.
