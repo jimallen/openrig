@@ -99,9 +99,9 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
       credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex },
       seatCwdFault: () => null,
-      sleep: async () => {},
+      sleep: async () => { await Promise.resolve(); },
     });
-    const result = await launcher.createSuccessor({ beforeReplacement: () => {},
+    const result = await launcher.createSuccessor({ beforeReplacement: () => { return; },
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: mintSessionName("dev-impl@rig"),
       occupantGeneration: "g-1",

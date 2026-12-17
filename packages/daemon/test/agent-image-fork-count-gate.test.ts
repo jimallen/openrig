@@ -169,7 +169,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
 
     const { library, roots, cleanup } = makeLibrary();
     // Spy on recordConsumption: these rows pin the call shape only.
-    const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
+    const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => { return; });
 
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), composedRigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
@@ -206,7 +206,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
     const { library, roots, cleanup } = makeLibrary();
-    const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
+    const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => { return; });
 
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), composedRigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,

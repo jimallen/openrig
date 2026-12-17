@@ -61,7 +61,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     invalidator = new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: occupantInvalidatorWatchdog(jobs), queue: occupantInvalidatorQueue(queue),
+      enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } }, watchdog: occupantInvalidatorWatchdog(jobs), queue: occupantInvalidatorQueue(queue),
     });
   });
   afterEach(() => db.close());

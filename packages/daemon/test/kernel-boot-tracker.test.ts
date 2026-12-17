@@ -273,7 +273,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       degradedTimeoutMs: 10,
     });
     // Promise that never resolves keeps tracker in booting state past the timer
-    const blocked: Promise<BootstrapResult> = new Promise(() => {});
+    const blocked: Promise<BootstrapResult> = new Promise(() => { return; });
     tracker.startBooting("rig.yaml", blocked);
     expect(tracker.getStatus().kernelState).toBe("booting");
 
@@ -318,7 +318,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 10,
     });
-    const blocked: Promise<BootstrapResult> = new Promise(() => {});
+    const blocked: Promise<BootstrapResult> = new Promise(() => { return; });
     tracker.startBooting("rig.yaml", blocked);
     tracker.stop();
     tracker.stop(); // idempotent

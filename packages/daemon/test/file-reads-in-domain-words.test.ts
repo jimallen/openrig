@@ -98,7 +98,7 @@ describe("the Slack state stores read their files in the domain's words", () => 
     const fsops: StateFsOps = {
       readFileSync: codeless, readFileIfPresent: (p) => ifPresent(p, files),
       appendFileSync: (p, d) => { files.set(p, (files.get(p) ?? "") + d); }, writeFileSync: (p, d) => { files.set(p, d); },
-      rename: (from, to) => { files.set(to, files.get(from) ?? ""); files.delete(from); }, mkdirp: () => {},
+      rename: (from, to) => { files.set(to, files.get(from) ?? ""); files.delete(from); }, mkdirp: () => { return; },
     };
     return { files, fsops };
   };
@@ -230,7 +230,7 @@ describe("a port that throws instead of answering is a refusal at every site, ne
     const claimFiles: SimulatorClaimFiles = { readdir: boom, statFile: boom, readText: boom };
     const lifecycle = new SimulatorLifecycle(stubOf<SimulatorLifecycleDeps>({
       records: stubOf<SimulatorLifecycleDeps["records"]>({}), eventBus: stubOf<SimulatorLifecycleDeps["eventBus"]>({}), claimFiles,
-      claimDirs: () => ["/claims"], platform: "darwin", log: () => {},
+      claimDirs: () => ["/claims"], platform: "darwin", log: () => { return; },
     }));
     expect(lifecycle.claimedUdids()).toBeNull();
   });

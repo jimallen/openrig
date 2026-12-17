@@ -74,7 +74,7 @@ function mockFs(files?: Store, modes?: Modes): ClaudeAdapterFsOps & { _store: St
     readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
+    mkdirp: () => { return; },
     copyFile: (src: string, dest: string) => { store[dest] = store[src] ?? ""; if (src in modeMap) modeMap[dest] = must(modeMap[src]); },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     statMode: (p: string) => (p in modeMap ? must(modeMap[p]) : 0o644),
@@ -436,7 +436,7 @@ describe("Claude activity-hook delivery — cwd at the filesystem root", () => {
   it("an unwritable root reports skipped and names the filesystem root as the reason", async () => {
     const fs = enableFs();
     fs.mkdirp = (p: string) => { if (p === "/.claude") throw new Error(`ENOENT: no such file or directory, mkdir '${p}'`); };
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => { return; });
     try {
       const res = await makeAdapter(fs).project(plan([activityEntry()]), binding("/"));
       expect(res.projected).not.toContain("claude-activity-hooks");

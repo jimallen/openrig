@@ -106,7 +106,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
 
   /** A person at the keyboard: one key every 400 ms, so the core's quiet pause never opens until `stop`. */
   async function person(address: string): Promise<{ stop: () => Promise<void> }> {
-    const viewer: HcAttachment = await attach.open({ terminal: address, cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });
+    const viewer: HcAttachment = await attach.open({ terminal: address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
     viewer.write("p");
     const timer = setInterval(() => { try { viewer.write("p"); } catch { /* the viewer ended */ } }, 400);
     return { stop: async () => { clearInterval(timer); await viewer.detach().catch(() => undefined); } };

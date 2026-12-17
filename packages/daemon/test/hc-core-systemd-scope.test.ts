@@ -126,7 +126,7 @@ describe("everywhere else the start is today's, and why no scope was tried is sa
     chmodSync(recorder, 0o755);
     for (const env of [SERVICE, { ...SERVICE, MANAGERPID: "" }]) {
       rmSync(envOut, { force: true });
-      await startCoreWithCli({ env: { ...env, KEEP_ME: "kept", SLACK_BOT_TOKEN: "fake" }, hcPath: recorder, platform: "linux", systemdRun: fakeRun, log: () => {} })();
+      await startCoreWithCli({ env: { ...env, KEEP_ME: "kept", SLACK_BOT_TOKEN: "fake" }, hcPath: recorder, platform: "linux", systemdRun: fakeRun, log: () => { return; } })();
       const seen = readFileSync(envOut, "utf8");
       expect(seen).toContain("KEEP_ME=kept");
       expect(seen).toContain("HC_SOCKET=/tmp/private/s.sock");
@@ -142,7 +142,7 @@ describe("everywhere else the start is today's, and why no scope was tried is sa
     for (const env of [SERVICE, { ...SERVICE, MANAGERPID: "" }]) {
       rmSync(envOut, { force: true });
       await startCoreWithCli({ env: { ...env, HC_SCOPE: "129-ab", HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/r/t1.sock", HC_SESSION: "s" },
-        hcPath: recorder, platform: "linux", systemdRun: fakeRun, log: () => {} })();
+        hcPath: recorder, platform: "linux", systemdRun: fakeRun, log: () => { return; } })();
       const names = readFileSync(envOut, "utf8").split("\n").map((line) => line.split("=")[0]);
       for (const name of ["HC_SCOPE", "HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"]) expect(names, name).not.toContain(name);
       expect(names).toEqual(expect.arrayContaining(["HC_SESSION", "HC_SOCKET"]));

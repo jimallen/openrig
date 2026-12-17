@@ -80,8 +80,8 @@ function mockClaudeFs(seed: Record<string, string>): ClaudeAdapterFsOps & { _sto
     readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
-    mkdirp: () => {},
-    copyFile: () => {},
+    mkdirp: () => { return; },
+    copyFile: () => { return; },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     _store: store,
   };

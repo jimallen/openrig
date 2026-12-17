@@ -554,7 +554,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       draft: `› ${first}\n  › Continue the task\n  • Working (1s • esc to interrupt)`, limit: true })),
   ])("keeps store, inventory and --active consistent across repeated polls: $name", async ({ draft, limit }) => {
     const db = createFullTestDb();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { return; });
     try {
       const { sessionName } = seedCodexSeat(db);
       let clock = NOW;
@@ -638,7 +638,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       await motion.pollSeat(sessionName);
       const recovered = await read(motion);
       expect.soft(recovered).toMatchObject({ state: "running", reason: "window_activity_motion" });
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => { return; });
       try {
         await psCommand({
           lifecycleDeps: stubOf<NonNullable<PsDeps["lifecycleDeps"]>>({

@@ -70,7 +70,7 @@ describe("carried tab against the current app layout", () => {
     const unavailable = createPlacementNameRestorer(new FakeApp([[]], new HerdrAppUnavailableError("no window")));
     expect(await reconcileCarriedTab(labels, unavailable)).toEqual({ labels, dropped: false });
     const hung = new FakeApp([[]]);
-    vi.spyOn(hung, "layout").mockImplementation(() => new Promise<AppLayout>(() => {}));
+    vi.spyOn(hung, "layout").mockImplementation(() => new Promise<AppLayout>(() => { return; }));
     expect(await reconcileCarriedTab(labels, createPlacementNameRestorer(hung, { timeoutMs: 5 }))).toEqual({ labels, dropped: false });
   });
 });
@@ -175,7 +175,7 @@ describe("restorePlacementNames (OF-281)", () => {
 describe("the production bound of the step is 2000 ms (OF-281)", () => {
   afterEach(() => { vi.useRealTimers(); });
   // A seat launch waits on this step, so its default is the number that decides how long a hung app can hold a launch.
-  const hungApp = () => { const app = new FakeApp([madeAgain()]); app.layout = () => new Promise(() => {}); return app; };
+  const hungApp = () => { const app = new FakeApp([madeAgain()]); app.layout = () => new Promise(() => { return; }); return app; };
 
   it("restorePlacementNames with no options gives up at 2000 ms: not before, and not after", async () => {
     vi.useFakeTimers();

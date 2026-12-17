@@ -14,7 +14,7 @@ describe.skipIf(!HC)("the refused-core notice against a private hc core", () => 
 
   it("shows nothing for the core on the pinned version", async () => {
     const client = new HcClient(core.socketPath);
-    const watch = await connectHcCore({ socketPath: core.socketPath, env: core.env, client, log: () => {} });
+    const watch = await connectHcCore({ socketPath: core.socketPath, env: core.env, client, log: () => { return; } });
     expect(watch.state()).toBe("streaming");
     watch.stop();
     expect(new HcCoreRefusalHealthSource(() => client.refusedBecause).coverage()).toEqual([]);
@@ -22,7 +22,7 @@ describe.skipIf(!HC)("the refused-core notice against a private hc core", () => 
 
   it("names the real core's version once a pin that is not it refuses the core, and the client fails closed", async () => {
     const client = new HcClient(core.socketPath);
-    await expect(connectHcCore({ socketPath: core.socketPath, env: core.env, client, log: () => {}, pin: { versions: ["9.9.9"] } })).rejects.toMatchObject({ kind: "unsupported_version" });
+    await expect(connectHcCore({ socketPath: core.socketPath, env: core.env, client, log: () => { return; }, pin: { versions: ["9.9.9"] } })).rejects.toMatchObject({ kind: "unsupported_version" });
     const rows = new HcCoreRefusalHealthSource(() => client.refusedBecause).coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: "notice", partial: false });

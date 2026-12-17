@@ -59,7 +59,7 @@ function fixture(terminal: HcTerminal | Error, opts: { admission?: boolean } = {
       return Promise.resolve(stubOf<Awaited<ReturnType<HcAttachOpener["open"]>>>({ write: (text: string) => { writes.push(text); }, detach: () => Promise.resolve({ reason: "detached" as const }) }));
     },
   };
-  const fileOps = stubOf<NonNullable<NonNullable<ConstructorParameters<typeof HcInput>[2]>["fileOps"]>>({ tmpName: () => "/tmp/x", writeFile: async () => {}, unlink: async () => {} });
+  const fileOps = stubOf<NonNullable<NonNullable<ConstructorParameters<typeof HcInput>[2]>["fileOps"]>>({ tmpName: () => "/tmp/x", writeFile: async () => { await Promise.resolve(); }, unlink: async () => { await Promise.resolve(); } });
   const input = new HcInput(client, opener, { guard, fileOps, paintSettleMs: 1, paintMaxMs: 5, paintFirstMs: 50, ...(opts.admission === false ? {} : { admission: lifecycle }) });
   const delivered = () => writes.length + client.calls.filter((m) => m === "terminal.send" || m === "terminal.keys").length;
   return { db, guard, client, lifecycle, input, delivered, claim };
