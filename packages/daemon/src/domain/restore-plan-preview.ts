@@ -12,7 +12,7 @@
 
 import { resolveActiveSnapshotSession, deriveRehydrateOccupantsByNode, type ActiveOccupantResolution } from "./active-occupant.js";
 import type { RigWithRelations } from "./types.js";
-import type { Snapshot } from "./snapshot-repository.js";
+import type { RestoreUsableSnapshot } from "./snapshot-repository.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { predictListedSeatRefusals, type ListedSeatDecisionDeps } from "./fresh-seat-restore-decision.js";
 import type { StartupFrom } from "./seat-startup-source.js";
@@ -172,7 +172,7 @@ function runtimePromptFor(runtime: string | null, tokenState: ResumeTokenState):
 }
 
 /** Preview rows through the session aggregate; snapshots retain their captured rows. */
-export function previewSessionRows(records: Pick<import("./session-records.js").SessionRecords, "previewSessionsOfNodes">, rig: RigWithRelations, snapshot: Snapshot | null): PreviewSessionRow[] {
+export function previewSessionRows(records: Pick<import("./session-records.js").SessionRecords, "previewSessionsOfNodes">, rig: RigWithRelations, snapshot: RestoreUsableSnapshot | null): PreviewSessionRow[] {
   return snapshot ? previewSnapshotRows(snapshot) : records.previewSessionsOfNodes(rig.nodes.map((node) => node.id)).map((row) => ({ ...row, startupCompletedAt: row.startupCompletedAt?.text ?? null }));
 }
 
@@ -180,7 +180,7 @@ function fromSnapshot<T>(value: T): T | undefined {
   return value;
 }
 
-function previewSnapshotRows(snapshot: Snapshot): PreviewSessionRow[] {
+function previewSnapshotRows(snapshot: RestoreUsableSnapshot): PreviewSessionRow[] {
   return (fromSnapshot(fromSnapshot(snapshot.data)?.sessions) ?? []).map((s) => ({
       nodeId: s.nodeId,
       restorePolicy: fromSnapshot(s.restorePolicy) ?? null,
@@ -205,7 +205,7 @@ function previewSnapshotRows(snapshot: Snapshot): PreviewSessionRow[] {
 export function predictedPlanRefusals(
   deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: RigId): RigWithRelations | null }; exists: (path: string) => boolean },
   rig: RigWithRelations,
-  snapshot: Snapshot | null,
+  snapshot: RestoreUsableSnapshot | null,
   freshLogicalIds: LogicalId[] | undefined,
   startupFrom: StartupFrom,
 ): Promise<Map<string, string>> {
@@ -219,7 +219,7 @@ export function predictedPlanRefusals(
  */
 export function buildRestorePlanPreview(
   rig: RigWithRelations,
-  snapshot: Snapshot | null,
+  snapshot: RestoreUsableSnapshot | null,
   sessionRows: PreviewSessionRow[],
   freshLogicalIds?: LogicalId[],
   nowMs: number = Date.now(),

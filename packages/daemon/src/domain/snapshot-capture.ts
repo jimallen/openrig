@@ -13,7 +13,7 @@ import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { ContinuityStates } from "./continuity-states.js";
 import type { PodRepository } from "./pod-repository.js";
-import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
+import { isRestoreUsableSnapshot, type RestoreUsableSnapshot, type SnapshotData } from "./snapshot-repository.js";
 import { RigNotFoundError } from "./errors.js";
 
 import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
@@ -76,7 +76,7 @@ export class SnapshotCapture {
     /** OF-51: a node's newest checkpoint whose saved key-artifact list is not readable is captured with the flag
      *  (`keyArtifactsUnreadable`, an empty list) and reported here. Never refuses: the list only feeds a resume prompt. */
     onUnreadableCheckpoint?: (nodeId: NodeId, message: string) => void;
-  }): Snapshot {
+  }): RestoreUsableSnapshot {
     // 1. Get rig with nodes, edges, bindings
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {
@@ -193,6 +193,9 @@ export class SnapshotCapture {
     // 6. Notify subscribers after commit (best-effort)
     this.eventBus.notifySubscribers(persistedEvent);
 
+    if (!isRestoreUsableSnapshot(snapshot)) {
+      throw new Error(`Captured snapshot ${snapshot.id} is not structurally restore-usable`);
+    }
     return snapshot;
   }
 
@@ -223,7 +226,7 @@ export function captureSkippingUnreadable(
   rigId: RigId,
   kind: string,
   opts?: { intendedNodeIds?: NodeId[] },
-): { snapshot: Snapshot; warnings: string[] } {
+): { snapshot: RestoreUsableSnapshot; warnings: string[] } {
   const warnings: string[] = [];
   const snapshot = capture.captureSnapshot(rigId, kind, {
     ...opts,

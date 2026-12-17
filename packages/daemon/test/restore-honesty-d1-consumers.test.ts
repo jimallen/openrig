@@ -24,7 +24,7 @@ import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { deriveNodeLifecycleState } from "../src/domain/node-inventory.js";
 import type { Session } from "../src/domain/types.js";
-import type { Snapshot, SnapshotData } from "../src/domain/snapshot-repository.js";
+import type { RestoreUsableSnapshot, SnapshotData } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -37,6 +37,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -123,11 +124,11 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     return { rigId: rig.id, nodeId: node.id, rigW };
   }
 
-  function makeSnapshot(rigId: string, data: SnapshotData): Snapshot {
+  function makeSnapshot(rigId: string, data: SnapshotData): RestoreUsableSnapshot {
     return { id: "snap-test-1", rigId: mintRigId(rigId), kind: "manual", status: "ok", data, createdAt: timeTextOf("2026-08-29 00:00:00") };
   }
 
-  function previewNode(rigW: NonNullable<ReturnType<RigRepository["getRig"]>>, snapshot: Snapshot | null, freshLogicalIds?: string[]) {
+  function previewNode(rigW: NonNullable<ReturnType<RigRepository["getRig"]>>, snapshot: RestoreUsableSnapshot | null, freshLogicalIds?: string[]) {
     const rows = previewSessionRows(new SqliteSessionRecords(db), rigW, snapshot);
     const plan = buildRestorePlanPreview(rigW, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
     const node = plan.nodes.find((n) => n.logicalId === "seat");
@@ -261,7 +262,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-active' WHERE id = ?").run(s1.id);
     const snap = snapshotCapture.captureSnapshot(rigId, "manual");
     const live = previewNode(rigW, null);
-    const fromSnapshot = previewNode(rigW, snapshotRepo.getSnapshot(snap.id));
+    const fromSnapshot = previewNode(rigW, usableSnapshot(snapshotRepo.getSnapshot(snap.id)));
     expect(live.intendedAction).toBe(fromSnapshot.intendedAction);
     expect(live.tokenState).toBe(fromSnapshot.tokenState);
     expect(live.freshRequired).toBe(fromSnapshot.freshRequired);

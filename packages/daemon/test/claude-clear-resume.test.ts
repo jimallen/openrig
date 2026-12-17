@@ -32,6 +32,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
 const startedAt = "2020-01-01T01:00:00Z";
@@ -101,7 +102,7 @@ describe("Claude current conversation at shutdown", () => {
     const result = await f.teardown.teardown(f.rig.id);
     expect(result.errors).toEqual([]);
     expect(result.sessionsKilled).toBe(1);
-    const snap = must(snapshotRepo.getSnapshot(must(result.snapshotId)));
+    const snap = usableSnapshot(snapshotRepo.getSnapshot(must(result.snapshotId)));
     expect(snap.kind).toBe("auto-pre-down");
     expect(snap.data.sessions.find(s => s.id === f.session.id)?.resumeToken).toBe(newId);
     expect(registry.getSessionsForRig(f.rig.id)[0]?.resumeToken).toBe(newId);
@@ -154,7 +155,7 @@ describe("Claude current conversation at shutdown", () => {
     // The name and PID file now belong to the live rig, not the archived row.
     must(f.rows[1]).command = `claude --session-id ${newId} --name ${f.name}`;
     const result = await f.teardown.teardown(f.rig.id);
-    const snap = must(snapshotRepo.getSnapshot(must(result.snapshotId)));
+    const snap = usableSnapshot(snapshotRepo.getSnapshot(must(result.snapshotId)));
     expect(result.errors).toEqual([]);
     expect(Reflect.get(f.tmux, "killSession")).not.toHaveBeenCalled();
     expect(registry.getSessionsForRig(live.id)[0]).toMatchObject({ resumeToken: newId, status: "running" });

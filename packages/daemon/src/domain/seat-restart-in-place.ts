@@ -265,6 +265,37 @@ interface Observed {
 
 interface RestartProgress { stage: string; paneHeld: InPlaceRestartReport["paneHeld"] }
 
+interface DecodedRestartFinishedPayload {
+  outcome: string;
+  newPid: number | null;
+  newStartedAt: string | null;
+  codexHome: string;
+  finishedAt: string;
+  accountLinesAtRestart: Record<string, number> | null;
+}
+
+function decodeAccountLinesAtRestart(raw: unknown): Record<string, number> | null | undefined {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v !== "number") return undefined;
+    out[k] = v;
+  }
+  return out;
+}
+
+function decodeRestartFinishedPayload(raw: Record<string, unknown> | null): DecodedRestartFinishedPayload | null {
+  if (!raw) return null;
+  const { outcome, newPid, newStartedAt, codexHome, finishedAt, accountLinesAtRestart } = raw;
+  if (typeof outcome !== "string" || typeof codexHome !== "string" || typeof finishedAt !== "string") return null;
+  if (newPid !== null && typeof newPid !== "number") return null;
+  if (newStartedAt !== null && typeof newStartedAt !== "string") return null;
+  const decodedAccountLines = decodeAccountLinesAtRestart(accountLinesAtRestart);
+  if (decodedAccountLines === undefined) return null;
+  return { outcome, newPid, newStartedAt, codexHome, finishedAt, accountLinesAtRestart: decodedAccountLines };
+}
+
 type ExecutedInPlaceRestartReport = InPlaceRestartReport & { outcome: InPlaceRestartOutcome };
 
 export class CodexInPlaceRestart {
@@ -477,7 +508,7 @@ export class CodexInPlaceRestart {
     if (!latest) return { ok: false, code: "no_restart_recorded", message: "This seat has no recorded in-place restart to verify." };
     if (latest.type === RESTART_STARTED) return { ok: false, code: "restart_not_completed", message: "The latest in-place restart of this seat has not finished." };
     // OF-51: a damaged restart record cannot be verified against; say so rather than throw.
-    const finished = readStoredJsonObject<{ outcome: string; newPid: number | null; newStartedAt: string | null; codexHome: string; finishedAt: string; accountLinesAtRestart?: Record<string, number> | null }>(latest.payload);
+    const finished = decodeRestartFinishedPayload(readStoredJsonObject(latest.payload));
     if (!finished) return { ok: false, code: "restart_not_completed", message: "The latest in-place restart's saved record is damaged (not JSON), so there is nothing to verify." };
     if (finished.outcome !== "restarted_account_unverified") {
       return { ok: false, code: "restart_not_completed", message: `The latest in-place restart ended ${finished.outcome}; there is nothing to verify.` };
@@ -701,13 +732,15 @@ export class CodexInPlaceRestart {
     }
     if (latest?.type !== RESTART_STARTED) return lastRestart;
     const startedAt = latest.createdAt.at;
-    const started = readStoredJsonObject<{ oldPid?: number; pane?: string }>(latest.payload) ?? {};
+    const started = readStoredJsonObject(latest.payload);
     if (startedAt === null || !(Date.parse(startedAt) < this.daemonStartedAt.getTime())) {
       const startedText = startedAt ?? latest.createdAt.text;
       return { ok: false, code: "restart_in_progress", message: `An in-place restart of this seat started at ${startedText} under this daemon and has not recorded a result yet; it is still running. --plan shows its result once it finishes.` };
     }
+    const oldPid = typeof started?.["oldPid"] === "number" ? started["oldPid"] : null;
+    const pane = typeof started?.["pane"] === "string" ? started["pane"] : null;
     return { ...lastRestart, staleRestart: {
-      startedAt, oldPid: started.oldPid ?? null, pane: started.pane ?? null,
+      startedAt, oldPid, pane,
       detail: `Started before this daemon did (${this.daemonStartedAt.toISOString()}) and never recorded a result, so it is not running. The seat's state above is observed now.`,
     } };
   }

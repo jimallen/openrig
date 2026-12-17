@@ -9,7 +9,7 @@ import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { WorkspaceSpec } from "./workspace/ports.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { activityTimeOf, instantOf } from "./time-values.js";
-import type { Snapshot } from "./snapshot-repository.js";
+import { hasSnapshotOccupantPayload, type Snapshot, type UsableOccupantSnapshot } from "./snapshot-repository.js";
 import type { SeatIdentity } from "./seat/ports.js";
 import type { AssignedWorkCounts, SeatInventoryFact, SeatRestoreEvent, SeatInventoryFacts, SeatStartupContext, GenerationIdentity } from "./seat/ports.js";
 export type { AssignedWorkCounts, SeatInventoryFact } from "./seat/ports.js";
@@ -171,14 +171,13 @@ export function deriveNodeLifecycleState(input: {
     if (identityVerdictDownranksRunning(input.identityVerdict)) return "attention_required";
     return "running";
   }
-  if (input.usableSnapshot) {
+  if (input.usableSnapshot && hasSnapshotOccupantPayload(input.usableSnapshot)) {
     // OPR.0.5.7.1 — recoverability follows the RESOLVED occupant (the same
     // four-way ladder execution consumes), never the first matching row: a
     // token on a historical row the restore would refuse must not render
     // recoverable.
-    const fromSnapshot = <T>(value: T): T | undefined => value;
     const resolution = resolveActiveOccupantRow(
-      fromSnapshot(input.usableSnapshot.data.sessions) ?? [],
+      input.usableSnapshot.data.sessions,
       input.usableSnapshot.data.activeSessionIdByNode,
       input.nodeId,
     );
@@ -503,7 +502,7 @@ interface InventoryBuildContext {
   env?: SeatInventoryDeps["env"];
   attachCommand: SeatInventoryDeps["attachCommand"];
   activityStore?: SeatInventoryDeps["activityStore"];
-  usableSnapshot: Snapshot | null;
+  usableSnapshot: UsableOccupantSnapshot | null;
   workspaceSpec: WorkspaceSpec | null;
   identityVerdicts: ReadonlyMap<LogicalId, SeatIdentity>;
   // FS-1 W1.3 S1/S2 — the once-per-rig-batched per-node reads, keyed by node_id.

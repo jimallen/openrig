@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildRestorePlanPreview, previewSessionRows, type PreviewSessionRow } from "../src/domain/restore-plan-preview.js";
 import type { RigWithRelations, Rig } from "../src/domain/types.js";
-import type { Snapshot } from "../src/domain/snapshot-repository.js";
+import type { RestoreUsableSnapshot, SnapshotData } from "../src/domain/snapshot-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -14,9 +14,10 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
-type SnapshotSession = Snapshot["data"]["sessions"][number];
-type StartupCtxEntry = NonNullable<NonNullable<Snapshot["data"]["nodeStartupContext"]>[string]>;
+type SnapshotSession = SnapshotData["sessions"][number];
+type StartupCtxEntry = NonNullable<NonNullable<SnapshotData["nodeStartupContext"]>[string]>;
 const snapSession = (r: PreviewSessionRow): SnapshotSession => Object(r) as SnapshotSession;
 
 // OPR.0.4.3.20 FR-6 — restore-plan per-seat token state (read-only forecast).
@@ -78,7 +79,7 @@ describe("FR-6 restore-plan token state", () => {
   it.each([false, true])("saved startup mismatch refuses even with fresh=%s", (fresh) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1", { resumeType: "codex_id" })];
-    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+    const snapshot = stubOf<RestoreUsableSnapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<SnapshotData>({
       sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
       nodeStartupContext: { n1: stubOf<StartupCtxEntry>({ runtime: "codex" }) },
     }) });
@@ -90,10 +91,18 @@ describe("FR-6 restore-plan token state", () => {
   it.each([undefined, null, { runtime: null }, { runtime: "claude-code" }])("does not refuse legacy token with missing, unknown, or matching startup context: %j", (context) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1", { resumeType: "codex_id" })];
-    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
-      sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
-      nodeStartupContext: Object.fromEntries([["n1", context ? Object(context) as StartupCtxEntry : context]]) as Snapshot["data"]["nodeStartupContext"],
-    }) });
+    const snapshot = usableSnapshot({
+      id: "snap", rigId: mintRigId("rig-1"), kind: "manual", status: "complete", createdAt: timeTextOf("now"),
+      data: {
+        rig: { id: mintRigId("rig-1") },
+        nodes: [{ id: "n1", logicalId: "a", runtime: "claude-code" }],
+        edges: [],
+        sessions: rows.map((r) => ({ ...r, sessionName: "r01-a" })),
+        checkpoints: {},
+        activeSessionIdByNode: { n1: "s-n1" },
+        nodeStartupContext: { n1: context },
+      },
+    });
     expect(must(buildRestorePlanPreview(rig, snapshot, rows).nodes[0]).intendedAction).toBe("resume-original");
   });
 
@@ -105,13 +114,13 @@ describe("FR-6 restore-plan token state", () => {
   ])("regrown snapshot history stays visible and mismatch is not fresh-able: fresh=%s legacy=%s token=%s", (fresh, legacy, token) => {
     const rig = rigWith([{ id: "new-node", logicalId: "a", runtime: "codex" }]);
     const rows = [row("old-node", { resumeToken: token })];
-    const data = stubOf<Snapshot["data"]>({
-      nodes: [stubOf<Snapshot["data"]["nodes"][number]>({ id: mintNodeId("old-node"), logicalId: mintLogicalId("a"), runtime: "claude-code" })],
+    const data = stubOf<SnapshotData>({
+      nodes: [stubOf<SnapshotData["nodes"][number]>({ id: mintNodeId("old-node"), logicalId: mintLogicalId("a"), runtime: "claude-code" })],
       sessions: rows.map(snapSession),
       nodeStartupContext: { "old-node": stubOf<StartupCtxEntry>({ runtime: "claude-code" }) },
       ...(legacy ? {} : { activeSessionIdByNode: { "old-node": "s-old-node" } }),
     });
-    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data });
+    const snapshot = stubOf<RestoreUsableSnapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data });
     expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]).toMatchObject({
       hasHistory: true, intendedAction: "awaiting-decision", freshRequired: false,
     });
@@ -120,7 +129,7 @@ describe("FR-6 restore-plan token state", () => {
   it.each([false, true])("same-ID mismatch does not suggest fresh for a missing token, fresh=%s", (fresh) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "codex" }]);
     const rows = [row("n1", { resumeToken: null })];
-    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+    const snapshot = stubOf<RestoreUsableSnapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<SnapshotData>({
       sessions: rows.map(snapSession), nodeStartupContext: { n1: stubOf<StartupCtxEntry>({ runtime: "claude-code" }) },
     }) });
     expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]).toMatchObject({
@@ -137,7 +146,7 @@ describe("FR-6 restore-plan token state", () => {
   it("honors explicit snapshot occupant state over the legacy relation", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1")];
-    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+    const snapshot = stubOf<RestoreUsableSnapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<SnapshotData>({
       sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
       activeOccupantsByNode: { n1: { kind: "ambiguous", candidateIds: ["s-n1", "other"] } },
     }) });

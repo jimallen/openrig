@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
+import type { RestoreUsableSnapshot, Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
 import {
   UnreadableSnapshotError,
   type RestoreSnapshotSelectionOutcome, type SnapshotListOptions, type SnapshotRepository, type UnreadableSnapshot,
@@ -77,7 +77,7 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
    * `RestoreOrchestrator.restore` actually inspects, so terminal-only or
    * resume-tokenless rigs still resolve.
    */
-  findLatestRestoreUsable(rigId: RigId): Snapshot | null {
+  findLatestRestoreUsable(rigId: RigId): RestoreUsableSnapshot | null {
     return latestRestoreSource(this.restoreCandidates(rigId));
   }
 
@@ -175,9 +175,9 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
     };
   }
 
-  /** Null when the row's saved data is not JSON (OF-51). */
+  /** Null when the row's saved data is not JSON (OF-51). Valid-JSON rows keep `data: unknown` until narrowed by a domain decoder. */
   private rowToSnapshot(row: SnapshotRow): Snapshot | null {
-    const data = readStoredJson<SnapshotData>(row.data);
+    const data = readStoredJson(row.data);
     if (data === undefined) return null;
     return {
       id: row.id,

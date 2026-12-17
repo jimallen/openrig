@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_EMPTY_FUNCTION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -146,7 +146,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 1180);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 1209);
   const slice_workspaces_oi4t_23_68_files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 677);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 706);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1472,7 +1472,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 681);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 718);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -2320,7 +2320,7 @@ test("oi4t.23.93+: no-meaningless-void-operator is enabled at error on cohort fi
   const ruleName = "@typescript-eslint/no-meaningless-void-operator";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 75);
+  assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.length >= 111);
   const slice_workspaces_oi4t_23_93_files = [
     "packages/cli/src/daemon-lifecycle.ts",
     "packages/cli/src/host-registry.ts",
@@ -2432,7 +2432,7 @@ test("oi4t.23.94+: no-unnecessary-boolean-literal-compare is enabled at error on
   const ruleName = "@typescript-eslint/no-unnecessary-boolean-literal-compare";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.length >= 44);
+  assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.length >= 83);
   const slice_workspaces_oi4t_23_94_files = [
     "packages/cli/src/commands/ps.ts",
     "packages/cli/src/commands/seat.ts",
@@ -2507,8 +2507,8 @@ test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected i
   const ruleName = "@typescript-eslint/dot-notation";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(DOT_NOTATION_FILES.length >= 8);
-  assert.ok(DOT_NOTATION_TEST_FILES.length >= 41);
+  assert.ok(DOT_NOTATION_FILES.length >= 25);
+  assert.ok(DOT_NOTATION_TEST_FILES.length >= 61);
   const slice_workspaces_oi4t_23_92_src = [
     "packages/daemon/src/domain/bootstrap-orchestrator.ts",
     "packages/daemon/src/domain/seat-startup-source.ts",
@@ -2627,7 +2627,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 144);
+  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 181);
   const slice_workspaces_oi4t_23_99_files = [
     "packages/cli/src/commands/daemon.ts",
     "packages/cli/src/commands/ps.ts",
@@ -2819,7 +2819,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
 });
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 2234, "cohort positive scope must list at least the 2234 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 2251, "cohort positive scope must list at least the 2251 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -4301,4 +4301,79 @@ test("npm run lint runs ESLint and ShellCheck", () => {
   assert.match(scripts.lint, /&& npm run lint:eslint && npm run lint:shell && npm run lint:python$/);
   assert.equal(scripts["lint:shell"], "node scripts/lint-shell.mjs");
   assert.equal(scripts["lint:eslint"], "node scripts/lint-eslint.mjs");
+});
+
+test("oi4t.23.508: no-unnecessary-type-parameters and typed-file lint lists enroll stored-json.ts and every touched file", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-unnecessary-type-parameters";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.length >= 39);
+  const slice_workspaces_oi4t_23_508_files = [
+    "packages/daemon/src/adapters/sqlite-rig-repository-records.ts",
+    "packages/daemon/src/adapters/sqlite-seat-inventory-facts.ts",
+    "packages/daemon/src/adapters/sqlite-snapshot-repository.ts",
+    "packages/daemon/src/domain/node-inventory.ts",
+    "packages/daemon/src/domain/rehydrate-eligibility.ts",
+    "packages/daemon/src/domain/rehydrate-snapshot-facts.ts",
+    "packages/daemon/src/domain/restore-check-service.ts",
+    "packages/daemon/src/domain/restore-orchestrator.ts",
+    "packages/daemon/src/domain/restore-plan-preview.ts",
+    "packages/daemon/src/domain/restore-source-policy.ts",
+    "packages/daemon/src/domain/restore/restore-source-selection.ts",
+    "packages/daemon/src/domain/rig-repository.ts",
+    "packages/daemon/src/domain/seat-restart-in-place.ts",
+    "packages/daemon/src/domain/seat-startup-source.ts",
+    "packages/daemon/src/domain/seat/seat-inventory-facts.ts",
+    "packages/daemon/src/domain/snapshot-capture.ts",
+    "packages/daemon/src/domain/snapshot-repository.ts",
+    "packages/daemon/src/domain/stored-json.ts",
+    "packages/daemon/test/a3-snapshot-consumers.test.ts",
+    "packages/daemon/test/claude-clear-resume.test.ts",
+    "packages/daemon/test/helpers/legacy-rehydrate-eligibility.ts",
+    "packages/daemon/test/helpers/usable-snapshot.ts",
+    "packages/daemon/test/node-row-damage-decisions.test.ts",
+    "packages/daemon/test/pod-readers.test.ts",
+    "packages/daemon/test/restore-check-own-row-agreement.test.ts",
+    "packages/daemon/test/restore-check-plan-saved-row-damage.test.ts",
+    "packages/daemon/test/restore-check-plan-seat-cwd.test.ts",
+    "packages/daemon/test/restore-check-predicts-refusals.test.ts",
+    "packages/daemon/test/restore-check-predicts-skill-conflict.test.ts",
+    "packages/daemon/test/restore-honesty-d1-consumers.test.ts",
+    "packages/daemon/test/restore-orchestrator.test.ts",
+    "packages/daemon/test/restore-plan-parity.test.ts",
+    "packages/daemon/test/restore-plan-preview.test.ts",
+    "packages/daemon/test/restore-source-policy.test.ts",
+    "packages/daemon/test/rig-teardown.test.ts",
+    "packages/daemon/test/snapshot-capture.test.ts",
+    "packages/daemon/test/snapshot-created-at.test.ts",
+    "packages/daemon/test/snapshot-data-boundary.test.ts",
+    "packages/daemon/test/snapshot-repository.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_508_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_PARAMETERS_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_UNNECESSARY_TYPE_PARAMETERS_FILES: ${relPath}`);
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+    assert.ok(NO_MEANINGLESS_VOID_OPERATOR_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_MEANINGLESS_VOID_OPERATOR_FILES: ${relPath}`);
+    assert.ok(NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES: ${relPath}`);
+    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.508 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
+    const dotList = relPath.includes("/test/") ? DOT_NOTATION_TEST_FILES : DOT_NOTATION_FILES;
+    assert.ok(dotList.includes(relPath), `workspaces-oi4t.23.508 file missing from dot-notation list: ${relPath}`);
+  }
+  for (const rel of NO_UNNECESSARY_TYPE_PARAMETERS_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, "packages/daemon/src/domain/stored-json.ts");
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tTparamProbe<T>(raw: string): T { return JSON.parse(raw) as T; }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on single-use unchecked generic`,
+  );
 });

@@ -10,6 +10,7 @@ import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/resto
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshot } from "./helpers/usable-snapshot.js";
 
 // workspaces-pocg.15 (slice: Snapshot.createdAt). The column is filled by its DEFAULT (datetime('now')); no producer writes it. Both adapters
 // that map a snapshot row carry the stored text verbatim (TimeText): every read path keeps the snapshot and its spelling, and what is served
@@ -69,7 +70,7 @@ describe("Snapshot.createdAt keeps the stored text (workspaces-pocg.15)", () => 
       expect(records.latestSnapshotOf(RIG)?.createdAt).toBe(text);
       expect([...records.latestSnapshotOfEachRig()].map((s) => s.createdAt)).toEqual([text]);
       const rig = must(new RigRepository(records).getRig(RIG));
-      const snapshot = repo.getSnapshot("s1");
+      const snapshot = usableSnapshot(repo.getSnapshot("s1"));
       const preview = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(db), rig, snapshot));
       const servedPreview = JSON.parse(JSON.stringify(preview)) as { snapshot: { createdAt: unknown } | null };
       expect(servedPreview.snapshot?.createdAt).toBe(text);

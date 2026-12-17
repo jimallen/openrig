@@ -20,7 +20,7 @@ import { resolvePermissionPolicyAttachment } from "./permission-policy/ports.js"
 import type { SessionRecords } from "./session-records.js";
 import { claudeResumeRotation } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import { UnreadableSnapshotError, type SnapshotRepository } from "./snapshot-repository.js";
+import { isRestoreUsableSnapshot, UnreadableSnapshotError, type RestoreUsableSnapshot, type SnapshotRepository } from "./snapshot-repository.js";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { NodeLauncher } from "./node-launcher.js";
@@ -359,19 +359,19 @@ export class RestoreOrchestrator {
     onAttemptStarted?: (attemptId: number) => void;
   }): Promise<RestoreOutcome> {
     // 1. Load snapshot
-    let snapshot: Snapshot | null;
+    let loadedSnapshot: Snapshot | null;
     try {
-      snapshot = this.snapshotRepo.getSnapshot(snapshotId);
+      loadedSnapshot = this.snapshotRepo.getSnapshot(snapshotId);
     } catch (err) {
       // OF-51: a damaged saved snapshot is one that cannot be restored, the same answer as a structurally unusable one.
       if (err instanceof UnreadableSnapshotError) return { ok: false, code: "snapshot_unusable", message: err.message };
       throw err;
     }
-    if (!snapshot) {
+    if (!loadedSnapshot) {
       return { ok: false, code: "snapshot_not_found", message: `Snapshot ${snapshotId} not found` };
     }
 
-    const rigId = snapshot.rigId;
+    const rigId = loadedSnapshot.rigId;
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {
       return { ok: false, code: "rig_not_found", message: `Rig ${rigId} not found` };
@@ -383,9 +383,20 @@ export class RestoreOrchestrator {
     if (guard && guardedIds.some(id => !guard.ownsLifecycle(id))) {
       return guard.lifecycle(guardedIds, () => this.restore(snapshotId, opts));
     }
-    const selectionOutcome = opts?.snapshotSelection ? null : this.snapshotRepo.selectRestoreUsable(rigId, snapshotId);
-    if (selectionOutcome && !selectionOutcome.ok) return selectionOutcome;
-    const snapshotSelection = opts?.snapshotSelection ?? selectionOutcome?.selection;
+    let snapshot: RestoreUsableSnapshot;
+    let snapshotSelection: RestoreSnapshotSelection | undefined;
+    if (opts?.snapshotSelection) {
+      if (!isRestoreUsableSnapshot(loadedSnapshot)) {
+        return { ok: false, code: "snapshot_unusable", message: `Snapshot ${snapshotId} is not structurally restore-usable` };
+      }
+      snapshot = loadedSnapshot;
+      snapshotSelection = opts.snapshotSelection;
+    } else {
+      const selectionOutcome = this.snapshotRepo.selectRestoreUsable(rigId, snapshotId);
+      if (!selectionOutcome.ok) return selectionOutcome;
+      snapshot = selectionOutcome.snapshot;
+      snapshotSelection = selectionOutcome.selection;
+    }
 
     // Classify DB-running sessions against tmux reality WITHOUT mutating DB.
     // This determines whether the rig is safe to restore before any state

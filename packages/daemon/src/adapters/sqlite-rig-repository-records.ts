@@ -7,7 +7,8 @@ import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "../d
 import type { RigServicesRecord } from "../domain/rig-services-types.js";
 import type { ServicesGeneration, ServicesProjectUsers } from "../domain/services-project-successor.js";
 import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations } from "../domain/types.js";
-import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
+import type { Snapshot, UsableOccupantSnapshot } from "../domain/snapshot-repository.js";
+import { readStoredJson } from "../domain/stored-json.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -24,12 +25,8 @@ interface SnapshotRow { id: string; rig_id: RigId; kind: string; status: string;
 
 /** A stored snapshot row with its data parsed, or null when the data is not JSON (it can never be usable). */
 function snapshotFromRow(row: SnapshotRow): Snapshot | null {
-  let data: SnapshotData;
-  try {
-    data = JSON.parse(row.data) as SnapshotData;
-  } catch {
-    return null;
-  }
+  const data = readStoredJson(row.data);
+  if (data === undefined) return null;
   return {
     id: row.id,
     rigId: row.rig_id,
@@ -41,15 +38,16 @@ function snapshotFromRow(row: SnapshotRow): Snapshot | null {
 }
 
 /** The latest usable snapshot of a rig, read on a connection the caller holds (the seat inventory's facts adapter). */
-export function findLatestUsableSnapshot(db: Database.Database, rigId: RigId): Snapshot | null {
+export function findLatestUsableSnapshot(db: Database.Database, rigId: RigId): UsableOccupantSnapshot | null {
   return usableSnapshotOrNull(new SqliteRigRepositoryRecords(db).latestSnapshotOf(rigId));
 }
 
 /** The all-rigs batched form of `findLatestUsableSnapshot`, on a connection the caller holds. */
-export function findLatestUsableSnapshotsForAllRigs(db: Database.Database): Map<string, Snapshot> {
-  const out: Map<string, Snapshot> = new Map();
+export function findLatestUsableSnapshotsForAllRigs(db: Database.Database): Map<string, UsableOccupantSnapshot> {
+  const out: Map<string, UsableOccupantSnapshot> = new Map();
   for (const snap of new SqliteRigRepositoryRecords(db).latestSnapshotOfEachRig()) {
-    if (usableSnapshotOrNull(snap)) out.set(snap.rigId, snap);
+    const usable = usableSnapshotOrNull(snap);
+    if (usable) out.set(usable.rigId, usable);
   }
   return out;
 }

@@ -44,7 +44,7 @@ export class UnreadableSnapshotError extends Error {
 }
 
 export type RestoreSnapshotSelectionOutcome =
-  | { ok: true; snapshot: Snapshot; selection: RestoreSnapshotSelection }
+  | { ok: true; snapshot: RestoreUsableSnapshot; selection: RestoreSnapshotSelection }
   | { ok: false; code: "snapshot_not_found" | "snapshot_wrong_rig" | "snapshot_unusable" | "no_usable_snapshot"; message: string };
 
 export interface SnapshotListOptions {
@@ -72,7 +72,7 @@ export interface SnapshotRepository {
    * auto-pre-down, a genuinely fresher auto-pre-down still wins; manual, pre_restore and auto-rehydrate rank below the tier. Damaged and
    * unusable rows are skipped. Null when none is usable.
    */
-  findLatestRestoreUsable(rigId: RigId): Snapshot | null;
+  findLatestRestoreUsable(rigId: RigId): RestoreUsableSnapshot | null;
   /** Resolve an exact or policy-ranked restore source and return the evidence needed to make that decision legible before any restore mutation. */
   selectRestoreUsable(rigId: RigId, snapshotId?: string, nowMs?: number): RestoreSnapshotSelectionOutcome;
   /** The newest readable snapshot of the rig; a damaged row is skipped. */
@@ -112,72 +112,107 @@ export function summarizeSnapshot(snapshot: Snapshot, nowMs: number = Date.now()
 // When sessions is non-empty, each session must have a non-empty sessionName
 // and nodeId so node linkage can be resolved during restore. We do NOT check
 // session.runtime because that field doesn't exist on Session (orch amendment).
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isOptionalNullableString(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === "string";
+}
+
+function isOptionalNullableBoolean(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === "boolean";
+}
+
+function hasValidSessionResumeIdentityFields(row: Record<string, unknown>): boolean {
+  // Note: `resumeType` is intentionally NOT rejected here when malformed — a malformed saved
+  // `resumeType` must leave the snapshot restore-usable so per-seat gates can stop that seat
+  // via `resumeTokenDescription(source: unknown)` without marking the entire snapshot unusable.
+  return isOptionalNullableString(row["resumeToken"])
+    && isOptionalNullableString(row["resumeProvenance"])
+    && isOptionalNullableString(row["resumeLastVerified"])
+    && isOptionalNullableString(row["resumeLastProbeStatus"])
+    && isOptionalNullableString(row["startupStatus"])
+    && isOptionalNullableString(row["startupCompletedAt"])
+    && isOptionalNullableBoolean(row["freshStart"]);
+}
+
+function isValidActiveSessionIdMap(value: unknown): boolean {
+  if (!isJsonRecord(value)) return false;
+  for (const entry of Object.values(value)) {
+    if (entry !== null && typeof entry !== "string") return false;
+  }
+  return true;
+}
+
 export function isRestoreUsableSnapshotData(data: unknown): data is SnapshotData {
-  if (!data || typeof data !== "object") return false;
-  const d = data as Record<string, unknown>;
-  const rawRig = d["rig"];
-  if (!rawRig || typeof rawRig !== "object") return false;
-  const rigId = (rawRig as Record<string, unknown>)["id"];
+  if (!isJsonRecord(data)) return false;
+  const rawRig = data["rig"];
+  if (!isJsonRecord(rawRig)) return false;
+  const rigId = rawRig["id"];
   if (typeof rigId !== "string" || rigId.length === 0) return false;
-  const nodes = d["nodes"];
+  const nodes: unknown = data["nodes"];
   if (!Array.isArray(nodes)) return false;
-  if (!Array.isArray(d["edges"])) return false;
-  const sessions = d["sessions"];
+  if (!Array.isArray(data["edges"])) return false;
+  const sessions: unknown = data["sessions"];
   if (!Array.isArray(sessions)) return false;
-  const checkpoints = d["checkpoints"];
-  if (!checkpoints || typeof checkpoints !== "object") return false;
+  const checkpoints = data["checkpoints"];
+  if (!isJsonRecord(checkpoints)) return false;
+  if (data["activeSessionIdByNode"] !== undefined && !isValidActiveSessionIdMap(data["activeSessionIdByNode"])) return false;
   const nodeIds: Set<string> = new Set();
-  for (const node of nodes as unknown[]) {
-    if (!node || typeof node !== "object") return false;
-    const n = node as Record<string, unknown>;
-    if (typeof n["id"] !== "string" || n["id"].length === 0) return false;
-    if (typeof n["logicalId"] !== "string" || n["logicalId"].length === 0) return false;
-    if (nodeIds.has(n["id"])) return false;
-    nodeIds.add(n["id"]);
+  for (const node of nodes) {
+    if (!isJsonRecord(node)) return false;
+    const id = node["id"];
+    const logicalId = node["logicalId"];
+    if (typeof id !== "string" || id.length === 0) return false;
+    if (typeof logicalId !== "string" || logicalId.length === 0) return false;
+    if (nodeIds.has(id)) return false;
+    nodeIds.add(id);
   }
   const sessionsById: Map<string, Record<string, unknown>> = new Map();
-  for (const s of sessions as unknown[]) {
-    if (!s || typeof s !== "object") return false;
-    const sess = s as Record<string, unknown>;
-    if (typeof sess["sessionName"] !== "string" || sess["sessionName"].length === 0) return false;
-    if (typeof sess["nodeId"] !== "string" || sess["nodeId"].length === 0) return false;
-    if (typeof sess["id"] === "string") sessionsById.set(sess["id"], sess);
+  for (const s of sessions) {
+    if (!isJsonRecord(s)) return false;
+    const sessionName = s["sessionName"];
+    const nodeId = s["nodeId"];
+    if (typeof sessionName !== "string" || sessionName.length === 0) return false;
+    if (typeof nodeId !== "string" || nodeId.length === 0) return false;
+    if (!hasValidSessionResumeIdentityFields(s)) return false;
+    const sessionId = s["id"];
+    if (typeof sessionId === "string") sessionsById.set(sessionId, s);
   }
   let rosterNodeIds: string[] | undefined;
-  if (d["topologyRoster"] !== undefined) {
-    const roster = d["topologyRoster"];
-    if (!roster || typeof roster !== "object" || Array.isArray(roster)) return false;
-    const r = roster as Record<string, unknown>;
+  if (data["topologyRoster"] !== undefined) {
+    const roster = data["topologyRoster"];
+    if (!isJsonRecord(roster)) return false;
     const allowedSources = new Set(["materialized_topology", "operator_explicit", "legacy_current_nodes"]);
-    if (r["version"] !== 1 || typeof r["source"] !== "string" || !allowedSources.has(r["source"]) || !Array.isArray(r["intendedNodeIds"])) return false;
-    const rawIntended = r["intendedNodeIds"] as unknown[];
+    const rawIntended: unknown = roster["intendedNodeIds"];
+    if (roster["version"] !== 1 || typeof roster["source"] !== "string" || !allowedSources.has(roster["source"]) || !Array.isArray(rawIntended)) return false;
     if (!rawIntended.every((nodeId): nodeId is string => typeof nodeId === "string" && nodeId.length > 0)) return false;
     if (new Set(rawIntended).size !== rawIntended.length) return false;
     if (rawIntended.some((nodeId) => !nodeIds.has(nodeId))) return false;
     rosterNodeIds = rawIntended;
   }
-  if (d["activeOccupantsByNode"] !== undefined) {
-    const activeOccupantsByNode = d["activeOccupantsByNode"];
-    if (!activeOccupantsByNode || typeof activeOccupantsByNode !== "object" || Array.isArray(activeOccupantsByNode)) return false;
-    const occupants = activeOccupantsByNode as Record<string, unknown>;
+  if (data["activeOccupantsByNode"] !== undefined) {
+    const occupants = data["activeOccupantsByNode"];
+    if (!isJsonRecord(occupants)) return false;
     const intendedNodeIds = rosterNodeIds ?? [...nodeIds];
-    if (intendedNodeIds.some((nodeId) => !(nodeId in occupants))) return false;
+    if (intendedNodeIds.some((nodeId) => !Object.prototype.hasOwnProperty.call(occupants, nodeId))) return false;
     if (Object.keys(occupants).some((nodeId) => !nodeIds.has(nodeId))) return false;
     for (const [nodeId, rawState] of Object.entries(occupants)) {
-      if (!rawState || typeof rawState !== "object") return false;
-      const state = rawState as Record<string, unknown>;
-      if (state["kind"] === "absent") continue;
-      if (state["kind"] === "resolved" && typeof state["sessionId"] === "string" && state["sessionId"].length > 0) {
-        if (sessionsById.get(state["sessionId"])?.["nodeId"] !== nodeId) return false;
+      if (!isJsonRecord(rawState)) return false;
+      if (rawState["kind"] === "absent") continue;
+      const stateSessionId = rawState["sessionId"];
+      if (rawState["kind"] === "resolved" && typeof stateSessionId === "string" && stateSessionId.length > 0) {
+        if (sessionsById.get(stateSessionId)?.["nodeId"] !== nodeId) return false;
         continue;
       }
-      if (state["kind"] === "ambiguous" && Array.isArray(state["candidateIds"])) {
+      const rawCandidates: unknown = rawState["candidateIds"];
+      if (rawState["kind"] === "ambiguous" && Array.isArray(rawCandidates)) {
         // OF-263: any number of candidates. A seat whose fresh-launch records name no single resumable row (dangling, damaged
         // or contradictory) is recorded as ambiguous over zero or one row; requiring two made that one seat's state turn the
         // WHOLE snapshot unusable, so no seat of the rig could be restored. Restore fails the ambiguous seat on its own and goes on.
-        const candidateIds = state["candidateIds"] as unknown[];
-        if (new Set(candidateIds).size !== candidateIds.length) return false;
-        if (candidateIds.some((id) => typeof id !== "string" || id.length === 0 || sessionsById.get(id)?.["nodeId"] !== nodeId)) return false;
+        if (new Set(rawCandidates).size !== rawCandidates.length) return false;
+        if (rawCandidates.some((id) => typeof id !== "string" || id.length === 0 || sessionsById.get(id)?.["nodeId"] !== nodeId)) return false;
         continue;
       }
       return false;
@@ -186,15 +221,71 @@ export function isRestoreUsableSnapshotData(data: unknown): data is SnapshotData
   return true;
 }
 
-export interface Snapshot {
+/** A stored snapshot whose `data` column holds valid JSON, not yet proven structurally restore-usable.
+ *  Callers narrow `data` through a domain decoder (`isRestoreUsableSnapshot` / `hasSnapshotOccupantPayload`), never a cast. */
+export interface Snapshot<TData = unknown> {
   id: string;
   rigId: RigId;
   kind: string;
   status: string;
-  data: SnapshotData;
+  data: TData;
   /** When the store wrote the snapshot (the column's DEFAULT datetime('now')), as the store holds it, verbatim (workspaces-pocg.15). A decision
    *  reads it as it always has (parseSqliteUtcMs: a listing's ageMs, restore's strictly-newer fallback). */
   createdAt: TimeText;
+}
+
+/** A snapshot whose `data` has been verified structurally restore-usable by `isRestoreUsableSnapshotData`. */
+export type RestoreUsableSnapshot = Snapshot<SnapshotData>;
+
+/** Narrow a stored snapshot to `RestoreUsableSnapshot` through the domain usability check, never a cast. */
+export function isRestoreUsableSnapshot(snapshot: Snapshot): snapshot is RestoreUsableSnapshot {
+  return isRestoreUsableSnapshotData(snapshot.data);
+}
+
+/** The validated session row shape required by L2 occupant/recoverability checks (`usableSnapshotOrNull`, `deriveNodeLifecycleState`). */
+export interface SnapshotOccupantSessionRow {
+  id: string;
+  nodeId: NodeId;
+  status: string | null;
+  resumeToken?: string | null | undefined;
+  resumeType?: string | null | undefined;
+  resumeProvenance?: string | null | undefined;
+  resumeLastVerified?: string | null | undefined;
+  resumeLastProbeStatus?: string | null | undefined;
+  startupStatus?: string | null | undefined;
+  startupCompletedAt?: string | null | undefined;
+  freshStart?: boolean | null | undefined;
+}
+
+/** The minimal occupant/session fields of a stored snapshot required by L2 recoverability checks (`usableSnapshotOrNull`, `deriveNodeLifecycleState`). */
+export interface SnapshotOccupantPayload {
+  sessions: SnapshotOccupantSessionRow[];
+  activeSessionIdByNode?: Record<string, string | null> | undefined;
+}
+
+/** A stored snapshot narrowed to carry L2 occupant/session fields. */
+export type UsableOccupantSnapshot = Snapshot<SnapshotOccupantPayload>;
+
+/** Pure domain decoder narrowing unknown stored snapshot JSON to `SnapshotOccupantPayload` (never a cast). */
+export function isSnapshotOccupantPayload(data: unknown): data is SnapshotOccupantPayload {
+  if (!isJsonRecord(data)) return false;
+  const sessions: unknown = data["sessions"];
+  if (!Array.isArray(sessions)) return false;
+  for (const row of sessions) {
+    if (!isJsonRecord(row)) return false;
+    if (typeof row["id"] !== "string" || typeof row["nodeId"] !== "string") return false;
+    const status = row["status"];
+    if (status !== null && typeof status !== "string") return false;
+    if (!hasValidSessionResumeIdentityFields(row)) return false;
+  }
+  const activeMap = data["activeSessionIdByNode"];
+  if (activeMap !== undefined && !isValidActiveSessionIdMap(activeMap)) return false;
+  return true;
+}
+
+/** Narrow a stored snapshot to `UsableOccupantSnapshot` through `isSnapshotOccupantPayload`, preserving object identity. */
+export function hasSnapshotOccupantPayload(snapshot: Snapshot): snapshot is UsableOccupantSnapshot {
+  return isSnapshotOccupantPayload(snapshot.data);
 }
 
 export interface SnapshotData {

@@ -11,23 +11,28 @@
 // This is for columns the daemon wrote itself. Operator-authored files and request bodies keep their own errors.
 
 /** The column's parsed value, or `undefined` when the text is missing or is not JSON. A literal JSON `null` is `null`. */
-export function readStoredJson<T = unknown>(text: string | null | undefined): T | undefined {
+export function readStoredJson(text: string | null | undefined): unknown {
   if (text === null || text === undefined || text === "") return undefined;
   try {
-    return JSON.parse(text) as T;
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
   } catch {
     return undefined;
   }
 }
 
+function isStoredJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** A stored JSON column that must be an object: anything else (damaged text, an array, a scalar, null) is `null`. */
-export function readStoredJsonObject<T extends Record<string, unknown> = Record<string, unknown>>(text: string | null | undefined): T | null {
-  const value = readStoredJson<unknown>(text);
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as T : null;
+export function readStoredJsonObject(text: string | null | undefined): Record<string, unknown> | null {
+  const value = readStoredJson(text);
+  return isStoredJsonObject(value) ? value : null;
 }
 
 /** A stored JSON column that must be a list of strings (tags, key artifacts): anything else is `null`. */
 export function readStoredJsonStrings(text: string | null | undefined): string[] | null {
-  const value = readStoredJson<unknown>(text);
-  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : null;
+  const value = readStoredJson(text);
+  return Array.isArray(value) && value.every((item): item is string => typeof item === "string") ? value : null;
 }

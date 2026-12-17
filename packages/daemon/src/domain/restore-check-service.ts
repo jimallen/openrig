@@ -16,7 +16,7 @@ import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.js";
 import type { RigServicesRecord } from "./rig-services-types.js";
 import type { SeatIdentityVerdict } from "./seat/ports.js";
-import type { Snapshot, NodeStartupSnapshot } from "./snapshot-repository.js";
+import type { RestoreUsableSnapshot, SnapshotData, NodeStartupSnapshot } from "./snapshot-repository.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -234,15 +234,15 @@ export interface RestoreParityDeps {
   startupToValidate(rigId: RigId, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[] | undefined; startupFrom?: import("./seat-startup-source.js").StartupFrom | undefined }, selectedCopy: NodeStartupSnapshot | null):
     import("./restore/ports.js").FreshSeatStartupOverride;
   /** predictListedSeatRefusals: logical id -> the text restore reports after "Fresh start refused: ". */
-  predictListedSeatRefusals(rigId: RigId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
+  predictListedSeatRefusals(rigId: RigId, snapshotData: SnapshotData | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
   /** Review F1: the remediation for a listed seat restore would refuse (listedRefusalRemedy); optional for older wiring. */
-  listedRefusalRemedy?(rigId: RigId, logicalId: LogicalId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
+  listedRefusalRemedy?(rigId: RigId, logicalId: LogicalId, snapshotData: SnapshotData | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
   /** predictSeatStops (restore-seat-gates.ts): logical id -> why restore stops that seat before its startup files are
    *  looked at (removed seat, runtime differs from the snapshot's, resumable seat with no token, ...). */
-  predictSeatStops(rigId: RigId, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[] | undefined; startupFrom?: import("./seat-startup-source.js").StartupFrom | undefined }): Map<LogicalId, SeatStop>;
+  predictSeatStops(rigId: RigId, snapshotData: SnapshotData, listed: { freshLogicalIds?: LogicalId[] | undefined; startupFrom?: import("./seat-startup-source.js").StartupFrom | undefined }): Map<LogicalId, SeatStop>;
   /** The live seat facts restore validates with (liveSeatGateInputs), so pre-restore validation here skips and checks the
    *  seats restore does. Optional for older wiring: without it only the snapshot-only gates apply. */
-  seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: NodeId; logicalId: LogicalId }) => import("./restore/ports.js").SeatGateInputs;
+  seatGateInputs?(rigId: RigId, snapshotData: SnapshotData): (node: { id: NodeId; logicalId: LogicalId }) => import("./restore/ports.js").SeatGateInputs;
 }
 
 /** What the checked snapshot says about which seats restore starts and where (OF-125, OF-128 L7). */
@@ -310,7 +310,7 @@ export interface RestoreCheckDeps {
   getLatestSnapshot?: (rigId: RigId) => { id: string; kind: string } | null;
   /** Exact ordinary-restore input; never captures an auto-rehydrate snapshot. */
   getRestoreInputs: (rigId: RigId) =>
-    | { snapshot: Pick<Snapshot, "id" | "kind" | "data">; servicesRecord: RigServicesRecord | null }
+    | { snapshot: Pick<RestoreUsableSnapshot, "id" | "kind" | "data">; servicesRecord: RigServicesRecord | null }
     | { currentStateRehydrate: CurrentStateRehydrateEligibility & { occupantStops?: string[] }; reason: string }
     | { unavailable: string };
   /** Probe daemon health: returns { healthy: boolean; evidence: string } */

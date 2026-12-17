@@ -11,7 +11,7 @@ import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from ".
 import type {
   ActivitySamplingSeat, AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestartResultEvent, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
 } from "../domain/seat/seat-inventory-facts.js";
-import type { Snapshot } from "../domain/snapshot-repository.js";
+import type { UsableOccupantSnapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, type SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { seatId, type SeatId, type SeatIdentity } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
@@ -256,11 +256,11 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     return (stmt.all(...params) as SqlSeatRow[]).map(seatFact);
   }
 
-  usableSnapshot(rig: RigId): Snapshot | null {
+  usableSnapshot(rig: RigId): UsableOccupantSnapshot | null {
     return findLatestUsableSnapshot(this.db, rig);
   }
 
-  usableSnapshots(): Map<string, Snapshot> {
+  usableSnapshots(): Map<string, UsableOccupantSnapshot> {
     return findLatestUsableSnapshotsForAllRigs(this.db);
   }
 

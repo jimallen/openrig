@@ -3,7 +3,7 @@ import type { RehydrateSnapshotFacts, RehydrateSessionRow, RehydrateActiveSessio
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
 import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import type { RigWithRelations } from "./types.js";
-import type { Snapshot } from "./snapshot-repository.js";
+import { isRestoreUsableSnapshot, type RestoreUsableSnapshot, type Snapshot } from "./snapshot-repository.js";
 import { captureSkippingUnreadable, type SnapshotCapture } from "./snapshot-capture.js";
 import type { NodeId } from "./node-id.js";
 import type { RigEventLog } from "./rig-event-log.js";
@@ -34,6 +34,7 @@ export function matchesSnapshotOccupants(
 export function decideSnapshotOccupants(
   rig: RigWithRelations, snapshot: Snapshot, storedRows: RehydrateSessionRow[], recorded: ReturnType<typeof readFreshOccupantRelations>,
 ): boolean {
+  if (!isRestoreUsableSnapshot(snapshot)) return false;
   // The legacy failed-launch rule tests whether the stored text is present, even if it is not a parseable instant.
   const rows = storedRows.map((row) => ({ ...row, startupCompletedAt: row.startupCompletedAt?.text ?? null }));
   // A clean down exits the fresh occupant without revoking its relation.
@@ -175,7 +176,7 @@ export function captureSeatFromCurrentState(
   capture: Pick<SnapshotCapture, "captureSnapshot"> & Partial<Pick<SnapshotCapture, "logicalIdOf">>,
   rig: RigWithRelations,
   node: RigWithRelations["nodes"][number],
-  occupants: Pick<SessionRecords, "currentGenerationsOfRig">): { ok: true; snapshot: Snapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {
+  occupants: Pick<SessionRecords, "currentGenerationsOfRig">): { ok: true; snapshot: RestoreUsableSnapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {
   const eligibility = assessRehydrateState(facts, events, { ...rig, nodes: [node] }, occupants);
   // A seat whose sessions have all ended (rig seat stop, a runner that exited) has nothing live to rehydrate, yet it is exactly the
   // seat a relaunch is for: its history is captured, and restore decides from it (resume, or ask for --fresh), starting nothing

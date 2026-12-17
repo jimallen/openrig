@@ -9,7 +9,7 @@ import type { LogicalId } from "../logical-id.js";
 import type { NodeId } from "../node-id.js";
 import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
-import type { Snapshot } from "../snapshot-repository.js";
+import type { UsableOccupantSnapshot } from "../snapshot-repository.js";
 import type { NodeOriented } from "../lifecycle-state-types.js";
 import type { Binding } from "../types.js";
 import type { SeatIdentityVerdictKind } from "./seat-identity-verdict.js";
@@ -146,9 +146,9 @@ export interface SeatInventoryFacts {
   /** The seats in `scope` with their newest session and binding. */
   seatRows(scope: InventoryScope): SeatInventoryFact[];
   /** The rig's latest usable snapshot, or null. */
-  usableSnapshot(rig: RigId): Snapshot | null;
+  usableSnapshot(rig: RigId): UsableOccupantSnapshot | null;
   /** The latest usable snapshot of every rig that has one, by rig id. */
-  usableSnapshots(): Map<string, Snapshot>;
+  usableSnapshots(): Map<string, UsableOccupantSnapshot>;
   /** The rig's typed workspace block as stored (JSON text), or null when the rig declares none or the column is absent. */
   workspaceJson(rig: RigId): string | null;
   /** Every rig's stored workspace block (JSON text), by rig id; a rig without one is absent. */

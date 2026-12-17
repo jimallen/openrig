@@ -36,6 +36,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshotData } from "./helpers/usable-snapshot.js";
 type RigTeardownOrchestratorDeps = ConstructorParameters<typeof RigTeardownOrchestrator>[0];
 
 
@@ -409,9 +410,9 @@ describe("RigTeardownOrchestrator", () => {
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux,
       listProcesses: () => Promise.reject(new Error("process discovery timed out")) });
     tmux.killSession = vi.fn((): Promise<TmuxResult> => {
-      const captured = snapshotRepo.findLatestAutoPreDown(mintRigId(rigId));
-      expect(captured?.data.sessions.find(s => s.id === sessionId)).toMatchObject({ status: "running", resumeToken: "saved-thread" });
-      expect(captured?.data.checkpoints[nodeId]).toMatchObject({ summary: "latest work", nextStep: "finish review" });
+      const captured = usableSnapshotData(snapshotRepo.findLatestAutoPreDown(mintRigId(rigId)));
+      expect(captured.sessions.find(s => s.id === sessionId)).toMatchObject({ status: "running", resumeToken: "saved-thread" });
+      expect(captured.checkpoints[nodeId]).toMatchObject({ summary: "latest work", nextStep: "finish review" });
       return Promise.resolve({ ok: true });
     });
     const td = new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus,

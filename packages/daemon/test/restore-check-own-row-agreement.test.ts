@@ -28,6 +28,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
+import { usableSnapshotData } from "./helpers/usable-snapshot.js";
 
 type Outcome = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -277,7 +278,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     policyFresh(seat.nodeId); // the seat starts fresh, so its startup files would be read if it were launched
     const snapshotId = await h.down(seat.rigId);
     removeStartupFile();
-    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId)).data;
+    const snapshot = usableSnapshotData(h.snapshotRepo.getSnapshot(snapshotId));
     h.db.prepare("DELETE FROM bindings WHERE node_id = ?").run(seat.nodeId);
     h.db.prepare("DELETE FROM nodes WHERE id = ?").run(seat.nodeId);
 
