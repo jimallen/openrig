@@ -9,6 +9,7 @@ import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-pocg.3 step 4: the node ProcessTable runs `ps` with the columns the domain parses, in the C locale, and the domain reads "unavailable" when no table is
@@ -139,7 +140,7 @@ describe("the node ProcessTable", () => {
     expect(await settlesWithinMicrotasks(directPending)).toBe(false);
     const directBuf = await directPending;
     expect(directBuf).not.toBeNull();
-    expect(parseProcEnviron(directBuf!)).toEqual({
+    expect(parseProcEnviron(must(directBuf))).toEqual({
       HOME: "/home/async user",
       CODEX_HOME: "/home/async user/.codex",
     });

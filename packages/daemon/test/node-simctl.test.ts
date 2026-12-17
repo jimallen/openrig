@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-pocg.3 step 4a (verify-qa2 finding 3): the real simctl adapter's per-operation bounds. xcrun is never run: node:child_process is mocked and the options the adapter
@@ -31,7 +32,7 @@ describe("nodeSimctlExec bounds each simctl operation", () => {
 
   it("the output buffer is 32 MiB", async () => {
     await nodeSimctlExec(["list"]);
-    expect(calls[0]!.options.maxBuffer).toBe(32 * 1024 * 1024);
+    expect(must(calls[0]).options.maxBuffer).toBe(32 * 1024 * 1024);
   });
 
   it("a failing xcrun rejects with its own error", async () => {

@@ -18,6 +18,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 import { resolveAddress } from "../src/domain/markdown-address.js";
+import { must } from "./helpers/must.js";
 
 const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 
@@ -363,7 +364,7 @@ describe("openrig-core plugin — hooks (HG-2.6 + HG-2.7)", () => {
     const config = JSON.parse(content) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
     const preCompact = config.hooks["PreCompact"];
     expect(preCompact).toBeDefined();
-    const commands = preCompact!.flatMap((entry) => entry.hooks.map((h) => h.command));
+    const commands = must(preCompact).flatMap((entry) => entry.hooks.map((h) => h.command));
     // The PreCompact command must run the product-plugin writer that GENERATES the packet
     // (restore-from-jsonl) — never a hard-coded outputDir. Path is under skills/, via the
     // ${CLAUDE_PLUGIN_ROOT} substitution so the PRODUCT copy runs (drift-immune).

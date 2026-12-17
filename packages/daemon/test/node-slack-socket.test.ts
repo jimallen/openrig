@@ -1,6 +1,7 @@
 import dc from "node:diagnostics_channel";
 import { expect, it, vi } from "vitest";
 import { createNodeSlackSocketPort } from "../src/adapters/node-slack-socket.js";
+import { must } from "./helpers/must.js";
 
 it("passes native WebSocket events and sends through the socket port", () => {
   class FakeWebSocket {
@@ -20,7 +21,7 @@ it("passes native WebSocket events and sends through the socket port", () => {
   try {
     const port = createNodeSlackSocketPort();
     const socket = port.open("wss://fixture.invalid/socket");
-    const native = FakeWebSocket.instances[0]!;
+    const native = must(FakeWebSocket.instances[0]);
     const messages: unknown[] = [];
     socket.onmessage = (event) => messages.push(event.data);
     native.onmessage?.({ data: "envelope" });
@@ -67,7 +68,7 @@ it("forwards native WebSocket onclose events through the socket port (L555 M7b)"
   try {
     const port = createNodeSlackSocketPort();
     const socket = port.open("wss://fixture.invalid/close");
-    const native = FakeWebSocket.instances[0]!;
+    const native = must(FakeWebSocket.instances[0]);
     const closedEvents: unknown[] = [];
     socket.onclose = (event) => { closedEvents.push(event); };
     native.onclose?.({ code: 1000, reason: "normal" });
@@ -93,7 +94,7 @@ it("clears underlying native WebSocket handlers when socket handlers are set to 
   try {
     const port = createNodeSlackSocketPort();
     const socket = port.open("wss://fixture.invalid/null-clear");
-    const native = FakeWebSocket.instances[0]!;
+    const native = must(FakeWebSocket.instances[0]);
     socket.onopen = () => { /* attached */ };
     socket.onmessage = () => { /* attached */ };
     socket.onclose = () => { /* attached */ };

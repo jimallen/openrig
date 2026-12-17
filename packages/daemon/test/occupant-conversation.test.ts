@@ -35,6 +35,7 @@ import { seatId } from "../src/domain/seat/seat.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // "Deliver, labelled" is about the CONVERSATION: a message is labelled when the agent that reads it is not the one it was sent to. A generation
 // is minted at every launch (a restart still supersedes lifecycle text), but a launch that resumes the saved conversation continues it: the
@@ -222,7 +223,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       expect(bodies()).toEqual(["body of m1", "body of m1"]);
     });
     it("lifecycle text bound to the generation still ends at a resume: a restart supersedes it", async () => {
-      const generation = generationOf(SEAT)!;
+      const generation = must(generationOf(SEAT));
       store.accept({ id: messageId("life1"), seat: SEAT, sender: "lead@r01", body: "prep", messageClass: "lifecycle", occupantGeneration: generation }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       await relaunch({ continuesConversation: true });
       await pump.tick();

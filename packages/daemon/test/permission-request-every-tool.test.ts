@@ -26,13 +26,14 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const MANIFEST = resolve(HERE, "../assets/plugins/openrig-core/hooks/claude.json");
 const SCRIPTS = resolve(HERE, "../assets/plugins/openrig-core/hooks/scripts");
 const realFs = { exists: (p: string) => existsSync(p), readFile: (p: string) => readFileSync(p, "utf-8") };
 interface Group { matcher?: string; hooks: { type: string; command: string; timeout?: number; async?: boolean }[] }
-const permissionGroups = () => (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, Group[]> }).hooks["PermissionRequest"]!;
+const permissionGroups = () => must((JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, Group[]> }).hooks["PermissionRequest"]);
 const RELAY = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"';
 const QUESTION_WAIT = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/question-wait.cjs"';
 

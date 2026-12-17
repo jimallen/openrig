@@ -2,6 +2,7 @@
 // process that vanishes mid-scan skipped, a deleted cwd dropped, and off Linux an "unsupported" answer the sweep reports, never an empty table.
 import { describe, expect, it } from "vitest";
 import { linuxProcCwds, type ProcCwdsIo } from "../src/adapters/linux-proc-cwds.js";
+import { must } from "./helpers/must.js";
 
 function io(over: Partial<ProcCwdsIo> = {}): ProcCwdsIo {
   const owners: Record<string, number> = { "1": 0, "10": 1000, "11": 1000, "12": 1000 };
@@ -9,7 +10,7 @@ function io(over: Partial<ProcCwdsIo> = {}): ProcCwdsIo {
   return {
     platform: "linux", uid: 1000,
     listPids: () => Promise.resolve(Object.keys(owners)),
-    ownerUid: (pid) => Promise.resolve(owners[pid]!),
+    ownerUid: (pid) => Promise.resolve(must(owners[pid])),
     cwdOf: (pid) => { const c = cwds[pid]; return c === undefined ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" })) : Promise.resolve(c); },
     ...over,
   };

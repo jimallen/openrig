@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { rigId } from "../src/domain/rig-id.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
+import { must } from "./helpers/must.js";
 
 type Targets = Pick<SessionRecords, "rigsWithLatestRunningSessions">;
 interface Fixture {
@@ -37,7 +38,7 @@ function sqlite(f: Fixture): { targets: Targets; close: () => void } {
 
 const fixture: Fixture = {
   rigs: ["a", "b", "c", "d", "e", "empty"].map((id) => ({ id, archived: id === "c" })),
-  nodes: ["a1", "a2", "b1", "c1", "d1", "e1"].map((id) => ({ id, rig: id[0]! })),
+  nodes: ["a1", "a2", "b1", "c1", "d1", "e1"].map((id) => ({ id, rig: must(id[0]) })),
   sessions: [
     { id: "a01", node: "a1", status: "running", created: "2026-01-01" },
     { id: "a02", node: "a2", status: "running", created: "2026-01-01" },

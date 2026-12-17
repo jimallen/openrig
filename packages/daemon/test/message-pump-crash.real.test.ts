@@ -30,6 +30,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-daemon.ts");
 
@@ -273,7 +274,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     hold(f, "h2", f.lead, "lifecycle");
     daemon(f, "none");
     await until(() => f.read("h2"), (r) => r["message_state"] === "undeliverable", "h2 ended", 40_000);
-    await kill(children[0]!);
+    await kill(must(children[0]));
     await restart(f);  // workspaces-cvt: "repeats no item" is a claim about a daemon that ran; before its boot it would hold vacuously
     await new Promise((r) => setTimeout(r, 600));
     const h = createDb(f.db);

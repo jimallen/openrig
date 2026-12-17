@@ -20,6 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const RULE = "─".repeat(40);
 function claudePane(status: string, footer: string): string {
@@ -63,7 +64,7 @@ function parkedDeps(w: Awaited<ReturnType<typeof world>>): ParkedQueryDeps {
 
 function inventoryActivity(w: Awaited<ReturnType<typeof world>>) {
   const entry = stubOf<NodeInventoryEntry>({ rigId: mintRigId("r"), rigName: RIG, logicalId: mintLogicalId("dev.impl"), canonicalSessionName: SESSION, runtime: "claude-code", sessionStatus: "running" });
-  return attachTerminalActivityAndWork([entry], { assignedWork: () => new Map(), seatActivity: w.seatActivity, structuralActivity: w.structural })[0]!.activityState;
+  return must(attachTerminalActivityAndWork([entry], { assignedWork: () => new Map(), seatActivity: w.seatActivity, structuralActivity: w.structural })[0]).activityState;
 }
 
 describe("workspaces-cit5: the parked diagnosis reads the same activity the inventory shows", () => {

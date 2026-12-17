@@ -8,6 +8,7 @@ import { OUTBOX_ORIGIN_MANUAL_RECORD_TAG } from "../src/domain/outbox-handler.js
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { nodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 describe("OutboxHandler", () => {
   let db: Database.Database;
@@ -164,6 +165,6 @@ describe("OutboxHandler", () => {
     outbox.record({ messageClass: "content", senderSession: "x@r", destinationSession: "b@r", body: "3" }, targetNode.unrecorded("fixture predates target-node migration"));
     const list = outbox.listForSender("a@r");
     expect(list).toHaveLength(2);
-    expect(list[0]!.body).toBe("2");
+    expect(must(list[0]).body).toBe("2");
   });
 });

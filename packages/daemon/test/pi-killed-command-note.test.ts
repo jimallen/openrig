@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { piKilledCommandNoteExtensionPath, resolvePiKilledCommandNote } from "../src/adapters/pi-runner.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const NOTE_FILE = path.join(PACKAGE_DIR, "assets", "plugins", "openrig-core", "pi", "killed-command-note.cjs");
@@ -27,7 +28,7 @@ function handler(): (event: ToolResultEvent) => Promise<unknown> {
   const handlers: Record<string, (event: ToolResultEvent) => Promise<unknown>> = {};
   extension({ on: (event, h) => { handlers[event] = h; } });
   expect(Object.keys(handlers)).toEqual(["tool_result"]);
-  return handlers["tool_result"]!;
+  return must(handlers["tool_result"]);
 }
 
 describe("the killed-command note: which results it touches (the rule)", () => {

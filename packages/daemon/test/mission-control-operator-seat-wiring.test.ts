@@ -14,12 +14,13 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import { addHumanFragment } from "../src/domain/gateway/human-registry.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
+import { must } from "./helpers/must.js";
 
 const ENV_KEYS = ["OPENRIG_HOME", "OPENRIG_DB", "OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_NO_KERNEL", "OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME"] as const;
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {
-  while (cleanups.length > 0) cleanups.pop()!();
+  while (cleanups.length > 0) must(cleanups.pop())();
 });
 
 /** A daemon booted with the operator seat setting `configured` and one registered human, mike@external. Its Mission Control default seat. */
