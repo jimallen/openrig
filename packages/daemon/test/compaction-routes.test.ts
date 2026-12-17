@@ -41,6 +41,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
   thresholdPercent: 80,
@@ -146,7 +147,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
         sentTexts.push(text);
         const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
         const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
-        if (opts?.completeMap !== false && marker && target) { const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, "# Fixture map\n" + marker); }
+        if (opts?.completeMap !== false && marker && target) { const file = JSON.parse(must(target[1])) as string; mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, "# Fixture map\n" + marker); }
         return Promise.resolve({ ok: true as const });
       }),
       sleep: () => Promise.resolve(undefined),

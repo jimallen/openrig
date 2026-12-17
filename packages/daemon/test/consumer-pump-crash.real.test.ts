@@ -27,6 +27,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/consumer-pump-daemon.ts");
 
@@ -197,7 +198,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
 
     rmSync(join(f.dir, "stopped"));
     daemon(f, undefined, 0, { backoffMs: 60_000 });
-    const newest = rows[2]!["outbox_id"] as string;
+    const newest = must(rows[2])["outbox_id"] as string;
     await eachRow(f, newest, (r) => r["message_state"] === "received", "the newest occurrence received");
     await new Promise((r) => setTimeout(r, 500));
     expect(f.rows().map((r) => r["message_state"])).toEqual(["undeliverable", "undeliverable", "received"]);

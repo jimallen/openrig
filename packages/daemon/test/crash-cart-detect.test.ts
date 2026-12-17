@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { classifyDaemonState, resolveDaemonState, type HealthzProbeResult } from "../src/domain/crash/crash-cart-detect.js";
+import { must } from "./helpers/must.js";
 
 // Crash-cart C3 — the daemon-state classifier (planner+PM ruling, honest-degraded false-negative rail).
 // THREE states: UP (healthz answered) · DOWN (POSITIVE evidence only: pid dead/absent AND healthz
@@ -63,7 +64,7 @@ describe("classifyDaemonState — 3-state honest-degraded rail", () => {
 describe("resolveDaemonState — bounded retry (injected clock; timeout never promotes to DOWN)", () => {
   function seq(results: HealthzProbeResult[]) {
     let i = 0;
-    return () => Promise.resolve({ result: results[Math.min(i++, results.length - 1)]! });
+    return () => Promise.resolve({ result: must(results[Math.min(i++, results.length - 1)]) });
   }
   const rdeps = (over: Partial<Parameters<typeof resolveDaemonState>[0]> = {}) => ({
     openrigHome: "/scratch/.openrig",

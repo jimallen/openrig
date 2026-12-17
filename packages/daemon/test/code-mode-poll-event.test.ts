@@ -26,6 +26,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -135,7 +136,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     const posted = relay.buildOpenRigPayload({ ...captured.typedPrompt, source: "poll_event" }, ENV, () => new Date("2026-11-18T09:00:05.000Z"));
     expect(posted).toMatchObject({ hookEvent: "UserPromptSubmit" });
     expect(posted?.subtype).not.toBe("poll_event");
-    const recorded = store.recordHookEvent({ ...posted!, runtime: "claude-code", sessionName: "dev-impl@r" });
+    const recorded = store.recordHookEvent({ ...must(posted), runtime: "claude-code", sessionName: "dev-impl@r" });
     expect(recorded.ok).toBe(true);
     expect(questions.get("q1")?.state).toBe("abandoned");
     db.close();

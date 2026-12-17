@@ -30,6 +30,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Use the repaired view?", body: "Why: restores readable status. Recommendation: proceed; status briefly pauses. Approve or hold?", evidenceRef: "/private/retained-proof.md", nudge: false };
@@ -200,7 +201,7 @@ describe("complete human notifications", () => {
     }
     const result = (await (await app.request("/api/queue/human-updates?limit=1")).json()) as { limit: number; truncated: boolean; items: { deliveryReceipt?: string }[] };
     expect(result).toMatchObject({ limit: 1, truncated: true }); expect(result.items).toHaveLength(1);
-    expect(result.items[0]!.deliveryReceipt).toContain("kind=human-update");
+    expect(must(result.items[0]).deliveryReceipt).toContain("kind=human-update");
     expect((await app.request("/api/queue/human-updates?limit=101")).status).toBe(400);
     expect(await (await app.request("/api/queue/list?attention=1")).json()).toEqual([]);
   });

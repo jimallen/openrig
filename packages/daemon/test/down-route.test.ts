@@ -4,6 +4,7 @@ import { createApp } from "../src/server.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 interface DownResponse {
   error?: string;
@@ -143,7 +144,7 @@ describe("POST /api/down route", () => {
     expect(res.status).toBe(200);
     const body = await jsonOf<DownResponse>(res);
     expect(body.deleted).toBe(true);
-    expect(body.errors!.length).toBeGreaterThan(0);
+    expect(must(body.errors).length).toBeGreaterThan(0);
 
     snapshotCapture.captureSnapshot = origCapture;
   });

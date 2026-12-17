@@ -26,6 +26,7 @@ import {
 } from "./helpers/eval-paired-live-arm.js";
 import { RigPairedArmDriver } from "./helpers/eval-paired-rig-driver.js";
 import { accountDefaultHcSocket } from "./helpers/trusted-scaffold.js";
+import { must } from "./helpers/must.js";
 
 interface LiveCoreSnapshot {
   readonly defaultSocketPath: string;
@@ -86,7 +87,7 @@ describe("workspaces-90d91 (EDG U7h): real private hc core seat launch and live-
       const before = await snapshotLiveCore();
       const tmp = mkdtempSync(path.join(os.tmpdir(), "u7h-real-hc-"));
       const origPath = process.env["PATH"] ?? "";
-      let observedPrivateSocket: string | null = null;
+      const observedPrivateSockets: string[] = [];
       let observedPrivateSession: string | null = null;
       let socketExistedBeforeCleanup = false;
       let coreCleanupCalled = 0;
@@ -170,7 +171,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
             // Transparent observer around real `defaultStartPrivateHcCore` (`PrivateCore` maker) so we assert the exact private socket & cleanup.
             startHcCore: (): PrivateArmHcCore => {
               const realCore = defaultStartPrivateHcCore();
-              observedPrivateSocket = realCore.socketPath;
+              observedPrivateSockets.push(realCore.socketPath);
               observedPrivateSession = realCore.session;
               socketExistedBeforeCleanup = existsSync(realCore.socketPath);
               return {
@@ -212,13 +213,14 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
           expect(out.error).toBeNull();
           expect(out.acceptance.pass, out.acceptance.summary).toBe(true);
           expect(out.acceptance.exitCode).toBe(0);
+          const observedPrivateSocket = must(observedPrivateSockets.at(-1));
           expect(observedPrivateSocket).not.toBeNull();
           expect(observedPrivateSession).not.toBeNull();
           expect(observedPrivateSession).not.toBe("default");
           expect(observedPrivateSocket).not.toBe(before.defaultSocketPath);
           expect(socketExistedBeforeCleanup).toBe(true);
           expect(coreCleanupCalled).toBe(1);
-          expect(existsSync(observedPrivateSocket!)).toBe(false);
+          expect(existsSync(observedPrivateSocket)).toBe(false);
 
           // 2. Offline fake `pi` emitted zero real model usage rows -> DynamicPrivatePiLedger reports unmeasured (never measured 0).
           const piLedger = new DynamicPrivatePiLedger(ledgerRegistry);

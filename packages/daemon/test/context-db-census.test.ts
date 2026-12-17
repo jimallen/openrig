@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 function walk(dir: string): string[] {
@@ -78,7 +79,7 @@ function sites(name: string, text: string): string[] {
       const method = ts.isPropertyAccessExpression(call) ? call.name.text :
         ts.isElementAccessExpression(call) ? (evalString(call.argumentExpression) ?? "") :
         ts.isIdentifier(call) ? (destructuredMethods.get(call.text) ?? "") : "";
-      const key = evalString(node.arguments[0]!);
+      const key = evalString(must(node.arguments[0]));
       if ((method === "get" || method === "set") && key === "db") {
         hits.push(`${name}:${String(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)}:${method}`);
       }

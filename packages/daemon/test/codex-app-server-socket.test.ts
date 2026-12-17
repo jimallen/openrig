@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexAppServerSocket } from "../src/adapters/codex-app-server-socket.js";
 import { conversationId, turnId } from "../src/domain/seat-messaging/codex-seat-server.js";
+import { must } from "./helpers/must.js";
 
 const roots: string[] = [];
 const servers: Server[] = [];
@@ -76,7 +77,7 @@ describe("Codex app server socket", () => {
     expect(await socket.enqueue("seat", conversationId("thread"), "body")).toBe("written");
     expect(await socket.steer("seat", conversationId("thread"), turnId("turn"), "urgent")).toBe("written");
     expect(calls[0]).toMatchObject({ method: "thread/queue/add", params: { threadId: "thread", input: [{ type: "text", text: "body" }] } });
-    expect(typeof calls[0]!.params["clientUserMessageId"]).toBe("string");
+    expect(typeof must(calls[0]).params["clientUserMessageId"]).toBe("string");
     expect(calls[1]).toEqual({ method: "turn/steer", params: { threadId: "thread", expectedTurnId: "turn", input: [{ type: "text", text: "urgent" }] } });
   });
   it("refuses both write methods at the initialized connection when the target changes", async () => {

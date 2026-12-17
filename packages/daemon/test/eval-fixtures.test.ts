@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
 import { loadEvalCasesFromDir } from "./helpers/eval-cases.js";
+import { must } from "./helpers/must.js";
 
 // slice-07 R6 — the seed fixture library must be valid packs the daemon can serve, AND must cover
 // every ref the eval cases expect a seat to pull. Verifies through the daemon's OWN parseManifest
@@ -45,7 +46,7 @@ describe("eval seed fixtures — valid packs covering the case refs", () => {
     for (const c of cases) {
       for (const p of c.expectedPatterns) {
         const m = /rig context get\\s\+(\S+)/.exec(p);
-        if (m) wanted.add(m[1]!);
+        if (m) wanted.add(must(m[1]));
       }
     }
     const have = new Set(refs);

@@ -7,11 +7,12 @@ import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const identity = "Sun Sep  6 23:52:32 2026";
-const start = lstartToMinTs(identity)!;
+const start = must(lstartToMinTs(identity));
 function fixture() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "codex-first-turn-")); roots.push(home);
   fs.mkdirSync(path.join(home, ".codex"));

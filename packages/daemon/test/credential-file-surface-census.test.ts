@@ -8,6 +8,7 @@ import * as surface from "../src/credential-file-surface.js";
 import * as rule from "../src/domain/credential-file.js";
 import * as reader from "../src/adapters/node-credential-file-reader.js";
 import * as writer from "../src/adapters/guarded-rewrite.js";
+import { must } from "./helpers/must.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -52,7 +53,7 @@ describe("the credential-file surface", () => {
       seen.add(file);
       const text = readFileSync(file, "utf8");
       for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^;]*?\bfrom\s+"([^"]+)"|(?:^|\n)\s*import\s+"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)/g)) {
-        const spec = m[1] ?? m[2] ?? m[3]!;
+        const spec = m[1] ?? m[2] ?? must(m[3]);
         if (spec.startsWith(".")) walk(resolve(dirname(file), spec.replace(/\.js$/, ".ts")));
         else external.add(spec);
       }

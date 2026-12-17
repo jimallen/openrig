@@ -10,6 +10,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_TIMEOUT_MS, openHttpRequests, trackHttpServerResponses, type DaemonShutdownReceipt } from "../src/daemon-shutdown.js";
+import { must } from "./helpers/must.js";
 
 const dirs: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const p of dirs.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
@@ -120,7 +121,7 @@ it.each([false, true])("does not report clean shutdown before an ordinary reques
       expect(f.receipt()).toMatchObject({ outcome: "timed-out", phase: "connections" });
       return;
     }
-    ordinaryResponse!.end(" saved");
+    must(ordinaryResponse).end(" saved");
     await ordinaryClosed;
     await vi.waitFor(() => { expect(f.exit).toHaveBeenCalledWith(0); });
     expect(ordinary.complete).toBe(true);

@@ -14,6 +14,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // #275 — network inside OpenRig's workspace-write floor by default, unless Codex itself reports an
 // opt-out or a policy. Fixtures follow the app-server 0.160.0 answers recorded by the architecture
@@ -217,7 +218,7 @@ describe("#275 every Codex launch site adds the override only when the reader ap
       const launchDefaults = " -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false'";
       expect(baseline.commands()[0]).toContain(launchDefaults);
       expect(applied.commands()).toEqual([
-        baseline.commands()[0]!.replace(launchDefaults, `${launchDefaults} -c 'sandbox_workspace_write.network_access=true'`),
+        must(baseline.commands()[0]).replace(launchDefaults, `${launchDefaults} -c 'sandbox_workspace_write.network_access=true'`),
       ]);
       expect(appliedRead).toHaveBeenCalledTimes(1);
       expect(appliedRead).toHaveBeenCalledWith(cwd);

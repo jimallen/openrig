@@ -40,6 +40,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 const IDLE_PANE = "Conversation compacted\n❯ ";
@@ -154,7 +155,7 @@ describe("post-compact drain readiness without a usage sample", () => {
         const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
         const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
         if (marker && target) {
-          const file = JSON.parse(target[1]!) as string;
+          const file = JSON.parse(must(target[1])) as string;
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, `# Completed fixture map\n${marker}\n`);
         }

@@ -20,7 +20,7 @@ function tmp(name: string, content: string): string {
   writeFileSync(p, content);
   return p;
 }
-afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 const claudeLine = (model: string) =>
   JSON.stringify({ type: "assistant", message: { role: "assistant", model, content: [{ type: "text", text: "hi" }] } });
