@@ -88,14 +88,14 @@ function decodeGitVarint(buf: Buffer, offset: number): { readonly value: number;
     throw new GitReadError("git_read_failed", "truncated varint in v4 index entry");
   }
   let pos = offset;
-  let b = buf[pos++]!;
+  let b = buf.readUInt8(pos++);
   let value = b & 0x7f;
   while ((b & 0x80) !== 0) {
     value += 1;
     if (pos >= buf.length || value > 0x01ffffff) {
       throw new GitReadError("git_read_failed", "truncated or overflowing varint in v4 index entry");
     }
-    b = buf[pos++]!;
+    b = buf.readUInt8(pos++);
     value = (value << 7) + (b & 0x7f);
   }
   return { value, nextOffset: pos };
@@ -273,8 +273,8 @@ export function parseIndex(bytes: Buffer, format: ObjectFormat): ParsedIndex {
   // and their extension follows the entry table, so refusal must report git_repo_unsupported first.
   parseExtensions(content, pos);
 
-  for (let i = 0; i < entries.length; i++) {
-    const entryPath = entries[i]!.path;
+  for (const [i, entry] of entries.entries()) {
+    const entryPath = entry.path;
     if (!isValidIndexPath(entryPath)) {
       throw new GitReadError("git_read_failed", `index entry #${String(i)} has invalid path "${entryPath}"`);
     }

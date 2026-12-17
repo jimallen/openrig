@@ -118,10 +118,10 @@ function myersSplit(
 
     for (let d = fmax; d >= fmin; d -= 2) {
       let i1: number;
-      if (kvdf[vOff + d - 1]! >= kvdf[vOff + d + 1]!) {
-        i1 = kvdf[vOff + d - 1]! + 1;
+      if (requireDiffValue(kvdf[vOff + d - 1]) >= requireDiffValue(kvdf[vOff + d + 1])) {
+        i1 = requireDiffValue(kvdf[vOff + d - 1]) + 1;
       } else {
-        i1 = kvdf[vOff + d + 1]!;
+        i1 = requireDiffValue(kvdf[vOff + d + 1]);
       }
       const prev1 = i1;
       let i2 = i1 - d;
@@ -131,7 +131,7 @@ function myersSplit(
       }
       if (i1 - prev1 > 20) gotSnake = true;
       kvdf[vOff + d] = i1;
-      if (odd && bmin <= d && d <= bmax && kvdb[vOff + d]! <= i1) {
+      if (odd && bmin <= d && d <= bmax && requireDiffValue(kvdb[vOff + d]) <= i1) {
         return { i1, i2, minLo: true, minHi: true };
       }
     }
@@ -143,10 +143,10 @@ function myersSplit(
 
     for (let d = bmax; d >= bmin; d -= 2) {
       let i1: number;
-      if (kvdb[vOff + d - 1]! < kvdb[vOff + d + 1]!) {
-        i1 = kvdb[vOff + d - 1]!;
+      if (requireDiffValue(kvdb[vOff + d - 1]) < requireDiffValue(kvdb[vOff + d + 1])) {
+        i1 = requireDiffValue(kvdb[vOff + d - 1]);
       } else {
-        i1 = kvdb[vOff + d + 1]! - 1;
+        i1 = requireDiffValue(kvdb[vOff + d + 1]) - 1;
       }
       const prev1 = i1;
       let i2 = i1 - d;
@@ -156,7 +156,7 @@ function myersSplit(
       }
       if (prev1 - i1 > 20) gotSnake = true;
       kvdb[vOff + d] = i1;
-      if (!odd && fmin <= d && d <= fmax && i1 <= kvdf[vOff + d]!) {
+      if (!odd && fmin <= d && d <= fmax && i1 <= requireDiffValue(kvdf[vOff + d])) {
         return { i1, i2, minLo: true, minHi: true };
       }
     }
@@ -168,7 +168,7 @@ function myersSplit(
         let fbest = -1;
         let fbest1 = -1;
         for (let d = fmax; d >= fmin; d -= 2) {
-          let i1 = Math.min(kvdf[vOff + d]!, lim1);
+          let i1 = Math.min(requireDiffValue(kvdf[vOff + d]), lim1);
           let i2 = i1 - d;
           if (lim2 < i2) {
             i1 = lim2 + d;
@@ -182,7 +182,7 @@ function myersSplit(
         let bbest = 0x7fffffff;
         let bbest1 = 0x7fffffff;
         for (let d = bmax; d >= bmin; d -= 2) {
-          let i1 = Math.max(off1, kvdb[vOff + d]!);
+          let i1 = Math.max(off1, requireDiffValue(kvdb[vOff + d]));
           let i2 = i1 - d;
           if (i2 < off2) {
             i1 = off2 + d;
@@ -236,11 +236,11 @@ function myersCompare(
     l2--;
   }
   if (o1 === l1) {
-    for (let i = o2; i < l2; i++) rchg2[idx2[i]!] = 1;
+    for (let i = o2; i < l2; i++) rchg2[requireDiffValue(idx2[i])] = 1;
     return;
   }
   if (o2 === l2) {
-    for (let i = o1; i < l1; i++) rchg1[idx1[i]!] = 1;
+    for (let i = o1; i < l1; i++) rchg1[requireDiffValue(idx1[i])] = 1;
     return;
   }
 
@@ -298,12 +298,12 @@ interface SplitMeasurement {
 function measureSplit(lines: readonly RawLine[], split: number): SplitMeasurement {
   const nrec = lines.length;
   const endOfFile = split >= nrec;
-  const indent = endOfFile ? -1 : getIndent(lines[split]!.bytes);
+  const indent = endOfFile ? -1 : getIndent(requireDiffValue(lines[split]).bytes);
 
   let preBlank = 0;
   let preIndent = -1;
   for (let i = split - 1; i >= 0; i--) {
-    preIndent = getIndent(lines[i]!.bytes);
+    preIndent = getIndent(requireDiffValue(lines[i]).bytes);
     if (preIndent !== -1) break;
     preBlank += 1;
     if (preBlank === MAX_BLANKS) {
@@ -314,7 +314,7 @@ function measureSplit(lines: readonly RawLine[], split: number): SplitMeasuremen
   let postBlank = 0;
   let postIndent = -1;
   for (let i = split + 1; i < nrec; i++) {
-    postIndent = getIndent(lines[i]!.bytes);
+    postIndent = getIndent(requireDiffValue(lines[i]).bytes);
     if (postIndent !== -1) break;
     postBlank += 1;
     if (postBlank === MAX_BLANKS) {
@@ -547,7 +547,7 @@ function computeDiff(oldBytes: Buffer, newBytes: Buffer, maxLines: number): Diff
   let nextId = 0;
 
   for (let i = 0; i < n1; i++) {
-    const key = oldLines[i]!.raw;
+    const key = requireDiffValue(oldLines[i]).raw;
     let id = intern.get(key);
     if (id === undefined) {
       id = nextId++;
@@ -556,7 +556,7 @@ function computeDiff(oldBytes: Buffer, newBytes: Buffer, maxLines: number): Diff
     ha1[i] = id;
   }
   for (let i = 0; i < n2; i++) {
-    const key = newLines[i]!.raw;
+    const key = requireDiffValue(newLines[i]).raw;
     let id = intern.get(key);
     if (id === undefined) {
       id = nextId++;
@@ -567,8 +567,14 @@ function computeDiff(oldBytes: Buffer, newBytes: Buffer, maxLines: number): Diff
 
   const count1 = new Int32Array(nextId);
   const count2 = new Int32Array(nextId);
-  for (let i = 0; i < n1; i++) count1[ha1[i]!]! += 1;
-  for (let i = 0; i < n2; i++) count2[ha2[i]!]! += 1;
+  for (let i = 0; i < n1; i++) {
+    const id = requireDiffValue(ha1[i]);
+    count1[id] = requireDiffValue(count1[id]) + 1;
+  }
+  for (let i = 0; i < n2; i++) {
+    const id = requireDiffValue(ha2[i]);
+    count2[id] = requireDiffValue(count2[id]) + 1;
+  }
 
   // Discard lines that never occur on the opposite side (git's xdl_cleanup_records):
   // mark them changed immediately so Myers runs only on shared-alphabet lines.
@@ -576,7 +582,7 @@ function computeDiff(oldBytes: Buffer, newBytes: Buffer, maxLines: number): Diff
   const idx1 = new Int32Array(n1);
   let m1 = 0;
   for (let i = 0; i < n1; i++) {
-    const id = ha1[i]!;
+    const id = requireDiffValue(ha1[i]);
     if (count2[id] === 0) {
       rchg1[i] = 1;
     } else {
@@ -590,7 +596,7 @@ function computeDiff(oldBytes: Buffer, newBytes: Buffer, maxLines: number): Diff
   const idx2 = new Int32Array(n2);
   let m2 = 0;
   for (let i = 0; i < n2; i++) {
-    const id = ha2[i]!;
+    const id = requireDiffValue(ha2[i]);
     if (count1[id] === 0) {
       rchg2[i] = 1;
     } else {
@@ -609,8 +615,8 @@ function computeDiff(oldBytes: Buffer, newBytes: Buffer, maxLines: number): Diff
     const maxD = Math.max(256, Math.floor(Math.sqrt(ndiags)) * MAX_EDIT_BUDGET_FACTOR);
     myersCompare(cHa1, 0, m1, cHa2, 0, m2, rchg1, rchg2, idx1, idx2, kvdf, kvdb, vOff, maxD);
   } else {
-    for (let i = 0; i < m1; i++) rchg1[idx1[i]!] = 1;
-    for (let i = 0; i < m2; i++) rchg2[idx2[i]!] = 1;
+    for (let i = 0; i < m1; i++) rchg1[requireDiffValue(idx1[i])] = 1;
+    for (let i = 0; i < m2; i++) rchg2[requireDiffValue(idx2[i])] = 1;
   }
 
   // Two-pass compaction matching git's xdl_diff_minimal: side 1 against side 2, then side 2 against side 1.
@@ -635,17 +641,23 @@ function isDefaultFuncnameStart(byte: number): boolean {
   );
 }
 
+/** Read a value required by the diff algorithm's bounded index invariants. */
+function requireDiffValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new RangeError("diff index is outside its input");
+  return value;
+}
+
 function isAsciiSpace(byte: number): boolean {
   return byte === 0x20 || byte === 0x09 || byte === 0x0d || byte === 0x0a || byte === 0x0b || byte === 0x0c;
 }
 
 function findFuncname(oldLines: readonly RawLine[], startOldIdx: number): string {
   for (let i = startOldIdx - 1; i >= 0; i--) {
-    const b = oldLines[i]!.bytes;
+    const b = requireDiffValue(oldLines[i]).bytes;
     if (b.length === 0) continue;
-    if (isDefaultFuncnameStart(b[0]!)) {
+    if (isDefaultFuncnameStart(requireDiffValue(b[0]))) {
       let end = Math.min(b.length, MAX_FUNCNAME_BYTES);
-      while (end > 0 && isAsciiSpace(b[end - 1]!)) end--;
+      while (end > 0 && isAsciiSpace(requireDiffValue(b[end - 1]))) end--;
       return b.subarray(0, end).toString("utf8");
     }
   }
@@ -701,11 +713,11 @@ export function diffHunks(oldBytes: Buffer, newBytes: Buffer, opts: DiffHunksOpt
 
   let groupIdx = 0;
   while (groupIdx < spans.length) {
-    const first = spans[groupIdx]!;
+    const first = requireDiffValue(spans[groupIdx]);
     let last = first;
     let nextIdx = groupIdx + 1;
     while (nextIdx < spans.length) {
-      const candidate = spans[nextIdx]!;
+      const candidate = requireDiffValue(spans[nextIdx]);
       const gap1 = candidate.i1 - (last.i1 + last.chg1);
       const gap2 = candidate.i2 - (last.i2 + last.chg2);
       if (gap1 <= 2 * context && gap2 <= 2 * context) {
@@ -732,29 +744,29 @@ export function diffHunks(oldBytes: Buffer, newBytes: Buffer, opts: DiffHunksOpt
     let c2 = s2;
 
     for (let k = groupIdx; k < nextIdx; k++) {
-      const span = spans[k]!;
+      const span = requireDiffValue(spans[k]);
       while (c1 < span.i1) {
-        const line = oldLines[c1]!;
+        const line = requireDiffValue(oldLines[c1]);
         outLines.push(` ${line.text}`);
         if (!line.hasNewline) outLines.push("\\ No newline at end of file");
         c1++;
         c2++;
       }
       for (let d = 0; d < span.chg1; d++) {
-        const line = oldLines[c1]!;
+        const line = requireDiffValue(oldLines[c1]);
         outLines.push(`-${line.text}`);
         if (!line.hasNewline) outLines.push("\\ No newline at end of file");
         c1++;
       }
       for (let a = 0; a < span.chg2; a++) {
-        const line = newLines[c2]!;
+        const line = requireDiffValue(newLines[c2]);
         outLines.push(`+${line.text}`);
         if (!line.hasNewline) outLines.push("\\ No newline at end of file");
         c2++;
       }
     }
     while (c1 < e1) {
-      const line = oldLines[c1]!;
+      const line = requireDiffValue(oldLines[c1]);
       outLines.push(` ${line.text}`);
       if (!line.hasNewline) outLines.push("\\ No newline at end of file");
       c1++;
