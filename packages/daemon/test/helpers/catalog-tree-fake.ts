@@ -1,6 +1,7 @@
 // workspaces-je62: an in-memory file tree for the domain tests of the catalog reader. It answers the CatalogTreeReads questions from a
 // description, touches no disk, and records every question asked.
 import type { CatalogTreeReads, TreeDirent, TreeStat } from "../../src/domain/skill/skill-catalog-tree-reads.js";
+import { must } from "./must.js";
 
 export type FakeNode =
   | { kind: "file"; text: string; mode?: number }
@@ -53,7 +54,7 @@ export function fakeTree(nodes: Record<string, FakeNode>, realpaths: Record<stri
       const prefix = path === "/" ? "/" : `${path}/`;
       return Object.keys(nodes)
         .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/") && key !== path)
-        .map((key): TreeDirent => ({ name: key.slice(prefix.length), isDirectory: () => { const n = nodes[key]!; return n.kind === "dir" || (n.kind === "link" && n.listedAsFolder === true); } }));
+        .map((key): TreeDirent => ({ name: key.slice(prefix.length), isDirectory: () => { const n = must(nodes[key]); return n.kind === "dir" || (n.kind === "link" && n.listedAsFolder === true); } }));
     },
     readText: (path) => {
       asked.push(`readText ${path}`);

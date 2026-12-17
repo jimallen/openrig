@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { assertPrivateHcTarget, type HcCoreTarget } from "./private-hc-target.js";
+import { must } from "./must.js";
 
 /**
  * A test that starts a process which outlives the test runner (a tmux server, a daemon the CLI detaches) must not rely on
@@ -437,7 +438,7 @@ function pidsWithEnvDarwin(entry: string): number[] {
   const argv: Map<number, string> = new Map();
   for (const line of spawnSync("ps", ["-axwwo", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (m) argv.set(Number(m[1]), m[2]!);
+    if (m) argv.set(Number(m[1]), must(m[2]));
   }
   const seeds: Set<number> = new Set();
   for (const line of listing.split("\n")) {

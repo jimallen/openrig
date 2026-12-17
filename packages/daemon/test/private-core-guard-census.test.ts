@@ -57,7 +57,7 @@ const startsServer = (arg: ts.Expression): boolean => {
   return Boolean(first && second && ts.isStringLiteral(first) && first.text === "server" && ts.isStringLiteral(second) && ["start", "restart"].includes(second.text));
 };
 const SPAWNS = ["spawn", "spawnSync", "execFile", "execFileSync"];
-const HC_PROGRAM = /^(?:this\.)?(?:HC|hc)!?$|^["'`]hc["'`]$/;
+const HC_PROGRAM = /^(?:this\.)?(?:HC|hc)!?$|^must\((?:this\.)?(?:HC|hc)\)$|^["'`]hc["'`]$/;
 const words = (arg: ts.Expression | undefined): string[] => arg && ts.isArrayLiteralExpression(arg)
   ? arg.elements.map((e) => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) ? e.text : "") : [];
 /** A spawn of the hc binary whose arguments start a core when none is running (the CLI's list, through startsHcCore). */
@@ -162,6 +162,7 @@ describe("every private hc core a test starts itself is guarded against its work
     ["a restart later in the file, under the guard armed before the first start", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); hcServerUntilUp(HC, env, "start"); hcServerUntilUp(HC, env, "restart");`, [true, true]],
     // workspaces-djh: verbs that start a core implicitly, spawned on the hc binary itself.
     ["hc ls with no guard starts a core", `spawnSync(HC, ["ls", "--json"], { env, encoding: "utf8" });`, [false]],
+    ["must(hc) ls with no guard starts a core", `spawnSync(must(hc), ["ls", "--json"], { env, encoding: "utf8" });`, [false]],
     ["hc ls under an armed guard", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ["ls", "--all", "--json"], { env });`, [true]],
     ["hc run --bg by name, no guard", `execFileSync("hc", ["run", "--bg", "--", "sh"], { env });`, [false]],
     ["hc server status, no guard", `spawnSync(HC!, ["server", "status", "--json"], { env });`, [false]],

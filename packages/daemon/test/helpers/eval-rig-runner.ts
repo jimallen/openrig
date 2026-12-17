@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { createRigCliSession, type RigExec } from "./eval-rig-session.js";
 import type { RigSeatSession } from "./eval-rig-provider.js";
 import { fixedHostEnvironment } from "./host-environment.js";
+import { must } from "./must.js";
 
 export interface GenerationRecord { generationId: string; content: string }
 export type GenerationRecordReader = (seat: string) => Promise<GenerationRecord>;
@@ -90,7 +91,7 @@ export function buildRigProviderSession(opts: {
   session?: { pollMs?: number; stablePolls?: number; timeoutMs?: number; sleep?: (ms: number) => Promise<void> };
 }): { spawn: () => Promise<RigSeatSession> } {
   const readGenerationRecord = opts.readGenerationRecord ?? defaultRunnerGenerationReader({ stateDir: opts.stateDir, readFile: opts.readFile });
-  const base = opts.seat != null ? { seat: opts.seat } : { spec: opts.spec! };
+  const base = opts.seat != null ? { seat: opts.seat } : { spec: must(opts.spec) };
   return createRigCliSession({
     ...base,
     ...(opts.exec ? { exec: opts.exec } : {}),

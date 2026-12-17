@@ -1,3 +1,4 @@
+import { must } from "./must.js";
 // Invisible characters that must never appear raw in a security-relevant source file: format controls
 // (bidi embeddings, overrides, isolates, LRM/RLM/ALM, zero-width), line and paragraph separators, and C0/C1
 // controls other than LF, CR and TAB. Returns "line:U+XXXX" for each one found.
@@ -11,7 +12,7 @@ export function unicodeInvisiblesIn(text: string): string[] {
   const found: string[] = [];
   text.split("\n").forEach((line, i) => {
     for (const ch of line) {
-      const cp = ch.codePointAt(0)!;
+      const cp = must(ch.codePointAt(0));
       if (isControlCodePoint(cp) || FORMAT_OR_SEPARATOR.test(ch)) {
         found.push(`${String(i + 1)}:U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
       }

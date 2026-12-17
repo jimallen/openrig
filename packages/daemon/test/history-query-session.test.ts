@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { HistoryQuery } from "../src/domain/history-query.js";
 import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const throwExec = () => Promise.reject(new Error("must not shell out when the session file is absent"));
 
@@ -47,7 +48,7 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
     expect(res.insufficient).toBe(false);
     // exec ran against the located <token>.jsonl file
     expect(execSpy).toHaveBeenCalled();
-    const argv = execSpy.mock.calls[0]![1];
+    const argv = must(execSpy.mock.calls[0])[1];
     expect(argv.some((a) => a.endsWith(`${token}.jsonl`))).toBe(true);
   });
 

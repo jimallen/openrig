@@ -11,6 +11,7 @@
 // A port reference is NODE_CATALOG_GIT_READS, a variable or parameter named catalogGitReads, or a property access ending in
 // .catalogGitReads.
 import ts from "typescript";
+import { must } from "./must.js";
 
 interface Carry { at: number; shape: "object" | "positional"; construction?: boolean; adapterByName?: boolean }
 
@@ -106,7 +107,7 @@ export function portCensus(files: { name: string; text: string }[]): CensusResul
     const lineOf = (n: ts.Node): number => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node) && Object.hasOwn(GUARDED, node.text) && !isNameOnly(node) && !inTypePosition(node)) {
-        const spec = GUARDED[node.text]!;
+        const spec = must(GUARDED[node.text]);
         const site = { file, line: lineOf(node), name: node.text };
         // the callee: `f(...)`, `x.f(...)`, `new C(...)`
         const callee = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;

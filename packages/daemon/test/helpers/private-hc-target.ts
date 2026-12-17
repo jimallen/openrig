@@ -17,6 +17,7 @@
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { hcSessionOfSocketFileName } from "../../src/adapters/hc-client.js";
+import { must } from "./must.js";
 
 export interface HcCoreTarget { hc: string; runtimeDir: string; session: string }
 
@@ -102,7 +103,7 @@ export function liveHcInstall(runtimeDirs: string[] = accountRuntimeDirs(), stat
       if (!s) continue;
       sessions.add(s);
       const holder = /^(.+)\.holder\.[^./]+$/.exec(s);
-      if (holder) sessions.add(holder[1]!);
+      if (holder) sessions.add(must(holder[1]));
     }
   }
   // `<state home>/herdr-core/<session>/`.

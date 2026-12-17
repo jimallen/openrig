@@ -10,6 +10,7 @@ import { createDaemon } from "../src/startup.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { must } from "./helpers/must.js";
 
 describe("startup wires the herdr provider to the herdr-app channel", () => {
   const dirs: string[] = [];
@@ -29,7 +30,7 @@ if (process.argv[2] === "ls") process.stdout.write('{"spaces":[]}'); else proces
     vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env["PATH"] ?? ""}`);
     const { deps, db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
-      const status = await deps.terminalService!.status("herdr");
+      const status = await must(deps.terminalService).status("herdr");
       expect(status.providers).toHaveLength(1);
       expect(status.providers[0]).toMatchObject({ name: "herdr", liveness: { alive: true }, status: { available: true } });
       expect(fs.readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as string[])).toContainEqual(["ls"]);

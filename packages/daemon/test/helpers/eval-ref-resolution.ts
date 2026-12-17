@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EvalCase, EvalCategory } from "./eval-grader.js";
+import { must } from "./must.js";
 
 export interface CaseRefResolution {
   caseId: string;
@@ -28,7 +29,7 @@ export interface CaseRefResolution {
 /** Extract the ref a `rig context get <ref>` pattern pulls. */
 export function extractRef(pattern: string): string | null {
   const m = /rig context get\\s\+(\S+)/.exec(pattern);
-  return m ? m[1]! : null;
+  return m ? must(m[1]) : null;
 }
 
 /** One resolution per case (never fewer), against a built production package directory. */

@@ -13,6 +13,7 @@
 //    classified as the place the hello is judged.
 import nodePath from "node:path";
 import ts from "typescript";
+import { must } from "./must.js";
 
 export interface CensusSite {
   /** `<file relative to src>:<enclosing function, "Class.method", or "(module)">` */
@@ -231,7 +232,7 @@ export function fixtureProgram(files: Record<string, string>, typesRoot: string)
     fileExists: host.fileExists.bind(host),
     readFile: host.readFile.bind(host),
   };
-  host.getSourceFile = (name, lang, ...rest) => (name in files ? ts.createSourceFile(name, files[name]!, lang, true) : original.getSourceFile(name, lang, ...rest));
+  host.getSourceFile = (name, lang, ...rest) => (name in files ? ts.createSourceFile(name, must(files[name]), lang, true) : original.getSourceFile(name, lang, ...rest));
   host.fileExists = (name) => name in files || original.fileExists(name);
   host.readFile = (name) => files[name] ?? original.readFile(name);
   // Module resolution asks whether a directory exists and for real paths: answer for the in-memory tree too.

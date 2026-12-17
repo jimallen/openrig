@@ -5,9 +5,10 @@ import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
-afterEach(() => { while (opened.length) opened.pop()!.close(); });
+afterEach(() => { while (opened.length) must(opened.pop()).close(); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec("CREATE TABLE events (type TEXT, payload TEXT, created_at TEXT)");

@@ -16,6 +16,7 @@ import { vendorContextPackDir } from "../../src/domain/bundle/bundle-carried-con
 import { vendorProjectDir } from "../../src/domain/bundle/bundle-carried-project.js";
 import { VendoredFileRefused } from "../../src/domain/vendored-file-guard.js";
 import { bundleIo } from "./bundle-io.js";
+import { must } from "./must.js";
 
 const [mode, dir, staging, fifo] = process.argv.slice(2) as [string, string, string, string | undefined];
 let fired = false;
@@ -28,7 +29,7 @@ if (mode.endsWith("-swap")) {
       fired = true;
       const real = fs.realpathSync(target);
       fs.unlinkSync(real);
-      fs.symlinkSync(fifo!, real);
+      fs.symlinkSync(must(fifo), real);
     }
     return result;
   });

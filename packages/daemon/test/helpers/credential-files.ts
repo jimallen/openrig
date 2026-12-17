@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { inspectCredentialFile, readCredentialFile } from "../../src/adapters/node-credential-file-reader.js";
 import { credentialFileRefusal, type CredentialFileReader } from "../../src/domain/credential-file.js";
+import { must } from "./must.js";
 
 /**
  * A reader with no files at all: every read answers "missing". For a test that builds a service needing the port but never
@@ -19,7 +20,7 @@ export const NO_CREDENTIAL_FILES: CredentialFileReader = {
 export function credentialFilesFrom(files: Record<string, string>): CredentialFileReader {
   return {
     read: (p, policy) => Object.prototype.hasOwnProperty.call(files, p)
-      ? { ok: true, content: files[p]! }
+      ? { ok: true, content: must(files[p]) }
       : { ok: false, problem: "missing", message: credentialFileRefusal(p, policy, "missing") },
     inspect: (p, policy) => Object.prototype.hasOwnProperty.call(files, p)
       ? { ok: true }

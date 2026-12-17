@@ -17,6 +17,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 type RigRow = ReturnType<RigRepository["listRigs"]>[number];
 type NodeRow = NonNullable<ReturnType<RigRepository["getRig"]>>["nodes"][number];
@@ -129,7 +130,7 @@ describe("GET /api/kernel/status", () => {
     expect(body.kernel_state).toBe("partial_ready");
     expect(body.variant).toBe("rig.yaml");
     expect(body.agents).toHaveLength(2);
-    expect(body.agents![0]).toMatchObject({
+    expect(must(body.agents)[0]).toMatchObject({
       session_name: "advisor-lead@kernel",
       runtime: "claude-code",
       startup_status: "ready",
