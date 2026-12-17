@@ -105,7 +105,8 @@ function defaultExecFile(
       const maxBufferExceeded = err.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
       const timedOut = !maxBufferExceeded && Boolean(err.killed && err.signal === "SIGTERM");
       const exitCode = typeof err.code === "number" ? err.code : null;
-      resolve({ exitCode, stdout: stdout ?? "", stderr: stderr || err.message, timedOut, maxBufferExceeded });
+      const execText = (value: string | null | undefined): string => value ?? "";
+      resolve({ exitCode, stdout: execText(stdout), stderr: stderr || err.message, timedOut, maxBufferExceeded });
     });
     if (!started) {
       resolve({

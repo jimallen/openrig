@@ -21,7 +21,7 @@ export async function runLifecycleOp(core: PrivateCore, op: string, extraEnv?: N
   };
   const stderr: string[] = [];
   const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, "..", ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-  child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+  child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
   const exited: Promise<number | null> = new Promise((done) => child.on("exit", (code) => { done(code); }));
   const code = await Promise.race([exited, new Promise<"timeout">((done) => setTimeout(() => { done("timeout"); }, 100_000))]);
   if (code === "timeout") child.kill("SIGKILL");

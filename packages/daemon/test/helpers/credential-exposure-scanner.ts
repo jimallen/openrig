@@ -62,8 +62,12 @@ function stringsIn(node: ts.Node, acc: string[] = []): string[] {
 }
 const hasCredentialFlag = (nodes: readonly ts.Node[]): boolean => nodes.some((n) => stringsIn(n).some((t) => CREDENTIAL_FLAG.test(t)));
 
+function parentOf(n: ts.Node): ts.Node | undefined {
+  return ts.isSourceFile(n) ? undefined : n.parent;
+}
+
 function enclosingFunctionName(node: ts.Node, sf: ts.SourceFile): string | null {
-  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
+  for (let at: ts.Node | undefined = parentOf(node); at; at = parentOf(at)) {
     if ((ts.isFunctionDeclaration(at) || ts.isMethodDeclaration(at)) && at.name) return at.name.getText(sf);
     if ((ts.isArrowFunction(at) || ts.isFunctionExpression(at)) && ts.isVariableDeclaration(at.parent)) return at.parent.name.getText(sf);
   }

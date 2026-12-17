@@ -461,7 +461,7 @@ async function spawnReadyChild(
   );
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => { reject(new Error("spawned child did not signal ready")); }, 5_000);
-    child.stdout?.once("data", () => {
+    child.stdout.once("data", () => {
       clearTimeout(timer);
       resolve();
     });

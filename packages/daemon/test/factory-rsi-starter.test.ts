@@ -106,7 +106,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     expect(must(stepById["review"]).next_hop?.on).toEqual({ failed: "implement" });
     // Dogfood is DECOUPLED: a declared role (targeting the dogfood seat) that feeds
     // the next plan out-of-band — intentionally NOT an inner-loop step.
-    expect(spec.roles?.["dogfood"]?.preferred_targets).toEqual(["dogfood-tester@factory-rsi"]);
+    expect(spec.roles["dogfood"]?.preferred_targets).toEqual(["dogfood-tester@factory-rsi"]);
     expect(spec.steps.some((s) => s.actor_role === "dogfood")).toBe(false);
     // The cycle exists only under an enforceable guard.
     expect(spec.loop_guards?.max_hops).toBeGreaterThanOrEqual(1);

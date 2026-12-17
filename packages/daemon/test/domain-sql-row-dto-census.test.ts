@@ -121,7 +121,7 @@ export function scanSourceForSnakeCaseTypes(
   function recordMembers(typeName: string, members: ts.NodeArray<ts.TypeElement>): void {
     const snakes: string[] = [];
     for (const m of members) {
-      if (ts.isPropertySignature(m) && m.name) {
+      if (ts.isPropertySignature(m)) {
         const raw = m.name.getText(sf).replace(/^["']|["']$/g, "");
         if (SNAKE_CASE_PROPERTY.test(raw)) {
           snakes.push(raw);

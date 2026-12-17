@@ -91,7 +91,7 @@ it("automatically admits suspicion without a checkpoint or denominator; owner ju
   const before = t.db.prepare("SELECT total_changes() AS n").get(); const bytes = readFileSync(t.proof);
   const first = must(t.projection.list().records[0]);
   expect(first).toMatchObject({ status: "indeterminate", severity: "info", ceremony: { stage: "needs-diagnosis" } });
-  expect(Array.isArray(first?.ceremony?.transitionIds)).toBe(true);
+  expect(Array.isArray(first.ceremony?.transitionIds)).toBe(true);
   expect(first.explanation).toContain("no ratio is computed"); expect(first.explanation).not.toContain("30.0:1");
   expect(must(first.ceremony).context.some((r) => r.path.endsWith("mission.yaml") && r.state === "available")).toBe(true);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);

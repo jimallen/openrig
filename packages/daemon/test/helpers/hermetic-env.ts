@@ -381,7 +381,7 @@ export function prepareHermeticEnv(opts: PrepareHermeticEnvOptions = {}): Hermet
   // Test-only command seam: every child `tmux` call gets one explicit private
   // socket. TMUX_TMPDIR remains for compatibility, but is never the selector.
   // workspaces-o9o.77: without a seat's PATH head (its git worktree shim, its own rig).
-  const originalPath = withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? "") ?? "";
+  const originalPath = withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? "");
   removeRootOnFailure(() => { writeFileSync(
     tmuxWrapperPath,
     `#!/usr/bin/env node

@@ -105,7 +105,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       // The env is built, not inherited, so VITEST is not set and createDaemon would try to boot a kernel rig; this test needs none.
       OPENRIG_NO_KERNEL: "1",
     } });
-    child.stderr?.on("data", (b: Buffer) => { err.push(b.toString()); if (err.length > 40) err.shift(); writeFileSync(join(h.dir, "stderr.log"), err.join("")); });
+    child.stderr.on("data", (b: Buffer) => { err.push(b.toString()); if (err.length > 40) err.shift(); writeFileSync(join(h.dir, "stderr.log"), err.join("")); });
     child.on("exit", (code) => { if (code) writeFileSync(join(h.dir, "child-failed"), err.join("")); });
     children.push(child);
     return child;

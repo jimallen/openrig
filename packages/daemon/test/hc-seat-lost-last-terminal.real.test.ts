@@ -23,11 +23,13 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a private hc core", () => {
   const core = new PrivateCore();
   let db: Database.Database;
+  let openDb: Database.Database | undefined;
   const SEAT = "solo@of207";
 
   beforeAll(async () => {
     core.start();
-    db = createFullTestDb();
+    openDb = createFullTestDb();
+    db = openDb;
     await core.runSeat(SEAT, "sleep 600");
     const t = await core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(SEAT) });
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'of207')").run();
@@ -35,7 +37,7 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status) VALUES ('s1', 'n1', ?, 'running', 'ready')").run(SEAT);
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b1', 'n1', 'hc', ?, ?)").run(SEAT, t.address);
   }, 30_000);
-  afterAll(() => { db?.close(); core.stop(); });
+  afterAll(() => { openDb?.close(); core.stop(); });
 
   it("a live terminal is not lost; after it ends, the next poll says session_missing and seat.lost reports it", async () => {
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
