@@ -414,4 +414,29 @@ describe("R49c outbound Slack rendering coercion parity on non-string payload fi
       }
     }
   });
+
+  it("R49d F1: buildOutboundMessage preserves original-base behavior for opts.attribution.session across all input classes", () => {
+    const baseRow = { qitemId: mintQitemId("qitem-r49d"), summary: "ok", body: "b", destinationSession: "human@kernel" };
+    // Truthy non-strings threw out.replace is not a function at base 1558a472c8 (no String() wrapper on attribution.session).
+    for (const bad of [123, true, { x: 1 }] as unknown[]) {
+      expect(() => buildOutboundMessage(baseRow, {
+        sourceLabel: "vm-fallback",
+        attribution: { seat: "dev-impl", session: bad as string },
+      })).toThrow(/replace is not a function/);
+    }
+    // Falsy values fall back to opts.sourceLabel.
+    for (const falsy of [0, false, null, undefined, ""] as unknown[]) {
+      const m = buildOutboundMessage(baseRow, {
+        sourceLabel: "vm-fallback",
+        attribution: { seat: "dev-impl", session: falsy as string },
+      });
+      expect(m.text).toContain("from vm-fallback");
+    }
+    // Ordinary non-empty string renders verbatim.
+    const ok = buildOutboundMessage(baseRow, {
+      sourceLabel: "vm-fallback",
+      attribution: { seat: "dev-impl", session: "dev-impl@openrig" },
+    });
+    expect(ok.text).toContain("from dev-impl@openrig");
+  });
 });

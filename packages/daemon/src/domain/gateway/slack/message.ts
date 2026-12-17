@@ -387,7 +387,9 @@ export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): S
     : bounded(inert(nonEmptyOrFallback(q.body, "")), SLACK_SECTION_CAP, "body");
   const mention = opts.mentionUserId ? `<@${opts.mentionUserId}> :rotating_light: ` : "";
   const headline = bounded(`${mention}*${summary}*`, SLACK_SECTION_CAP, "subject");
-  const attr = bounded(`from ${inert(nonEmptyOrFallback(opts.attribution?.session, opts.sourceLabel))}`, 2000, "sender");
+  let attrSource = opts.sourceLabel;
+  if (opts.attribution?.session) attrSource = opts.attribution.session;
+  const attr = bounded(`from ${inert(attrSource)}`, 2000, "sender");
   const imageBlocks = buildImageBlocks(opts.mediaRefs);
   const attachmentText = imageBlocks.map((b) => `Image: ${(b as { alt_text: string }).alt_text}`).join("\n");
   const evidence = buildEvidenceLink(opts.evidenceLink);
