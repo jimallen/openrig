@@ -1113,7 +1113,7 @@ async function advancePromptRefusals(
         continue;
       }
       const rows = episode.ids.map(id => readCandidate(mintQitemId(id), primary.destinationSession)).filter((row): row is QueueItem =>
-        Boolean(row?.destinationSession === primary.destinationSession && ["pending", "in-progress", "blocked"].includes(row.state)));
+        row?.destinationSession === primary.destinationSession && ["pending", "in-progress", "blocked"].includes(row.state));
       if (!rows.length) continue;
       let group = groups.get(primary.destinationSession);
       if (!group) { group = { keys: [], rows: new Map(), refusedAt: episode.refusedAt }; groups.set(primary.destinationSession, group); }
