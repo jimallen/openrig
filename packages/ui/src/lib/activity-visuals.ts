@@ -106,8 +106,7 @@ export function getActivityStateWithSource(
     return { state: "needs_input", source: "none" };
   }
 
-  const isFreshHook = activity
-    && activity.evidenceSource === "runtime_hook"
+  const isFreshHook = activity?.evidenceSource === "runtime_hook"
     && (activity.state !== "unknown" || isCurrentUsageLimit(activity))
     && !activity.stale
     && !activity.fallback;

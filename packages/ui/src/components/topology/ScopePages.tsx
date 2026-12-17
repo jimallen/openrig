@@ -390,7 +390,7 @@ function RigOverviewTab({ rigId, rigName }: { rigId: string; rigName: string | n
       </div>
     );
   }
-  if (!review || review.kind !== "rig") {
+  if (review?.kind !== "rig") {
     return (
       <div className="p-6">
         <EmptyState

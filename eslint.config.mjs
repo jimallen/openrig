@@ -5532,6 +5532,16 @@ export const PREFER_OPTIONAL_CHAIN_FILES = [
   "packages/ui/src/components/LiveNodeDetails.tsx",
   "packages/ui/src/components/RigCard.tsx",
   "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+  "packages/ui/src/components/markdown/SyntaxHighlight.tsx",
+  "packages/ui/src/components/topology/ScopePages.tsx",
+  "packages/ui/src/hooks/useTopologyEdgeActivity.ts",
+  "packages/ui/src/hooks/useWorkspaceName.ts",
+  "packages/ui/src/lib/activity-visuals.ts",
+  "packages/ui/src/lib/damaged-row.ts",
+  "packages/ui/test/library-review.test.tsx",
+  "packages/ui/test/twin-a11y-report.test.ts",
+  "packages/ui/twin/capture/owned-chrome.ts",
+  "packages/ui/twin/capture/twin-capture.ts",
 ];
 
 export default defineConfig(

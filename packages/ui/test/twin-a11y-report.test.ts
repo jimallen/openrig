@@ -46,7 +46,7 @@ describe("twin:a11y covers every route (o9o.130)", () => {
     expect(dialogs.length).toBeGreaterThanOrEqual(9);
     for (const d of dialogs) {
       const last = d.steps?.at(-1);
-      expect(last && last.click && last.expect, d.id).toBeTruthy();
+      expect(last?.click && last.expect, d.id).toBeTruthy();
     }
   });
 

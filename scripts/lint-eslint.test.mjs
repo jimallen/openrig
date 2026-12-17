@@ -4384,7 +4384,7 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   const ruleName = "@typescript-eslint/prefer-optional-chain";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 193);
+  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 203);
   const slice_workspaces_oi4t_23_101_files = [
     "packages/daemon/src/domain/session-transport.ts",
     "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
@@ -4612,6 +4612,21 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   ];
   for (const relPath of slice_workspaces_oi4t_23_241_files) {
     assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.241 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_102_files = [
+    "packages/ui/src/components/markdown/SyntaxHighlight.tsx",
+    "packages/ui/src/components/topology/ScopePages.tsx",
+    "packages/ui/src/hooks/useTopologyEdgeActivity.ts",
+    "packages/ui/src/hooks/useWorkspaceName.ts",
+    "packages/ui/src/lib/activity-visuals.ts",
+    "packages/ui/src/lib/damaged-row.ts",
+    "packages/ui/test/library-review.test.tsx",
+    "packages/ui/test/twin-a11y-report.test.ts",
+    "packages/ui/twin/capture/owned-chrome.ts",
+    "packages/ui/twin/capture/twin-capture.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_102_files) {
+    assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.102 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
   }
   for (const rel of PREFER_OPTIONAL_CHAIN_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -292,7 +292,7 @@ function mergeAdjacentPlain(tokens: Token[]): Token[] {
   const out: Token[] = [];
   for (const t of tokens) {
     const last = out[out.length - 1];
-    if (last && last.kind === "plain" && t.kind === "plain") {
+    if (last?.kind === "plain" && t.kind === "plain") {
       out[out.length - 1] = token("plain", last.text + t.text);
     } else {
       out.push(t);
