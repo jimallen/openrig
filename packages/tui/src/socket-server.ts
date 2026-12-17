@@ -190,7 +190,7 @@ function acquireRecoveryReservation(reservation: string, depth = 0): () => void 
   const releaseClaim = acquireRecoveryReservation(claim, depth + 1);
   try {
     const current = abandonedRecoveryReservation(reservation);
-    if (!current || current.dev !== abandoned.dev || current.ino !== abandoned.ino) throw recoveryReservationError(reservation);
+    if (current?.dev !== abandoned.dev || current.ino !== abandoned.ino) throw recoveryReservationError(reservation);
     fs.unlinkSync(reservation);
     try { return publishRecoveryReservation(reservation); } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") throw recoveryReservationError(reservation);

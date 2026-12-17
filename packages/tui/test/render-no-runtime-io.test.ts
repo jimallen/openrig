@@ -28,7 +28,7 @@ export function valueSpecifiers(text: string): string[] {
     if (m[4] !== undefined) {
       if (m[2]) continue;
       const names = /^\{([^}]*)\}$/.exec((m[3] ?? "").trim());
-      if (names?.[1] !== undefined && names[1].split(",").map((n) => n.trim()).filter(Boolean).every((n) => /^type\s/.test(n))) continue;
+      if (names?.[1]?.split(",").map((n) => n.trim()).filter(Boolean).every((n) => /^type\s/.test(n))) continue;
       out.push(m[4]);
     } else {
       const spec = m[5] ?? m[6];

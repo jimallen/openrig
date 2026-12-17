@@ -58,7 +58,7 @@ describe("parity by construction (FR-7 / PIN 1)", () => {
       for (const ev of decodeInput("\x1b[B"))
         if (ev.type === "key" && "action" in ev) byKeys.dispatch(ev.action);
     const enter = decodeInput("\r")[0];
-    if (enter && enter.type === "key" && "action" in enter) byKeys.dispatch(enter.action);
+    if (enter?.type === "key" && "action" in enter) byKeys.dispatch(enter.action);
 
     expect(comparable(byKeys.get())).toEqual(comparable(byCommand.get()));
   });

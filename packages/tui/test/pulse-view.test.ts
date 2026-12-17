@@ -260,7 +260,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
   const BG = "48;2;"; // a truecolor background SGR
   const OPTS = { cols: 140, rows: 44, nowMs: DEMO_NOW, colorMode: "truecolor" as const };
   const agentKey = (a: Action): string => {
-    if (a.type !== "drill" || !a.target || !a.target.rig || !a.target.pod) throw new Error(`expected agent drill action, got ${a.type}`);
+    if (a.type !== "drill" || !a.target?.rig || !a.target.pod) throw new Error(`expected agent drill action, got ${a.type}`);
     return `agent:${a.target.host}/${a.target.rig}/${a.target.pod}/${a.name}`;
   };
   // content-only inverse: the flashed CELL segs (segRows is the content half),

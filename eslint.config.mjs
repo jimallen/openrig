@@ -5519,6 +5519,19 @@ export const PREFER_OPTIONAL_CHAIN_FILES = [
   "packages/daemon/test/xow7-private-daemon.test.ts",
   "packages/tui/src/attention/attention-model.ts",
   "packages/tui/src/daemon-client.ts",
+  "packages/tui/src/hydrate.ts",
+  "packages/tui/src/socket-server.ts",
+  "packages/tui/test/content-selection-visible.test.ts",
+  "packages/tui/test/down-moves-every-press.test.ts",
+  "packages/tui/test/instance-mission-control.test.ts",
+  "packages/tui/test/parity.test.ts",
+  "packages/tui/test/pulse-view.test.ts",
+  "packages/tui/test/render-no-runtime-io.test.ts",
+  "packages/tui/test/scroll-focus.test.ts",
+  "packages/ui/src/components/AppShell.tsx",
+  "packages/ui/src/components/LiveNodeDetails.tsx",
+  "packages/ui/src/components/RigCard.tsx",
+  "packages/ui/src/components/markdown/MarkdownViewer.tsx",
 ];
 
 export default defineConfig(

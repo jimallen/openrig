@@ -189,7 +189,7 @@ function readSettingString(
   data: { settings?: Record<string, { value?: unknown } | undefined> } | undefined,
   key: string,
 ): string {
-  if (!data || !data.settings) return "";
+  if (!data?.settings) return "";
   const v = data.settings[key]?.value;
   return typeof v === "string" ? v : "";
 }

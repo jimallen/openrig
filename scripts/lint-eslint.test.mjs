@@ -4384,7 +4384,7 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   const ruleName = "@typescript-eslint/prefer-optional-chain";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 180);
+  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 193);
   const slice_workspaces_oi4t_23_101_files = [
     "packages/daemon/src/domain/session-transport.ts",
     "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
@@ -4594,6 +4594,24 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   ];
   for (const relPath of slice_workspaces_oi4t_23_240_files) {
     assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.240 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_241_files = [
+    "packages/tui/src/hydrate.ts",
+    "packages/tui/src/socket-server.ts",
+    "packages/tui/test/content-selection-visible.test.ts",
+    "packages/tui/test/down-moves-every-press.test.ts",
+    "packages/tui/test/instance-mission-control.test.ts",
+    "packages/tui/test/parity.test.ts",
+    "packages/tui/test/pulse-view.test.ts",
+    "packages/tui/test/render-no-runtime-io.test.ts",
+    "packages/tui/test/scroll-focus.test.ts",
+    "packages/ui/src/components/AppShell.tsx",
+    "packages/ui/src/components/LiveNodeDetails.tsx",
+    "packages/ui/src/components/RigCard.tsx",
+    "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_241_files) {
+    assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.241 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
   }
   for (const rel of PREFER_OPTIONAL_CHAIN_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
