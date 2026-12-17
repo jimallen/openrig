@@ -32,7 +32,7 @@ export interface PostRestartWiringOptions {
   readSwitch: () => boolean;
   log: (line: string) => void;
   /** Timing and clock overrides (tests, and the daemon option that shortens them). */
-  timing: Pick<PostRestartDeps, "now"> & Partial<Pick<PostRestartDeps, "sleep" | "firstDelayMs" | "retryEveryMs" | "windowMs" | "waitForIdleMs">>;
+  timing: Pick<PostRestartDeps, "clock"> & Partial<Pick<PostRestartDeps, "sleep" | "firstDelayMs" | "retryEveryMs" | "windowMs" | "waitForIdleMs">>;
 }
 
 export interface PostRestartWiring {
@@ -82,7 +82,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
   });
 
   const windowMs = o.timing.windowMs ?? DEFAULT_WINDOW_MS;
-  const nowMs = () => o.timing.now().getTime();
+  const nowMs = () => Date.parse(o.timing.clock.now());
 
   return {
     notifier,

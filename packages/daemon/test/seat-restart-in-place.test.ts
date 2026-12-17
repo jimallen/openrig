@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf, type Clock } from "../src/domain/time-values.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -95,6 +96,7 @@ interface WorldOptions {
   screenBefore?: string;
   throwAt?: "signalPid" | "sendResumeCommand" | "readProcessAfter" | "signalPaneProcess" | "respawnPane" | "verifyResumeInPane" | "restorePaneHold";
   daemonStartedAt?: Date;
+  clock?: Clock;
   /** The pane hold fails: the remain-on-exit write errors, or it doesn't read back as on. */
   holdFails?: "write" | "readback";
   /** Script-backed: the terminal is still live for this many reads of `isPaneDead` after Codex is gone (`Infinity`: it never ends). */
@@ -384,7 +386,7 @@ function world(options: WorldOptions = {}) {
       },
       presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
     }) : codex);
-  const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+  const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), clock: options.clock ?? systemClock, seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
     inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: runtimeCodex },
     ...(options.productionLister ? {} : { listProcesses: () => {
@@ -399,7 +401,7 @@ function world(options: WorldOptions = {}) {
   }));
   const events = (): ({ type: string } & Record<string, unknown>)[] => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as { type: string; payload: string }[])
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) as Record<string, unknown> }));
-  const restarter = new CodexInPlaceRestart({ clock: systemClock, daemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"), host: fixedHostEnvironment(), store: createSqliteInPlaceRestartStore(db),
+  const restarter = new CodexInPlaceRestart({ clock: options.clock ?? systemClock, daemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"), host: fixedHostEnvironment(), store: createSqliteInPlaceRestartStore(db),
     baseIo: defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER), sessionRecords: new SqliteSessionRecords(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: runtimeCodex });
   return { db, service, restarter, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
@@ -693,6 +695,13 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
 });
 
 describe("rig seat restart --keep-conversation: outcomes", () => {
+  it("records the completion time from the injected wall clock", async () => {
+    const now = vi.fn(() => instantOf(new Date("2001-02-03T04:05:06.000Z")));
+    const w = world({ clock: { now } });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "clock proof" })).toMatchObject({ ok: true });
+    expect(w.events().find((event) => event.type === "seat.restart_in_place_finished")).toMatchObject({ finishedAt: "2001-02-03T04:05:06.000Z" });
+    expect(now).toHaveBeenCalled();
+  });
   it("shell-backed: TERMs Codex (not the shell), resumes the same conversation once, records started and finished", async () => {
     const w = world();
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "take the home's account", operator: "op@r" });

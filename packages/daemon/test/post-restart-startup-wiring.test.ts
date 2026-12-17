@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDaemon } from "../src/startup.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -64,7 +65,7 @@ async function boot(dbPath: string, hold: Promise<void> = Promise.resolve()): Pr
   const clock = { t: Date.now() };
   const daemon = await createDaemon({
     dbPath,
-    postRestartTiming: { now: () => new Date(clock.t), sleep: async (ms) => { await hold; clock.t += ms; }, firstDelayMs: 0, retryEveryMs: 60_000 },
+    postRestartTiming: { clock: { now: () => instantOf(new Date(clock.t)) }, sleep: async (ms) => { await hold; clock.t += ms; }, firstDelayMs: 0, retryEveryMs: 60_000 },
   });
   return { calls, daemon };
 }

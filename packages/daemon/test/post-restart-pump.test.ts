@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 // S4b: the post-restart wake on a seat the pump serves. The row commits at the restore, and from then on it is the pump's: this notifier
 // keeps no loop, no window and no row-after-send for such a seat. The hand-off, store and pump are real; the gate and hop are fakes.
 import { afterEach, describe, expect, it } from "vitest";
@@ -60,7 +61,7 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
     outbox: new OutboxHandler(db),
     handOff: () => handOff,
     occupantGenerationOf: () => live.generation,
-    now: () => new Date(clock.t),
+    clock: { now: () => instantOf(new Date(clock.t)) },
     sleep: () => Promise.reject(new Error("a seat the pump serves is never waited on here")),
     firstDelayMs: 20_000,
     ...opts.over,

@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.15: StoredEvent.createdAt as StoredTime (minted via storedTimeOf at SqliteRigEventLog).
 // Compile-time type pins (no suppression comments) plus adapter round-trip and domain reader pins.
@@ -183,7 +184,7 @@ describe("workspaces-pocg.15: StoredEvent.createdAt as StoredTime", () => {
       },
       log: () => { return; },
       timing: {
-        now: () => new Date("2026-05-04T11:00:00.000Z"),
+        clock: { now: () => instantOf(new Date("2026-05-04T11:00:00.000Z")) },
         sleep: () => Promise.resolve(),
         firstDelayMs: 0,
         retryEveryMs: 60_000,

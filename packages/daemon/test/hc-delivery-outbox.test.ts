@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: what the outbox and the queue do with a send to an hc seat that the core may still deliver.
@@ -142,7 +143,7 @@ describe("the post-restart prompt to an hc seat", () => {
     const notifier = new PostRestartNotifier({
       enabled: () => true, sessionOf: () => ({ name: mintSessionName("dev-a@rig1"), startedAt: "2026-10-30T17:59:00.000Z" }), rigNameOf: () => "rig1",
       send: (name) => { sent.push(name); return Promise.resolve(queue.shift() ?? { ok: true, verified: true }); },
-      outbox, now: () => new Date(clock.t), sleep: (ms) => { clock.t += ms; return Promise.resolve(); },
+      outbox, clock: { now: () => instantOf(new Date(clock.t)) }, sleep: (ms) => { clock.t += ms; return Promise.resolve(); },
       firstDelayMs: 20_000, retryEveryMs: 60_000, windowMs: 30 * 60_000, waitForIdleMs: 60_000,
     });
     const out = await notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: restore });

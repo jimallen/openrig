@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -76,7 +77,7 @@ describe("fucx real keep-open producer", () => {
       const notifier = new PostRestartNotifier({
         enabled: () => true, sessionOf: () => ({ name: seat, startedAt: "2026-01-01T00:00:00.000Z" }), rigNameOf: () => "qa-a",
         send: async (name, text, opts) => { const result = await transport.send(name, text, opts); results.push(result); if (results.length === 2) gotSecond(); return result; },
-        outbox: ports.outbox, handOff: () => null, now: () => new Date(1_000_000), firstDelayMs: 0, retryEveryMs: 1,
+        outbox: ports.outbox, handOff: () => null, clock: { now: () => instantOf(new Date(1_000_000)) }, firstDelayMs: 0, retryEveryMs: 1,
         sleep: () => { sleeps++; if (sleeps === 1) return Promise.resolve(); if (sleeps === 2) { waiting(); return waitRetry; } return finalWait; },
       });
       const notify = notifier.onRestoreCompleted({ seq: 41, rigId: rig.id, result: { snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [], nodes: [{ nodeId: node.id, logicalId: logicalId("worker"), status: "resumed" }] } });

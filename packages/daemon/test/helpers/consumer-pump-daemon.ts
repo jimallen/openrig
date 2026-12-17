@@ -7,6 +7,7 @@ import { HcClient } from "../../src/adapters/hc-client.js";
 import { hcTerminalName } from "../../src/adapters/hc-seat.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import { systemClock } from "../../src/adapters/system-clock.js";
 import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
@@ -49,7 +50,7 @@ const daemon = await createDaemon({
   dbPath: db,
   seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop },
   messagePumpTiming: { tickMs: 40, pauseRecheckMs: 80, backoffMs },
-  postRestartTiming: { now: () => new Date(), firstDelayMs: Number(firstDelay) },
+  postRestartTiming: { clock: systemClock, firstDelayMs: Number(firstDelay) },
 });
 note("booted");
 const action = act ? JSON.parse(act) as { restore?: { rigId: string; nodeId: string }; scan?: { jobIds: string[]; times: number } } : {};

@@ -26,6 +26,7 @@ import type { RestoreNodeResult, RestoreResult } from "./restore-result.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { Clock } from "./time-values.js";
 
 export const POST_RESTART_SENDER = "restore@system";
 
@@ -65,7 +66,7 @@ export interface PostRestartDeps {
   handOff?: (() => Pick<MessageHandOff, "takes" | "accept"> | null) | undefined;
   /** The seat's occupant now, or null when unknown. */
   occupantGenerationOf?: ((sessionName: string) => string | null) | undefined;
-  now: () => Date;
+  clock: Clock;
   sleep?: (ms: number) => Promise<void>;
   /** Before the first attempt: the resumed process settles and registers its hooks (default 20 s). */
   firstDelayMs?: number;
@@ -103,7 +104,7 @@ export function postRestartText(input: { rigName: string; restartedAt: string })
 
 export class PostRestartNotifier {
   private readonly deps: PostRestartDeps;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly firstDelayMs: number;
   private readonly retryEveryMs: number;
@@ -113,7 +114,7 @@ export class PostRestartNotifier {
 
   constructor(deps: PostRestartDeps) {
     this.deps = deps;
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.firstDelayMs = deps.firstDelayMs ?? 20_000;
     this.retryEveryMs = deps.retryEveryMs ?? 60_000;
@@ -158,7 +159,7 @@ export class PostRestartNotifier {
     const accepted = handOff.accept({
       id: messageId(deliveryId), seat: session.name, sender: POST_RESTART_SENDER, body: postRestartText({ rigName, restartedAt: session.startedAt }), freezeBody: true,
       auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content", occupantGeneration: this.deps.occupantGenerationOf?.(session.name) ?? null,
-      firstAttemptAtMs: this.now().getTime() + this.firstDelayMs,
+      firstAttemptAtMs: Date.parse(this.clock.now()) + this.firstDelayMs,
     });
     if (accepted.kind === "ambiguous") return { nodeId, sessionName: session.name, outcome: "undelivered", attempts: 0, detail: accepted.reason };
     return { nodeId, sessionName: session.name, outcome: accepted.kind === "accepted" ? "accepted" : "already_sent", attempts: 0 };
@@ -181,14 +182,14 @@ export class PostRestartNotifier {
     if (pumpOnly) return null;
     this.inFlight.add(deliveryId);
     try {
-      const started = restoredAtMs ?? this.now().getTime();
+      const started = restoredAtMs ?? Date.parse(this.clock.now());
       await this.sleep(this.firstDelayMs);
       let attempts = 0;
       let last: PostRestartSendResult | null = null;
       let sessionName: SessionName | null = null;
       let text = "";
       let lastLogged: string | null = null;
-      while (this.now().getTime() - started < this.windowMs) {
+      while (Date.parse(this.clock.now()) - started < this.windowMs) {
         if (this.settled(deliveryId)) return { nodeId, sessionName, outcome: "already_sent", attempts };
         const session = this.deps.sessionOf(nodeId);
         sessionName = session?.name ?? null;

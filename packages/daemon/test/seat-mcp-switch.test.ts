@@ -1,4 +1,5 @@
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
+import type { Clock } from "../src/domain/time-values.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -50,6 +51,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   let TRUST: PathJudgeIo;
   let mcpls: string;
   let specPath: string;
+  let wallClock: Clock;
 
   function writeSpec(member: string): void {
     writeFileSync(specPath, `version: "0.2"\nname: jims-team\npods:\n  - id: verify\n    label: Verify\n    members:\n      - id: ops\n        runtime: codex\n        agent_ref: local:agents/ops\n        profile: default\n        cwd: .\n${member}    edges: []\nedges: []\n`);
@@ -69,6 +71,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   interface StoredMcpMap {
     lsp?: {
       specSource?: string;
+      switchedOnAt?: string;
       specSha256?: string;
       declaredIn?: string;
       commandPath?: string;
@@ -80,11 +83,13 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.mcp_server_changed' ORDER BY seq").all() as { payload: string }[]).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 
   beforeEach(() => {
+    wallClock = { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) };
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
     ({ dir: root, io: TRUST } = mcpTrustFixture("switch"));
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+      clock: { now: () => wallClock.now() },
       mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } }));
     mkdirSync(join(root, "opt"), { mode: 0o755 });
     chmodSync(join(root, "opt"), 0o755); // independent of a 002 umask: the placement rule refuses group-writable dirs
@@ -115,6 +120,15 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     });
     expect(column(openrig.node.id)).toBeNull();
     expect(events()).toEqual([expect.objectContaining({ nodeId: eztrack.node.id, server: "lsp", from: "off", to: "on", reason: "mcpls pilot", actor: "exec-em@jims-team", declaredIn: specPath })]);
+  });
+
+  it("records the injected wall time when switching a server on", async () => {
+    const now = vi.fn(() => instantOf(new Date("2001-02-03T04:05:06.000Z")));
+    wallClock = { now };
+    const s = seat("eztrack");
+    expect(await service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "on", reason: "pilot", actor: "a@r" })).toMatchObject({ ok: true });
+    expect(readMcpColumn(s.node.id).lsp?.switchedOnAt).toBe("2001-02-03T04:05:06.000Z");
+    expect(now).toHaveBeenCalledOnce();
   });
 
   it("`off` removes it; `off` again is a recorded no-op", async () => {

@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 // OF-182: the post-restart prompt. The send is faked and the clock is a counter; the outbox is the real handler on an
 // in-memory database. Nothing here reaches a seat, a socket or tmux.
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -48,7 +49,7 @@ function make(opts: { script?: PostRestartSendResult[]; enabled?: boolean; sessi
       return Promise.resolve(script.shift() ?? { ok: true, verified: true });
     },
     outbox,
-    now: () => new Date(clock.t),
+    clock: { now: () => instantOf(new Date(clock.t)) },
     sleep: (ms) => { sleeps.push(ms); clock.t += ms; return Promise.resolve(); },
     firstDelayMs: 20_000,
     retryEveryMs: 60_000,
@@ -339,7 +340,7 @@ describe("OF-192: a crash between the tmux send and the outbox record resends th
         getById: (id) => f.outbox.getById(id), markDelivered: (id, l) => f.outbox.markDelivered(id, l), markFailed: (id, l) => f.outbox.markFailed(id, l), markIndeterminate: (id, l) => f.outbox.markIndeterminate(id, l),
         record: () => { throw new Error("process died before the record"); },
       },
-      now: () => new Date(f.clock.t), sleep: (ms) => { f.clock.t += ms; return Promise.resolve(); },
+      clock: { now: () => instantOf(new Date(f.clock.t)) }, sleep: (ms) => { f.clock.t += ms; return Promise.resolve(); },
     });
     const ev = { seq: 77, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) };
     await expect(crashing.onRestoreCompleted(ev)).rejects.toThrow("process died");

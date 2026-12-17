@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // OF-184: the seam that makes the post-restart prompt run, against a real database and the real event bus. Only the
 // transport's `send` is faked; nothing here reaches a seat, a socket or tmux. The notifier's own rules are pinned in
@@ -52,7 +54,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
     log: (l) => logs.push(l),
     // A clock that only the notifier's sleeps move, starting at the real now (the events table stamps real time): a seat
     // that never takes the prompt runs the window out in zero real time instead of spinning for 30 minutes.
-    timing: { now: () => new Date(clock.t), sleep: (ms) => { clock.t += ms; return Promise.resolve(); }, firstDelayMs: 0, retryEveryMs: 60_000, windowMs: opts.windowMs ?? 30 * 60_000 },
+    timing: { clock: { now: () => instantOf(new Date(clock.t)) }, sleep: (ms) => { clock.t += ms; return Promise.resolve(); }, firstDelayMs: 0, retryEveryMs: 60_000, windowMs: opts.windowMs ?? 30 * 60_000 },
   });
   const restored = (): RestoreResult => ({
     snapshotId: "snap-1", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [],
@@ -220,7 +222,7 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
     const accepted: { id: string; seat: string; sender: string; body: string }[] = [];
     const wiring = wirePostRestartPrompt({
       lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
-      timing: { now: () => new Date() },
+      timing: { clock: systemClock },
       send: () => Promise.reject(new Error("a seat the pump serves is never sent to by this notifier")),
       handOff: () => ({ takes: () => true, accept: (input) => { accepted.push({ id: input.id, seat: input.seat, sender: input.sender, body: input.body }); return { kind: "accepted", id: input.id }; } }),
       occupantGenerationOf: () => null,
@@ -258,7 +260,7 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
     const accepted: string[] = [];
     const wiring = wirePostRestartPrompt({
       lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
-      timing: { now: () => new Date() },
+      timing: { clock: systemClock },
       send: () => Promise.reject(new Error("not sent")),
       handOff: () => ({ takes: () => false, accept: (input) => { accepted.push(input.id); return { kind: "accepted", id: input.id }; } }),
     });

@@ -3326,7 +3326,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       handOff: () => tmuxAdapter.messageHandOff ?? null,
       occupantGenerationOf: (s) => sessionRecords.currentGenerationOfSessionName(s),
       log: (line) => { console.warn(line); },
-      timing: opts?.postRestartTiming ?? { now: () => new Date() },
+      timing: opts?.postRestartTiming ?? { clock: systemClock },
     });
     messageObligations.register("post-restart-", postRestart.notifier.whyNoLongerWanted);
     messageObligations.register("guard-watchdog-", watchdogWakeObligation({
