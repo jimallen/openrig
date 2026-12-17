@@ -117,7 +117,7 @@ interface WriteContractDeps {
   store: MissionControlWriteStore;
   /** The notification after commit and the closed item read back for the result; the facts a decision uses and the writes go through the store. */
   queueRepo: QueueRepository;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export class MissionControlWriteContract {
@@ -129,7 +129,7 @@ export class MissionControlWriteContract {
   constructor(deps: WriteContractDeps) {
     this.store = deps.store;
     this.queueRepo = deps.queueRepo;
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
   }
 
   /**

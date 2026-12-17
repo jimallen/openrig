@@ -379,8 +379,8 @@ describe("inbound Slack boundary coercion parity (R49 F1)", () => {
     const fsMem = memFs();
     const rows: Landed[] = [];
     const router = new InboundRouter({
-      seen: new SeenStore("/seen.json", fsMem),
-      deadLetter: new DeadLetterStore("/dl.json", fsMem),
+      seen: new SeenStore("/seen.json", fsMem, () => new Date()),
+      deadLetter: new DeadLetterStore("/dl.json", fsMem, () => new Date()),
       queue: {
         createQitem: (i) => {
           rows.push({ source: i.source, destination: i.destination, tags: i.tags ?? [], summary: i.summary, body: i.body });
@@ -418,8 +418,8 @@ describe("inbound Slack boundary coercion parity (R49 F1)", () => {
     const rows: Landed[] = [];
     const decisions: string[] = [];
     const router = new InboundRouter({
-      seen: new SeenStore("/seen.json", fsMem),
-      deadLetter: new DeadLetterStore("/dl.json", fsMem),
+      seen: new SeenStore("/seen.json", fsMem, () => new Date()),
+      deadLetter: new DeadLetterStore("/dl.json", fsMem, () => new Date()),
       queue: {
         createQitem: (i) => {
           rows.push({ source: i.source, destination: i.destination, tags: i.tags ?? [], summary: i.summary, body: i.body });

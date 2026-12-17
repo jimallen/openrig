@@ -65,12 +65,12 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     const bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
-    readLayer = new MissionControlReadLayer({
+    writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    readLayer = new MissionControlReadLayer({ now: () => new Date(),
       queueRepo,
       viewProjector: composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock }),
       streamStore: new StreamStore(new SqliteStreamItems(db, bus), bus),
-      fleetCliCapability: composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
+      fleetCliCapability: composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
       defaultOperatorSession: "human-operator@kernel",
     });
   });

@@ -46,8 +46,8 @@ describe("Slack inbound evidence on external human routes", () => {
       return create(input);
     });
     router = new InboundRouter({
-      queue: makeQueuePorts(repo), seen: new SeenStore(join(home, "seen"), nodeStateFs),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead"), nodeStateFs), destination: "person@external",
+      queue: makeQueuePorts(repo), seen: new SeenStore(join(home, "seen"), nodeStateFs, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead"), nodeStateFs, () => new Date()), destination: "person@external",
       resolveSender: () => ({ admitted: true, source: "sender@external" }),
       resolveRoute: () => ({ destination, correlationQitemId: qitemId("qitem-original") }),
       recordHumanAnswer: () => ({ status: "recorded", complete: true, answers: { choice: "yes" },
@@ -135,8 +135,8 @@ describe("Slack inbound evidence on external human routes", () => {
   it("names an unavailable answer in a malformed incomplete-click result", async () => {
     const replies: string[] = [];
     const malformedRouter = new InboundRouter({
-      queue: makeQueuePorts(repo), seen: new SeenStore(join(home, "malformed-seen"), nodeStateFs),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "malformed-dead"), nodeStateFs), destination: "person@external",
+      queue: makeQueuePorts(repo), seen: new SeenStore(join(home, "malformed-seen"), nodeStateFs, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "malformed-dead"), nodeStateFs, () => new Date()), destination: "person@external",
       resolveSender: () => ({ admitted: true, source: "sender@external" }),
       resolveRoute: () => ({ destination: "person@external", correlationQitemId: qitemId("qitem-original") }),
       recordHumanAnswer: () => ({ status: "recorded", complete: false, answers: {}, questions: [] }),

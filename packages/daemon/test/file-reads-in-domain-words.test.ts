@@ -115,8 +115,8 @@ describe("the Slack state stores read their files in the domain's words", () => 
     expect(m.files.size).toBe(0);
   });
   it("an absent dead-letter file is an empty list; an unreadable one names its reason", () => {
-    expect(new DeadLetterStore("/s/dead", memory(() => null).fsops).readResult()).toEqual({ ok: true, entries: [] });
-    expect(new DeadLetterStore("/s/dead", memory(() => { throw new Error("denied"); }).fsops).readResult()).toEqual({ ok: false, reason: "denied" });
+    expect(new DeadLetterStore("/s/dead", memory(() => null).fsops, () => new Date()).readResult()).toEqual({ ok: true, entries: [] });
+    expect(new DeadLetterStore("/s/dead", memory(() => { throw new Error("denied"); }).fsops, () => new Date()).readResult()).toEqual({ ok: false, reason: "denied" });
   });
 });
 

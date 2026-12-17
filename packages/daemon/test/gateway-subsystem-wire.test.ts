@@ -96,7 +96,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
 
   it("subsystem dispatch() refuses honestly when failed, and restart() recovers", () => {
     let attempts = 0;
-    const subsystem = new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,
+    const subsystem = new GatewaySubsystem({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles,
       home,
       wire: () => {
         attempts++;

@@ -68,7 +68,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   };
   // The real `rig queue resolve` path: Mission Control unparks blocked -> in-progress and keeps blocked_on.
   const resolvePark = (qitemId: string) =>
-    new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo })
+    new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo })
       .act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human-founder@kernel", decision: "approved" });
 
   describe("create-time guard", () => {
@@ -133,7 +133,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
       posts = [];
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
+      wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
       stops.push(() => { wire.stop(); }); wire.startServices?.();
     });
 
@@ -166,7 +166,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(posts[1]?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)).toMatchObject({ state: "done", replyToFallback: null });
       // The root still belongs to the decision: an inbound reply there cannot resolve the update.
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     it("posts the update under a resolved park's root — the issue's 'the PR you approved is merged' case", async () => {
@@ -192,7 +192,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(`${String(posts.length)}.1`)?.conversationId).toBe(work.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread(`${String(posts.length)}.1`)?.conversationId).toBe(work.qitemId);
     });
 
     // Rebuild the wire with inbound Socket Mode on a fake socket; returns a human-reply sender.
@@ -200,9 +200,9 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const secrets = join(home, "fake.env");
       writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\nSLACK_APP_TOKEN=xapp-EXAMPLE-fake\n", { mode: 0o600 });
       const sockets: WsLike[] = [];
-      const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo });
+      const contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)) }), queueRepo: repo });
       wire.stop();
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+      wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
         home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
         resolveHumanReply: makeHumanReplyResolver(repo, contract),
         wsFactory: () => { const ws: WsLike = { send: () => { return; }, close: () => { return; }, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
@@ -246,12 +246,12 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const work = await park();
       await deliver(work.qitemId); // root 1.1
       await resolvePark(work.qitemId);
-      new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1"); // the conversation's first root is closed ...
+      new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).close("1.1"); // the conversation's first root is closed ...
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId); // ... so the re-park opens a second root for the SAME conversation
       const newerRoot = `${String(posts.length)}.1`;
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(newerRoot)?.conversationId).toBe(work.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread(newerRoot)?.conversationId).toBe(work.qitemId);
 
       await humanReply("1.1", "901.1"); // a late reply in the older root
       expect(repo.getById(work.qitemId)?.state).toBe("blocked");
@@ -292,7 +292,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
       // The thread still belongs to the decision; the answer opened no root of its own.
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     it("interaction provenance: a completed button answer keeps its ask's thread for the seat's follow-up", async () => {
@@ -318,7 +318,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     async function reactToAsk(decisionId: string, eventTs: string): Promise<string> {
@@ -346,7 +346,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     it("interaction provenance: a reaction still neither answers nor closes a live human gate", async () => {
@@ -389,7 +389,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(inbound.qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       const parkRoot = `${String(posts.length)}.1`;
-      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
       await humanReply(parkRoot, "905.2");
       await vi.waitFor(() => { expect(repo.getById(inbound.qitemId)?.state).toBe("in-progress"); });
     });
@@ -430,7 +430,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     it("falls back when the referenced root is closed", async () => {
       const first = await repo.create({ ...request, humanIntent: "update" });
       await deliver(first.qitemId);
-      new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1");
+      new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).close("1.1");
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
       expect(posts[1]?.["thread_ts"]).toBeUndefined();
@@ -485,7 +485,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(first.qitemId);
       wire.stop();
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OTHER", secretsEnvFile: join(home, "fake.env"), minimumLevelThatInterrupts: "NOTICE" }, home);
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
+      wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
       stops.push(() => { wire.stop(); }); wire.startServices?.();
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
@@ -545,7 +545,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       });
       const rebuild = () => {
         wire.stop();
-        wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
+        wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
         stops.push(() => { wire.stop(); }); wire.startServices?.();
       };
       rebuild();
@@ -553,7 +553,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await vi.waitFor(() => { expect(failNext).toBe(false); });
       expect(repo.replyToChoiceFor(update.qitemId)).toEqual({ kind: "thread", threadTs: "1.1" });
 
-      new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1"); // a fresh derivation would now fall back top-level
+      new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).close("1.1"); // a fresh derivation would now fall back top-level
       rebuild(); // restart: the retained decision replays
       await vi.waitFor(() => { expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("posted"); });
       expect(scans.some((u) => u.includes("conversations.replies"))).toBe(true); // searched the thread it chose

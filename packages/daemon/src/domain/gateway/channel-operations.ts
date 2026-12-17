@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
+import type { Clock } from "../time-values.js";
 
 export interface ChannelOperationLedger {
   appendLine(file: string, line: string): void;
@@ -53,7 +54,7 @@ export async function runChannelOperation<T>(input: ChannelActor & {
   subject: string;
   before: ChannelState;
   run: () => Promise<{ value: T; after: ChannelState; effect: "applied" | "no-op" | "observed" }>;
-}, home: string, ledger: ChannelOperationLedger): Promise<{ value: T; receipt: ChannelOperation }> {
+}, home: string, ledger: ChannelOperationLedger, clock: Clock): Promise<{ value: T; receipt: ChannelOperation }> {
   if (!input.actor.trim() || !input.reason.trim()) throw new Error("channel operation requires actor and reason");
   const file = join(home, "state", "human-channel-operations.jsonl");
   const base = {
@@ -61,7 +62,7 @@ export async function runChannelOperation<T>(input: ChannelActor & {
     reason: input.reason, action: input.action, subject: input.subject, before: input.before,
   };
   const append = (after: ChannelState | null, effect: ChannelOperation["effect"]): ChannelOperation => {
-    const receipt = { ...base, at: new Date().toISOString(), after, effect };
+    const receipt = { ...base, at: clock.now(), after, effect };
     ledger.appendLine(file, JSON.stringify(receipt) + "\n");
     return receipt;
   };

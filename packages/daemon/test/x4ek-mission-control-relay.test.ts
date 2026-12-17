@@ -29,7 +29,7 @@ async function destination(enforce: boolean) {
   const bus = new EventBus(new SqliteRigEventLog(db));
   const queue = composeQueueRepository(db, bus, { validateRig: () => true });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: queue, actionLog }), queueRepo: queue });
+  const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: queue, actionLog }), queueRepo: queue });
   const item = await queue.create({ sourceSession: "sender@rig", destinationSession: "worker@rig", body: "private fixture" });
   const peers: string[] = [];
   const app = new Hono();

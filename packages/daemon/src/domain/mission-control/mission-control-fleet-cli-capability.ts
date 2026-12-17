@@ -51,7 +51,7 @@ export interface CliCapabilityDeps {
    */
   probeRig?: ((rigName: string) => Promise<CliCapabilityObservation>) | undefined;
   /** Override clock for tests. */
-  now?: (() => Date) | undefined;
+  now: () => Date;
 }
 
 /** How many of a rig's newest queue rows the rollup reads. */
@@ -100,7 +100,7 @@ export class MissionControlFleetCliCapability {
     this.eventBus = deps.eventBus;
     this.rigRepo = deps.rigRepo;
     this.probeRig = deps.probeRig ?? makeLocalCliCapabilityProbe();
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
   }
 
   async rollupFleet(): Promise<FleetRollup> {

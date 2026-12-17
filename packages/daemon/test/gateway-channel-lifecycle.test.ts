@@ -47,7 +47,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
       VALUES (?, '2026-01-01', 'pending', 'author@rig', 'ALERT', 'human-required')`).run(id);
     return `${id}:${String(result.lastInsertRowid)}`;
   };
-  const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs).load()];
+  const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs, () => new Date()).load()];
   const app = new Hono();
   app.use("*", async (c, next) => {
     setContextValue(c, "queueRepo", queueRepo);

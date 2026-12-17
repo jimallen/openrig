@@ -154,7 +154,7 @@ function makeHarness(): Harness {
     db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo,
     exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
   });
-  const mc = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
+  const mc = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
     db,
     eventBus: bus,
     queueRepo: repo,

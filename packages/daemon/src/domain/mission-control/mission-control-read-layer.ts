@@ -104,7 +104,7 @@ interface ReadLayerDeps {
   defaultOperatorSession?: string;
   /** The instance's human registry; absent: nobody is registered (the composition root hands the loader for its home). */
   loadHumanRegistry?: () => LoadResult;
-  now?: () => Date;
+  now: () => Date;
 }
 
 // Explicit operator selection remains supported. Without it, discover the single
@@ -127,8 +127,10 @@ export class MissionControlReadLayer {
   private readonly fleetCliCapability: MissionControlFleetCliCapability;
   private readonly defaultOperatorSession: string;
   private readonly loadHumanRegistry: () => LoadResult;
+  private readonly now: () => Date;
 
   constructor(deps: ReadLayerDeps) {
+    this.now = deps.now;
     this.queueRepo = deps.queueRepo;
     this.viewProjector = deps.viewProjector;
     this.streamStore = deps.streamStore;
@@ -256,7 +258,7 @@ export class MissionControlReadLayer {
     // Delegates to PL-004 Phase B's built-in `recently-active` view.
     const result = this.viewProjector.show("recently-active");
     const rows: CompactStatusRow[] = result.rows.map((row) =>
-      builtinViewRowToCompactRow("recently-active", row),
+      builtinViewRowToCompactRow("recently-active", row, this.now),
     );
     return {
       viewName: "recently-active",
@@ -354,6 +356,7 @@ function fleetRowToCompactRow(r: FleetRollupRow): CompactStatusRow {
 function builtinViewRowToCompactRow(
   viewName: string,
   row: Record<string, unknown>,
+  now: () => Date,
 ): CompactStatusRow {
   const get = (k: string): string | null => {
     const v = row[k];
@@ -370,7 +373,7 @@ function builtinViewRowToCompactRow(
     nextAction: null,
     pendingHumanDecision: null,
     readCost: "summary-only",
-    lastUpdate: get("ts_updated") ?? get("ts_emitted") ?? new Date().toISOString(),
+    lastUpdate: get("ts_updated") ?? get("ts_emitted") ?? now().toISOString(),
     confidenceFreshness: get("priority") ?? null,
     evidenceLink: null,
     qitemId: get("qitem_id"),

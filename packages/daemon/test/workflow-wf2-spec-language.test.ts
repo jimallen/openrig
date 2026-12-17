@@ -717,7 +717,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // THE CONTINUATION PROOF: the shipped resolve verb unparks the gate
       // item; the step owner then projects onward and the flow completes —
       // no restart, no new machinery.
-      const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
+      const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
         db,
         eventBus: bus,
         queueRepo,

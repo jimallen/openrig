@@ -16,13 +16,14 @@ export function makeHumanReadinessQuery(deps: {
   credentialFiles: CredentialFileReader;
   env: Record<string, string | undefined>;
   slackTransport: SlackTransport;
+  now: () => Date;
 }): HumanReadinessQuery {
   return {
     async read(human, gatewayState) {
       try {
         const config = loadConfig(deps.home, deps.configFiles);
         const token = resolveSecret("SLACK_BOT_TOKEN", { envFile: config.secretsEnvFile ?? undefined, credentialFiles: deps.credentialFiles, env: deps.env });
-        const result = await resolveHumanDeliveryReadiness({ human, config, gatewayState, botToken: token }, { slackTransport: deps.slackTransport });
+        const result = await resolveHumanDeliveryReadiness({ human, config, gatewayState, botToken: token }, { slackTransport: deps.slackTransport, now: deps.now });
         if (!token) return result;
         const redact = (value: string): string => value.split(token).join("[redacted]");
         return { ...result, connector: { kind: redact(result.connector.kind), ref: redact(result.connector.ref) },

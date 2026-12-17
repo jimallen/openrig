@@ -36,7 +36,7 @@ export interface NotificationDispatcherDeps {
    */
   includeVerbCompletion?: boolean;
   missionControlBaseUrl?: string | undefined;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export class MissionControlNotificationDispatcher {
@@ -56,7 +56,7 @@ export class MissionControlNotificationDispatcher {
     this.adapter = deps.adapter;
     this.includeVerbCompletion = Boolean(deps.includeVerbCompletion);
     this.missionControlBaseUrl = normalizeBaseUrl(deps.missionControlBaseUrl);
-    this.now = deps.now ?? (() => new Date());
+    this.now = deps.now;
   }
 
   /** Subscribe to relevant EventBus events. Idempotent. */

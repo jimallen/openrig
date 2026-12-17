@@ -60,15 +60,15 @@ function buildApp(opts: {
   const viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
   const streamStore = new StreamStore(new SqliteStreamItems(db, opts.bus), opts.bus);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const fleetCli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
+  const fleetCli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
+  const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
     db,
     eventBus: opts.bus,
     queueRepo: opts.queueRepo,
     actionLog,
   }), queueRepo: opts.queueRepo });
-  const readLayer = new MissionControlReadLayer({
+  const readLayer = new MissionControlReadLayer({ now: () => new Date(),
     queueRepo: opts.queueRepo,
     viewProjector,
     streamStore,
@@ -79,7 +79,7 @@ function buildApp(opts: {
   let dispatcher: MissionControlNotificationDispatcher | null = null;
   if (opts.withDispatcher) {
     adapter = new FakeAdapter();
-    dispatcher = new MissionControlNotificationDispatcher({
+    dispatcher = new MissionControlNotificationDispatcher({ now: () => new Date(),
       queueItems: sqliteQueuePorts(db).items,
       eventBus: opts.bus,
       adapter,

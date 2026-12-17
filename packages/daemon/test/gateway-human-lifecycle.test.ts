@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -235,9 +236,16 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   });
 
   // ── remove ──
+  it("the archived fragment is named by the injected clock's moment, not the host's (workspaces-43k2.76 C8)", () => {
+    const res = removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date("2031-01-02T03:04:05.000Z")) });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.archivedPath.endsWith("mike.2031-01-02T03-04-05-000Z.yaml")).toBe(true);
+  });
+
   it("remove with NO in-flight items archives the fragment (never deletes bytes) and re-projects", () => {
     const fragBytes = readFileSync(join(humansDir(home), "mike.yaml"), "utf8");
-    const res = removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles);
+    const res = removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(false);
@@ -253,7 +261,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
       { kind: "open-conversation", id: "dec-123", detail: "undelivered outbound decision dec-123" },
       { kind: "queue-row", id: "qitem-777", detail: "pending row qitem-777" },
     ];
-    const res = removeHumanFragment("mike", { inflight }, home, nodeHumanRegistryFiles);
+    const res = removeHumanFragment("mike", { inflight }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) });
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toContain("dec-123");
@@ -271,7 +279,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
       { kind: "queue-row", id: "qitem-777", detail: "pending row qitem-777" },
     ];
     const before = inflight.map((i) => i.id).sort();
-    const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles);
+    const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(existsSync(res.archivedPath)).toBe(true);
@@ -291,7 +299,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
       id: `qitem-load-${String(i)}`,
       detail: `pending row qitem-load-${String(i)}`,
     }));
-    const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles);
+    const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const orphans = JSON.parse(readFileSync(must(res.orphanRecordPath), "utf8")) as { orphaned: InflightItem[] };
@@ -301,7 +309,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   it("remove on an unknown human teaches; the registry is untouched", () => {
     const projBefore = sha(projectionPath(home));
-    const res = removeHumanFragment("ghost", { inflight: [] }, home, nodeHumanRegistryFiles);
+    const res = removeHumanFragment("ghost", { inflight: [] }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("ghost"); // teaching names the unknown id
     expect(sha(projectionPath(home))).toBe(projBefore);
@@ -317,7 +325,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     expect(listHumans(home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
     expect(showHuman("mike", home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
     expect(setHumanField("mike", "delivery-class", "C", home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
-    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
+    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) }).ok).toBe(true); regeneratorShaped();
   });
 
   it("the hand-edit path still refuses after lifecycle writes (drift pin unchanged)", () => {
@@ -340,9 +348,9 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   });
 
   it("archive filenames are collision-safe: removing then re-adding then removing again preserves BOTH archives", () => {
-    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles).ok).toBe(true);
+    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) }).ok).toBe(true);
     seedMike(home);
-    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles).ok).toBe(true);
+    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles, { now: () => instantOf(new Date()) }).ok).toBe(true);
     const archiveDir = join(humansDir(home), ".archive");
     const archived = readdirSync(archiveDir).filter((f) => f.includes("mike") && f.endsWith(".yaml"));
     expect(archived.length).toBe(2);

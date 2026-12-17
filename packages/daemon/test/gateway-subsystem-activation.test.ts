@@ -53,6 +53,7 @@ describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem c
     const home = mkdtempSync(join(tmpdir(), "s10-gw-"));
     try {
       const failing = new mod.GatewaySubsystem({
+        now: () => new Date(),
         bufferFiles: nodeDispatchBufferFiles,
         home,
         wire: () => {

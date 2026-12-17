@@ -56,7 +56,7 @@ function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: S
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({
+  const writeContract = new MissionControlWriteContract({ now: () => new Date(),
     store: new SqliteMissionControlWriteStore({ db, eventBus, queueRepo, actionLog }),
     queueRepo,
   });

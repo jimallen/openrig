@@ -47,7 +47,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     adapter = new FakeAdapter();
-    dispatcher = new MissionControlNotificationDispatcher({ queueItems: sqliteQueuePorts(db).items, eventBus: bus, adapter });
+    dispatcher = new MissionControlNotificationDispatcher({ now: () => new Date(), queueItems: sqliteQueuePorts(db).items, eventBus: bus, adapter });
     dispatcher.start();
   });
 
@@ -75,7 +75,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
   it("uses injected Queue message facts for human gates, missing rows and other tiers", async () => {
     dispatcher.stop();
     let mode: "gate" | "missing" | "routine" = "gate";
-    dispatcher = new MissionControlNotificationDispatcher({
+    dispatcher = new MissionControlNotificationDispatcher({ now: () => new Date(),
       queueItems: { messageOf: id => mode === "missing" ? null : {
         qitemId: id, sourceSession: "fake-sender@rig", destinationSession: "fake-owner@rig",
         tier: mode === "gate" ? "human-gate" : null, body: "fake port body",
@@ -99,7 +99,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
 
   it("includes a Mission Control deep link for human-gate qitem notifications", async () => {
     dispatcher.stop();
-    dispatcher = new MissionControlNotificationDispatcher({
+    dispatcher = new MissionControlNotificationDispatcher({ now: () => new Date(),
       queueItems: sqliteQueuePorts(db).items,
       eventBus: bus,
       adapter,
@@ -144,7 +144,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     await new Promise((r) => setTimeout(r, 10));
     adapter.calls.length = 0;
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     await writeContract.act({ verb: "approve", qitemId: created.qitemId, actorSession: "human@rig" });
     await new Promise((r) => setTimeout(r, 10));
     expect(adapter.calls).toHaveLength(0);
@@ -152,7 +152,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
 
   it("DOES dispatch on action_executed when includeVerbCompletion=true", async () => {
     dispatcher.stop();
-    const dispatcher2 = new MissionControlNotificationDispatcher({
+    const dispatcher2 = new MissionControlNotificationDispatcher({ now: () => new Date(),
       queueItems: sqliteQueuePorts(db).items,
       eventBus: bus,
       adapter,
@@ -170,7 +170,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     await new Promise((r) => setTimeout(r, 10));
     adapter.calls.length = 0;
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     await writeContract.act({ verb: "approve", qitemId: created.qitemId, actorSession: "human@rig" });
     await new Promise((r) => setTimeout(r, 10));
     const verbCalls = adapter.calls.filter((c) => c.title.includes("verb completed"));

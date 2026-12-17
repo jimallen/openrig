@@ -324,7 +324,7 @@ describe("workspaces-k0wy staged wake", () => {
           queueRepo.update({ qitemId: instance.entryQitemId, actorSession: "worker@test", state: "blocked", blockedOn: "human@kernel",
             summary: "Choose a direction", evidenceRef: "private/options.md" });
           const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-          const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
+          const contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
           await contract.act({ verb: "resolve", qitemId: instance.entryQitemId, actorSession: "human@kernel", decision: "private decision" });
           expect(queueRepo.getById(instance.entryQitemId)?.state).toBe("in-progress");
           expect(queueRepo.transitionLog.listForQitem(instance.entryQitemId).some((entry) => entry.transitionNote === "private decision")).toBe(true);

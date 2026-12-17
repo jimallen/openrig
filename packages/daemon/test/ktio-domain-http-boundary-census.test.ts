@@ -341,11 +341,11 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const queuePorts = sqliteQueuePorts(db);
     const viewProjector = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { clock: systemClock });
     const streamStore = new StreamStore(new SqliteStreamItems(db, h.eventBus), h.eventBus);
-    const missionControlReadLayer = new MissionControlReadLayer({
+    const missionControlReadLayer = new MissionControlReadLayer({ now: () => new Date(),
       queueRepo: h.queueRepo,
       viewProjector,
       streamStore,
-      fleetCliCapability: new MissionControlFleetCliCapability({
+      fleetCliCapability: new MissionControlFleetCliCapability({ now: () => new Date(),
         queueItems: queuePorts.items,
         eventBus: h.eventBus,
         rigRepo: h.rigRepo,
@@ -386,7 +386,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       gitRepoPath: null,
       now: () => "2026-07-08T00:00:00Z",
     });
-    const gatewaySubsystem = new GatewaySubsystem({
+    const gatewaySubsystem = new GatewaySubsystem({ now: () => new Date(),
       bufferFiles: nodeDispatchBufferFiles,
       home: "/tmp/ktio-boundary-test",
       wire: () => { throw new Error("unwired in ktio boundary test"); },

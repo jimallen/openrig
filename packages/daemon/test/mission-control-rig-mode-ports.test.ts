@@ -244,7 +244,7 @@ describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () 
   const handle = () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]); return db; };
   const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => {
     const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-    return new MissionControlWriteContract({
+    return new MissionControlWriteContract({ now: () => new Date(),
       store: new SqliteMissionControlWriteStore({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), queueRepo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)) }),
       queueRepo,
     });

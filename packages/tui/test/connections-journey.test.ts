@@ -1,3 +1,4 @@
+import { instantOf } from "../../daemon/src/domain/time-values.js";
 import { nodeHumanRegistryFiles } from "../../daemon/src/adapters/node-human-registry-files.js";
 import { nodeChannelOperationsLedger } from "../../daemon/src/adapters/node-channel-operations-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,7 +81,7 @@ const hydrate = () => hydrateSnapshot(client, undefined, null, null, "demo", { s
 async function verify(ready: boolean | null) {
   return runChannelOperation({ actor: "tester@fixture", provenance: "claimed:v1", reason: "fixture check", action: "verify", subject: "slack",
     before: { digest: channelStateDigest(config) }, run: () => Promise.resolve({ value: null, after: { ready }, effect: "observed" as const }),
-  }, home, nodeChannelOperationsLedger);
+  }, home, nodeChannelOperationsLedger, { now: () => instantOf(new Date()) });
 }
 
 describe("passive Connections journey", () => {
@@ -206,7 +207,7 @@ describe("passive Connections journey", () => {
     expect((await hydrate()).connections?.verification.state).toBe("changed");
     await verify(false);
     expect((await hydrate()).connections?.verification.state).toBe("failed");
-    await expect(runChannelOperation({ actor: "tester", provenance: "claimed:v1", reason: "fail", action: "verify", subject: "slack", before: { digest: channelStateDigest(config) }, run: () => Promise.reject(new Error("fixture error")) }, home, nodeChannelOperationsLedger)).rejects.toThrow();
+    await expect(runChannelOperation({ actor: "tester", provenance: "claimed:v1", reason: "fail", action: "verify", subject: "slack", before: { digest: channelStateDigest(config) }, run: () => Promise.reject(new Error("fixture error")) }, home, nodeChannelOperationsLedger, { now: () => instantOf(new Date()) })).rejects.toThrow();
     expect((await hydrate()).connections?.verification.state).toBe("indeterminate");
     writeFileSync(join(home, "state/human-channel-operations.jsonl"), "malformed");
     expect((await hydrate()).connections?.verification.state).toBe("indeterminate");

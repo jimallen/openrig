@@ -37,8 +37,8 @@ function makeRouter(failCalls: number[] = [], waitToCreate?: () => Promise<void>
         return must(input.qitemId);
       },
     }),
-    seen: new SeenStore("/seen.jsonl", fs),
-    deadLetter: new DeadLetterStore<SlackEvent>("/dead.jsonl", fs),
+    seen: new SeenStore("/seen.jsonl", fs, () => new Date()),
+    deadLetter: new DeadLetterStore<SlackEvent>("/dead.jsonl", fs, () => new Date()),
     destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "founder@external" }),
   });

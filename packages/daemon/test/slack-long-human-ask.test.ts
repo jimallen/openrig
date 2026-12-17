@@ -56,9 +56,9 @@ describe("long human asks (#897)", () => {
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   const stores = (name: string) => ({
-    delivered: new SeenStore(join(home, `${name}-delivered`), nodeStateFs),
-    attempted: new SeenStore(join(home, `${name}-attempted`), nodeStateFs),
-    outboundSeen: new SeenStore(join(home, `${name}-seen`), nodeStateFs),
+    delivered: new SeenStore(join(home, `${name}-delivered`), nodeStateFs, () => new Date()),
+    attempted: new SeenStore(join(home, `${name}-attempted`), nodeStateFs, () => new Date()),
+    outboundSeen: new SeenStore(join(home, `${name}-seen`), nodeStateFs, () => new Date()),
   });
   const decision = (id: string, payload: Record<string, unknown>): OutboundDecision =>
     ({ kind: "outbound_decision", decisionId: id, op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: `q-${id}`, ...payload } });
@@ -512,7 +512,7 @@ describe("long human asks (#897)", () => {
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets }, home);
     const fetchTransport = vi.fn<(url: string) => Promise<Response>>(() => Promise.resolve(reply({ ok: true, ts: "1.1" })));
     const transport = slackTransportFromFetch(fetchTransport);
-    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
+    const wire = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
     try {
       wire.startServices?.();
       const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});

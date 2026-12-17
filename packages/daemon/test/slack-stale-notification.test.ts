@@ -48,7 +48,7 @@ describe("a retained Slack post replayed after its row closed", () => {
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
   const wire = (transport: SlackTransport) => {
-    const w = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
+    const w = buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
     stops.push(() => { w.stop(); });
     return w;
   };
@@ -136,7 +136,7 @@ describe("a retained Slack post replayed after its row closed", () => {
     retain("d-closed", { qitemId: closed.qitemId, notificationKey: `${closed.qitemId}:1`, destinationSession: request.destinationSession, summary: "S", body: "B" });
 
     const seed = await seedBacklogAsHistory({
-      queue: makeQueuePorts(repo, { loadHumanRegistry: () => registry }), seen: new SeenStore(join(home, "outbound-seen.jsonl"), nodeStateFs),
+      queue: makeQueuePorts(repo, { loadHumanRegistry: () => registry }), seen: new SeenStore(join(home, "outbound-seen.jsonl"), nodeStateFs, () => new Date()),
       filter: {}, buffer: new DispatchBuffer(home, nodeDispatchBufferFiles),
     });
     expect(seed.onlineStatus).toContain("2 earlier undelivered post(s) wait in the replay buffer");

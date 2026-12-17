@@ -26,8 +26,8 @@ it("retains new and still-failing events across overlapping retries while succes
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
-  const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
-  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore(join(home, "dead.jsonl"), nodeStateFs);
+  const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date());
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore(join(home, "dead.jsonl"), nodeStateFs, () => new Date());
   let started!: () => void;
   let release!: () => void;
   const downloading: Promise<void> = new Promise((resolve) => { started = resolve; });

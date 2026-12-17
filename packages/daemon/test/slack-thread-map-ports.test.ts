@@ -117,10 +117,10 @@ it("retains malformed stored timestamps without inventing an instant", () => {
     const store = new SqliteThreadSeatMappings(db);
     expect(store.byThread("1")?.openedAt).toEqual({ at: null, text: "broken opened" });
     expect(store.byThread("1")?.closedAt).toEqual({ at: null, text: "broken closed" });
-    expect(new ThreadSeatMap(store).resolveByThread("1")).toMatchObject({ openedAt: "broken opened", closedAt: "broken closed" });
+    expect(new ThreadSeatMap(store, () => new Date()).resolveByThread("1")).toMatchObject({ openedAt: "broken opened", closedAt: "broken closed" });
     const blob = Buffer.from([0x61, 0x62]);
     db.prepare("UPDATE thread_seat_map SET closed_at = ? WHERE thread_ts = ?").run(blob, "1");
     expect(store.byThread("1")?.closedAt).toEqual({ nonText: blob });
-    expect(new ThreadSeatMap(store).resolveByThread("1")?.closedAt).toEqual(blob);
+    expect(new ThreadSeatMap(store, () => new Date()).resolveByThread("1")?.closedAt).toEqual(blob);
   } finally { db.close(); }
 });

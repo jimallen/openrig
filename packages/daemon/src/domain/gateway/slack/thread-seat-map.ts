@@ -65,7 +65,7 @@ export class ThreadSeatMap {
   private readonly now: () => Date;
   constructor(
     mappings: ThreadSeatMappings,
-    now: () => Date = () => new Date(),
+    now: () => Date,
   ) {
     this.mappings = mappings;
     this.now = now;

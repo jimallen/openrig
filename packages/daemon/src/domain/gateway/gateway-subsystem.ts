@@ -109,7 +109,7 @@ export interface GatewaySubsystemDeps {
    *  induce a wiring failure and pin the honest-failure contract. */
   wire: () => GatewayWire;
   log?: (msg: string) => void;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export class GatewaySubsystem {
@@ -132,7 +132,7 @@ export class GatewaySubsystem {
       this.wireHandle = this.deps.wire();
       this.state = "active";
       this.reason = undefined;
-      this.activatedAt = (this.deps.now?.() ?? new Date()).toISOString();
+      this.activatedAt = this.deps.now().toISOString();
       this.deps.log?.("gateway subsystem active (in-process)");
     } catch (e) {
       this.state = "failed";

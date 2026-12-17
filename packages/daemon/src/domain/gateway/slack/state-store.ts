@@ -63,7 +63,7 @@ export class SeenStore {
   constructor(
     file: string,
     fsops: StateFsOps,
-    now: () => Date = () => new Date(),
+    now: () => Date,
   ) {
     this.file = file;
     this.fsops = fsops;
@@ -125,7 +125,7 @@ export class DeadLetterStore<T = unknown> {
   constructor(
     file: string,
     fsops: StateFsOps,
-    now: () => Date = () => new Date(),
+    now: () => Date,
   ) {
     this.file = file;
     this.fsops = fsops;
@@ -229,7 +229,7 @@ export class InboundReceiptStore {
   constructor(
     file: string,
     fsops: StateFsOps,
-    now: () => Date = () => new Date(),
+    now: () => Date,
   ) {
     this.file = file;
     this.fsops = fsops;

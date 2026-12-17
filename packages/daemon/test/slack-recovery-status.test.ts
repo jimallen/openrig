@@ -29,12 +29,12 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   const queueRepo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
   saveConfig({...DEFAULT_CONFIG,enabled:true,channel:"C1",inboundDestination:"owner@test"},home);
   vi.stubEnv("SLACK_BOT_TOKEN","fixture-bot");vi.stubEnv("SLACK_APP_TOKEN","fixture-app");
-  new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs).mark("C1:1000.000001","landed");
-  new ThreadSeatMap(new SqliteThreadSeatMappings(db)).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
+  new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs, () => new Date()).mark("C1:1000.000001","landed");
+  new ThreadSeatMap(new SqliteThreadSeatMappings(db), () => new Date()).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
   const calls:string[]=[];
   let opened!:()=>void;const ready: Promise<void>=new Promise(resolve=>{opened=resolve;});
   const ws:WsLike={send:()=>{ return; },close:()=>{ return; },onopen:null,onclose:null,onmessage:null,onerror:null};
-  const subsystem=new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
+  const subsystem=new GatewaySubsystem({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ now: () => new Date(), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
     registry:{loadHumanRegistry:()=>({ok:true as const,entities:[]}),resolveSlackHandle:()=>({kind:"registered" as const,address:"human-fixture@external",entityId:"fixture",handle:"U1"})},
     transport:slackTransportFromFetch(url=>{calls.push(url);return Promise.resolve(Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false}));}),
     wsFactory:()=>{opened();return ws;}})});

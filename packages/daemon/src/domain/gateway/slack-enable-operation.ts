@@ -1,5 +1,6 @@
 import { runChannelOperation, type ChannelActor, type ChannelOperation, type ChannelOperationLedger, type ChannelState } from "./channel-operations.js";
 import type { SlackConnectorConfig } from "./slack/config.js";
+import type { Clock } from "../time-values.js";
 
 export type SlackOperation = "enable" | "disable";
 export interface SlackLifecycleValue { seeded: number; onlineStatus: string }
@@ -11,6 +12,7 @@ export interface SlackLifecyclePorts {
   saveConfig: (config: SlackConnectorConfig) => void;
   restart: () => void;
   ledger: ChannelOperationLedger;
+  clock: Clock;
 }
 export type SlackLifecycle = (input: SlackLifecycleInput, ports: SlackLifecyclePorts) => Promise<{ value: SlackLifecycleValue; receipt: ChannelOperation }>;
 
@@ -33,7 +35,7 @@ export function createSlackLifecycleOperation(): SlackLifecycle {
           ports.restart();
           return { value, after: ports.state(), effect: "applied" };
         },
-      }, input.home, ports.ledger);
+      }, input.home, ports.ledger, ports.clock);
     });
     tail = pending.catch(() => undefined);
     return pending;

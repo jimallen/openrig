@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { DispatchBuffer, type DispatchBufferFiles } from "./dispatch-buffer.js";
 import { parseSessionName } from "../session-name.js";
+import type { Clock } from "../time-values.js";
 
 /** Persistence for the authored human fragments and their projection. */
 export interface HumanRegistryFiles {
@@ -664,6 +665,7 @@ export function removeHumanFragment(
   opts: { force?: boolean; inflight: InflightItem[] },
   home: string,
   files: HumanRegistryFiles,
+  clock: Clock,
 ): RemoveHumanResult {
   const path = fragmentPathFor(entityId, home);
   if (!files.exists(path)) return { ok: false, error: unknownHumanError(entityId, home, files) };
@@ -686,7 +688,7 @@ export function removeHumanFragment(
   } catch (err) {
     return { ok: false, error: `failed to create archive dir ${archiveDir}: ${(err as Error).message}` };
   }
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const stamp = clock.now().replace(/[:.]/g, "-");
   let archivedPath = join(archiveDir, `${entityId}.${stamp}.yaml`);
   for (let n = 1; files.exists(archivedPath); n++) archivedPath = join(archiveDir, `${entityId}.${stamp}-${String(n)}.yaml`);
   try {

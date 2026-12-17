@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { createSlackLifecycleOperation } from "../src/domain/gateway/ports.js";
 import { DEFAULT_CONFIG, type SlackConnectorConfig } from "../src/domain/gateway/slack/config.js";
@@ -7,6 +8,7 @@ function fixture(enabled = false) {
   let config: SlackConnectorConfig = { ...DEFAULT_CONFIG, enabled };
   const events: string[] = [];
   const ports = {
+    clock: { now: () => instantOf(new Date()) },
     loadConfig: () => { events.push("load"); return config; },
     state: () => { events.push("state"); return { enabled: config.enabled, active: config.enabled }; },
     seedBacklog: vi.fn(() => { events.push("seed"); return Promise.resolve({ seeded: 2, onlineStatus: "seeded" }); }),

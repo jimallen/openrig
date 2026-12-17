@@ -153,7 +153,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
   }
 
   const contractWith = (over: { eventBus?: EventBus; store?: MissionControlActionStore } = {}): MissionControlWriteContract =>
-    new MissionControlWriteContract({
+    new MissionControlWriteContract({ now: () => new Date(),
       store: new SqliteMissionControlWriteStore({ db, eventBus: over.eventBus ?? bus, queueRepo, actionLog: new MissionControlActionLog(over.store ?? actionStore) }),
       queueRepo,
     });
@@ -294,7 +294,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       const unstaged = new UnstagedQueue(db, bus, { validateRig: () => true });
       const item = await pending();
       const before = snapshot();
-      const contract = new MissionControlWriteContract({
+      const contract = new MissionControlWriteContract({ now: () => new Date(),
         store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: unstaged, actionLog: new MissionControlActionLog(actionStore) }),
         queueRepo: unstaged,
       });
@@ -343,7 +343,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
 
   describe("a true decider: the adapter reads the facts inside its own transaction (verify-sec FAIL 1; red at 8b4e72007, the state verify-sec reviewed)", () => {
     const storeOn = (): SqliteMissionControlWriteStore => new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog: new MissionControlActionLog(actionStore) });
-    const contractMoving = (move: () => void): MissionControlWriteContract => new MissionControlWriteContract({ store: interleaving(storeOn(), move), queueRepo });
+    const contractMoving = (move: () => void): MissionControlWriteContract => new MissionControlWriteContract({ now: () => new Date(), store: interleaving(storeOn(), move), queueRepo });
     const snapshot = () => ({ queue: count("queue_items"), transitions: count("queue_transitions"), events: count("events"), actions: count("mission_control_actions") });
 
     it("a closing verb records the TRUE before-state when the source moved after the contract began (it used to record the stale one)", async () => {

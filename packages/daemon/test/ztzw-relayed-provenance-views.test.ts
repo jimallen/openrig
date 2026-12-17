@@ -265,7 +265,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({
+    const writeContract = new MissionControlWriteContract({ now: () => new Date(),
       store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),
       queueRepo,
     });

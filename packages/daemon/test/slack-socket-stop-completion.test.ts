@@ -42,8 +42,8 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
-      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
+      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs, () => new Date()),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
@@ -94,8 +94,8 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
-      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
+      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs, () => new Date()),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
@@ -139,8 +139,8 @@ it("abandons a native WebSocket whose upgrade never answers and opens a new one"
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
-      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
+      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs, () => new Date()),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
@@ -180,8 +180,8 @@ it("retries when a native WebSocket handshake is refused, though Node fires no c
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
       queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
-      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
+      seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs, () => new Date()),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });

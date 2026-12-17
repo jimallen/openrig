@@ -93,7 +93,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
     row("qitem-old", older); row("qitem-new", newer);
     db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = 'qitem-new'").run();
-    const service = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
+    const service = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
     const result = await service.rollupFleet();
     expect(result.rows.find((r) => r.rigName === "rig")).toMatchObject({ lifecycleState: "blocked", lastUpdate: newer });
   });

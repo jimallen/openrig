@@ -67,11 +67,11 @@ describe("Socket Mode liveness", () => {
     openFails = false;
     openCalls = 0;
     const fsx = memFs();
-    receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx);
+    receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, () => new Date());
     router = new InboundRouter({
       queue: { createQitem: () => { landed += 1; return Promise.resolve(mintQitemId("qitem-x")); } },
-      seen: new SeenStore("/s/seen.jsonl", fsx),
-      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx),
+      seen: new SeenStore("/s/seen.jsonl", fsx, () => new Date()),
+      deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, () => new Date()),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       log: () => { return; },

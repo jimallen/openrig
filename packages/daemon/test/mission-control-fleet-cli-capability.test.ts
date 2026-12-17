@@ -34,13 +34,13 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   afterEach(() => db.close());
 
   it("rollupFleet returns one row per registered rig", async () => {
-    const cli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const fleet = await cli.rollupFleet();
     expect(fleet.rows).toHaveLength(2);
   });
 
   it("confirmed missing fields surface as unavailable without implying an outdated version", async () => {
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -66,7 +66,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   it("SUB-CLAUSE 3: once-per-session-per-rig logging — drift event emitted only once per (rig, field)", async () => {
     const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -87,7 +87,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   it("SUB-CLAUSE 3: resetDriftLogForTest re-arms once-per-session log", async () => {
     const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -105,7 +105,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("SUB-CLAUSE 2: per-rig honesty — different rigs report different capabilities", async () => {
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -127,7 +127,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
       `INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body)
        VALUES ('q-1', '2026-05-04T01:00:00Z', '2026-05-04T01:00:00Z', 'a@rig-alpha', 'b@rig-alpha', 'in-progress', 'routine', 'x')`,
     ).run();
-    const cli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const fleet = await cli.rollupFleet();
     const alpha = fleet.rows.find((r) => r.rigName === "rig-alpha");
     expect(alpha?.activityState).toBe("active");
@@ -138,7 +138,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
       `INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, blocked_on)
        VALUES ('q-1', '2026-05-04T01:00:00Z', '2026-05-04T01:00:00Z', 'a@rig-alpha', 'b@rig-alpha', 'blocked', 'routine', 'x', 'gate-x')`,
     ).run();
-    const cli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const fleet = await cli.rollupFleet();
     const alpha = fleet.rows.find((r) => r.rigName === "rig-alpha");
     expect(alpha?.activityState).toBe("blocked");
@@ -148,7 +148,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   it.each(["absent", "production", "failed"])("%s observation is unknown, with no fabricated drift or degradation events", async (observation) => {
     const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -173,7 +173,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("reports observed version and supported list fields without requiring detail-only recoveryGuidance", async () => {
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -213,7 +213,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it.each(["", "   ", "unknown"])("field observations do not invent a version or accept an outdated claim with version %j", async (versionLabel) => {
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -235,7 +235,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("counts an independently confirmed outdated version, separately from field availability", async () => {
-    const cli = composeMissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,

@@ -540,7 +540,7 @@ describe("h5yos.3 Mission Control route/handoff/hold to a human-class session", 
     queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
+    contract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
   });
   afterEach(() => db.close());
 

@@ -56,7 +56,7 @@ describe("fleet Queue rollup port", () => {
   });
   it("rejects a Queue port from a different connection", () => {
     const { db } = fixture(); const { items } = fixture(); migrate(db, ALL_MIGRATIONS);
-    expect(() => composeMissionControlFleetCliCapability({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), queueItems: items }))
+    expect(() => composeMissionControlFleetCliCapability({ now: () => new Date(), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), queueItems: items }))
       .toThrow("MissionControlFleetCliCapability: Queue items must share the same db handle");
   });
   it("removes both raw Queue rollup queries from the fleet consumer", () => {

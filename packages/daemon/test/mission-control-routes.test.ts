@@ -82,10 +82,10 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     const viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     const streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const fleetCli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const fleetCli = composeMissionControlFleetCliCapability({ now: () => new Date(), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-    const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
-    const readLayer = new MissionControlReadLayer({
+    const writeContract = new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
+    const readLayer = new MissionControlReadLayer({ now: () => new Date(),
       queueRepo, viewProjector, streamStore, fleetCliCapability: fleetCli,
     });
     app = buildApp({ eventBus: bus, readLayer, writeContract, fleetCli });
@@ -288,20 +288,20 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       stale: 0, unknown: 1, fields: [],
     },
   ])("CLI capabilities and fleet view agree for $name", async (testCase) => {
-    const fleetCli = composeMissionControlFleetCliCapability({
+    const fleetCli = composeMissionControlFleetCliCapability({ now: () => new Date(),
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       probeRig: testCase.probe,
     });
-    const readLayer = new MissionControlReadLayer({
+    const readLayer = new MissionControlReadLayer({ now: () => new Date(),
       queueRepo, viewProjector: composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock }),
       fleetCliCapability: fleetCli,
     });
     const capabilityApp = buildApp({
       eventBus: bus, readLayer, fleetCli,
-      writeContract: new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
+      writeContract: new MissionControlWriteContract({ now: () => new Date(), store: new SqliteMissionControlWriteStore({
         db, eventBus: bus, queueRepo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)),
       }), queueRepo: queueRepo }),
     });

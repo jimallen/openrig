@@ -113,7 +113,7 @@ function world(enforce: string, answer: SeatCredentialAnswer = { kind: "absent" 
     queueRepo,
   });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
-  const writeContract = new MissionControlWriteContract({
+  const writeContract = new MissionControlWriteContract({ now: () => new Date(),
     store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),
     queueRepo,
   });
