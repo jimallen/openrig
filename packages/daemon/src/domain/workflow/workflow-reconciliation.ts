@@ -87,7 +87,8 @@ function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, in
 function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, files: WorkflowReconciliationFiles): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
   const binding = instance.lifecycleBinding;
   const oldSpec = specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
-  const mode = String((binding?.["graphSource"] as { mode?: string } | undefined)?.mode ?? "unbound");
+  const rawMode = (binding?.["graphSource"] as { mode?: unknown } | undefined)?.mode;
+  const mode = typeof rawMode === "string" ? rawMode : "unbound";
   const view: GraphReconciliation = {
     status: "unbound", adopted: null, boundDigest: instance.compiledInputDigest, proposedDigest: null,
     boundVersion: instance.workflowVersion, proposedVersion: null, compatible: false,

@@ -42,7 +42,7 @@ export function makeArtifactPoolReadyPolicy(pools: ArtifactPoolSource): Policy {
         return { action: "skip", reason: "no_actionable_artifacts" };
       }
       const label = context.label ?? "artifact pool";
-      const maxItems = Number(context.max_items ?? 5);
+      const maxItems = (context.max_items ?? 5);
       const list = formatArtifactList(artifacts, maxItems);
       const hiddenCount = Math.max(0, artifacts.length - maxItems);
       const suffix = hiddenCount > 0 ? `\n- ... ${String(hiddenCount)} more` : "";

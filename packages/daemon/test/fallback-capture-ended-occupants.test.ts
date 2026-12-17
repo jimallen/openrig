@@ -122,7 +122,7 @@ describe("seats whose occupant of record has ended: every reader of the current 
     const body = await up.json() as { error?: string; nodes?: { logicalId: string; status: string }[] };
     expect({ status: up.status, error: body.error }).toEqual({ status: 200, error: undefined });
     expect(body.nodes?.find((n) => n.logicalId === "seat")?.status).toBe("awaiting-decision");
-    const sent = vi.spyOn(setup.tmuxAdapter, "sendText").mock.calls.map((call) => String(call[1]));
+    const sent = vi.spyOn(setup.tmuxAdapter, "sendText").mock.calls.map((call) => call[1]);
     expect(sent.some((text) => text.includes("live-native"))).toBe(true);
     expect(sent.some((text) => text.includes("seat-native"))).toBe(false);
   });

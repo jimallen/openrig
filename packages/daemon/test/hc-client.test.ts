@@ -68,7 +68,7 @@ describe("resolveHcSocket", () => {
     for (const env of [{}, { HOME: "" }, { PATH: "/usr/bin" }]) {
       const error = refusal(env);
       expect(error, JSON.stringify(env)).toBeInstanceOf(HcUnavailableError);
-      expect(String((error as Error).message)).toMatch(/HOME/);
+      expect((error as Error).message).toMatch(/HOME/);
     }
   });
 });

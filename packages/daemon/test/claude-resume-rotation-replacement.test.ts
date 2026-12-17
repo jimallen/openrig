@@ -231,7 +231,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     const strict = await restore.reconcileNodeRuntimeTruth(rig.id, node.id);
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => { await Promise.resolve(); } });
     const sent = await transport.send(name, "isolated QA restore message");
-    const warning = String((sent as { warning?: string }).warning ?? "");
+    const warning = ((sent as { warning?: string }).warning ?? "");
     const same = after === "same";
     expect(cleared.status, JSON.stringify(clearBody)).toBe(same ? 200 : 422);
     expect(strict.ok, JSON.stringify(strict)).toBe(same);

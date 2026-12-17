@@ -94,7 +94,7 @@ export function makeEdgeArtifactRequiredPolicy(pools: ArtifactPoolSource): Polic
         return { action: "skip", reason: "no_missing_edge_artifacts" };
       }
       const label = context.edge_label ?? "artifact edge";
-      const maxItems = Number(context.max_items ?? 5);
+      const maxItems = (context.max_items ?? 5);
       const list = missing
         .slice(0, maxItems)
         .map((a) => `- ${sourceKeyFor(a, keyField)} (${a.path})`)

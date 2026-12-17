@@ -234,7 +234,7 @@ export class WorkflowValidator {
             if (!(WORKFLOW_EXIT_KINDS as readonly string[]).includes(exit)) {
               issues.push({
                 code: "guarded_exec_exit_invalid",
-                message: `step "${step.id}" guarded_exec exit "${String(exit)}" is not a valid workflow exit.`,
+                message: `step "${step.id}" guarded_exec exit "${exit}" is not a valid workflow exit.`,
                 field: `${fieldBase}.guarded_exec`,
                 severity: "error",
               });
