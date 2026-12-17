@@ -24,6 +24,7 @@ import {
 } from "../src/domain/provider/codex/codex-config-write-policy.js";
 import { canonicalizeBestEffort, startupCodexConfigWritePolicy } from "../src/adapters/node-codex-config-write-policy-files.js";
 import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -352,7 +353,7 @@ describe("OF-183 the shared ~/.codex/config.toml, seat-home trust mirror", () =>
   });
 
   const launch = (configWritePolicy?: CodexConfigWritePolicy) =>
-    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
+    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, clock: systemClock, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
 
   it("CONTROL: the installed daemon mirrors the trust to the seat key in the shared file", async () => {
     const before = fs.readFileSync(hostConfig);

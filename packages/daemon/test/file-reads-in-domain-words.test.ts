@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { diagnoseRuntimePosture, observeClaudePermission, type PermissionDriftFs } from "../src/domain/permission-drift.js";
 import { readCodexAuthMetadata } from "../src/domain/provider/codex-auth-reader.js";
 import { collectClaudeSignalsFromProviderUsageDirectory } from "../src/domain/provider/claude-usage-reader.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { ClaudeUsageFiles, CodexAuthFiles } from "../src/domain/provider/provider-files.js";
 import { deriveRole, type CurrentWorkFiles } from "../src/domain/current-work.js";
 import type { SavedStartupContexts } from "../src/domain/saved-startup-contexts.js";
@@ -65,11 +66,11 @@ describe("the Claude usage cache reads a seat's sidecar in the domain's words", 
     readResult: (path) => (path.startsWith("/legacy/") ? { kind: "read", value: data } : canonical()),
   });
   it("an absent canonical sidecar falls back to the legacy directory", () => {
-    const signals = collectClaudeSignalsFromProviderUsageDirectory(files(() => absent()), "/cache", () => "2026-01-01T00:00:00Z", "/legacy");
+    const signals = collectClaudeSignalsFromProviderUsageDirectory(files(() => absent()), "/cache", { now: () => parseInstant("2026-01-01T00:00:00.000Z") }, "/legacy");
     expect(signals.find((s) => s.seatSession === "a@rig")?.usedPercent).toBe(23);
   });
   it("an unreadable canonical sidecar does not fall back", () => {
-    const signals = collectClaudeSignalsFromProviderUsageDirectory(files(() => refused("EACCES")), "/cache", () => "2026-01-01T00:00:00Z", "/legacy");
+    const signals = collectClaudeSignalsFromProviderUsageDirectory(files(() => refused("EACCES")), "/cache", { now: () => parseInstant("2026-01-01T00:00:00.000Z") }, "/legacy");
     expect(signals.find((s) => s.seatSession === "a@rig")?.usedPercent).toBeUndefined();
   });
 });
@@ -223,7 +224,7 @@ describe("a port that throws instead of answering is a refusal at every site, ne
       read: () => data,
       readResult: (path) => (path.startsWith("/legacy/") ? { kind: "read", value: data } : boom()),
     };
-    const signals = collectClaudeSignalsFromProviderUsageDirectory(files, "/cache", () => "2026-01-01T00:00:00Z", "/legacy");
+    const signals = collectClaudeSignalsFromProviderUsageDirectory(files, "/cache", { now: () => parseInstant("2026-01-01T00:00:00.000Z") }, "/legacy");
     expect(signals.find((s) => s.seatSession === "a@rig")?.usedPercent).toBeUndefined();
   });
   it("simulator claims: unreadable", () => {

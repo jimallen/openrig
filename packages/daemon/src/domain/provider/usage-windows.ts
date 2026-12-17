@@ -12,6 +12,7 @@ import type {
   UsageRefreshOutcome,
   UsageWindowRow,
 } from "./provider-types.js";
+import type { Clock } from "../time-values.js";
 
 /** A reading is too old to claim current capacity after this (Ops' openrig.subscription-usage.v1 rule). */
 export const USAGE_FRESH_FOR_MS: number = 15 * 60_000;
@@ -50,7 +51,7 @@ export interface UsageWindowsSpec<I extends NonNullable<ProviderUsageAllowance["
   normalize: (answer: R & { observedAt: string }) => { ok: true; readings: UsageReading<I>[] } | { ok: false; detail: string };
   /** The replacement key of a resolved identity; null when unresolved (never matched or replaced). */
   key: (identity: I) => string | null;
-  now?: () => string;
+  clock: Clock;
 }
 
 export interface UsageRefreshResult {
@@ -99,7 +100,7 @@ type Held<I> = UsageReading<I> & { latest: boolean };
 
 export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity"]>, R> {
   private readonly spec: UsageWindowsSpec<I, R>;
-  private readonly now: () => string;
+  private readonly clock: Clock;
   private readonly startedAt: string;
   private readonly readings: Map<string, Held<I>> = new Map();
   /** Unresolved observations, grouped by read, newest last; at most UNRESOLVED_READS_KEPT reads. */
@@ -110,8 +111,8 @@ export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity
 
   constructor(spec: UsageWindowsSpec<I, R>) {
     this.spec = spec;
-    this.now = spec.now ?? (() => new Date().toISOString());
-    this.startedAt = this.now();
+    this.clock = spec.clock;
+    this.startedAt = this.clock.now();
   }
 
   /** One bounded read. A refresh asked for while one runs joins it; one asked for after it ends reads again. */
@@ -131,7 +132,7 @@ export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity
     try {
       outcome = await this.spec.read();
     } catch (error) {
-      outcome = { ok: false, at: this.now(), reason: "spawn_failed", detail: `the reader failed: ${error instanceof Error ? error.message : String(error)}` };
+      outcome = { ok: false, at: this.clock.now(), reason: "spawn_failed", detail: `the reader failed: ${error instanceof Error ? error.message : String(error)}` };
     }
     if (!outcome.ok) return this.recordFailure(outcome.at, outcome.reason, outcome.detail);
     const normalized = this.spec.normalize(outcome);

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { AppServerRequest, AppServerScript } from "../src/domain/provider/codex/codex-app-server-conversation.js";
 import type { ProcessAncestryNode } from "../src/domain/worktree/worktree-process-classification.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const programStart = () => import("../src/adapters/node-program-start.js");
 const claudeReader = () => import("../src/domain/provider/claude-auth-status-reader.js");
@@ -53,8 +54,9 @@ describe("a failed program start, mapped once by the adapter", () => {
 describe("the Claude auth-status reader decides on the start failure's kind", () => {
   const files = { isExecutableFile: () => true };
   const host = { environment: () => ({ PATH: "/opt/ca02-6-bin" }), terminalClientVariables: () => TMUX_CLIENT_ENV_KEYS };
+  const T = parseInstant("2026-01-01T00:00:00.000Z");
   const readerWith = async (startFailure: { kind: "not_installed" | "could_not_start"; detail: string }, timedOut = false) =>
-    (await claudeReader()).claudeAuthStatusReader(() => Promise.resolve({ code: null, stdout: "", startFailure, timedOut }), host, files, { now: () => "t" })();
+    (await claudeReader()).claudeAuthStatusReader(() => Promise.resolve({ code: null, stdout: "", startFailure, timedOut }), host, files, { clock: { now: () => T } })();
 
   it("not_installed answers binary_not_found", async () => {
     expect(await readerWith({ kind: "not_installed", detail: "ENOENT" })).toMatchObject({ ok: false, reason: "binary_not_found" });
@@ -63,10 +65,10 @@ describe("the Claude auth-status reader decides on the start failure's kind", ()
     expect(await readerWith({ kind: "not_installed", detail: "ENOENT" }, true)).toMatchObject({ ok: false, reason: "binary_not_found" });
   });
   it("could_not_start answers auth_status_failed, naming the detail", async () => {
-    expect(await readerWith({ kind: "could_not_start", detail: "EACCES" })).toEqual({ ok: false, at: "t", reason: "auth_status_failed", detail: "claude auth status could not run (EACCES)" });
+    expect(await readerWith({ kind: "could_not_start", detail: "EACCES" })).toEqual({ ok: false, at: T, reason: "auth_status_failed", detail: "claude auth status could not run (EACCES)" });
   });
   it("the detail never decides: could_not_start whose detail reads ENOENT is still auth_status_failed", async () => {
-    expect(await readerWith({ kind: "could_not_start", detail: "ENOENT" })).toEqual({ ok: false, at: "t", reason: "auth_status_failed", detail: "claude auth status could not run (ENOENT)" });
+    expect(await readerWith({ kind: "could_not_start", detail: "ENOENT" })).toEqual({ ok: false, at: T, reason: "auth_status_failed", detail: "claude auth status could not run (ENOENT)" });
   });
   it("the node run reports a missing executable as not_installed", async () => {
     const run = await (await claudeRun()).nodeRunClaudeAuthStatus({ file: MISSING, env: { PATH: "/nonexistent-ca02-6" }, timeoutMs: 5_000, graceMs: 200 });
@@ -76,19 +78,20 @@ describe("the Claude auth-status reader decides on the start failure's kind", ()
 });
 
 describe("the Codex usage reader decides on the spawn failure's cause", () => {
+  const T = parseInstant("2026-01-01T00:00:00.000Z");
   const readWith = async (cause: "not_installed" | "could_not_start") => {
     const conversation = {
       converse<T>(_request: AppServerRequest, script: AppServerScript<T>): Promise<T> {
         return Promise.resolve(script.onEnd({ kind: "spawn_failed", cause, message: "spawn codex EFAKE" }));
       },
     };
-    return (await codexReader()).codexUsageReader(conversation, { now: () => "t" })();
+    return (await codexReader()).codexUsageReader(conversation, { clock: { now: () => T } })();
   };
   it("not_installed answers binary_not_found", async () => {
     expect(await readWith("not_installed")).toMatchObject({ ok: false, reason: "binary_not_found" });
   });
   it("could_not_start answers spawn_failed with the message", async () => {
-    expect(await readWith("could_not_start")).toEqual({ ok: false, at: "t", reason: "spawn_failed", detail: "codex app-server could not start: spawn codex EFAKE" });
+    expect(await readWith("could_not_start")).toEqual({ ok: false, at: T, reason: "spawn_failed", detail: "codex app-server could not start: spawn codex EFAKE" });
   });
   it("the node app-server reports a missing codex as cause not_installed, with no errno on the answer", async () => {
     const end = await (await codexServer()).createNodeCodexAppServer().converse(

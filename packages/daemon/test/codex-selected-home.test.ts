@@ -207,6 +207,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
   const { createDaemon } = await import("../src/startup.js");
   const { readCodexAuthMetadata } = await import("../src/domain/provider/codex-auth-reader.js");
   const { ensureCodexSeatHome } = await import("../src/domain/provider/codex/codex-seat-home.js");
+  const { systemClock } = await import("../src/adapters/system-clock.js");
   const { TMP_CREDENTIAL_FILES } = await import("./helpers/credential-files.js");
   const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: () => Promise.resolve("") });
   try {
@@ -215,7 +216,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
     if (!("current" in protectedPaths)) throw new Error("expected a live protected-path source");
     expect(protectedPaths.current().files).toContain(path.join(shared, "auth.json"));
     expect(readCodexAuthMetadata(nodeCodexAuthFiles, { HOME: f.home, CODEX_HOME_DEFAULT: other }).profiles).toEqual(["shared"]);
-    const seat = await ensureCodexSeatHome(mintSessionName("mpgr@rig"), { host: fixedHostEnvironment({ homeDir: f.home, openrigHome: f.env.OPENRIG_HOME }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs });
+    const seat = await ensureCodexSeatHome(mintSessionName("mpgr@rig"), { host: fixedHostEnvironment({ homeDir: f.home, openrigHome: f.env.OPENRIG_HOME }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, clock: systemClock });
     expect(fs.realpathSync(path.join(seat.path, "auth.json"))).toBe(fs.realpathSync(path.join(shared, "auth.json")));
     vi.stubEnv("CODEX_HOME", other);
     expect((await must(daemon.deps.providerService).getReadModel()).accounts).toContainEqual(expect.objectContaining({ accountId: "shared" }));

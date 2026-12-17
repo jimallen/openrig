@@ -5,6 +5,7 @@
 import type { CodexUsageReader } from "./codex-usage-reader.js";
 import type { UsageAllowanceIdentity } from "./provider-types.js";
 import { UsageWindows, type UsageReadWindow, type UsageReading } from "./usage-windows.js";
+import type { Clock } from "../time-values.js";
 
 export {
   UNRESOLVED_READS_KEPT,
@@ -103,7 +104,7 @@ export const codexUsageIdentityKey = (i: UsageAllowanceIdentity): string | null 
 
 export interface CodexUsageWindowsDeps {
   read: CodexUsageReader;
-  now?: () => string;
+  clock: Clock;
 }
 
 export class CodexUsageWindows extends UsageWindows<UsageAllowanceIdentity, { account: unknown; rateLimits: unknown }> {
@@ -114,7 +115,7 @@ export class CodexUsageWindows extends UsageWindows<UsageAllowanceIdentity, { ac
       read: deps.read,
       normalize: (answer) => normalizeCodexUsage(answer.account, answer.rateLimits, answer.observedAt),
       key: codexUsageIdentityKey,
-      ...(deps.now ? { now: deps.now } : {}),
+      clock: deps.clock,
     });
   }
 }

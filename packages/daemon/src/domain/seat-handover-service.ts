@@ -348,6 +348,7 @@ export class SeatHandoverService {
       ...(deps.claudeHomeRead ? { claudeHomeRead: deps.claudeHomeRead } : {}),
       credentialFiles: deps.credentialFiles,
       ...(deps.codexSeatHomeFs ? { codexSeatHomeFs: deps.codexSeatHomeFs } : {}),
+      clock: { now: () => instantOf(this.now()) },
       ...(deps.shimFiles ? { shimFiles: deps.shimFiles } : {}),
     });
     this.captureDeps = {

@@ -240,7 +240,7 @@ describe("recordCodexLimitBanner", () => {
       resolveGeneration: () => "gen-1",
       sessionName: mintSessionName("rec-1@rig"),
       banner: { resetText: "4:14 AM", evidence: "■ ..." },
-      now: () => T0,
+      clock: { now: () => instantOf(T0) },
     });
     expect(recorded).toBe(true);
     expect(store.recordHookEvent).toHaveBeenCalledWith({
@@ -259,7 +259,7 @@ describe("recordCodexLimitBanner", () => {
       resolveGeneration: () => "gen-1",
       sessionName: mintSessionName("rec-2@rig"),
       banner: { resetText: "4:14 AM", evidence: "■ ..." },
-      now: () => T0,
+      clock: { now: () => instantOf(T0) },
     });
     expect(recorded).toBe(false);
     expect(store.recordHookEvent).not.toHaveBeenCalled();
@@ -272,7 +272,7 @@ describe("recordCodexLimitBanner", () => {
       resolveGeneration: () => "gen-1",
       sessionName: mintSessionName("rec-3@rig"),
       banner: { resetText: "4:14 AM", evidence: "■ ..." },
-      now: () => T0,
+      clock: { now: () => instantOf(T0) },
     });
     expect(recorded).toBe(true);
     expect(store.recordHookEvent).toHaveBeenCalledTimes(1);
@@ -287,7 +287,7 @@ describe("recordCodexLimitBanner", () => {
       resolveGeneration: () => "gen-1",
       sessionName: mintSessionName("rec-4@rig"),
       banner: { resetText: "5:00 AM", evidence: "■ ..." },
-      now: () => T0,
+      clock: { now: () => instantOf(T0) },
     });
     expect(recorded).toBe(true);
   });
@@ -303,7 +303,7 @@ describe("recordCodexLimitBanner", () => {
     { generation: "previous-generation" },
   ])("does not clear newer, undated or other-occupant evidence: %j", (overrides) => {
     const store = fakeStore(hookRow({ eventAt: activityTimeOf(new Date(T0.getTime() - 1000).toISOString()), ...overrides }));
-    expect(recordCodexLimitBanner({ store, resolveGeneration: () => "gen-1", sessionName: mintSessionName("guard@rig"), banner: null, now: () => T0 })).toBe(false);
+    expect(recordCodexLimitBanner({ store, resolveGeneration: () => "gen-1", sessionName: mintSessionName("guard@rig"), banner: null, clock: { now: () => instantOf(T0) } })).toBe(false);
     expect(store.recordHookEvent).not.toHaveBeenCalled();
   });
 
@@ -319,7 +319,7 @@ describe("recordCodexLimitBanner", () => {
       resolveGeneration: () => "gen-1",
       sessionName: mintSessionName(s),
       banner,
-      now: () => T0,
+      clock: { now: () => instantOf(T0) },
     });
     expect(recordCodexLimitBanner(deps("rec-5@rig"))).toBe(true);
     // Same banner still visible after a hook cleared the signal: same
@@ -482,7 +482,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         const capturePaneContent = vi.fn(() => Promise.resolve(name === "newer idle" ? "output\n❯ " : "Do you want to proceed?"));
         const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
         if (name === "newer idle") structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
-          recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, now: () => at });
+          recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, clock: { now: () => instantOf(at) } });
         });
         expect((await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex"))?.state)
           .toBe(name === "newer idle" ? "agent_idle" : "attention");
@@ -527,7 +527,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const capturePaneContent = vi.fn(() => Promise.resolve(BANNER));
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
-        recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, now: () => at });
+        recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, clock: { now: () => instantOf(at) } });
       });
       await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       capturePaneContent.mockResolvedValue(frame);
@@ -564,7 +564,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const capturePaneContent = vi.fn(() => Promise.resolve(BANNER));
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
-        recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, now: () => at });
+        recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, clock: { now: () => instantOf(at) } });
       });
       await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(store.getLatestForNode({ sessionName })).toMatchObject({ reason: "usage_limit" });
@@ -615,7 +615,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const capturePaneContent = vi.fn((): Promise<string | null> => Promise.resolve(BANNER));
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
-        recordCodexLimitBanner({ store, resolveGeneration: () => generation, sessionName, banner, now: () => at });
+        recordCodexLimitBanner({ store, resolveGeneration: () => generation, sessionName, banner, clock: { now: () => instantOf(at) } });
       });
       const read = async (seatActivity?: SeatActivityService) => must((await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), structuralActivity, seatActivity,
@@ -744,7 +744,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       resolveGeneration: () => "gen-1",
       sessionName: mintSessionName(s),
       banner,
-      now: () => T0,
+      clock: { now: () => instantOf(T0) },
     });
     // No reset time: record, hook clears it, same banner returns → same
     // episode is over, so it reports again.

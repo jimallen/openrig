@@ -292,6 +292,7 @@ import { SqliteStreamItems } from "./adapters/sqlite-stream-items.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "./adapters/slow-op-worker-sink.js";
 import { nodeMonotonicClock } from "./adapters/node-monotonic-clock.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { createNodeEventLoopProbe } from "./adapters/node-event-loop-probe.js";
 import { nodeLoopYield } from "./adapters/node-loop-yield.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
@@ -2258,7 +2259,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         resolveGeneration: (s) => sessionRecords.currentGenerationOfSessionName(s),
         sessionName,
         banner,
-        now: () => observedAt,
+        clock: { now: () => instantOf(observedAt) },
       });
     });
   }
@@ -2410,11 +2411,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       host: hostEnvironment,
       env: process.env,
       sharedCodexHome: codexHome,
+      clock: systemClock,
       listRigs: () => rigRepo.listRigs(),
       collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(
         nodeClaudeUsageFiles,
         providerUsageDirectory(OPENRIG_HOME),
-        undefined,
+        systemClock,
         legacyProviderUsageDirectory(OPENRIG_HOME),
       ),
       agentActivityStore,
@@ -2424,14 +2426,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // samples (usage_samples), read on every view.
       usageWindows: {
         enabled: () => openSettingsStore().resolveOne("provider.usage_windows").value === true,
-        windows: new CodexUsageWindows({ read: codexUsageReader(codexAppServer, { launchPath: process.env["PATH"], home: daemonHome, codexHome }) }),
+        windows: new CodexUsageWindows({
+          read: codexUsageReader(codexAppServer, { launchPath: process.env["PATH"], home: daemonHome, codexHome, clock: systemClock }),
+          clock: systemClock,
+        }),
         claude: new ClaudeUsageWindows({
-          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env["PATH"], home: daemonHome, claudeConfigDir: process.env["CLAUDE_CONFIG_DIR"] }),
+          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env["PATH"], home: daemonHome, claudeConfigDir: process.env["CLAUDE_CONFIG_DIR"], clock: systemClock }),
           listSamples: () => usageSamples.latestWindowSamples(),
+          clock: systemClock,
         }),
       },
       // A seat on its own Claude config home has its own login: the same bounded read, with that home selected.
-      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env["PATH"], home: daemonHome, claudeConfigDir: home })(),
+      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env["PATH"], home: daemonHome, claudeConfigDir: home, clock: systemClock })(),
     }),
     restoreOrchestrator: composedRestore,
     resumeMetadataRefresher, // OPR.0.4.3.20 FR-4 — manual snapshot refresh-before-serialize
@@ -3830,7 +3836,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     collectClaudeSignalsFromProviderUsageDirectory(
       nodeClaudeUsageFiles,
       providerUsageDirectory(OPENRIG_HOME),
-      undefined,
+      systemClock,
       legacyProviderUsageDirectory(OPENRIG_HOME),
     ),
   ));

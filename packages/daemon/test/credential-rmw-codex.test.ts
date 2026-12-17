@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { unrestrictedCodexConfigWrites } from "../src/domain/provider/codex/codex-config-write-policy.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -125,7 +126,7 @@ describe("the Codex seat home: hook-trust mirror, identity scans and the profile
     openrigHome = path.join(tmp, ".openrig");
     logs = [];
   });
-  const launch = () => ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codexHome, log: (m: string) => logs.push(m), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs });
+  const launch = () => ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codexHome, log: (m: string) => logs.push(m), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, clock: systemClock });
 
   // The mirror's earlier temp name was predictable (the shared config, the pid, 8 hex of the seat key), and a plain writeFile followed
   // a link planted there. (A shared config the rule refuses never reaches the mirror: o9o.160's seat-link judge refuses the launch

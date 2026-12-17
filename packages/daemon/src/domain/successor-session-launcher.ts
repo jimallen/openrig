@@ -1,4 +1,4 @@
-import { timeTextOf } from "./time-values.js";
+import { timeTextOf, type Clock } from "./time-values.js";
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/ports.js";
@@ -131,6 +131,7 @@ export class SuccessorSessionLauncher {
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
   private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
+  private readonly clock: Clock | undefined;
   private exitPollMs: number;
   private exitTimeoutMs: number;
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
@@ -167,6 +168,7 @@ export class SuccessorSessionLauncher {
       /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required). */
       credentialFiles: CredentialFileReader;
       codexSeatHomeFs?: CodexSeatHomeFs;
+      clock?: Clock;
       /** Cutover retiree-exit poll interval + total bounded timeout (per graceful/forced phase). */
       exitPollMs?: number;
       exitTimeoutMs?: number;
@@ -192,6 +194,7 @@ export class SuccessorSessionLauncher {
     this.codexConfigWritePolicy = opts.codexConfigWritePolicy ?? null;
     this.credentialFiles = opts.credentialFiles;
     this.codexSeatHomeFs = opts.codexSeatHomeFs;
+    this.clock = opts.clock;
     this.exitPollMs = opts.exitPollMs ?? 100;
     this.exitTimeoutMs = opts.exitTimeoutMs ?? 3_000;
     this.claudeHomeRead = opts.claudeHomeRead ?? null;
@@ -265,6 +268,9 @@ export class SuccessorSessionLauncher {
         if (!this.codexSeatHomeFs) {
           throw new Error("SuccessorSessionLauncher: codexSeatHomeFs is required to prepare a Codex seat home");
         }
+        if (!this.clock) {
+          throw new Error("SuccessorSessionLauncher: clock is required to prepare a Codex seat home");
+        }
         const seatHome = await ensureCodexSeatHome(departingSession, {
           host: this.host,
           openrigHome: this.sessionEnv["OPENRIG_HOME"],
@@ -272,6 +278,7 @@ export class SuccessorSessionLauncher {
           ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
           credentialFiles: this.credentialFiles,
           fs: this.codexSeatHomeFs,
+          clock: this.clock,
           skipWriteOnUntrustedHooks: true,
         });
         // workspaces-vax30: stop the handover before the retiree is touched when the shared config has hooks

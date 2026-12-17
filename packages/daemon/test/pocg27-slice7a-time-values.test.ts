@@ -9,7 +9,7 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { claudeAuthStatusReader, type ClaudeAuthAnswer } from "../src/domain/provider/claude-auth-status-reader.js";
+import { claudeAuthStatusReader, type ClaudeAuthAnswer, type ClaudeAuthReader } from "../src/domain/provider/claude-auth-status-reader.js";
 import { ClaudeUsageWindows, type ClaudeWindowSample } from "../src/domain/provider/claude-usage-windows.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
@@ -151,7 +151,7 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
         const windows = new ClaudeUsageWindows({
           readIdentity: () => Promise.resolve({ ok: true, observedAt: input, auth: authA }),
           listSamples: () => [sample],
-          now: () => "2026-10-12T12:05:00.000Z",
+          clock: { now: () => parseInstant("2026-10-12T12:05:00.000Z") },
         });
         const res = await windows.refresh();
         expect(res.refresh, input).toEqual({ at: canonical, outcome: "ok", coalesced: false });
@@ -172,7 +172,7 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
     const windows = new ClaudeUsageWindows({
       readIdentity: () => Promise.resolve(must(outcomes[idx++])),
       listSamples: () => [sample],
-      now: () => "2026-10-12T12:05:00.000Z",
+      clock: { now: () => parseInstant("2026-10-12T12:05:00.000Z") },
     });
     await windows.refresh();
     await windows.refresh();
@@ -203,25 +203,30 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
       "2026-10-12T12:00:00+25:00",
     ];
     let call = 0;
-    const reader = claudeAuthStatusReader(
+    const baseReader = claudeAuthStatusReader(
       () => Promise.resolve({ code: 0, signal: null, stdout: authJson, stderr: "", timedOut: false }),
       fixedHostEnvironment({ environment: { PATH: "/fake/bin" } }),
       { isExecutableFile: (p) => p === "/fake/bin/claude" },
-      { now: () => timestamps[call++] ?? "not-a-date" },
+      { clock: { now: () => parseInstant("2026-10-12T12:00:00.000Z") } },
     );
+    const reader: ClaudeAuthReader = async () => {
+      const res = await baseReader();
+      return res.ok ? { ...res, observedAt: timestamps[call++] ?? "not-a-date" } : res;
+    };
 
     const db = createDb();
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
 
+    const fixedClock = { now: () => parseInstant("2026-10-12T12:05:00.000Z") };
     const claude = new ClaudeUsageWindows({
       readIdentity: reader,
       listSamples: () => [sample],
-      now: () => "2026-10-12T12:05:00.000Z",
+      clock: fixedClock,
     });
     const codex = new CodexUsageWindows({
       read: () => Promise.resolve({ ok: false, at: "2026-10-12T12:05:00.000Z", reason: "binary_not_found", detail: "unused" }),
-      now: () => "2026-10-12T12:05:00.000Z",
+      clock: fixedClock,
     });
     const svc = new ProviderServiceImpl({
       codexAuthFiles: nodeCodexAuthFiles,
@@ -230,7 +235,7 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
       inventory: inventoryOver(db),
       listRigs: () => [],
       env: {},
-      now: () => "2026-10-12T12:05:00.000Z",
+      clock: fixedClock,
       usageWindows: { enabled: () => true, windows: codex, claude },
     });
 

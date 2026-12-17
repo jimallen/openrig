@@ -17,6 +17,7 @@ import type { UsageReadOutcome } from "./usage-windows.js";
 import { programOfNative } from "../runtime.js";
 import type { RunClaudeAuthStatus } from "./claude-auth-status-run.js";
 import type { HostEnvironment, HostEnvVars } from "../host-environment.js";
+import type { Clock } from "../time-values.js";
 
 export type ClaudeAuthFailureReason = "binary_not_found" | "auth_status_failed" | "not_logged_in" | "not_subscription_login";
 
@@ -41,7 +42,7 @@ export interface ClaudeAuthReaderOptions {
   timeoutMs?: number;
   /** How long a stopped process group gets after TERM before KILL (and after KILL before giving up). */
   graceMs?: number;
-  now?: () => string;
+  clock: Clock;
 }
 
 export const CLAUDE_AUTH_STATUS_TIMEOUT_MS = 10_000;
@@ -62,7 +63,7 @@ export function resolveClaudeExecutable(env: HostEnvVars, files: ClaudeExecutabl
 }
 
 /** The child environment: the seat's HOME/CLAUDE_CONFIG_DIR/PATH, never the terminal client's variables (the host names them) or seat variables. */
-export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: HostEnvVars, terminalClientVariables: readonly string[]): HostEnvVars {
+export function claudeAuthReaderEnv(options: Pick<ClaudeAuthReaderOptions, "launchPath" | "home" | "claudeConfigDir">, base: HostEnvVars, terminalClientVariables: readonly string[]): HostEnvVars {
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(base)) {
     if (value === undefined) continue;
@@ -77,13 +78,13 @@ export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: Host
   return env;
 }
 
-export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment" | "terminalClientVariables">, files: ClaudeExecutableFiles, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
+export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment" | "terminalClientVariables">, files: ClaudeExecutableFiles, options: ClaudeAuthReaderOptions): ClaudeAuthReader {
   const timeoutMs = options.timeoutMs ?? CLAUDE_AUTH_STATUS_TIMEOUT_MS;
   const graceMs = options.graceMs ?? GRACE_MS;
-  const now = options.now ?? (() => new Date().toISOString());
+  const { clock } = options;
   return async () => {
     const env = claudeAuthReaderEnv(options, host.environment(), host.terminalClientVariables());
-    const fail = (reason: ClaudeAuthFailureReason, detail: string) => ({ ok: false as const, at: now(), reason, detail });
+    const fail = (reason: ClaudeAuthFailureReason, detail: string) => ({ ok: false as const, at: clock.now(), reason, detail });
     const claude = resolveClaudeExecutable(env, files);
     if (claude === null) return fail("binary_not_found", "no claude executable on the daemon's PATH");
     const r = await run({ file: claude, env, cwd: options.home, timeoutMs, graceMs });
@@ -113,6 +114,6 @@ export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<Host
     if (auth.authMethod !== "claude.ai") {
       return fail("not_subscription_login", `the login is not a claude.ai subscription (${auth.authMethod ?? "unknown method"})`);
     }
-    return { ok: true, observedAt: now(), auth };
+    return { ok: true, observedAt: clock.now(), auth };
   };
 }

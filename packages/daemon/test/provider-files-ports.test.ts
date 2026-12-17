@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveClaudeExecutable } from "../src/domain/provider/claude-auth-status-reader.js";
 import { readCodexAuthMetadata } from "../src/domain/provider/codex-auth-reader.js";
 import { collectClaudeSignalsFromProviderUsageDirectory } from "../src/domain/provider/claude-usage-reader.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 describe("provider filesystem ports", () => {
   it("looks for the first executable on the reader's PATH", () => {
@@ -49,7 +50,7 @@ describe("provider filesystem ports", () => {
       list: () => ["a@rig.json"],
       read: (path) => { reads.push(path); return data; },
       readResult: (path) => { reads.push(path); return { kind: "read", value: data }; },
-    }, "/cache", () => "2026-01-01T00:00:00Z");
+    }, "/cache", { now: () => parseInstant("2026-01-01T00:00:00.000Z") });
     expect(signals.find((s) => s.seatSession === "a@rig")?.usedPercent).toBe(23);
     expect(reads.length).toBe(2);
   });

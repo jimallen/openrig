@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { nodeRunClaudeAuthStatus } from "../../src/adapters/node-claude-auth-status.js";
 import { nodeClaudeExecutableFiles } from "../../src/adapters/node-provider-files.js";
 import { claudeAuthStatusReader, type ClaudeAuthAnswer } from "../../src/domain/provider/claude-auth-status-reader.js";
+import { systemClock } from "../../src/adapters/system-clock.js";
 import type { UsageReadOutcome } from "../../src/domain/provider/usage-windows.js";
 import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../../src/domain/spec-validation-service.js";
 import { evalClaudeHomeFirstRunGaps, resolveEvalClaudeHome } from "./eval-claude-home.js";
@@ -460,6 +461,7 @@ function defaultReadClaudeHomeLogin(env: Readonly<Record<string, string | undefi
     launchPath: env["PATH"],
     ...(env["HOME"] ? { home: env["HOME"] } : {}),
     claudeConfigDir: home,
+    clock: systemClock,
   })();
 }
 

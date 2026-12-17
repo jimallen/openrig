@@ -3,6 +3,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-ct2, verify-sec2 F1: codex-seat-home copies a shared Codex profile into the seat home with writeReplacingWith. An entry
 // swapped in at that copy's temp name used to surface as a plain Error, which NodeLauncher and SuccessorSessionLauncher treat as an
 // ordinary seeding failure: they launched on the SHARED CODEX_HOME (a foreign session identity risk). A swap is a credential refusal now,
@@ -96,7 +97,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     const db = createFullTestDb();
     const tmux = new CountingTmux();
     const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), { host: fixedHostEnvironment(),
-      credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex },
       seatCwdFault: () => null,
       sleep: async () => { await Promise.resolve(); },

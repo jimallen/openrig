@@ -7,6 +7,7 @@ import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { ensureCodexSeatHome, mirrorWriteIsAccepted } from "../src/domain/provider/codex/codex-seat-home.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
@@ -61,7 +62,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await fs.rm(tmp, { recursive: true, force: true }); });
 
-const launch = (session = "dev-impl@r") => ensureCodexSeatHome(mintSessionName(session), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: shared, log, credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs });
+const launch = (session = "dev-impl@r") => ensureCodexSeatHome(mintSessionName(session), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: shared, log, credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, clock: systemClock });
 const seatKeyOf = async (home: { path: string }) => path.join(await fs.realpath(home.path), "config.toml");
 const read = () => fs.readFile(sharedConfig, "utf-8");
 /** The text of the `[hooks.state."<key>"]` table (header excluded), or undefined when absent. */

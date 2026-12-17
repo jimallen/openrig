@@ -7,6 +7,7 @@ import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./co
 import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type GuardedFileOps, type SeatCredentialLink } from "../../credential-file.js";
 import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "./codex-hook-trust.js";
 import type { SessionName } from "../../session-name.js";
+import type { Clock } from "../../time-values.js";
 import { CODEX_SEATS_FOLDER } from "../../instance-credential-paths.js";
 
 /** Claiming a new name for a file, never replacing anything there: claimed; taken (something is already at the name); or missing (the
@@ -144,8 +145,8 @@ export function codexProfileIdentityVars(text: string): string[] {
  *  a taken name tries the next), then the original name is removed. Returns the new name, or null when the copy was
  *  already gone (missing): a concurrent launch of the same seat moved it first, which is the outcome wanted,
  *  not a failure (OF-115: it used to throw, and the launcher then fell back to the shared CODEX_HOME). */
-async function moveAsideUnique(seatFs: CodexSeatHomeFs, dest: string, symlink: boolean): Promise<string | null> {
-  const stamp = Date.now();
+async function moveAsideUnique(seatFs: CodexSeatHomeFs, dest: string, symlink: boolean, clock: Clock): Promise<string | null> {
+  const stamp = Date.parse(clock.now());
   const linkTarget = symlink ? await seatFs.readlink(dest).catch(() => null) : null;
   if (symlink && linkTarget === null) return null;
   for (let n = 0; ; n++) {
@@ -679,7 +680,7 @@ async function seedSeatPackages(seatFs: CodexSeatHomeFs, home: string, shared: s
 export async function ensureCodexSeatHome(
   sessionName: SessionName,
   /** credentialFiles (o9o.151): how the seat's auth.json link and the shared login are judged; required, wired by the launchers. */
-  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string | undefined; sharedCodexHome?: string | undefined; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs; skipWriteOnUntrustedHooks?: boolean },
+  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string | undefined; sharedCodexHome?: string | undefined; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs; clock: Clock; skipWriteOnUntrustedHooks?: boolean },
 ): Promise<CodexSeatHome> {
   const seatFs = opts.fs;
   const openrigHome = opts.openrigHome ?? opts.host.openrigHome();
@@ -785,7 +786,7 @@ export async function ensureCodexSeatHome(
       }
       const vars = codexProfileIdentityVars(destRead.content);
       if (vars.length === 0) continue;
-      await moveAsideUnique(seatFs, dest, symlink);
+      await moveAsideUnique(seatFs, dest, symlink, opts.clock);
       refusedProfiles.push(entry);
       say(`codex seat home ${home}: moved profile ${entry} aside; it sets ${vars.join(", ")}, which would give the seat another identity`);
     }

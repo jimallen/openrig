@@ -10,6 +10,7 @@ import path from "node:path";
 import { defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { probeCodexReadiness } from "../src/domain/kernel-boot.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -75,7 +76,7 @@ describe("the kernel boot probe does not choose a credential from a refused conf
 describe("a Codex seat's config.toml link is made and kept only to a shared config that passes the rule (o9o.160, the F2 shape)", () => {
   const openrigHome = () => path.join(dir, "openrig");
   const seatConfig = () => path.join(codexSeatHomePath(openrigHome(), "dev@r"), "config.toml");
-  const launch = () => ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome: openrigHome(), sharedCodexHome: shared, log: () => { return; }, credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs });
+  const launch = () => ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome: openrigHome(), sharedCodexHome: shared, log: () => { return; }, credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, clock: systemClock });
   beforeEach(() => { fs.mkdirSync(path.join(dir, "openrig"), { mode: 0o700 }); });
 
   it("CONTROL: a shared config others may read but not change is linked", async () => {

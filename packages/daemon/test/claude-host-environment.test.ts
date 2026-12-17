@@ -21,6 +21,7 @@ import { daemonHomeForClaudeConfigDir } from "../src/domain/provider/claude/clau
 import { nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/provider/claude/native-claude-setting.js";
 import { settingsFileSignature } from "../src/adapters/node-settings-signature.js";
 import { claudeAuthReaderEnv, claudeAuthStatusReader, resolveClaudeExecutable } from "../src/domain/provider/claude-auth-status-reader.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { ClaudeAuthStatusRequest, RunClaudeAuthStatus } from "../src/domain/provider/claude-auth-status-run.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -83,7 +84,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
     let seen: ClaudeAuthStatusRequest | null = null;
     const run: RunClaudeAuthStatus = (request) => { seen = request; return Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false }); };
     const host = fixedHostEnvironment({ environment: { PATH: bin, ILU0B_PROBE: "from-host" } });
-    const answer = await claudeAuthStatusReader(run, host, nodeClaudeExecutableFiles, { now: () => "t" })();
+    const answer = await claudeAuthStatusReader(run, host, nodeClaudeExecutableFiles, { clock: { now: () => parseInstant("2026-01-01T00:00:00.000Z") } })();
     expect(answer.ok).toBe(true);
     const request = seen as ClaudeAuthStatusRequest | null;
     expect(request?.file).toBe(nodePath.join(bin, "claude"));
@@ -93,7 +94,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
   it("a host whose PATH holds no claude executable answers binary_not_found, whatever the process PATH holds", async () => {
     vi.stubEnv("PATH", binWithClaude());
     const run: RunClaudeAuthStatus = () => Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false });
-    const answer = await claudeAuthStatusReader(run, fixedHostEnvironment({ environment: { PATH: "/nowhere-ilu0b" } }), nodeClaudeExecutableFiles, { now: () => "t" })();
+    const answer = await claudeAuthStatusReader(run, fixedHostEnvironment({ environment: { PATH: "/nowhere-ilu0b" } }), nodeClaudeExecutableFiles, { clock: { now: () => parseInstant("2026-01-01T00:00:00.000Z") } })();
     expect(answer.ok ? "ok" : answer.reason).toBe("binary_not_found");
   });
 
@@ -103,7 +104,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
     const run: RunClaudeAuthStatus = () => Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false });
     // A new object at each answer, so a reader that kept the first one would show.
     const host = { ...fixedHostEnvironment(), environment: () => ({ PATH: path }) };
-    const read = claudeAuthStatusReader(run, host, nodeClaudeExecutableFiles, { now: () => "t" });
+    const read = claudeAuthStatusReader(run, host, nodeClaudeExecutableFiles, { clock: { now: () => parseInstant("2026-01-01T00:00:00.000Z") } });
     expect((await read()).ok).toBe(false);
     path = bin;
     expect((await read()).ok).toBe(true);

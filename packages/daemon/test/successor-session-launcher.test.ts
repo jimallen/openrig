@@ -1,4 +1,5 @@
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { getSeatCwdFault, type SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -91,7 +92,7 @@ describe("SuccessorSessionLauncher", () => {
     overrides: Partial<ConstructorParameters<typeof SuccessorSessionLauncher>[2]> = {},
   ): SuccessorSessionLauncher {
     const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-    return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
       sessionEnv: { OPENRIG_HOME: seatHomes, HOME: "/daemon-home", CODEX_HOME: sharedCodexHome },
       newId: () => "01ABCDEFG",
       runtimeAdapters: { codex: fakeAdapter("codex") },
@@ -584,7 +585,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("carries the supplied generation exactly and never lets ambient session env override it", async () => {
     const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-    const subject = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    const subject = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
       sessionEnv: { OPENRIG_OCCUPANT_GENERATION: "stale-ambient-generation" },
       newId: () => "01ABCDEFG",
       runtimeAdapters: { codex: fakeAdapter("codex") },
@@ -740,7 +741,7 @@ describe("SuccessorSessionLauncher", () => {
 
     function timedLauncher(timeoutMs?: number, readinessSettings?: Pick<SettingsStore, "resolveOne">): SuccessorSessionLauncher {
       const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
         runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: timeoutMs ?? (readinessSettings ? undefined : 30_000),
         readinessSettings,
@@ -861,7 +862,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("no runtime adapter for the seat's runtime → structured failure, preserved seat NOT killed", async () => {
     const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-    const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
+    const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
     const res = await noAdapter.createSuccessor({ beforeReplacement: () => { return; }, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_runtime_unsupported" });
     expect(killSession).not.toHaveBeenCalled();
@@ -1177,7 +1178,7 @@ describe("SuccessorSessionLauncher", () => {
   describe("a seat whose folder is gone (OF-124)", () => {
     function launcherWith(seatCwdFault?: (cwd: string) => SeatCwdFault | null): SuccessorSessionLauncher {
       const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, holdPane, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
-      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, clock: systemClock,
         sessionEnv: { OPENRIG_HOME: seatHomes }, newId: () => "01ABCDEFG", runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: 50, sleep: async () => { await Promise.resolve(); }, exitPollMs: 1, exitTimeoutMs: 5,
         ...(seatCwdFault ? { seatCwdFault } : {}),

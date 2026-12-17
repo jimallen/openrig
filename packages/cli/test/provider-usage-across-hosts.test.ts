@@ -16,8 +16,10 @@ import { REMOTE_USAGE_REFRESH_DEADLINE_MS, USAGE_HOSTS_VIEW_DEADLINE_MS } from "
 import { CODEX_USAGE_READ_DEADLINE_MS, CODEX_USAGE_READ_GRACE_MS } from "../../daemon/src/domain/provider/codex-usage-reader.js";
 import { CLAUDE_AUTH_STATUS_TIMEOUT_MS, GRACE_MS as CLAUDE_AUTH_STATUS_GRACE_MS } from "../../daemon/src/domain/provider/claude-auth-status-reader.js";
 import { USAGE_HOSTS_VIEW_WAIT_MS } from "../../tui/src/daemon-client.js";
+import { parseInstant } from "../../daemon/src/domain/time-values.js";
 
 const NOW = "2026-10-13T23:30:00.000Z";
+const NOW_CLOCK = { now: () => parseInstant(NOW) };
 
 function deps(url: string): StatusDeps {
   const port = Number(new URL(url).port);
@@ -49,7 +51,7 @@ async function run(args: string[], hub: UsageHost): Promise<{ out: string; err: 
 
 const open: UsageHost[] = [];
 async function host(id: string, opts: UsageHostOptions = {}): Promise<UsageHost> {
-  const h = await UsageHost.start(id, { now: () => NOW, routes: { usageAcrossHosts: { now: () => NOW } }, ...opts });
+  const h = await UsageHost.start(id, { now: () => NOW, routes: { usageAcrossHosts: { clock: NOW_CLOCK } }, ...opts });
   open.push(h);
   return h;
 }

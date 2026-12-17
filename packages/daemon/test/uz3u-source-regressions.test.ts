@@ -64,6 +64,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
@@ -452,6 +453,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         host: fixedHostEnvironment(),
         credentialFiles: TMP_CREDENTIAL_FILES,
         fs: nodeCodexSeatHomeFs,
+        clock: systemClock,
         openrigHome,
         sharedCodexHome: shared,
         log: () => { return; },

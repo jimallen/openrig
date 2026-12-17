@@ -29,6 +29,7 @@ import type { Session, Binding, BindingFields } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
+import type { Clock } from "./time-values.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 import { type SeatCredentials, SEAT_CREDENTIAL_ENV } from "./seat-identity/ports.js";
 import { seatBeadsActor } from "./seat/ports.js";
@@ -128,6 +129,7 @@ interface NodeLauncherDeps {
   /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   codexSeatHomeFs?: CodexSeatHomeFs;
+  clock?: Clock;
   cwdFs?: CwdFs;
   projectRigFiles?: ProjectRigFiles;
   /** workspaces-o9o.50: the git worktree shim's file port. Absent: the seat gets no shim on PATH and nothing is written
@@ -149,6 +151,7 @@ export class NodeLauncher {
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
   private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
+  private readonly clock: Clock | undefined;
   private readonly cwdFs: CwdFs | undefined;
   private readonly projectRigFiles: ProjectRigFiles | undefined;
   private tmuxOptionDefaults: FreshSeatTerminalDefaults | null;
@@ -176,6 +179,7 @@ export class NodeLauncher {
     this.codexConfigWritePolicy = deps.codexConfigWritePolicy ?? null;
     this.credentialFiles = deps.credentialFiles;
     this.codexSeatHomeFs = deps.codexSeatHomeFs;
+    this.clock = deps.clock;
     this.cwdFs = deps.cwdFs;
     this.projectRigFiles = deps.projectRigFiles;
   }
@@ -194,6 +198,9 @@ export class NodeLauncher {
       if (!this.codexSeatHomeFs) {
         throw new Error("NodeLauncher: codexSeatHomeFs is required to prepare a Codex seat home");
       }
+      if (!this.clock) {
+        throw new Error("NodeLauncher: clock is required to prepare a Codex seat home");
+      }
       const seatHome = await ensureCodexSeatHome(sessionName, {
         host: this.host,
         openrigHome: this.sessionEnv["OPENRIG_HOME"],
@@ -201,6 +208,7 @@ export class NodeLauncher {
         ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
         credentialFiles: this.credentialFiles,
         fs: this.codexSeatHomeFs,
+        clock: this.clock,
         skipWriteOnUntrustedHooks: true,
       });
       // workspaces-vax30: fail closed before stopping any live occupant or spawning a Codex pane that would block
