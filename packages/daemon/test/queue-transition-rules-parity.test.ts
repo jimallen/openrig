@@ -9,9 +9,10 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS, CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, isClaimStep, isMeaningfulStep, isReturnToPending, type TransitionStep } from "../src/domain/queue/queue-waiting.js";
+import { must } from "./helpers/must.js";
 
 const STATES = ["pending", "blocked", "in-progress"];
-const ACTORS = ["owner@rig", BOOKKEEPING_ACTORS[2]!];
+const ACTORS = ["owner@rig", must(BOOKKEEPING_ACTORS[2])];
 const STEPS = STATES.flatMap((state) => ACTORS.map((actorSession) => ({ state, actorSession })));
 
 function sequences(max: number): { state: string; actorSession: string }[][] {
@@ -84,7 +85,7 @@ describe("workspaces-m0u9: the adapter's transition queries answer the domain's 
       { state: "in-progress", previousState: "in-progress", note: `${CLAIM_ADOPTED_NOTE_PREFIX}prior-seat` },
     ];
     for (let i = 0; i < steps.length; i += 1) {
-      const s = steps[i]!;
+      const s = must(steps[i]);
       const ts = `2026-11-27T00:0${String(i)}:00.000Z`;
       const rowId = Number(insert.run(id, ts, s.state, "owner@rig", s.note).lastInsertRowid);
       expect(transitions.isClaimTransition(id, rowId), `step ${String(i)} (${s.state}, ${String(s.note)})`)

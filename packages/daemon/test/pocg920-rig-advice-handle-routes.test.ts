@@ -12,6 +12,7 @@ import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 let db: Database.Database;
@@ -33,13 +34,13 @@ function fixture(shared: boolean) {
   const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@team"));
   db.prepare("UPDATE sessions SET resume_type = 'claude_session_id', resume_token = 'earlier-token' WHERE id = ?").run(session.id);
   forceSessionStatus(setup.sessionRegistry, session.id, "exited");
-  const full = setup.rigRepo.getRig(rig.id)!;
+  const full = must(setup.rigRepo.getRig(rig.id));
   setup.snapshotRepo.createSnapshot(rig.id, "auto-pre-down", {
     rig: full.rig, nodes: full.nodes, edges: full.edges, sessions: setup.sessionRegistry.getSessionsForRig(rig.id), checkpoints: {},
     activeSessionIdByNode: { [node.id]: null }, activeOccupantsByNode: { [node.id]: { kind: "absent" } },
   });
   if (shared) setup.rigRepo.createRig("team");
-  const seat = full.nodes.find((n) => n.id === node.id)!;
+  const seat = must(full.nodes.find((n) => n.id === node.id));
   return { app: setup.app, rigId: rig.id, seat };
 }
 

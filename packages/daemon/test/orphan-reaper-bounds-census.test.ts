@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const TEST_DIR = fileURLToPath(new URL(".", import.meta.url));
 
@@ -26,7 +27,7 @@ const code = (text: string): string[] => text.split("\n").map((l) => l.replace(/
 function waitGoneCalls(file: string): { line: string; bound: string }[] {
   return code(readFileSync(file, "utf8")).flatMap((line) => {
     if (/export (async )?function waitGone|import .*waitGone/.test(line)) return [];
-    return [...line.matchAll(/waitGone\(([^,()]+(?:\.[A-Za-z]+)?),\s*(waitBound\([\d_]+\)\.ms|[\w.]+)\)/g)].map((m) => ({ line: line.trim(), bound: m[2]! }));
+    return [...line.matchAll(/waitGone\(([^,()]+(?:\.[A-Za-z]+)?),\s*(waitBound\([\d_]+\)\.ms|[\w.]+)\)/g)].map((m) => ({ line: line.trim(), bound: must(m[2]) }));
   });
 }
 
@@ -55,6 +56,6 @@ describe("the watchdog launcher's kill is a ceiling at the load cap", () => {
     expect(at, "the launcher call is in the helper").toBeGreaterThan(-1);
     const timeout = lines.slice(at, at + 6).find((l) => /^\s*timeout:/.test(l));
     expect(timeout, "the launcher call carries a timeout").toBeDefined();
-    expect(timeout!.trim()).toBe("timeout: 30_000 * 4,");
+    expect(must(timeout).trim()).toBe("timeout: 30_000 * 4,");
   });
 });

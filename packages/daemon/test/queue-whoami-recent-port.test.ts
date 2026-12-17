@@ -5,6 +5,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { registerStoredInstantMs } from "../src/db/connection.js";
 import { compareStoredInstants } from "../src/domain/time-values.js";
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 interface Row { id: string; destination: string; state: string; updated: string | null }
 type Fault = "closed" | "missing-table" | "missing-column" | "missing-function" | "function-error";
@@ -69,10 +70,10 @@ describe.each([["fake", fake], ["SQLite", sqlite]] as const)("recent active queu
     } finally { h.close(); }
   });
   it.each(["closed", "missing-table", "missing-column", "missing-function", "function-error"] as const)("propagates %s backend errors", (fault) => {
-    const h = make(); try { h.seed(rows[0]!); h.fault(fault); expect(() => h.recent("seat", 20)).toThrow(); } finally { h.close(); }
+    const h = make(); try { h.seed(must(rows[0])); h.fault(fault); expect(() => h.recent("seat", 20)).toThrow(); } finally { h.close(); }
   });
   it.each([1.5, Number.NaN, Number.POSITIVE_INFINITY])("rejects invalid limit %s", (limit) => {
-    const h = make(); try { h.seed(rows[0]!); expect(() => h.recent("seat", limit)).toThrow(); } finally { h.close(); }
+    const h = make(); try { h.seed(must(rows[0])); expect(() => h.recent("seat", limit)).toThrow(); } finally { h.close(); }
   });
   it("returns snapshot results and propagates callback and closed-store errors", () => {
     const h = make(); try {

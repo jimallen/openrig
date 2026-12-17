@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { must } from "./helpers/must.js";
 // The domain drives its outbound port; this in-memory fake records each arm and reports full evidence.
 const watch = vi.fn<SourceTreeWatcher["watch"]>();
 const watcher: SourceTreeWatcher = { watch, unwatched: () => [] };
@@ -28,7 +29,7 @@ it("keeps recursive watching local and filters the ancestor policy watch", () =>
   expect(watch.mock.calls.map(([root, options]) => [root, options.recursive])).toEqual([
     [path.dirname(missions), true], [project, false],
   ]);
-  const notifyProject = watch.mock.calls[1]![2];
+  const notifyProject = must(watch.mock.calls[1])[2];
   notifyProject("unrelated.txt");
   notifyProject("unrelated.txt");
   vi.advanceTimersByTime(50);
@@ -75,7 +76,7 @@ function evidenceWatcher(gaps: { current: string[] | null }) {
     watch: (_dir, _options, _onChange, onError) => { errors.push(onError); return { close() {} }; },
     unwatched: () => gaps.current,
   };
-  return { port, fail: (err: Error) => { errors[0]!(err); } };
+  return { port, fail: (err: Error) => { must(errors[0])(err); } };
 }
 /** A real bus over an in-memory events table; `pushed()` lists the revisions source-watch pushed on it. */
 function realBus() {

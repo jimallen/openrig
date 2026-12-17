@@ -25,6 +25,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
 // appears immediately after a choice. This is a transport control, not a native
@@ -224,7 +225,7 @@ describe("explicit prompt answer delivery", () => {
       expect(f.state.received).toEqual(["3"]);
       expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
-      const output = JSON.parse(r.logs[0]!) as { results?: Record<string, unknown>[]; [key: string]: unknown };
+      const output = JSON.parse(must(r.logs[0])) as { results?: Record<string, unknown>[]; [key: string]: unknown };
       expect(fanout ? output.results?.[0] : output).toMatchObject({ ok: true,
         promptInteraction: "unverified", verified: false, outcome: "rendered-unconfirmed" });
       expect(r.logs.join("\n")).not.toContain("staged-not-consumed");
@@ -287,7 +288,7 @@ describe("explicit prompt answer delivery", () => {
       expect(f.state.submitted).toEqual(["green please"]);
       expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
-      const output = JSON.parse(r.logs[0]!) as { results?: { promptInteraction?: string }[]; promptInteraction?: string };
+      const output = JSON.parse(must(r.logs[0])) as { results?: { promptInteraction?: string }[]; promptInteraction?: string };
       expect((fanout ? output.results?.[0] : output)?.promptInteraction).toBe("enter-sent");
     });
   });

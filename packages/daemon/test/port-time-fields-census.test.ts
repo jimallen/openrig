@@ -22,6 +22,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 // The list only falls, except where a unit only reclassifies existing fields (no new bare-string field): that exception needs a CoS ruling, named by date.
 // 2026-11-24 17:44Z (CoS ruling on pocg.9.7 U12c-3): session-registry.ts#OccupantTenure.bootAt became a port type when SessionRecords gained currentTenureOf and mintTenure; its declaration is unchanged.
@@ -150,7 +151,7 @@ function measure(sources: Sources): Measure {
     };
     const referencedHeritageName = (name: string): string => {
       const parts = name.split(".");
-      return parts.length === 2 && namespaces.has(parts[0]!) ? parts[1]! : aliases.get(name) ?? name;
+      return parts.length === 2 && namespaces.has(must(parts[0])) ? must(parts[1]) : aliases.get(name) ?? name;
     };
     const add = (name: string, members: ts.NodeArray<ts.TypeElement>, bases: string[] = []): void => {
       const list = decls.get(name) ?? [];

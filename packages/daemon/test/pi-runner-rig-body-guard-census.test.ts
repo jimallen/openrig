@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPiChildArgs } from "../src/adapters/pi-runner-protocol.js";
 import { piRigBodyGuardExtensionPath, resolvePiRigBodyGuard } from "../src/adapters/pi-runner.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = path.join(PACKAGE_DIR, "src", "adapters", "pi-runner.ts");
@@ -50,9 +51,9 @@ describe("census: the one place a Pi child is spawned", () => {
     expect(sources.map((s) => s.file)).toContain(path.join("src", "adapters", "pi-runner.ts"));
   });
   it("buildPiChildArgs( is called exactly once outside its definition, in pi-runner.ts, and the call passes extensions", () => {
-    const calls = sources.flatMap((s) => [...s.text.matchAll(/buildPiChildArgs\(\{([^}]*)\}\)/g)].map((m) => ({ file: s.file, body: m[1]! })));
+    const calls = sources.flatMap((s) => [...s.text.matchAll(/buildPiChildArgs\(\{([^}]*)\}\)/g)].map((m) => ({ file: s.file, body: must(m[1]) })));
     expect(calls.map((c) => c.file)).toEqual([path.join("src", "adapters", "pi-runner.ts")]);
-    expect(calls[0]!.body).toContain("extensions:");
+    expect(must(calls[0]).body).toContain("extensions:");
   });
   it('"--mode", "rpc" (the Pi child argv) is written in one file only', () => {
     expect(sources.filter((s) => /"--mode",\s*"rpc"/.test(s.text)).map((s) => s.file)).toEqual([path.join("src", "adapters", "pi-runner-protocol.ts")]);

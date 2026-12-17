@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { piSeatPaths, PI_RUNNER_READY_MARKER, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { seatGateLogPath, SeatGateStore } from "../src/adapters/seat-gate-store.js";
+import { must } from "./helpers/must.js";
 
 /** The continue prompt, pinned word for word (Jim, 2026-11-16: one per recovery, fixed text, labelled as from OpenRig). */
 const CONTINUE_PROMPT = "[OpenRig] Your last turn ended on a model-provider connection error, not on anything you did. OpenRig has reconnected you to the provider. Continue the task you were working on from where it stopped; do not repeat steps that already completed.";
@@ -138,8 +139,8 @@ describe("o9o.13: a Pi seat recovers from a failed model connection (real runner
     const starts = seat.effects().filter((e) => e["event"] === "start");
     expect(starts).toHaveLength(2);
     expect(starts[1]).toMatchObject({ resumed: true, sessionArg: seat.pi.session });
-    const cont = seat.effects().find((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT)!;
-    expect(cont["pid"], "the continue prompt went to the restarted process").toBe(starts[1]!["pid"]);
+    const cont = must(seat.effects().find((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT));
+    expect(cont["pid"], "the continue prompt went to the restarted process").toBe(must(starts[1])["pid"]);
     expect(cont["type"]).toBe("prompt");
     // The restarted process answered: the turn after the reset is clean.
     expect(await until(() => seat.state().busy === false && !seat.state().modelErrorLoop, 5_000), JSON.stringify(seat.state())).toBe(true);

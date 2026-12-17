@@ -13,6 +13,7 @@ import { main, parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { buildPiRunnerCommand, PI_PROVIDER_ENV_VARS, type PiRunnerLaunchOpts } from "../src/adapters/pi-runner-protocol.js";
 import { boundedRunnerExitCode } from "../src/domain/launch-failure-report.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = nodePath.join(PACKAGE_DIR, "src", "adapters", "pi-runner.ts");
@@ -507,7 +508,7 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
 
   it("measured classification: the {} stub is none, a dangling-link ENOENT is none, a malformed oauth entry is unknown, a valid one is stored-sign-in", () => {
     const at = (files: Record<string, string>, model = "openai-codex/x") => piCredentialSource({
-      model, agentDir: "/a", env: {}, readFile: (f) => { const n = f.split("/").pop()!; if (n in files) return files[n]!; throw Object.assign(new Error("x"), { code: "ENOENT" }); },
+      model, agentDir: "/a", env: {}, readFile: (f) => { const n = must(f.split("/").pop()); if (n in files) return must(files[n]); throw Object.assign(new Error("x"), { code: "ENOENT" }); },
     }).kind;
     expect(at({ "auth.json": "{}" })).toBe("none");
     expect(at({})).toBe("none");

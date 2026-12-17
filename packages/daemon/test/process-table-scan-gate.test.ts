@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_CONCURRENT_PROCESS_TABLE_SCANS, ProcessTableScanGate } from "../src/domain/process-table-scan-gate.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { foregroundGroupProgramsOf, nativeInboxListerOf } from "../src/adapters/native-inbox-os.js";
+import { must } from "./helpers/must.js";
 
 /** A scan the test finishes by hand; `starts` counts how many times the gate started it. */
 function manualScans(): { scan: (label: string) => () => Promise<string>; starts: string[]; finish: (i: number, out: string) => void; fail: (i: number, err: Error) => void } {
@@ -20,8 +21,8 @@ function manualScans(): { scan: (label: string) => () => Promise<string>; starts
       starts.push(label);
       return new Promise<string>((resolve, reject) => { settles.push({ resolve, reject }); });
     },
-    finish: (i, out) => { settles[i]!.resolve(out); },
-    fail: (i, err) => { settles[i]!.reject(err); },
+    finish: (i, out) => { must(settles[i]).resolve(out); },
+    fail: (i, err) => { must(settles[i]).reject(err); },
   };
 }
 

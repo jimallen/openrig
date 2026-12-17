@@ -32,6 +32,7 @@ import { createTestApp } from "./helpers/test-app.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2026-12-08T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -236,8 +237,8 @@ describe("workspaces-qygj: seat representation excludes prior-node open queue ro
       .prepare("SELECT qitem_id, destination_session, body FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
       .all(`%"${UNREPRESENTED_SEAT_PROMPT_TAG}"%`) as { qitem_id: string; destination_session: string; body: string }[];
     expect(prompts).toHaveLength(1);
-    expect(prompts[0]!.destination_session).toBe("exec-cos@openrig");
-    expect(prompts[0]!.body).toContain("Seat: build-impl@openrig");
+    expect(must(prompts[0]).destination_session).toBe("exec-cos@openrig");
+    expect(must(prompts[0]).body).toContain("Seat: build-impl@openrig");
 
     // Once the replacement seat receives its own open queue row, it is represented (no second prompt even after settling the first).
     await queue.create({

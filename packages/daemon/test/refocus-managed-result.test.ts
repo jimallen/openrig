@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { buildCompactCommand, buildPostCompactRestorePrompt, buildPostCompactTurnBoundaryPrompt } from "../src/domain/claude-compaction-enforcer.js";
 import { createDaemon } from "../src/startup.js";
 import { PluginVendorService } from "../src/domain/plugin-vendor-service.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -135,7 +136,7 @@ describe("managed refocus and trace results", () => {
     const boundary = buildPostCompactTurnBoundaryPrompt();
     expect(f.run("UserPromptSubmit", wrapped ? `<pasted_content id="fixture">\n${boundary}\n</pasted_content id="fixture">` : boundary)).toBe("");
     expect(f.run("UserPromptSubmit", "Continue after restarting the daemon.")).toContain("just compacted");
-    expect(Date.parse(armedAt!)).toBeGreaterThanOrEqual(armedAfter);
+    expect(Date.parse(must(armedAt))).toBeGreaterThanOrEqual(armedAfter);
     expect(f.state().managedRestorePending).toBeUndefined();
     expect(f.state().managedRestorePendingAt).toBeUndefined();
     expect(f.state().pendingOn).toBeUndefined();
@@ -220,7 +221,7 @@ describe("managed refocus and trace results", () => {
     for (let n = 0; n < 2; n++) f.run("UserPromptSubmit", "continue", { FAIL_NOTES: "1" });
     f.run("UserPromptSubmit", "continue", { FAIL_NOTES: "1", STREAM_DELAY: "0.8" });
     const dir = join(f.root, "refocus");
-    const file = readdirSync(dir).find((name) => name.endsWith(".health.json"))!;
+    const file = must(readdirSync(dir).find((name) => name.endsWith(".health.json")));
     expect((JSON.parse(readFileSync(join(dir, file), "utf8")) as { reportedAt?: string }).reportedAt).toBeTruthy();
     expect(f.calls()).toHaveLength(1);
   });

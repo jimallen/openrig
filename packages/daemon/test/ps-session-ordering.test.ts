@@ -15,6 +15,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("ps session ordering", () => {
   let db: Database.Database;
   let registry: SessionRegistry;
@@ -55,7 +56,7 @@ describe("ps session ordering", () => {
       if (delta < 0) expect(current.createdAt < old.createdAt).toBe(true);
       vi.setSystemTime(clock + 5_000);
 
-      expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!.sessionStatus).toBe(status);
+      expect(must(inventoryOver(db).ofRig(mintRigId("r"))[0]).sessionStatus).toBe(status);
       expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
         runningCount: status === "running" ? 1 : 0,
         status: status === "running" ? "running" : "stopped",
@@ -81,7 +82,7 @@ describe("ps session ordering", () => {
       observedAt: instantOf(new Date()),
     });
 
-    expect(inventoryOver(db).ofRig(mintRigId("r")).find((node) => node.nodeId === "n")!.sessionStatus).toBe("detached");
+    expect(must(inventoryOver(db).ofRig(mintRigId("r")).find((node) => node.nodeId === "n")).sessionStatus).toBe("detached");
     expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
       runningCount: 1, nodeCount: 2, status: "partial", lifecycleState: "degraded",
     });

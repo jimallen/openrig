@@ -10,6 +10,7 @@ import type {
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const AGENT_YAML = `name: impl
 version: "1.0.0"
@@ -104,7 +105,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       const survivors = rows.map((r) => r.logical_id).sort();
       expect(survivors, "the failed member must not survive as a half-created node").toHaveLength(1);
       // the surviving sibling carries its member provenance (locked/floor), never the rig widening
-      const survivor = db.prepare("SELECT id, rig_id FROM nodes WHERE logical_id = ?").get(survivors[0]!) as { id: string; rig_id: string };
+      const survivor = db.prepare("SELECT id, rig_id FROM nodes WHERE logical_id = ?").get(must(survivors[0])) as { id: string; rig_id: string };
       expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(survivor.id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
     } finally {
       db.close();
@@ -136,7 +137,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       const outcome = await setup.podInstantiator.instantiate(RIG_YAML, existingRigRoot("rig"));
       expect(outcome.ok).toBe(true);
       expect(bindings).toHaveLength(1);
-      expect(bindings[0]!.launchPosture, "member override (locked) controls the live launch").toBe("floor");
+      expect(must(bindings[0]).launchPosture, "member override (locked) controls the live launch").toBe("floor");
       const node = db.prepare("SELECT id, rig_id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string; rig_id: string };
       expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(node.id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
       expect(setup.rigRepo.getRigPolicyProvenance(mintRigId(node.rig_id))).toMatchObject({ origin: "builtin", launchPosture: "full_bypass" });
