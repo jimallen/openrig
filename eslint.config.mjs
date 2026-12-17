@@ -4307,6 +4307,9 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/test/fixtures/fixture-dir-guard-kill-worker.mts",
   "packages/daemon/test/fixtures/hermetic-scaffold-orphan-child.ts",
   "packages/daemon/test/fixtures/private-core-owner-kill-worker.mts",
+  // daemon_test cohort 4/5 slice 6/6 (workspaces-oi4t.23.193)
+  "packages/daemon/test/fixtures/reaper-tree-kill-child.ts",
+  "packages/daemon/test/fixtures/runtime-probe-cwd.ts",
 ];
 
 export default defineConfig(

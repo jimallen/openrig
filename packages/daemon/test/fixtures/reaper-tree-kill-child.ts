@@ -10,4 +10,4 @@ const victim = identityOf(victimPid);
 if (victim === null) throw new Error(`the victim ${String(victimPid)} could not be read`);
 reapWhenOwnerDies({ identities: [victim], label: "tree-kill-fixture" });
 process.stdout.write(`READY ${String(victimPid)}\n`);
-setInterval(() => {}, 1000);
+setInterval(() => { return; }, 1000);
