@@ -133,7 +133,7 @@ export async function resolveIdentityVerifiedClaudeRecord(
     return { ok: false, reason: `no canonical tmux pane binding for ${input.sessionName}` };
   }
   const identity = input.identity;
-  if (!identity || identity.verdict !== "verified") {
+  if (identity?.verdict !== "verified") {
     return { ok: false, reason: `no verified pane identity for ${input.sessionName}${identity ? ` (verdict ${identity.verdict})` : ""}` };
   }
   if (identity.sessionName !== input.sessionName) {

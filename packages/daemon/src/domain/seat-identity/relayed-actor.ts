@@ -70,7 +70,7 @@ export type RelayedActorReceived =
 export function relayedActorReceived(input: { actor: string | undefined; relayHost: string; receiverSelfHostId: string | null }): RelayedActorReceived {
   const { actor, relayHost, receiverSelfHostId } = input;
   const parts = actor === undefined ? null : partsOf(actor);
-  if (actor === undefined || !parts || parts.length !== 3 || parts[2] === undefined) {
+  if (actor === undefined || parts?.length !== 3 || parts[2] === undefined) {
     return { kind: "refused", code: "relay_identity_inconsistent", message: `A relayed action must name its actor as member@rig@host, the seat of the host that relayed it; it named ${actor === undefined ? "no actor" : `"${actor}"`}. Upgrade OpenRig on the forwarding host (${relayHost}). Nothing was changed.` };
   }
   if (!receiverSelfHostId) {

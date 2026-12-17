@@ -70,7 +70,7 @@ export class ClaudeManagedLaunch {
 
   private target(nodeId: NodeId): ClaudeLaunchTargetSnapshot & { cwd: string } {
     const row = this.store.target(nodeId);
-    if (!row || row.runtime !== "claude-code" || !row.cwd || !path.isAbsolute(row.cwd)) {
+    if (row?.runtime !== "claude-code" || !row.cwd || !path.isAbsolute(row.cwd)) {
       throw new Error("Claude managed launch context is unresolved: an absolute seat cwd and Claude node are required.");
     }
     return { ...row, cwd: row.cwd };

@@ -77,7 +77,7 @@ export type NativeAckDecision =
  * indeterminate fallback blocking, and late-ack recovery detail synthesis.
  */
 export function decideNativeAck(row: NativeAckCandidate | undefined, input: NativeAckInput): NativeAckDecision {
-  if (!row || row.nonce !== input.nonce || row.destinationSession !== input.destinationSession) return { kind: "no_match" };
+  if (row?.nonce !== input.nonce || row.destinationSession !== input.destinationSession) return { kind: "no_match" };
   if (row.pumpOwned) return { kind: "no_match" };
   if (row.state === "sending" && row.path === "native" && row.evidence === "native_written") {
     return { kind: "settle", fromState: "sending", detail: null };

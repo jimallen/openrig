@@ -680,7 +680,7 @@ export class RigLifecycleService {
   ): Promise<FallbackValidationFailure | null> {
     const row = this.sessionRecords.fallbackSession(fallbackDestination);
 
-    if (!row || row.status !== "running") {
+    if (row?.status !== "running") {
       return {
         ok: false,
         code: "fallback_not_running",

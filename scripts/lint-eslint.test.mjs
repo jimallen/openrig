@@ -4384,7 +4384,7 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   const ruleName = "@typescript-eslint/prefer-optional-chain";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 90);
+  assert.ok(PREFER_OPTIONAL_CHAIN_FILES.length >= 120);
   const slice_workspaces_oi4t_23_101_files = [
     "packages/daemon/src/domain/session-transport.ts",
     "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
@@ -4489,6 +4489,41 @@ test("oi4t.23.101+: prefer-optional-chain is enabled at error on cohort files, o
   ];
   for (const relPath of slice_workspaces_oi4t_23_237_files) {
     assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.237 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_238_files = [
+    "packages/daemon/src/domain/credential-file.ts",
+    "packages/daemon/src/domain/edg/edg-guards.ts",
+    "packages/daemon/src/domain/execution-view.ts",
+    "packages/daemon/src/domain/finite-telemetry.ts",
+    "packages/daemon/src/domain/gateway/human-registry.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-delivery.ts",
+    "packages/daemon/src/domain/health/health-diagnosis.ts",
+    "packages/daemon/src/domain/history-query.ts",
+    "packages/daemon/src/domain/mission-control/notification-dispatcher.ts",
+    "packages/daemon/src/domain/model-divergence/current-generation-record.ts",
+    "packages/daemon/src/domain/native-custody.ts",
+    "packages/daemon/src/domain/native-process-lineage.ts",
+    "packages/daemon/src/domain/native-resume-probe.ts",
+    "packages/daemon/src/domain/node-inventory.ts",
+    "packages/daemon/src/domain/policies/delivery-deferral.ts",
+    "packages/daemon/src/domain/process-start-clock.ts",
+    "packages/daemon/src/domain/project-classifier.ts",
+    "packages/daemon/src/domain/proof/proof-target-selection.ts",
+    "packages/daemon/src/domain/provider/agy/agy-pre-tool-use-guard.ts",
+    "packages/daemon/src/domain/provider/agy/agy-seat-home.ts",
+    "packages/daemon/src/domain/provider/claude/claude-lsp-wrapper.ts",
+    "packages/daemon/src/domain/provider/claude/claude-managed-launch.ts",
+    "packages/daemon/src/domain/provider/provider-seat-accounts.ts",
+    "packages/daemon/src/domain/relaunch-checks.ts",
+    "packages/daemon/src/domain/restore-plan-preview.ts",
+    "packages/daemon/src/domain/rig-lifecycle-service.ts",
+    "packages/daemon/src/domain/route-timing-recorder.ts",
+    "packages/daemon/src/domain/seat-attention-reconciler.ts",
+    "packages/daemon/src/domain/seat-identity/peer-proof.ts",
+    "packages/daemon/src/domain/seat-identity/relayed-actor.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_238_files) {
+    assert.ok(PREFER_OPTIONAL_CHAIN_FILES.includes(relPath), `workspaces-oi4t.23.238 file missing from PREFER_OPTIONAL_CHAIN_FILES: ${relPath}`);
   }
   for (const rel of PREFER_OPTIONAL_CHAIN_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -142,7 +142,7 @@ function osNameIs(osName: string, name: string): boolean {
 // its executable, only the sibling of that wrapper.
 function nixWrappedClaudeExecutable(path: string, selectedExecutable?: string): boolean {
   const match = /^(\/nix\/store\/[0-9a-df-np-sv-z]{32}-claude-code(?:-[^/]+)?\/bin)\/\.claude-(?:un)?wrapped$/.exec(path);
-  if (!match || match[1] === undefined || path.split("/").some(part => part === "." || part === "..")) return false;
+  if (match?.[1] === undefined || path.split("/").some(part => part === "." || part === "..")) return false;
   return !selectedExecutable || selectedExecutable === `${match[1]}/claude`;
 }
 

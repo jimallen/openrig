@@ -118,7 +118,7 @@ function hasControlChars(text: string): boolean {
 
 /** True iff `name` is a single safe directory segment for a projected agy skill (no separators, traversal, or control chars). */
 export function isSafeAgySkillName(name: string): boolean {
-  if (!name || name !== name.trim() || name === "." || name === "..") return false;
+  if (name.length === 0 || name !== name.trim() || name === "." || name === "..") return false;
   if (name.includes("/") || name.includes("\\") || name.includes("\0")) return false;
   return !hasControlChars(name);
 }

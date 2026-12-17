@@ -135,7 +135,7 @@ export function rewriteClaudePluginRoot(
  * or filesystem root (`/.workspaces/<seat>`).
  */
 export function resolveSeatWorkspaceRunDir(cwd: string): string | null {
-  if (!cwd || !cwd.startsWith("/")) return null;
+  if (!cwd?.startsWith("/")) return null;
   const normalized = nodePath.posix.normalize(cwd).replace(/\/+$/, "");
   if (!normalized || normalized === "/") return null;
   const seat = nodePath.posix.basename(normalized);

@@ -480,7 +480,7 @@ async function firstMessageMayHaveLanded(
 /** The pieces splitForSlack cut, replayed from their recorded lengths; undefined if they no longer add up. */
 function replayPieces(text: string, lengths: number[] | undefined): string[] | undefined {
   const rest = redactSecrets(text).trimEnd();
-  if (!lengths || lengths.reduce((sum, n) => sum + n, 0) !== rest.length) return undefined;
+  if (lengths?.reduce((sum, n) => sum + n, 0) !== rest.length) return undefined;
   let at = 0;
   return lengths.map((n) => rest.slice(at, (at += n)));
 }

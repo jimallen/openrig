@@ -135,7 +135,7 @@ function tokenStateFor(
   latest: PreviewSessionRow | null,
   nowMs: number,
 ): { tokenState: ResumeTokenState; provenance: string | null; lastVerified: string | null } {
-  if (!latest || !latest.resumeToken) {
+  if (!latest?.resumeToken) {
     return { tokenState: "missing", provenance: null, lastVerified: null };
   }
   const provenance = latest.resumeProvenance ?? null;

@@ -273,7 +273,7 @@ function isAgentProcess(row: NativeProcessRow, runtime: string | null): boolean 
 export function judgeChildren(processes: NativeProcessRow[] | null, panePid: number | null, despite: readonly RelaunchCheckName[], runtime: string | null = null,
   settings: RelaunchCheckSettings = DEFAULT_RELAUNCH_CHECK_SETTINGS): ChildrenCheck {
   if (panePid === null) return { verdict: "unknown", cause: "the seat's pane process could not be read" };
-  if (!processes || !processes.some((row) => row.pid === panePid)) return { verdict: "unknown", cause: "the process table does not show the seat's pane process" };
+  if (!processes?.some((row) => row.pid === panePid)) return { verdict: "unknown", cause: "the process table does not show the seat's pane process" };
   const byParent: Map<number, NativeProcessRow[]> = new Map();
   for (const row of processes) {
     if (row.pid === row.ppid) continue;

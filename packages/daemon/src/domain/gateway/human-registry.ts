@@ -480,7 +480,7 @@ export function parseBindingSpec(spec: string):
   if (handleTokens.length > 1) return { ok: false, error: `binding spec must carry at most one handle= token (got "${spec}")` };
   const [handleToken] = handleTokens;
   const handle = handleToken !== undefined ? handleToken.slice("handle=".length) : undefined;
-  if (handle !== undefined && handle.length === 0) return { ok: false, error: `binding handle= must be non-empty (got "${spec}")` };
+  if (handle?.length === 0) return { ok: false, error: `binding handle= must be non-empty (got "${spec}")` };
   const parts = all.filter((p) => !p.startsWith("handle="));
   if (parts.length < 4) return { ok: false, error: `binding spec must be kind:connectorRef:secretsRef:role[:handle=<id>] (got "${spec}")` };
   const kind = parts[0];

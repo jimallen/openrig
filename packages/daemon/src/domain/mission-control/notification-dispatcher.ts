@@ -111,7 +111,7 @@ export class MissionControlNotificationDispatcher {
   private async handleEvent(event: PersistedEvent): Promise<void> {
     if (event.type === "queue.created") {
       const qitem = this.queueItems.messageOf(event.qitemId);
-      if (!qitem || qitem.tier !== "human-gate") return;
+      if (qitem?.tier !== "human-gate") return;
       // Mandatory trigger: human-gate qitem arrival.
       await this.dispatch({
         triggerKind: "human-gate-arrival",
