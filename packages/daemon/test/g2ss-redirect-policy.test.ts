@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { expect, it } from "vitest";
 import { guidedRedirectPolicy, redirectPolicyFetch, responseWithheldReason, safeCredentialFetch, verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { carriesGuidance } from "../src/domain/refusal-guidance.js";
+import { must } from "./helpers/must.js";
 
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
@@ -74,7 +75,7 @@ it("does not classify a body beyond the bounded inspection limit as guidance", a
   const unreadable: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) { controller.error(new Error("unreadable")); } });
   expect(await guidedRedirectPolicy.stopAt(new Response(unreadable, { status: 302 }))).toBe(false);
   const locked = new Response("{}", { status: 302 });
-  const lock = locked.body!.getReader();
+  const lock = must(locked.body).getReader();
   expect(await guidedRedirectPolicy.stopAt(locked)).toBe(false);
   lock.releaseLock();
 });

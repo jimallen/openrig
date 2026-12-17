@@ -7,6 +7,7 @@ import { loadConfig, saveConfig, configFileExists, staticReadiness, DEFAULT_CONF
 import { loadConfig as loadWithFiles, saveConfig as saveWithFiles, type SlackConnectorFiles } from "../src/domain/gateway/slack/config.js";
 import { parseEnvFile, resolveSecret, checkEnvFilePermissions } from "../src/domain/gateway/slack/secrets.js";
 import { credentialFileRefusal, type CredentialFileReader } from "../src/domain/credential-file.js";
+import { must } from "./helpers/must.js";
 
 describe("Slack configuration through its file port", () => {
   it("round-trips through an in-memory port and surfaces a guarded write refusal", () => {
@@ -89,7 +90,7 @@ describe("Slice-11 config — first-class + honest unconfigured (item 5)", () =>
     fs.writeFileSync(path.join(home, "slack-connector.json"), JSON.stringify(newer));
     const cfg = loadConfig(home); // a downgrade keeps the connector loading
     expect(cfg.channelMap?.[0]?.channel).toBe("C0EXAMPLE1");
-    const row = staticReadiness(cfg, true, true).find((r) => r.label === "channel-map")!;
+    const row = must(staticReadiness(cfg, true, true).find((r) => r.label === "channel-map"));
     expect(row.ok).toBe(false);
     expect(row.detail).toContain("IGNORED unsupported field(s) channelMap[0].inbound");
     const before = fs.readFileSync(path.join(home, "slack-connector.json"), "utf8");

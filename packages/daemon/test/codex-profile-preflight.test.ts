@@ -6,6 +6,7 @@ import { verifyCodexProfileLoads } from "../src/domain/provider/codex/codex-prof
 import { verifyCodexProfiles } from "../src/domain/rigspec-preflight.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/rigspec-types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 describe("verifyCodexProfileLoads", () => {
   it("PASS: valid profile loads successfully", async () => {
@@ -107,7 +108,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
 
   it("reads the injected profile home for each profile instead of the process environment", async () => {
     const homes = ["/first-home", "/second-home"];
-    const readHome = vi.fn(() => homes.shift()!);
+    const readHome = vi.fn(() => must(homes.shift()));
     const exec = vi.fn(() => Promise.reject(new Error("invalid")));
     const errors = await verifyCodexProfiles(makeSpec([
       { id: "one", runtime: "codex", codexConfigProfile: "one" },

@@ -19,6 +19,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const THREAD = "019c0000-0000-7000-8000-00068procwhom";
 
@@ -61,7 +62,7 @@ describe("43k2.68: the thread of a Codex process is read in that process's own C
     fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
     const legacy = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: home } });
     try {
-      const legacyPid = legacy.pid!;
+      const legacyPid = must(legacy.pid);
       const legacyStart = execFileSync("ps", ["-o", "lstart=", "-p", String(legacyPid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).trim();
       const thread = "019c0000-0000-7000-8000-0068legacyhm";
       const logs = new Database(path.join(home, ".codex", "logs_1.sqlite"));

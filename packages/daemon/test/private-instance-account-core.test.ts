@@ -12,6 +12,7 @@ import { hcSocketSpelling, privateInstanceOnAccountCoreRefusal, resolveHcSocket,
 import { accountCoreRefusalAtStart } from "../src/index.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { osResolvedPath } from "../src/adapters/os-resolved-path.js";
+import { must } from "./helpers/must.js";
 
 const account = { uid: 1000, home: "/home/acct" };
 const accountEnv = { HOME: "/home/acct", XDG_RUNTIME_DIR: "/run/user/1000" };
@@ -228,7 +229,7 @@ describe("workspaces-4t07: the daemon's start path refuses before it writes", ()
     expect(statements.length, "positive control: startServer was parsed").toBeGreaterThan(10);
     const computed = indexOf((t) => t === "const accountCoreRefusal = accountCoreRefusalAtStart(process.env, OPENRIG_HOME, currentAccount());");
     expect(computed).toBeGreaterThanOrEqual(0);
-    expect(statements[computed + 1]!.getText(source)).toBe("if (accountCoreRefusal) throw new Error(accountCoreRefusal);");
+    expect(must(statements[computed + 1]).getText(source)).toBe("if (accountCoreRefusal) throw new Error(accountCoreRefusal);");
     for (const later of ["resolveDaemonDbPath(", "ensureOpenRigInstance(", "installProcessStartClock(", "claimDaemonDatabase(", "createDaemon("]) {
       const at = indexOf((t) => t.includes(later));
       expect(at, later).toBeGreaterThan(computed + 1);

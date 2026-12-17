@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 const probePath = fileURLToPath(new URL("../src/domain/terminal/__options_probe.ts", import.meta.url));
 
@@ -40,6 +41,6 @@ describe("internal terminal options", () => {
     const result = diagnostics(type, `, ${key}: ${value}`);
     expect(result).toHaveLength(1);
     expect([2353, 2561]).toContain(result[0]?.code);
-    expect(ts.flattenDiagnosticMessageText(result[0]!.messageText, " ")).toContain(key);
+    expect(ts.flattenDiagnosticMessageText(must(result[0]).messageText, " ")).toContain(key);
   });
 });

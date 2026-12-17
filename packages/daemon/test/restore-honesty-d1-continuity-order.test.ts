@@ -49,6 +49,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const ULID_OLD = "01ARZ3NDEKTSV4RRFFQ69G5AAA";
 const ULID_NEW = "01ARZ3NDEKTSV4RRFFQ69G5ZZZ";
@@ -126,7 +127,7 @@ describe("OPR.0.5.7.1 — D1 ambiguity precedes the continuity_state=restoring s
     // rows, explicit null (the A1 loud case).
     interface SnapSession { nodeId: string; id: string; status: string; resumeToken?: string | null; [k: string]: unknown }
     const data = JSON.parse(JSON.stringify(snap.data)) as { sessions: SnapSession[]; activeOccupantsByNode?: unknown; activeSessionIdByNode?: Record<string, string | null> };
-    const template = data.sessions.find((s) => s.nodeId === node.id)!;
+    const template = must(data.sessions.find((s) => s.nodeId === node.id));
     data.sessions = [
       { ...template, id: ULID_OLD, status: "running", resumeToken: "tok-a" },
       { ...template, id: ULID_NEW, status: "running", resumeToken: "tok-b" },

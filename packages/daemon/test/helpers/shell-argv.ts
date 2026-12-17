@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { must } from "./must.js";
 
 /** The words a POSIX shell hands to a command for this text: the text is run through `sh` as the arguments of printf, so a
  *  command printed for an operator to paste is read exactly as their shell would read it. Nothing in the text is executed. */
@@ -21,7 +22,7 @@ export function commandIn(line: string, start: string, end: string): string {
  *  A text that sets none off yields none, so a test that expects a command fails on an undelimited one. Whether only punctuation follows
  *  the closing mark is `closesCleanly`'s check. */
 export function setOffCommands(text: string): string[] {
-  return [...text.matchAll(/(``+) (.+?) \1(?!`)|'([^']*)'|`([^`]*)`/g)].map((m) => m[2] ?? m[3] ?? m[4]!).filter((c) => c.startsWith("rig "));
+  return [...text.matchAll(/(``+) (.+?) \1(?!`)|'([^']*)'|`([^`]*)`/g)].map((m) => m[2] ?? m[3] ?? must(m[4])).filter((c) => c.startsWith("rig "));
 }
 
 /** True when `command` sits right inside its marks (a quote, a backtick or a fence's space) and, after its closing mark, a comma, a full

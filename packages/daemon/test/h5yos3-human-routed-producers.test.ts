@@ -35,6 +35,7 @@ import { Hono } from "hono";
 import { setContextValue } from "./helpers/context.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
+import { must } from "./helpers/must.js";
 
 const EXTERNAL = "mike@external";
 const KERNEL_HUMAN = "human@kernel";
@@ -262,7 +263,7 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
   it("resume of a failed step whose role resolves to an external human refuses step_owner_is_human", async () => {
     const inst = await runtime.instantiate({ specPath: specFile("serial.yaml", serialSpec("next@rig")), rootObjective: "h5yos3", createdBySession: "ops@rig" });
     const projected = await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "anyone@rig", resultNote: "built" });
-    await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: projected.nextQitemId!, exit: "failed", actorSession: "next@rig", resultNote: "broke" });
+    await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: must(projected.nextQitemId), exit: "failed", actorSession: "next@rig", resultNote: "broke" });
     const row = db.prepare("SELECT spec_json FROM workflow_specs WHERE name = 'h5yos3-serial'").get() as { spec_json: string };
     db.prepare("UPDATE workflow_specs SET spec_json = ?, roles_json = ? WHERE name = 'h5yos3-serial'").run(
       row.spec_json.replace('"next@rig"', JSON.stringify(EXTERNAL)),
@@ -457,7 +458,7 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
 `;
     const inst = await runtime.instantiate({ specPath: specFile("l565-serial-gated.yaml", spec), rootObjective: "l565-m1", createdBySession: "ops@rig" });
     const projected = await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "anyone@rig", resultNote: "built" });
-    await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: projected.nextQitemId!, exit: "failed", actorSession: "next@rig", resultNote: "broke" });
+    await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: must(projected.nextQitemId), exit: "failed", actorSession: "next@rig", resultNote: "broke" });
     const row = db.prepare("SELECT spec_json FROM workflow_specs WHERE name = 'l565-serial-gated'").get() as { spec_json: string };
     db.prepare("UPDATE workflow_specs SET spec_json = ?, roles_json = ? WHERE name = 'l565-serial-gated'").run(
       row.spec_json.replace('"next@rig"', JSON.stringify(EXTERNAL)),

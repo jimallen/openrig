@@ -19,6 +19,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const NOW = new Date("2026-11-22T18:00:00.000Z");
 const GEN = "gen-live";
@@ -81,7 +82,7 @@ describe("AgentActivityStore.recentRecorded", () => {
     for (let i = 0; i < ACTIVITY_SCAN_ROWS + 5; i += 1) record(store, a, "claude-code", "PreToolUse", "Bash", i);
     const recent = store.recentRecorded(a.nodeId);
     expect(recent).toHaveLength(ACTIVITY_SCAN_ROWS);
-    expect(recent[0]!.eventAt).toBe(at(ACTIVITY_SCAN_ROWS + 4));
+    expect(must(recent[0]).eventAt).toBe(at(ACTIVITY_SCAN_ROWS + 4));
   });
 
   it("skips a row whose payload cannot be read, and keeps the rest", () => {

@@ -23,6 +23,7 @@ import { ActiveLensStore } from "../src/domain/active-lens-store.js";
 import { nodeActiveLensFiles } from "../src/adapters/node-active-lens-files.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { must } from "./helpers/must.js";
 
 const SAMPLE_SPEC = (id: string) => `workflow:
   id: ${id}
@@ -154,7 +155,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
     const res = await app.request("/api/specs/library");
     expect(res.status).toBe(200);
     const body = await res.json() as { id: string; kind: string; name: string; sourceType: string; isBuiltIn?: boolean }[];
-    const entry = body.find((e) => e.kind === "workflow")!;
+    const entry = must(body.find((e) => e.kind === "workflow"));
     expect(entry).toBeDefined();
     expect(entry.id).toBe("workflow:alpha:1");
     expect(entry.sourceType).toBe("builtin");

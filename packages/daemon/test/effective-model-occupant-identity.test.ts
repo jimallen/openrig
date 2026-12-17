@@ -21,6 +21,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { instantOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("S13 effective-model identity — repository-shaped causal specimen", () => {
   let db: Database.Database | null = null;
   let dir: string | null = null;
@@ -48,7 +49,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     forceSessionStatus(sessions, session.id, "running");
     updateResumeToken(sessions, session.id, "claude_id", reserveId, "scrape");
     seedSeatBinding(sessions, node.id, { tmuxSession: canonicalSession, tmuxPane: "%156" });
-    const generation = sessions.currentOccupantTenure(node.id)!;
+    const generation = must(sessions.currentOccupantTenure(node.id));
     const observedAt = instantOf(new Date(parseSqliteUtcMs(generation.bootAt.text) + 60_000));
     identities.upsert({
       nodeId: node.id,

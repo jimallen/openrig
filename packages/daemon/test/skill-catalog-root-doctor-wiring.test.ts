@@ -10,6 +10,7 @@ import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 8.7 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(8_700) });
 
@@ -36,7 +37,7 @@ describe("the daemon's doctor host check judges the configured skill catalog roo
       const row = rows.find((r) => r.name === "skill_catalog_root");
       expect(row, JSON.stringify(rows.map((r) => r.name))).toBeDefined();
       expect(row).toMatchObject({ status: "fail" });
-      expect(row!.reason).toContain(`the managed skill catalog root ${catalog} is not protected: ${root} is writable by group or others`);
+      expect(must(row).reason).toContain(`the managed skill catalog root ${catalog} is not protected: ${root} is writable by group or others`);
     } finally {
       db.close();
     }

@@ -10,6 +10,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = nodeId("genz-seat");
 const SESSION = sessionName("owner@rig");
@@ -28,7 +29,7 @@ function fixture(snapshot?: () => Promise<never>) {
   });
   svc.reportEvidence({ seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "fixture-hook", seq: 1,
     observedAt: new Date(clock.now).toISOString(), activity: "working", staleAfterMs: 1_500 });
-  const before = svc.getSeatState(SEAT)!;
+  const before = must(svc.getSeatState(SEAT));
   expect(before.activity).toBe("working");
   bus.subscribe((event) => seen.push(event));
   const seats = { activitySamplingSeats: () => [{ nodeId: SEAT, sessionName: SESSION, runtime: "fixture", attachmentType: "fixture" }] };

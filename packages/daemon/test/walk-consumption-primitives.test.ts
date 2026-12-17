@@ -55,6 +55,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // The generation route reads these two from the app context (startup.ts builds them from the host's process table).
 interface GenerationEnv { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver; seatInventory: SeatInventory } }
 
@@ -756,7 +757,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(body.totalBytes).toBe(Buffer.byteLength(raw, "utf8"));
     expect(body.suffix.endsWith("\n")).toBe(true);
     const rec = JSON.parse(body.suffix.trimEnd()) as { message: { content: { text: string }[] } };
-    expect(rec.message.content[0]!.text).toBe("export OPENAI_KEY=[REDACTED] then deploy");
+    expect(must(rec.message.content[0]).text).toBe("export OPENAI_KEY=[REDACTED] then deploy");
   });
 
   it("sinceBytes addresses RAW bytes: a redacted earlier line does not shift where the next one starts", async () => {
@@ -783,7 +784,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     seedSidecar("dev-esc@r", "gen-esc", userLine(`first line\n${run}`));
     const body = await suffixOf("dev-esc@r", 0);
     const rec = JSON.parse(body.suffix.trimEnd()) as { message: { content: { text: string }[] } };
-    expect(rec.message.content[0]!.text).toBe("first line\n[REDACTED]");
+    expect(must(rec.message.content[0]).text).toBe("first line\n[REDACTED]");
   });
 
   // verify-sec review of o9o.60 (FIX 1): a credential-shaped object KEY is redacted like a value.

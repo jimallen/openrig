@@ -9,6 +9,7 @@ import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-sou
 import { makeProfileReadFile, SourceAbsentError, SourceResolutionError, type SourceReadRecord } from "../src/domain/context-packs/profile-source-resolver.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { FakeProfileSourceShelf } from "./helpers/seat-recap-fakes.js";
+import { must } from "./helpers/must.js";
 
 interface Harness {
   shelf: ProfileSourceShelf;
@@ -131,6 +132,6 @@ describe("the resolver's policy driven through the in-memory shelf alone", () =>
     read("seat:..hidden-notes.md");
     expect(records[0]).toMatchObject({ realPath: "/elsewhere/secret.md", escapesRoot: true, writtenAt: "2026-11-27T00:00:00.000Z" });
     expect(records[1]).toMatchObject({ realPath: "/seat/..hidden-notes.md", escapesRoot: false });
-    expect("writtenAt" in records[1]!).toBe(false);
+    expect("writtenAt" in must(records[1])).toBe(false);
   });
 });

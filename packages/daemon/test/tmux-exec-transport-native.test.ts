@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 // The production adapter against a real core. tmux had two transports (a shell string and an argv) that had to observe and change the
 // same isolated server identically, and a second test counting the processes each started; hc has one transport, the socket, so this
@@ -42,7 +43,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
       duplicate: duplicate.ok ? duplicate : duplicate.code,
       typed,
       entered,
-      captured: single!.split("\n").filter((line) => line === "openrig-native"),
+      captured: must(single).split("\n").filter((line) => line === "openrig-native"),
       batchMatchesSingle: batch?.get("seat a")?.text === single,
       batchMissing: batch?.get("missing")?.text,
       sessions: (await adapter.listSessions()).map((s) => [s.name, s.windows, s.attached]).sort(),

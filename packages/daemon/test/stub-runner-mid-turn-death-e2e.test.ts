@@ -7,6 +7,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STUB_MID_TURN_DEATH_EXIT_CODE } from "../src/adapters/stub-runner.js";
 import type { StubScript } from "../src/adapters/stub-script.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-01 items 6-8 — mid_turn_death real-spawn observable: the WIRED runner really
 // DIES mid-turn. Production-identical death signals (the reliable ones — activity POSTs
@@ -27,7 +28,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
   afterEach(async () => {
     if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     child = undefined;
-    if (server) await new Promise<void>((r) => server!.close(() => { r(); }));
+    if (server) await new Promise<void>((r) => must(server).close(() => { r(); }));
     server = undefined;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;
@@ -49,7 +50,7 @@ describe("stub-runner mid_turn_death (real-spawn death)", () => {
         res.writeHead(200); res.end("{}");
       });
     });
-    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    await new Promise<void>((r) => must(server).listen(0, "127.0.0.1", r));
     const port = (server.address() as { port: number }).port;
 
     const exitCode = await new Promise<number | null>((resolvePromise) => {

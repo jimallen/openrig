@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { listNativeProcesses } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { must } from "./helpers/must.js";
 
 const ENGLISH_START = "Wed Sep 30 21:44:48 2026";
 const MARKER = "synthetic-unrelated-marker";
@@ -68,7 +69,7 @@ describe.each(LISTERS)("%s under an inherited non-English locale", (_name, list)
 
       expect(rows.map((row) => row.pid)).toEqual([101, 102]);
       expect(rows.every((row) => row.startedAt === ENGLISH_START)).toBe(true);
-      expect(rows[0]!.command).toBe(`codex resume tok-1 ${MARKER}`);
+      expect(must(rows[0]).command).toBe(`codex resume tok-1 ${MARKER}`);
 
       const childEnv = fs.readFileSync(envLog, "utf8").split("\n");
       expect(childEnv).toContain("LC_ALL=C");

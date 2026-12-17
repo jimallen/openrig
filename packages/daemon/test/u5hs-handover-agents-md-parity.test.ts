@@ -43,6 +43,7 @@ import { FIXTURE_SPEC_SOURCE_TRUST, PERMISSIVE_JUDGE_IO } from "./helpers/spec-s
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 
@@ -345,7 +346,7 @@ async function upThenMoveToV2(f: Fixture, culture: string) {
   // CULTURE.md sync + rig.yaml agent_ref + node.agentRef (what rig seat apply-spec does).
   fs.writeFileSync(f.culturePath, culture);
   fs.writeFileSync(f.specPath, RIG_YAML("local:agents/cos-v2", "", RUNTIME_OF.get(f) ?? "codex"));
-  const node = f.rigRepo.getRig(up.result.rigId)!.nodes.find((n) => n.logicalId === logicalId("exec.cos"))!;
+  const node = must(must(f.rigRepo.getRig(up.result.rigId)).nodes.find((n) => n.logicalId === logicalId("exec.cos")));
   f.db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:agents/cos-v2", node.id);
   return { agentsMd, initial };
 }

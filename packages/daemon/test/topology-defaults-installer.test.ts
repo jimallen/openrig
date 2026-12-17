@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { installTopologyDefaults, type TopologyDefaultsFsOps } from "../src/domain/topology/topology-defaults-installer.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = "/specs/product-team";
 const ROOT = "/inst/topology";
@@ -25,7 +26,7 @@ function memFs(initial: Record<string, string>): { ops: TopologyDefaultsFsOps; f
         .map((f) => f.slice(d.length + 1)),
       listDirs: (d) => [...new Set(Object.keys(files)
         .filter((f) => f.startsWith(d + "/") && f.slice(d.length + 1).includes("/"))
-        .map((f) => f.slice(d.length + 1).split("/")[0]!))],
+        .map((f) => must(f.slice(d.length + 1).split("/")[0])))],
       read: (p) => {
         const v = files[p];
         if (v === undefined) throw new Error(`ENOENT: ${p}`);

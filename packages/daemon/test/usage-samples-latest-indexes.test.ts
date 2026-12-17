@@ -7,6 +7,7 @@ import { usageSamplesLatestIndexesSchema } from "../src/db/migrations/094_usage_
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const BEFORE = ALL_MIGRATIONS.filter(m => m.name < usageSamplesLatestIndexesSchema.name);
 const THROUGH = ALL_MIGRATIONS.filter(m => m.name <= usageSamplesLatestIndexesSchema.name);
@@ -118,8 +119,8 @@ describe("usage-sample latest-row indexes", () => {
           store.appendContextSample({ ...context(value), seatSession: "other@test" }, at(59));
           store.appendProviderWindowSample({ ...windowSample(value), window: "five_hour" }, at(59));
           return lane === "context"
-            ? store.appendContextSample(context(value), at(captures[i]!))
-            : store.appendProviderWindowSample(windowSample(value), at(captures[i]!));
+            ? store.appendContextSample(context(value), at(must(captures[i])))
+            : store.appendProviderWindowSample(windowSample(value), at(must(captures[i])));
         });
         expect(decisions).toEqual(expected);
         return { decisions, rows: rows(db) };

@@ -11,6 +11,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const seat = nodeId("seat");
 const capture = () => new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter);
 
@@ -24,7 +25,7 @@ it.each(["modern", "legacy"])("reads the unique %s binding and newest tenure bef
     db.prepare("INSERT INTO occupant_tenures VALUES (?, ?, ?)").run(seat, 1, "old");
     db.prepare("INSERT INTO occupant_tenures VALUES (?, ?, ?)").run(seat, 2, "new");
     const records = new SqliteSessionRecords(db);
-    const binding = inventoryCaptureOptions(records, capture()).observationBinding!;
+    const binding = must(inventoryCaptureOptions(records, capture()).observationBinding);
     const entry = { nodeId: seat, canonicalSessionName: sessionName("seat@rig") } as NodeInventoryEntry;
     expect(binding(entry)).toEqual({ nodeId: seat, pane: schema === "modern" ? "t7" : "%1", occupant: "new" });
     expect(binding({ ...entry, canonicalSessionName: sessionName("other@rig") })).toEqual({ nodeId: seat, pane: null, occupant: null });

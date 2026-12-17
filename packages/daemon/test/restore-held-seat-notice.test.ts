@@ -16,6 +16,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function node(logicalId: string, status: RestoreNodeResult["status"], extra: Partial<RestoreNodeResult> = {}): RestoreNodeResult {
   return { nodeId: mintNodeId(`n-${logicalId}`), logicalId: mintLogicalId(logicalId), status, ...extra };
@@ -136,7 +137,7 @@ describe("RestoreOrchestrator hands a finished restore to notifyHeldSeats", () =
       const out = await setup.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
       expect(out.ok).toBe(true);
       expect(seen).toHaveLength(1);
-      expect(seen[0]!.nodes.map((x) => x.status)).toContain("awaiting-decision");
+      expect(must(seen[0]).nodes.map((x) => x.status)).toContain("awaiting-decision");
       // the attempt id the notifier is given is the persisted restore.started event seq, and a second restore of the same snapshot is a new attempt
       const started = () => (db.prepare("SELECT seq FROM events WHERE type = 'restore.started' ORDER BY seq").all() as { seq: number }[]).map((e) => e.seq);
       expect(attempts).toEqual(started());

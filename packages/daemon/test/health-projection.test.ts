@@ -21,6 +21,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const QUERY = {
   source: "queue-transition" as const,
@@ -384,7 +385,7 @@ describe("release 0.5.9 replay corpus", () => {
     const subject = corpus.cases.staleConductor;
     expect(subject.transitionIds).toHaveLength(257);
     expect(subject.transitionIds.slice(0, -1)).toHaveLength(256);
-    expect(subject.transitionIds.every((id, index, ids) => index === 0 || id > ids[index - 1]!)).toBe(true);
+    expect(subject.transitionIds.every((id, index, ids) => index === 0 || id > must(ids[index - 1]))).toBe(true);
     expect(subject.clearingTransition).toMatchObject({
       transitionId: subject.transitionIds.at(-1),
       state: "done",

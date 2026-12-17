@@ -14,8 +14,9 @@ import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { must } from "./helpers/must.js";
 
-function writePack(root: string, ref: string, name = ref.split("/").at(-1)!): void {
+function writePack(root: string, ref: string, name = must(ref.split("/").at(-1))): void {
   const dir = join(root, ref);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "manifest.yaml"), `name: ${name}\nversion: 1\ntaxonomy: mission\nfiles:\n  - path: notes.md\n    role: source\n`);

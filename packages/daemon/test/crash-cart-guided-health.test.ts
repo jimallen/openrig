@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as probes from "../src/domain/crash/crash-cart-probes.js";
 import { healthzFetchFailureOf, healthzRequestFromFetch } from "../src/adapters/node-crash-cart-probes.js";
 import { resolveDaemonState } from "../src/domain/crash/crash-cart-detect.js";
+import { must } from "./helpers/must.js";
 
 const guide = { error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." };
 
@@ -81,7 +82,7 @@ describe("guided crash-cart health evidence", () => {
 
   it("retains the last probe after unguided retries", async () => {
     const responses = [{ result: "timeout" as const }, { result: "not-openrig" as const, status: 500 }]; let index = 0;
-    const probeHealthz = vi.fn(() => Promise.resolve(responses[Math.min(index++, responses.length - 1)]!)); const sleep = vi.fn(() => Promise.resolve());
+    const probeHealthz = vi.fn(() => Promise.resolve(must(responses[Math.min(index++, responses.length - 1)]))); const sleep = vi.fn(() => Promise.resolve());
     const verdict = await resolveDaemonState({ openrigHome: "/private", readDaemonJson: () => undefined, isProcessAlive: () => false, probeHealthz, sleep, maxProbes: 2 });
     expect(verdict).toEqual({ state: "unverified", lastProbe: { result: "not-openrig", status: 500 } });
     expect(probeHealthz).toHaveBeenCalledTimes(2); expect(sleep).toHaveBeenCalledOnce();

@@ -7,6 +7,7 @@ import type { LastHop } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName, type SessionName } from "../../src/domain/session-name.js";
+import { must } from "./must.js";
 
 const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
@@ -48,7 +49,7 @@ const daemon = await createDaemon({
 note("booted");
 if (process.env["MPD_SEND"]) {
   const { seat, id, body } = JSON.parse(process.env["MPD_SEND"]) as { seat: string; id: string; body: string };
-  const result = await daemon.deps.sessionTransport!.send(seat, body, { deliveryId: id, actorSession: "lead@cr" });
+  const result = await must(daemon.deps.sessionTransport).send(seat, body, { deliveryId: id, actorSession: "lead@cr" });
   note(`transport ${id} ${result.reason ?? ""} sent=${String(result.sent)}`);
 }
 // A seat restart's reconcile: startup's own closure. The parent asks by making this file.

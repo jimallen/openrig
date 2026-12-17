@@ -5,6 +5,7 @@ import {
   HcPlacement, pickLead, placementLabels, planKernelTabs, planLabels, planRigTabs, rigOfSeat, rigSpaceId, rigTabId, seatPod,
   type AppLayout, type AppPort,
 } from "../src/adapters/hc-placement.js";
+import { must } from "./helpers/must.js";
 
 type Seat = HcTerminal & { keep?: boolean };
 
@@ -372,7 +373,7 @@ describe("showing a plan again (the premise of a repeat `rig terminal open`: reo
     const plan = planRigTabs("r", seats);
     await placement.showTabs(plan);
     const before = snapshot(core);
-    const parked = core.terminals.get(hcTerminalName("dev-a@r"))!;
+    const parked = must(core.terminals.get(hcTerminalName("dev-a@r")));
     delete parked.labels["herdr.space"];
     delete parked.labels["herdr.tab"];
 

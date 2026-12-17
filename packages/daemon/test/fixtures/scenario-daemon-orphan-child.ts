@@ -2,8 +2,9 @@
 // daemon's scaffold, its hc core's root and pid, and then waits to be killed WITHOUT running any teardown, as a timed-out or killed test worker would.
 import { prepareHermeticEnv } from "../helpers/hermetic-env.js";
 import { spawnScenarioDaemon } from "../helpers/scenario-daemon.js";
+import { must } from "../helpers/must.js";
 
-const rigBin = process.argv[2]!;
+const rigBin = must(process.argv[2]);
 const scaffold = prepareHermeticEnv();
 await spawnScenarioDaemon(scaffold, { rigBin, timeoutMs: 30_000 });
 // The helper starts the scaffold's private hc core. A killed worker's guard stops it but keeps its root as evidence (hc-scratch.ts),

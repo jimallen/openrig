@@ -17,6 +17,7 @@ import { viewsRoutes } from "../src/routes/views.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -263,7 +264,7 @@ describe("views routes (PL-004 Phase B)", () => {
     expect(res.headers.get("content-type") ?? "").toContain("text/event-stream");
 
     // Read SSE body for up to ~1.5s and look for a view.changed event.
-    const reader = res.body!.getReader();
+    const reader = must(res.body).getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     const bound = waitBound(1_500);
@@ -332,7 +333,7 @@ describe("views routes (PL-004 Phase B)", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type") ?? "").toContain("text/event-stream");
 
-    const reader = res.body!.getReader();
+    const reader = must(res.body).getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     const bound = waitBound(1_500);

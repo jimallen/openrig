@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { codexNetworkDefaultReader } from "../src/domain/provider/codex/codex-network-default.js";
 import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
 import type { AppServerRequest, CodexAppServerConversation } from "../src/domain/provider/codex/codex-app-server-conversation.js";
+import { must } from "./helpers/must.js";
 
 describe("Codex readers' environment port", () => {
   it.each(["network", "usage"] as const)("%s requests host inheritance and the launch-specific overrides", async (kind) => {
@@ -14,6 +15,6 @@ describe("Codex readers' environment port", () => {
     else await codexUsageReader(conversation, options)();
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ inheritEnvironment: true, env: { PATH: "/launch/bin", HOME: "/seat/home", CODEX_HOME: "/seat/codex" } });
-    expect(Object.keys(requests[0]!.env).sort()).toEqual(["CODEX_HOME", "HOME", "PATH"]);
+    expect(Object.keys(must(requests[0]).env).sort()).toEqual(["CODEX_HOME", "HOME", "PATH"]);
   });
 });

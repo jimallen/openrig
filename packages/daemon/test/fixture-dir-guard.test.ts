@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-guard.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WORKER = path.join(here, "fixtures", "fixture-dir-guard-kill-worker.mts");
@@ -28,7 +29,7 @@ const argsOf = (pid: number): string => spawnSync("ps", ["-o", "args=", "-p", St
 const namesDir = (args: string, dir: string): boolean => ` ${args} `.includes(` ${dir} `) || ` ${args}`.includes(` ${dir}/`);
 const namingDir = (dir: string): number[] => spawnSync("ps", ["-A", "-o", "pid=,args="], { encoding: "utf8", maxBuffer: 256 << 20 }).stdout
   .split("\n").map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
-  .filter((m) => namesDir(m[2]!, dir)).map((m) => Number(m[1]));
+  .filter((m) => namesDir(must(m[2]), dir)).map((m) => Number(m[1]));
 type TokenReader = (pid: number) => string;
 const realToken: TokenReader = (pid) => startToken(pid, source);
 

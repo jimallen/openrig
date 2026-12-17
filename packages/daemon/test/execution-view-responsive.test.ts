@@ -17,6 +17,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(value: string | undefined): string {
   if (value === undefined) throw new Error("test requires PATH to locate Git");
@@ -99,7 +100,7 @@ process.exit(result.status ?? 2);
     const response = await pending;
     expect(response.status).toBe(200);
     const body = (await response.json()) as { rows: { q4_ladder: unknown[] }[] };
-    expect(body.rows[0]!.q4_ladder[0]).toMatchObject({ folded: { value: true }, adopted: { value: true } });
+    expect(must(body.rows[0]).q4_ladder[0]).toMatchObject({ folded: { value: true }, adopted: { value: true } });
   } finally {
     fs.writeFileSync(release, "release");
     await pending;

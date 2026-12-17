@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HC_GENERATION, HcClient, HcError, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { connectHcCore, type HcCoreWatch } from "../src/adapters/hc-core-watch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const hello = (over: Record<string, unknown> = {}) => ({
   generation: HC_GENERATION, version: "0.1.16", core: { id: "core-a", name: "n" }, ...over,
@@ -38,7 +39,7 @@ class ScriptedCore {
         }
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(this.socketPath, resolve));
+    await new Promise<void>((resolve) => must(this.server).listen(this.socketPath, resolve));
   }
   dropConnections(): void { for (const s of this.sockets.splice(0)) s.destroy(); }
   async close(): Promise<void> {

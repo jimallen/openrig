@@ -43,6 +43,7 @@ import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
+import { must } from "./helpers/must.js";
 
 const openDbs: Database.Database[] = [];
 const tempDirs: string[] = [];
@@ -752,7 +753,7 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     await service.evaluate("exec-cos@openrig", true);
     const diagRows = queue.list({ destinationSession: "build-impl@openrig", tag: "health-diagnosis", limit: 10 });
     expect(diagRows).toHaveLength(1);
-    const diagId = diagRows[0]!.qitemId;
+    const diagId = must(diagRows[0]).qitemId;
     const transitionsBefore = queue.listTransitions(diagId).length;
 
     // Replace build.impl@openrig so diagId now belongs to replaced oldNode.

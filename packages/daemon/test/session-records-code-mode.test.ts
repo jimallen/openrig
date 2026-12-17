@@ -12,9 +12,10 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 interface World { db: Database.Database; records: SqliteSessionRecords; seat: NodeId }
 

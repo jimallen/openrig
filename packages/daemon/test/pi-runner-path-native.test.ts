@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { piSeatPaths, PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
+import { must } from "./helpers/must.js";
 
 // Real runner and offline children: no installed provider, account or model call.
 describe.skipIf(process.platform === "win32")("Pi native PATH semantics", () => {
@@ -87,7 +88,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
           expect(elapsedMs).toBeGreaterThanOrEqual(2900);
           expect(probeMs).toBeLessThan(6500);
           expect(child.exitCode, output).toBe(1);
-          expect(state.exited!.code).toBe(1);
+          expect(must(state.exited).code).toBe(1);
           expect(output).toContain("unknown version");
         } else expect(ready, output).toBe(true);
       } finally {

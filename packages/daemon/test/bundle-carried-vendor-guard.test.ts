@@ -26,6 +26,7 @@ import { bundleIo } from "./helpers/bundle-io.js";
 import {
   VENDORED_CONTEXT_PACK_MAX_BYTES, VENDORED_FILE_MAX_BYTES, VENDORED_PROJECT_TREE_MAX_BYTES, VENDORED_TREE_MAX_ENTRIES, VendoredFileRefused,
 } from "../src/domain/vendored-file-guard.js";
+import { must } from "./helpers/must.js";
 
 const MARKER = "CARRIED-OUTSIDE-MARKER";
 const MIB = 1024 * 1024;
@@ -79,7 +80,7 @@ describe("bundle create: carried project and context pack use the guarded reader
     // ETIMEDOUT is the regression: the read blocked.
     expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${r.stderr}`).toBeUndefined();
     expect(r.status, String(r.stderr)).toBe(0);
-    return JSON.parse(String(r.stdout).trim().split("\n").pop()!) as { ok: boolean; refused?: boolean; message?: string; fired: boolean };
+    return JSON.parse(must(String(r.stdout).trim().split("\n").pop())) as { ok: boolean; refused?: boolean; message?: string; fired: boolean };
   };
   const bigFile = (p: string, bytes: number) => { fs.writeFileSync(p, ""); fs.truncateSync(p, bytes); };
   const stagedHas = (needle: string) => fs.existsSync(staging) && walk(staging).some((f) => fs.readFileSync(path.join(staging, f)).includes(needle));

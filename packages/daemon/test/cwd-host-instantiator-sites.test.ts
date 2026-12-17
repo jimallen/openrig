@@ -41,6 +41,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-ilu0 N1 (review of slice 1): every site in the instantiator that expands an authored cwd hands the host the instantiator
@@ -116,7 +117,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
       const result = await inst.materializeValidatedSpec(spec, root, []);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(JSON.stringify(result));
-      expect(rigRepo.getRig(result.result.rigId)!.nodes.find((n) => n.logicalId === "dev.sh")?.cwd).toBe(nodePath.join(hostTarget, "app"));
+      expect(must(rigRepo.getRig(result.result.rigId)).nodes.find((n) => n.logicalId === "dev.sh")?.cwd).toBe(nodePath.join(hostTarget, "app"));
     } finally { db.close(); }
   });
 

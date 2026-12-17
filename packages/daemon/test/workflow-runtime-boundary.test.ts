@@ -33,6 +33,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const LINEAR_SPEC = `workflow:
   id: s20-linear
@@ -369,7 +370,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
     });
     await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: handedOff.nextQitemId!,
+      currentPacketId: must(handedOff.nextQitemId),
       exit: "failed",
       resultNote: "reviewer boom",
       actorSession: "qa-rev@rig",

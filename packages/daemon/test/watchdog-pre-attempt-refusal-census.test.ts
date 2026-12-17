@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { DEFINITELY_UNSENT_REASONS } from "../src/domain/watchdog-delivery-status.js";
+import { must } from "./helpers/must.js";
 
 const SESSION_TRANSPORT_URL = new URL("../src/domain/session-transport.ts", import.meta.url);
 const TARGET_NODE_URL = new URL("../src/domain/seat-messaging/target-node.ts", import.meta.url);
@@ -164,7 +165,7 @@ function extractForwardedErrorCodes(): Set<string> {
   const guardSf = ts.createSourceFile("seat-delivery-guard.ts", readFileSync(DELIVERY_GUARD_URL, "utf8"), ts.ScriptTarget.Latest, true);
   const walkGuard = (n: ts.Node) => {
     if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "DeliveryGuardError" && n.arguments && n.arguments.length >= 1) {
-      const first = n.arguments[0]!;
+      const first = must(n.arguments[0]);
       if (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) {
         codes.add(first.text);
       }

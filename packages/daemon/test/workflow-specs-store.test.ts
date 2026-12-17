@@ -22,6 +22,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import { pinOfSpecVersion, type WorkflowSpecWrite } from "../src/domain/workflow/workflow-specs.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const T1 = instantOf(new Date("2026-11-23T10:00:00.000Z"));
 const T2 = instantOf(new Date("2026-11-23T11:00:00.000Z"));
@@ -44,7 +45,7 @@ describe("SqliteWorkflowSpecs, full schema (workspaces-pocg.9 U9b)", () => {
 
   it("replace rewrites the row in place and makes an error row valid again", () => {
     store.recordDiagnostic({ sourcePath: "/w/a/s.yaml", sourceHash: "bad", errorMessage: "boom", cachedAt: T1 });
-    const diag = store.findDiagnosticOnlyBySourcePath("/w/a/s.yaml")!;
+    const diag = must(store.findDiagnosticOnlyBySourcePath("/w/a/s.yaml"));
     expect(diag).toMatchObject({ status: "error", errorMessage: "boom", version: "", name: "s.yaml" });
     store.replace(diag.specId, write({ cachedAt: T2 }));
     expect(store.findById(diag.specId)).toMatchObject({ status: "valid", errorMessage: null, name: "s", cachedAt: T2 });
@@ -168,7 +169,7 @@ describe("SqliteWorkflowSpecs, legacy schema with no diagnostic or spec_json col
 
   it("stores and finds without the later columns; the optional fields are absent, not null", () => {
     store.add("l1", write());
-    const row = store.findById("l1")!;
+    const row = must(store.findById("l1"));
     expect(row).toMatchObject({ specId: "l1", name: "s" });
     expect("status" in row).toBe(false); expect("specJson" in row).toBe(false); expect("errorMessage" in row).toBe(false);
   });

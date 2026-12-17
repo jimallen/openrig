@@ -6,6 +6,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { consentRevision, type ConsentState } from "../src/domain/seat/seat-start-consent.js";
 import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
@@ -29,7 +30,7 @@ describe("startup route reads consent, revision and exclusion from the instance'
   function injectConsent() {
     const reader = bundle()["consentState"] as { read: (nodeId: string) => ConsentState } | undefined;
     expect(reader, "the startup bundle carries the consent reader").toBeDefined();
-    return vi.spyOn(reader!, "read").mockReturnValue(INJECTED);
+    return vi.spyOn(must(reader), "read").mockReturnValue(INJECTED);
   }
   function post(rigId: string, body: Record<string, unknown>) {
     return setup.app.request(`/api/startup/${rigId}/operator.agent`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -60,7 +61,7 @@ describe("startup route reads consent, revision and exclusion from the instance'
     const operations = bundle()["operations"] as { exclusive: <T>(key: string, action: () => Promise<T>) => Promise<unknown> } | undefined;
     expect(operations, "the startup bundle carries the startup operations").toBeDefined();
     let release!: () => void;
-    const held = operations!.exclusive(node.id, () => new Promise<void>((resolve) => { release = resolve; }));
+    const held = must(operations).exclusive(node.id, () => new Promise<void>((resolve) => { release = resolve; }));
     const busy = await post(rig.id, { action: "fresh", revision: "any" });
     expect(busy.status).toBe(409);
     expect(await busy.json()).toEqual({ ok: false, code: "operation_in_progress", message: "This operation is already running. Refresh to reconcile its result." });

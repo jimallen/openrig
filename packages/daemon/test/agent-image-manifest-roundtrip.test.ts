@@ -6,6 +6,7 @@ import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image
 import { parseAgentImageManifest } from "../src/domain/agent-images/manifest-parser.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
+import { must } from "./helpers/must.js";
 let root: string | undefined;
 afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); root = undefined; });
 it.each(["true", "123", "null", "model: fast", "#notes", "normal-name"])("round-trips the operator's image name %s and string metadata", (name) => {
@@ -20,7 +21,7 @@ it.each(["true", "123", "null", "model: fast", "#notes", "normal-name"])("round-
   const restored = parseAgentImageManifest(readFileSync(join(dir, "manifest.yaml"), "utf-8"), dir);
   expect(restored).toEqual(manifest);
   library.scan(); expect(library.list()).toHaveLength(1);
-  expect(library.list()[0]!.id).toBe(`agent-image:${name}:01`);
+  expect(must(library.list()[0]).id).toBe(`agent-image:${name}:01`);
 });
 it("preserves YAML-like strings in captured metadata and supplementary descriptors", () => {
   root = mkdtempSync(join(tmpdir(), "openrig-image-roundtrip-"));

@@ -27,6 +27,7 @@ import {
   type SkillDiscoveryPaths,
 } from "../src/domain/skill/skill-discovery.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { must } from "./helpers/must.js";
 
 let tmpRoot: string;
 let homedir: string;
@@ -218,7 +219,7 @@ describe("discoverSkillsForRuntime — SkillResource shape", () => {
     const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const found = result.skills.find((s) => s.id === "openrig-architect");
     expect(found).toBeDefined();
-    expect(found!.path).toBe(join(homedir, ".claude/skills/openrig-architect"));
+    expect(must(found).path).toBe(join(homedir, ".claude/skills/openrig-architect"));
   });
 
   it("is robust to missing top-level scan directories (returns an empty list, not a throw)", () => {

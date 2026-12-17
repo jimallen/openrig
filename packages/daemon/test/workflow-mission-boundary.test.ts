@@ -25,6 +25,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const boundary = `
 lifecycle:
@@ -96,7 +97,7 @@ describe("authored mission boundary with event-first wait", () => {
 
   const stepTime = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
   const instantiateInput = () => ({ missionPath: mission, operationKey: "opaque-boundary-operation", rootObjective: "Recover project context", createdBySession: "orch@rig" });
-  const timer = (packet: string) => jobs.getByIdOrThrow(queue.getParkWakeStatus(mintQitemId(packet))!.ref);
+  const timer = (packet: string) => jobs.getByIdOrThrow(must(queue.getParkWakeStatus(mintQitemId(packet))).ref);
 
   it("compiles only the authored boundary, binds its sources, and replays one instance without interpreting receipts", async () => {
     const before = readFileSync(join(mission, "mission.yaml"), "utf8");

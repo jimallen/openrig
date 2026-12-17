@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const source = readFileSync(fileURLToPath(new URL("../src/domain/queue-repository.ts", import.meta.url)), "utf8");
 const adapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-queue-items.ts", import.meta.url)), "utf8");
@@ -61,7 +62,7 @@ function census(text: string): Record<string, number> {
       const sql = foldString(node);
       if (sql !== null) {
         const update = /\bUPDATE\s+queue_items\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
-        if (update && /\bstate\s*=/.test(update[1]!)) {
+        if (update && /\bstate\s*=/.test(must(update[1]))) {
           found[method] = (found[method] ?? 0) + 1;
           return;
         }

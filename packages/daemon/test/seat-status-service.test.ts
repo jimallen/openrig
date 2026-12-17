@@ -22,6 +22,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { instantOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("SeatStatusService", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -39,7 +40,7 @@ describe("SeatStatusService", () => {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
-    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     const observations = new SqliteAppliedLaunchObservations(db);
     expect(observations.recordGeneration(generation, { runtime: "claude-code", axis: "permission", state: "observed", value: "default" })).toBe(true);
     db.prepare("UPDATE applied_launch_observations SET observed_at = ? WHERE generation_uuid = ?").run("bad time", generation);

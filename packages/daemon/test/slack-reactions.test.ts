@@ -7,6 +7,7 @@ import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-st
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function memFs() {
   const files: Map<string, string> = new Map();
@@ -83,7 +84,7 @@ describe("#899 reactions on an ask", () => {
     const h = harness();
     expect(await deliver(h, reaction())).toEqual({ status: "accepted", reason: "reaction" });
     expect(h.rows).toHaveLength(1);
-    const row = h.rows[0]!;
+    const row = must(h.rows[0]);
     expect(row).toMatchObject({ source: "founder@humans", destination: "asker@rig" });
     expect(row.tags).toContain("human-reaction");
     expect(row.summary).toBe("Founder via Slack: reacted :white_check_mark: to qitem-ask-1");

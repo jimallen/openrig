@@ -7,11 +7,12 @@
 import { describe, it, expect, vi } from "vitest";
 import { postChatMessage, type SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
+import { must } from "./helpers/must.js";
 
 function scriptedSlack(responses: Response[]): { transport: SlackTransport; calls: () => number } {
   let i = 0;
   const transport = slackTransportFromFetch(() => {
-    const res = responses[Math.min(i, responses.length - 1)]!;
+    const res = must(responses[Math.min(i, responses.length - 1)]);
     i += 1;
     return Promise.resolve(res);
   });

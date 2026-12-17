@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { pluginsRoutes } from "../src/routes/plugins.js";
+import { must } from "./helpers/must.js";
 
 interface TestEnv {
   root: string;
@@ -187,7 +188,7 @@ describe("plugins HTTP routes", () => {
       const list = await listRes.json() as { id: string; source: string }[];
       const rigCwdEntry = list.find((p) => p.source === "rig-cwd");
       expect(rigCwdEntry).toBeDefined();
-      const rigCwdId = rigCwdEntry!.id;
+      const rigCwdId = must(rigCwdEntry).id;
 
       // Step 2: detail call with that id — must 200 (was 404 pre-fix).
       const detailRes = await createApp(env.service).request(

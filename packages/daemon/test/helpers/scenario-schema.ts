@@ -1,3 +1,4 @@
+import { must } from "./must.js";
 /**
  * Slice 51-02 (L2 test-system) — the scenario FORMAT + VALIDATOR.
  *
@@ -376,7 +377,7 @@ function validateStep(
     );
     return;
   }
-  const verb = keys[0]!;
+  const verb = must(keys[0]);
   const value = step[verb];
   const isAction = (ACTION_VERBS as readonly string[]).includes(verb);
   if (verb !== "expect" && !isAction) {

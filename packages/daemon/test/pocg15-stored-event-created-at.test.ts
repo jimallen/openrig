@@ -38,6 +38,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { seatPersistence, testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Compile-time type pins: bare `string` must NOT be assignable to StoredEvent["createdAt"],
 // and StoredEvent["createdAt"] must be exactly StoredTime.
@@ -191,7 +192,7 @@ describe("workspaces-pocg.15: StoredEvent.createdAt as StoredTime", () => {
 
     await wiring.rederiveFromLog();
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.deliveryId).toMatch(/^post-restart-1-/);
+    expect(must(sent[0]).deliveryId).toMatch(/^post-restart-1-/);
   });
 
   it("CodexInPlaceRestart restartHistory decides from StoredTime.at (SQLite UTC, canonical ISO, and fail-safe on damaged created_at)", async () => {

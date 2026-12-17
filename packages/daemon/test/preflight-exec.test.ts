@@ -8,6 +8,7 @@ import { runtimeProbeFailure, runtimeVersionProbeCwd } from "../src/adapters/pre
 import { verifyPiRuntimeAvailable } from "../src/domain/rigspec-preflight.js";
 import type { RigSpec } from "../src/domain/rigspec-types.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
+import { must } from "./helpers/must.js";
 
 interface PreflightCheckResult {
   ready: boolean;
@@ -88,7 +89,7 @@ describe("runtime version preflight cwd", () => {
   it.each(["pi", "codex", "claude"])("preserves a healthy cwd for %s --version", (runtime) => {
     const cwd = runtimeVersionProbeCwd(`${runtime} --version`);
     expect(cwd).toBe(process.cwd());
-    expect(fs.statSync(cwd!).isDirectory()).toBe(true);
+    expect(fs.statSync(must(cwd)).isDirectory()).toBe(true);
     expect(runtimeVersionProbeCwd(`${runtime} --help`)).toBeUndefined();
   });
 

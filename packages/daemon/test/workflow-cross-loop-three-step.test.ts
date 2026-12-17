@@ -26,6 +26,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 /**
  * PRD § Acceptance Criteria load-bearing case (Phase D):
@@ -128,7 +129,7 @@ describe("workflow cross-loop three-step (PL-004 Phase D PRD acceptance)", () =>
     });
     expect(projected.nextStepId).toBe("shape");
     expect(projected.nextOwnerSession).toBe("productlab@rig-productlab");
-    const step2QitemId = projected.nextQitemId!;
+    const step2QitemId = must(projected.nextQitemId);
 
     // Step 2 (productlab)
     projected = await runtime.project({
@@ -140,7 +141,7 @@ describe("workflow cross-loop three-step (PL-004 Phase D PRD acceptance)", () =>
     });
     expect(projected.nextStepId).toBe("deliver");
     expect(projected.nextOwnerSession).toBe("delivery@rig-delivery");
-    const step3QitemId = projected.nextQitemId!;
+    const step3QitemId = must(projected.nextQitemId);
 
     // Step 3 (delivery; terminal)
     projected = await runtime.project({

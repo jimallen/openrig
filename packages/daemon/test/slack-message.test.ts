@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildOutboundMessage, buildImageBlocks, containsSecret, redactSecrets, SLACK_SECTION_CAP, SLACK_TEXT_CAP } from "../src/domain/gateway/slack/message.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 describe("Slice-11 outbound message — content hygiene (item 7)", () => {
   const opts = { sourceLabel: "vm-openrig-build" };
@@ -259,7 +260,7 @@ describe("#1013 — a workflow gate parked on a human seat renders the question,
     expect(m.text).not.toContain("w".repeat(34));
     const context = m.blocks[1] as { type: string; elements: { text: string }[] };
     expect(context.type).toBe("context");
-    expect(m.text).toContain(context.elements[0]!.text);
+    expect(m.text).toContain(must(context.elements[0]).text);
     expect(m.text.length).toBeLessThanOrEqual(SLACK_TEXT_CAP);
   });
 

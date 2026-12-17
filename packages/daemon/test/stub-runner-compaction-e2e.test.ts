@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { buildStubTranscript } from "../src/adapters/stub-runner.js";
 import type { StubScript } from "../src/adapters/stub-script.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-01 items 6-8 — R1 real-spawn proof: the WIRED runner executes a scenario
 // script and its `emit compaction` step FIRES the exact shipped precompact seam,
@@ -54,7 +55,7 @@ describe("buildStubTranscript (the stub authors its OWN session transcript)", ()
       { sessionName: SEAT, cwd: "/c", sessionId: "s" });
     const lines = jsonl.trim().split("\n").filter(Boolean);
     expect(lines.length).toBeGreaterThanOrEqual(1);
-    expect(() => { JSON.parse(lines[0]!); }).not.toThrow();
+    expect(() => { JSON.parse(must(lines[0])); }).not.toThrow();
   });
 });
 

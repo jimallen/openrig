@@ -19,6 +19,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 /**
  * OPR.0.4.3.26 — VIEW-ONLY switch-client retarget. The service holds only
@@ -205,7 +206,7 @@ describe("SeatSwitchClientService", () => {
     // the one registered, running, and no successor/handover rows appeared.
     const rows = db.prepare("SELECT status FROM sessions WHERE session_name = ?").all("dev-impl@seat-rig") as { status: string }[];
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.status).toBe("running");
+    expect(must(rows[0]).status).toBe("running");
   });
 
   it("targets an explicit --to-window after verifying it exists", async () => {

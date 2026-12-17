@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_SYSTEM_WORLD_MANIFEST } from "../src/domain/system-world.js";
+import { must } from "./helpers/must.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..");
@@ -1686,7 +1687,7 @@ ${seam}`));
     const preimage = path.join(fixture.home, "backups", "before");
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
     const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
-    fs.writeFileSync(path.join(preimage, manifest.files[0]!.storedAs), "tampered");
+    fs.writeFileSync(path.join(preimage, must(manifest.files[0]).storedAs), "tampered");
     const appliedSettings = fs.readFileSync(fixture.settingsPath, "utf8");
 
     const result = runJsonResult(helper, ["--home", fixture.home, "--rollback", preimage], env);

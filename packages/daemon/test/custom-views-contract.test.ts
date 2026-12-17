@@ -8,6 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { FakeCustomViews } from "./helpers/fake-custom-views.js";
 import { createDb } from "../src/db/connection.js";
 import { CustomViewDefinitionError } from "../src/domain/custom-views.js";
+import { must } from "./helpers/must.js";
 
 function view(id: string, name: string): CustomViewWrite {
   return { viewId: id, viewName: name, definition: "SELECT 42 AS answer", registeredBySession: "first@rig", registeredAt: parseInstant("2001-02-03T04:05:06.000Z") };
@@ -47,7 +48,7 @@ describe.each(cases)("custom views contract: %s", (_name, make) => {
       read.definition = "changed outside the port";
       expect(f.views.getById("a")?.definition).toBe("SELECT 42 AS answer");
       const listed = f.views.list();
-      listed[0]!.registeredBySession = "changed@rig";
+      must(listed[0]).registeredBySession = "changed@rig";
       expect(f.views.getById("a")?.registeredBySession).toBe("first@rig");
     } finally { f.close(); }
   });

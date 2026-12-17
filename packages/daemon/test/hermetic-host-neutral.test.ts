@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
+import { must } from "./helpers/must.js";
 
 // Host-independence pins for the test harness (setup file + scaffold). Each fact below is
 // a host property that made daemon tests fail on a Linux box (Ubuntu, sudo-group user,
@@ -36,7 +37,7 @@ describe("test setup pins process basics", () => {
     expect(realpathSync(tmpdir())).toBe(tmpdir());
   });
   bashOnly("the fixture user HOME is quiet for interactive bash (no sudo hint on stdout)", () => {
-    expect(existsSync(join(process.env["HOME"]!, ".hushlogin"))).toBe(true);
+    expect(existsSync(join(must(process.env["HOME"]), ".hushlogin"))).toBe(true);
     const out = execFileSync("/bin/bash", ["--noprofile", "--rcfile", "/dev/null", "-ic", "echo only-this"], {
       env: { HOME: process.env["HOME"], PATH: "/usr/bin:/bin" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000,
     });

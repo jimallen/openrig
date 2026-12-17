@@ -16,6 +16,7 @@ import { createApp } from "../src/server.js";
 import { QUEUE_STATES } from "../src/domain/queue/queue-states.js";
 import { parseSeatCredentialEnforce } from "../src/domain/seat-identity/seat-acting-routes.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const THIS_HOST = "100.64.0.5";
 interface Peer { remote: string; local: string }
@@ -41,7 +42,7 @@ function world() {
     const created = await send("/api/queue/create", { session: "boss@test" }, { sourceSession: "boss@test", destinationSession: "worker@test", body: "work" });
     expect(created.status, await created.clone().text()).toBeLessThan(300);
     const json = (await created.json()) as { qitemId?: string; created?: { qitemId: string } };
-    const qitemId = json.qitemId ?? json.created!.qitemId;
+    const qitemId = json.qitemId ?? must(json.created).qitemId;
     const claimed = await send(`/api/queue/${qitemId}/claim`, { session: "worker@test" }, { destinationSession: "worker@test" });
     expect(claimed.status, await claimed.clone().text()).toBe(200);
     return qitemId;

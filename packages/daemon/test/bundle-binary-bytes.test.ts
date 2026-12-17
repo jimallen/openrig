@@ -10,6 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { unpack } from "./helpers/bundle-io.js";
 import { materializePodBundle } from "./helpers/bundle-io.js";
+import { must } from "./helpers/must.js";
 
 // A pod bundle copies agent packages and declared rig files verbatim. Every byte must survive
 // create -> archive -> install, whether or not the file is UTF-8 text.
@@ -92,7 +93,7 @@ describe("pod bundle byte preservation (create -> archive -> install)", () => {
     fs.writeFileSync(path.join(src, "agents/impl/agent.yaml"), AGENT_YAML);
     fs.writeFileSync(path.join(src, "rig.yaml"), RIG_YAML);
     fs.mkdirSync(path.join(src, "startup"));
-    fs.writeFileSync(path.join(src, "startup/blob.bin"), PAYLOADS["startup/blob.bin"]!);
+    fs.writeFileSync(path.join(src, "startup/blob.bin"), must(PAYLOADS["startup/blob.bin"]));
     fs.mkdirSync(path.join(src, "agents/impl/skills/greet"), { recursive: true });
     fs.writeFileSync(path.join(src, "agents/impl/skills/greet/SKILL.md"), "# Greet");
     const modes = [0o700, 0o750, 0o755, 0o600];

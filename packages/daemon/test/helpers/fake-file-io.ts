@@ -4,6 +4,7 @@ import type {
   AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../../src/domain/files/files-ports.js";
 import { instantOf, type Instant } from "../../src/domain/time-values.js";
+import { must } from "./must.js";
 
 interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: Instant; mode: number }
 
@@ -54,7 +55,7 @@ export class FakeFileIo implements FileIo {
       }
       for (const dir of this.directories) {
         if (!dir.startsWith(prefix) || dir === p) continue;
-        seen.set(dir.slice(prefix.length).split("/")[0]!, "directory");
+        seen.set(must(dir.slice(prefix.length).split("/")[0]), "directory");
       }
       return { kind: "listed", entries: [...seen].map(([name, kind]) => ({ name, kind })) };
     },

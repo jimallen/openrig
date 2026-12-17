@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
 import type { WorkflowSpec, WorkflowStepSpec } from "../src/domain/workflow/workflow-types.js";
+import { must } from "./helpers/must.js";
 
 function spec(overrides: Partial<WorkflowSpec> = {}): WorkflowSpec {
   return {
@@ -139,7 +140,7 @@ describe("WorkflowValidator (PL-004 Phase D)", () => {
     const finishIssues = result.issues.filter((i) => i.code === "step_cannot_finish");
     expect(finishIssues).toHaveLength(1);
     expect(finishIssues[0]).toMatchObject({ severity: "error", field: "workflow.steps[1].allowed_exits" });
-    expect(finishIssues[0]!.message).toContain('step "review"');
+    expect(must(finishIssues[0]).message).toContain('step "review"');
   });
 
   it.each<readonly [string, Partial<WorkflowStepSpec>]>([

@@ -43,6 +43,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: fr4-sweep
@@ -153,7 +154,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
       createdBySession: "ops@rig",
     });
     // Simulate pre-WF-1: no active job for the instance.
-    const armed = findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId)!;
+    const armed = must(findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId));
     watchdogRepo.markTerminal(armed.jobId, "simulated_pre_wf1_state");
 
     const result = await sweep();

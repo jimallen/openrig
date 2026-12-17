@@ -11,6 +11,7 @@ import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { deployedAgentsReleaseRoot } from "../src/adapters/agents-release-root.js";
 import { createNodeBundleIo } from "../src/adapters/node-bundle-io.js";
+import { must } from "./helpers/must.js";
 
 // The cap is pinned as a LITERAL: a test that reads the constant from the module it tests moves with a mutant.
 const CAP = 65536;
@@ -367,7 +368,7 @@ describe("shipped: refs resolve inside the running install's specs folder", () =
     expect(r.ok, JSON.stringify(r)).toBe(true);
     if (!r.ok) return;
     expect(r.imports.map((i) => i.sourcePath)).toEqual([nodePath.join(REPO_SPECS, "agents", "shared")]);
-    expect(r.imports[0]!.spec.name).toBe("shared");
+    expect(must(r.imports[0]).spec.name).toBe("shared");
   });
 
   it("SYMPTOM (member ref): a rig member's shipped: agent_ref resolves to the running install's persona", () => {

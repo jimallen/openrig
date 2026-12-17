@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const DAEMON_ROOT = resolve(import.meta.dirname, "..");
 const REPO_ROOT = resolve(DAEMON_ROOT, "../..");
@@ -64,7 +65,7 @@ describe("default onboarding pack", () => {
 
   it("discovers an optional world pack without naming a dead default", () => {
     const text = packText();
-    const stepTwo = readFileSync(PACK_PATHS[1]!, "utf8");
+    const stepTwo = readFileSync(must(PACK_PATHS[1]), "utf8");
     expect(text).toContain("rig context list");
     expect(text).toContain("rig context profile <world-pack-ref> --situation fresh");
     expect(text).toContain("complete default mental model");

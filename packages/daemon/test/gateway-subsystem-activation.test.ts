@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 // S10 (OPR.0.5.5.10) proof item 1 — ACTIVATION, RED-FIRST. The M1 gateway components shipped
 // with no boot-time caller (GATEWAY-M1-RECONCILIATION item 3: landed-not-activated). Under the
@@ -29,7 +30,7 @@ describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem c
     try {
       const subsystem = deps.gatewaySubsystem;
       expect(subsystem, "AppDeps.gatewaySubsystem must be constructed by createDaemon (the boot-time caller)").toBeDefined();
-      expect(subsystem!.status().state, "the subsystem must report ACTIVE after boot").toBe("active");
+      expect(must(subsystem).status().state, "the subsystem must report ACTIVE after boot").toBe("active");
     } finally {
       db.close();
     }

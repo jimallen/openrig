@@ -12,6 +12,7 @@ import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { must } from "./helpers/must.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = resolve(HERE, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
@@ -38,7 +39,7 @@ function makeHome(): { home: string; stateDir: string } {
 }
 
 function writeTranscript(bytes: number): string {
-  const t = join(root!, "transcript.jsonl");
+  const t = join(must(root), "transcript.jsonl");
   writeFileSync(t, "x".repeat(bytes), "utf8");
   return t;
 }

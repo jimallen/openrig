@@ -7,6 +7,7 @@ import os from "node:os";
 import { mkdtempSync, rmSync } from "node:fs";
 import nodePath from "node:path";
 import { createDaemon } from "../src/startup.js";
+import { must } from "./helpers/must.js";
 
 const dirs: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -21,7 +22,7 @@ describe("startup gives the stub adapter its own daemonHome", () => {
     try {
       const stub = (deps as { runtimeAdapters: Record<string, object> }).runtimeAdapters["stub"];
       expect(stub).toBeDefined();
-      expect(Reflect.get(stub!, "daemonHome")).toBe(home);
+      expect(Reflect.get(must(stub), "daemonHome")).toBe(home);
     } finally {
       db.close();
     }

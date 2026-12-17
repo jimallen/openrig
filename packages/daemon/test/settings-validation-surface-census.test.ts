@@ -7,6 +7,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import * as surface from "../src/settings-validation-surface.js";
 import { coerceAndValidate, deriveLegacyWorkspaceDefault, getDefaultValue, validateTypedFileValue, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
+import { must } from "./helpers/must.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { exports: Record<string, unknown> };
 
@@ -50,7 +51,7 @@ describe("@openrig/daemon/settings-validation surface", () => {
     const queue: string[] = [entry];
 
     while (queue.length > 0) {
-      const file = queue.pop()!;
+      const file = must(queue.pop());
       if (visited.has(file)) continue;
       visited.add(file);
       const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);

@@ -40,6 +40,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
 describe("hcAttachCommand", () => {
@@ -182,7 +183,7 @@ describe("node inventory for an hc seat", () => {
 
   const bind = (type: string, address: string | null, pane: string | null) =>
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane, terminal_address) VALUES ('b1', 'n1', ?, 'dev-a@r', ?, ?)").run(type, pane, address);
-  const entry = () => inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.a")!;
+  const entry = () => must(inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.a"));
   const missingVerdict = (registeredPane: string | null) =>
     db.prepare(`INSERT INTO seat_identity_verdicts (node_id, verdict, evidence_source, reason, registered_pane, session_name, observed_at)
                 VALUES ('n1', 'pane_missing', 'tmux_session', 'session_missing', ?, 'dev-a@r', '2031-01-01T00:00:00.000Z')`).run(registeredPane);

@@ -12,6 +12,7 @@ import { DEFAULT_STUB_SCRIPT, StubScriptError, type StubScript, type StubBehavio
 import { stubSeatScriptPath } from "../src/adapters/stub-runner-protocol.js";
 import type { CompactionResult } from "../src/adapters/stub-compaction.js";
 import type { RestoreResult } from "../src/adapters/stub-restore.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-01 items 6-8 — R1: the runner's SCRIPT-EXECUTION loop + the StubRunnerIO seam.
 //
@@ -110,7 +111,7 @@ describe("executeStubScript (R1 dispatch over the StubRunnerIO seam)", () => {
     const chunks = io.lines.filter((l) => /slow_output chunk \d+\/\d+/.test(l));
     expect(chunks.length).toBeGreaterThanOrEqual(2); // multi-part = paced
     // Emitted in ascending order, deterministically.
-    expect(io.lines.indexOf(chunks[0]!)).toBeLessThan(io.lines.indexOf(chunks[chunks.length - 1]!));
+    expect(io.lines.indexOf(must(chunks[0]))).toBeLessThan(io.lines.indexOf(must(chunks[chunks.length - 1])));
     expect(chunks[0]).toContain("1/");
     expect(chunks[chunks.length - 1]).toContain(`${String(chunks.length)}/${String(chunks.length)}`);
   });

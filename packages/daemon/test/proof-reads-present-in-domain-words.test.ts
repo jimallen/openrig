@@ -37,6 +37,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 /** A port that says a file is missing in its own words: `readText`/`readBytes` throw an error with no errno code, and the
  *  presence readers answer null. Every other member is the node adapter's. */
@@ -120,7 +121,7 @@ describe("workspaces-ca02.2: a proof file that is not there reads as absent thro
         indexer: ix, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles) });
       const slice = ix.get(SLICE);
       expect(slice).toBeTruthy();
-      return projector.project(slice!);
+      return projector.project(must(slice));
     };
     const node = project(nodeReviewFiles);
     expect(project(inOwnWords(nodeReviewFiles))).toEqual(node);

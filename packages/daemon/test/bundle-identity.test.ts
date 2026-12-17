@@ -5,6 +5,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { configurationId, packageDigest } from "../src/domain/bundle/bundle-identity.js";
+import { must } from "./helpers/must.js";
 
 const vectors = JSON.parse(fs.readFileSync(nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)),
   "../../../docs/reference/schemas/fixtures/identity-vectors.json"), "utf-8")) as {
@@ -22,7 +23,7 @@ describe("bundle identity", () => {
   });
 
   it("the package digest does not depend on the order integrity entries arrive in", () => {
-    const files = vectors.packageDigest[0]!.integrityFiles;
+    const files = must(vectors.packageDigest[0]).integrityFiles;
     const reversed = Object.fromEntries(Object.entries(files).reverse());
     expect(packageDigest(reversed)).toEqual(packageDigest(files));
   });

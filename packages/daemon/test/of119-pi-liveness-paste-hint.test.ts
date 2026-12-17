@@ -45,6 +45,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -90,7 +91,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
     c.start();
     ready();
     c.handlePiExit(1);
-    const last = sidecars.at(-1)!;
+    const last = must(sidecars.at(-1));
     expect(last.exited).toMatchObject({ code: 1 });
     clock.t = NOW + 61_000;
     c.tickAlive();

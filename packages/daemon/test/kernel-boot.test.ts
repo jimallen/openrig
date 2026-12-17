@@ -42,6 +42,7 @@ function classifyClaudeAuthStatus(out: AuthProbeOutput): { status: RuntimeAuthSt
 }
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
+import { must } from "./helpers/must.js";
 
 it("rejects a relative configured Codex home in the kernel readiness resolver", () => {
   expect(() => defaultCodexHome(fixedHostEnvironment(), { CODEX_HOME: "relative-codex-home" })).toThrow("CODEX_HOME must be an absolute path");
@@ -265,7 +266,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
     expect(tracker.getStatus().kernelState).toBe("booting");
     expect(tracker.getStatus().variant).toBe("rig.yaml");
     expect(bootstrapSpy).toHaveBeenCalledOnce();
-    const opts = bootstrapSpy.mock.calls[0]![0];
+    const opts = must(bootstrapSpy.mock.calls[0])[0];
     expect(opts.mode).toBe("apply");
     expect(opts.sourceRef).toBe(join(tmpSpecsDir, "rigs/launch/kernel", "rig.yaml"));
     expect(opts.sourceKind).toBe("rig_spec");

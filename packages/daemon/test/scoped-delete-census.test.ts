@@ -575,7 +575,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/helpers/started-child.ts|runStartedChild|options.command": { count: 1, why: "the probe child a test runs (options.command, the test passes process.execPath); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hermetic-tmux.test.ts|it(callback)|execFile": { count: 2, why: "execFile destructured from a dynamic import of node:child_process and promisified; listed (CoS ruling 1)" },
   "daemon/test/host-readiness.real.test.ts|it(callback)|zsh": { count: 1, why: "zsh (`command -v zsh`), printing its PATH; the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/launch-failure-scenarios.integration.test.ts|leftovers|hc!": { count: 1, why: "the hc binary (findHc()) with `ls --json`; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/launch-failure-scenarios.integration.test.ts|leftovers|must(hc)": { count: 1, why: "the hc binary (findHc()) with `ls --json`; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/orphan-reaper.test.ts|startOf|ps": { count: 1, why: "ps (the real one or the test's stand-in) reading a start time; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/private-core-owner-death.real.test.ts|sweep|meta.hcPath": { count: 1, why: "the hc binary the worker reported, with `server stop`; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/public-world-pack.test.ts|runRig|join(rigPath, \"rig\")": { count: 1, why: "the rig CLI the test wrote into its fixture; the command word is a variable, so it is listed (CoS ruling 2)" },

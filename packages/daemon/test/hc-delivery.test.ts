@@ -6,6 +6,7 @@ import type { HeldSendState } from "../src/adapters/hc-held-sends.js";
 import {
   CORE_RESTART_MARGIN_MS, HcDelivery, PASTE_ECHOING_RUNTIMES, classifyEvidence, defaultBlockedPolicy, hcPanePid, isBlindRetrySafe, startsLikeCommand, type HcEvidence, type HcDeliveryOutcome, type HcPendingSend, type HcSubmitter,
 } from "../src/adapters/hc-delivery.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "qa@rig";
 const ADDRESS = "t4";
@@ -157,7 +158,7 @@ describe("HcDelivery: what is read before the send", () => {
     const core = new FakeCore();
     const { delivery, send } = build(core, "reply");
     await delivery.deliver(SEAT, "plain", { ifStatus: "idle" });
-    expect(send.sent[0]!.options).toEqual({ ifStatus: "idle" });
+    expect(must(send.sent[0]).options).toEqual({ ifStatus: "idle" });
   });
 
   it("refuses a status other than the one required, with nothing typed", async () => {

@@ -20,6 +20,7 @@ import {
 } from "../src/domain/edg/ports.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 function validSpec(graphId: string): { specJson: string; graphHash: string } {
   const raw = {
@@ -99,7 +100,7 @@ describe("workspaces-q0ygw.8 Part B: sessions.code_mode in edg_graphs, /api/grap
       const store = new SqliteEdgGraphStore(db);
       const loaded = store.getGraph("pre-156-graph");
       expect(loaded).not.toBeNull();
-      expect(loaded!.codeMode).toBeNull();
+      expect(must(loaded).codeMode).toBeNull();
 
       // Verify ALL_MIGRATIONS includes 156.
       expect(ALL_MIGRATIONS.some((m) => m.name === "156_edg_graphs_code_mode.sql")).toBe(true);

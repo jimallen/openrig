@@ -14,6 +14,7 @@ import type { SettingsStore } from "../src/domain/user-settings/settings-store.j
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: Partial<T>): T => fake as T;
@@ -65,7 +66,7 @@ describe("compaction stages across a restart", () => {
     await enforcer().drainPendingPostCompactStage(tick);
     expect(new Set(ids())).toEqual(new Set(["seat-msg-compaction-cycle-1-restore_prompt"]));
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[0]![2]).toMatchObject({ freezeBody: true, messageClass: "lifecycle", lane: 1, occupantGeneration: "gen-1" });
+    expect(must(send.mock.calls[0])[2]).toMatchObject({ freezeBody: true, messageClass: "lifecycle", lane: 1, occupantGeneration: "gen-1" });
   });
 
   it("a stage saved by a retired occupant never reaches the successor, and is dropped", async () => {

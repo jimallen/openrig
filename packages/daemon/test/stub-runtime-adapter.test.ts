@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 // FROZEN: encodes NONE of the disputed surface (hook channel / structured usage_limit / compaction /
 // script packaging). Readiness only.
 import { describe, it, expect, vi } from "vitest";
+import { must } from "./helpers/must.js";
 
 const STUB_ADAPTER_MODULE = "../src/adapters/stub-runtime-adapter.js";
 
@@ -24,7 +25,7 @@ const STUB_ADAPTER_MODULE = "../src/adapters/stub-runtime-adapter.js";
 // tmux session exists AND a ready marker/state is present. Dead: session gone / exited / stale.
 function memFs(files: Record<string, string> = {}) {
   return {
-    readFile: (p: string) => { if (p in files) return files[p]!; throw Object.assign(new Error(`ENOENT: ${p}`), { code: "ENOENT" }); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw Object.assign(new Error(`ENOENT: ${p}`), { code: "ENOENT" }); },
     exists: (p: string) => p in files,
     writeFile: vi.fn(),
   };

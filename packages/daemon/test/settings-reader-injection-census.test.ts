@@ -17,6 +17,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -70,7 +71,7 @@ export function settingsEntryPoints(files: Record<string, string>): EntryPoint[]
       else if (p.type && ts.isTypeLiteralNode(p.type)) {
         const property = optionalReaderProperty(p.type.members); if (property) entries.push({ kind, name, index, property });
       } else if (p.type && ts.isTypeReferenceNode(p.type) && optionTypes.has(p.type.typeName.getText())) {
-        entries.push({ kind, name, index, property: optionTypes.get(p.type.typeName.getText())! });
+        entries.push({ kind, name, index, property: must(optionTypes.get(p.type.typeName.getText())) });
       }
     });
   };

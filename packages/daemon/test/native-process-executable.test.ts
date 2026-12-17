@@ -4,6 +4,7 @@ vi.mock("node:child_process", () => ({ execFile: Object.assign(vi.fn(), { [Symbo
 vi.mock("node:fs/promises", () => ({ readlink }));
 import { readNativeExecutablePaths } from "../src/adapters/node-process-executable.js";
 import { ProcessTableUnavailableError } from "../src/domain/process-table.js";
+import { must } from "./helpers/must.js";
 const platform = process.platform;
 const setPlatform = (value: string) => Object.defineProperty(process, "platform", { value, configurable: true });
 beforeEach(() => { vi.resetAllMocks(); });
@@ -51,7 +52,7 @@ describe("OS executable path witness", () => {
     expect(execute).not.toHaveBeenCalled();
     execute.mockResolvedValue({ stdout: "[]" });
     await readNativeExecutablePaths(Array.from({ length: 1100 }, (_, i) => i + 1));
-    expect(execute.mock.calls[0]![1]).toHaveLength(1028);
+    expect(must(execute.mock.calls[0])[1]).toHaveLength(1028);
     setPlatform("win32");
     expect((await readNativeExecutablePaths([12])).size).toBe(0);
     expect(execute).toHaveBeenCalledTimes(1);

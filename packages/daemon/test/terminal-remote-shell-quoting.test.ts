@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { composeView } from "../src/domain/terminal/view-composer.js";
+import { must } from "./helpers/must.js";
 
 /** The hc terminal name of a seat, restated here (`s-` + the first 24 hex digits of sha-256 of the canonical name) so the pin does not import the recipe it pins. */
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
@@ -26,7 +27,7 @@ it("keeps terminal names intact through the shell, locally and through an hc mac
           const view = composeView("fixture", [{
             seat: session, label: session, tmuxSession: session, host, readOnly, alive: true,
           }], { paneCommands: hcViewPaneCommands, resolveHost: () => ({ id: "edge", transport: "ssh", target: "fixture" }) });
-          execFileSync("/bin/sh", ["-c", view.opened[0]!.paneCommand], {
+          execFileSync("/bin/sh", ["-c", must(view.opened[0]).paneCommand], {
             env: { PATH: `${bin}:/usr/bin:/bin`, OPR_ARGS: argsFile },
           });
           expect(readFileSync(argsFile, "utf8").trimEnd().split("\n")).toEqual([

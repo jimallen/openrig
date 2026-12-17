@@ -24,6 +24,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores, instanceStoreOf } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.6.FAC1 commit 2 — the instance is bound to a rig at
 // instantiation (AC-1; ARCH Q4; migration 052).
@@ -118,7 +119,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
       .prepare(`SELECT bound_rig FROM workflow_instances WHERE instance_id = ?`)
       .get(instanceId) as { bound_rig: string | null } | undefined;
     expect(row).toBeDefined();
-    return row!.bound_rig;
+    return must(row).bound_rig;
   }
 
   it("default-from-spec: no override → boundRig = spec target.rig, persisted as the NAME", async () => {

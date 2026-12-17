@@ -16,6 +16,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { reserveGeneration } from "./helpers/reserve-generation.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const NOW = new Date("2026-04-24T12:00:00.000Z");
 
 describe("AgentActivityStore", () => {
@@ -577,7 +578,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
 
   it("registered-generation membership resolver faults stay generation_resolver_error", () => {
     const { node, sessionName } = seedGenSession();
-    const liveGeneration = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const liveGeneration = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,

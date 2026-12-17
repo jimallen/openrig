@@ -7,6 +7,7 @@ import type { PiOpenRouterRequest, PiUsageEntry } from "../src/domain/provider/p
 import { fakeUsageSamples } from "./helpers/usage-samples-fake.js";
 import { fakePiUsage } from "./helpers/usage-ledgers-fake.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-08-07T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse("2026-08-07T11:00:00.000Z") + minutes * 60_000).toISOString();
@@ -31,7 +32,7 @@ describe("a Pi seat's cost comes from the Pi ledger port (workspaces-pocg.9 U6b)
       piEntry(1, "p@r", "s1", 0, { costTotal: 0.25 }), piEntry(2, "p@r", "s1", 1, { costTotal: 0.5, kind: "usage" }),
       piEntry(3, "p@r", "s1", 2, { costTotal: 1, origin: "inherited" }), piEntry(4, "p@r", "s1", 3, { costTotal: 2, origin: "unknown" }),
     ] });
-    const seat = computeCostView(fakeUsageSamples({}), pi, { nowIso: NOW }).seats[0]!;
+    const seat = must(computeCostView(fakeUsageSamples({}), pi, { nowIso: NOW }).seats[0]);
     expect(seat).toMatchObject({
       seatSession: "p@r", runtime: "pi", status: "reported", costUsd: 0.75,
       window: { piSessionId: "s1", since: at(0), asOf: at(1) },
@@ -48,7 +49,7 @@ describe("a Pi seat's cost comes from the Pi ledger port (workspaces-pocg.9 U6b)
       piEntry(1, "p@r", "s1", 0, { costTotal: 0.25, entryTimestamp: storedTimeOf("2026-08-07T11:00:00Z") }),
       piEntry(2, "p@r", "s1", 1, { costTotal: 0.5, entryTimestamp: storedTimeOf("2026-08-07T11:01:00Z") }),
     ] });
-    const seat = computeCostView(fakeUsageSamples({}), pi, { nowIso: NOW }).seats[0]!;
+    const seat = must(computeCostView(fakeUsageSamples({}), pi, { nowIso: NOW }).seats[0]);
     expect(seat).toMatchObject({ window: { piSessionId: "s1", since: "2026-08-07T11:00:00Z", asOf: "2026-08-07T11:01:00Z" } });
   });
 

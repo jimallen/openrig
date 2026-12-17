@@ -23,6 +23,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const TEST_HOST = "host-red-invariant";
 
@@ -81,7 +82,7 @@ describe("local bare identity — no self-host suffix on any intra-instance surf
       .prepare("SELECT outbox_id, body FROM outbox_entries WHERE outbox_id LIKE ?")
       .all(`${WAKE_INTENT_PREFIX}%`) as { outbox_id: string; body: string }[];
     expect(intents.length).toBeGreaterThan(0);
-    const env = intents[intents.length - 1]!.body;
+    const env = must(intents[intents.length - 1]).body;
     expect(env).toContain("From: dev-driver@v-openrig-build\n"); // bare, newline-bounded (not a triple prefix)
     expect(env).toContain(`↩ Reply: rig send dev-driver@v-openrig-build '...'`); // verbatim-usable locally
     expect(env).not.toContain(TEST_HOST);

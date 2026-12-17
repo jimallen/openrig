@@ -4,6 +4,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 it("returns the original raw identity verdict, including absent and unreadable stores", () => {
   const db = new Database(":memory:");
@@ -17,7 +18,7 @@ it("returns the original raw identity verdict, including absent and unreadable s
     const legacy = new SqliteSeatReader(db);
     const inventory = inventoryOver(db);
     const expected = () => {
-      const prior = legacy.identityForNode(nodeId("seat"))!;
+      const prior = must(legacy.identityForNode(nodeId("seat")));
       return { verdict: prior.verdict, sessionName: prior.sessionName, registeredPane: prior.evidence.registeredPane,
         observedPid: prior.evidence.observedPid, observedAt: storedTimeOf(prior.observedAt) };
     };

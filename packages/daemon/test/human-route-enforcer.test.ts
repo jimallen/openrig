@@ -22,6 +22,7 @@ import {
   validateHumanRoute,
 } from "../src/domain/human-route-enforcer.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("human-route-enforcer (pure validator)", () => {
   it("§5 predicate leg 1: tier=human-gate is human-routed", () => {
@@ -223,7 +224,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
     expect(parked.state).toBe("blocked");
     expect(parked.destinationSession).toBe("driver@rig"); // owner keeps the potato
     expect(parked.closureReason).toBeNull();              // non-terminal
-    const read = repo.getById(item.qitemId)!;
+    const read = must(repo.getById(item.qitemId));
     expect(read.summary).toBe("Which hook-trust timing rule should ship?");
     expect(read.evidenceRef).toBe("missions/x/slices/y/OPTIONS.md");
   });

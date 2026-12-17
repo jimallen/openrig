@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, symlinkSync, unlinkSyn
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { assertPrivateTmuxEnv, privateTmuxEnv, TMUX_PRIVATE_VARS } from "./helpers/private-tmux-env.js";
+import { must } from "./helpers/must.js";
 
 describe("the private tmux environment of a real-adapter test (workspaces-4bq)", () => {
   let root: string;
@@ -39,7 +40,7 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
     ["XDG_CONFIG_HOME outside the root", (e, _r, o) => { e["XDG_CONFIG_HOME"] = join(o, ".config"); }, /XDG_CONFIG_HOME=.* outside/],
     ["TMUX_TMPDIR relative", (e) => { e["TMUX_TMPDIR"] = "x"; }, /TMUX_TMPDIR must be an absolute path/],
     ["TMUX_TMPDIR a sibling that only shares the root's prefix", (e, r) => { e["TMUX_TMPDIR"] = `${r}x`; }, /TMUX_TMPDIR=.* outside/],
-    ["TMUX_TMPDIR climbing out with ..", (e, r, o) => { e["TMUX_TMPDIR"] = join(r, "..", o.split("/").pop()!); }, /TMUX_TMPDIR=.* outside/],
+    ["TMUX_TMPDIR climbing out with ..", (e, r, o) => { e["TMUX_TMPDIR"] = join(r, "..", must(o.split("/").pop())); }, /TMUX_TMPDIR=.* outside/],
     ["TMUX set (a client tied to an inherited server)", (e) => { e["TMUX"] = "/tmp/tmux-1000/default,1,0"; }, /TMUX is set/],
     ["TMUX_PANE set", (e) => { e["TMUX_PANE"] = "%1"; }, /TMUX_PANE is set/],
   ])("refuses %s", (_name, mutate, message) => {

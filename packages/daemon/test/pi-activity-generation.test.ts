@@ -11,6 +11,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 // Real runner -> in-process HTTP route -> real store/read gate. Only persistence
 // scaffolding, the tenure lookup and runner effects are injected; no daemon or Pi.
@@ -92,7 +93,7 @@ describe("Pi occupant-bound activity (#29)", () => {
     const f = fixture();
     for (const [type, state] of [["agent_start", "running"], ["agent_end", "idle"]]) {
       f.core.handlePiLine(JSON.stringify({ type }));
-      expect((await f.flush())[0]!.status).toBe(200);
+      expect(must((await f.flush())[0]).status).toBe(200);
       expect(f.read()).toMatchObject({ state, generation: GENERATION, generationProvenance: "resolved", stale: false });
     }
   });

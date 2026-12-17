@@ -35,6 +35,7 @@ import type { PairedAcceptanceVerdict, PairedGraphFacts, PairedPromptDelivery } 
 import { fixedHostEnvironment } from "./host-environment.js";
 import type { PairedArmDriver, PairedArmExecutionRequest, PairedArmExecutionResult } from "./eval-paired-runner.js";
 import { isSafeRelativePath, type PairedAcceptanceSpec, type PairedEvalRuntime } from "./eval-paired-schema.js";
+import { must } from "./must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Canonical shipped shared-skills root containing U6's `skills/core/rig-graph`. */
@@ -143,7 +144,7 @@ export async function runPairedAcceptanceCheck(
     }
   }
 
-  const out = await execFn(spec.argv[0]!, spec.argv.slice(1), {
+  const out = await execFn(must(spec.argv[0]), spec.argv.slice(1), {
     cwd: workspaceDir,
     timeoutMs: spec.timeoutMs,
   });

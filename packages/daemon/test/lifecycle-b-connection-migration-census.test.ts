@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { loadCachedDaemonProgram } from "./helpers/census-program-cache.js";
+import { must } from "./helpers/must.js";
 
 const groups = [
   { name: "rig edge", path: "domain/rig-edge-service.ts" },
@@ -39,6 +40,6 @@ describe("lifecycle B connection migration", () => {
     if (!source) throw new Error("Missing rig records port");
     const ports = source.statements.filter((statement): statement is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(statement) && statement.name.text === "RigRecords");
     expect(ports).toHaveLength(1);
-    expect(ports[0]!.members.map((member) => member.name?.getText(source))).not.toContain("sharesConnectionWith");
+    expect(must(ports[0]).members.map((member) => member.name?.getText(source))).not.toContain("sharesConnectionWith");
   });
 });

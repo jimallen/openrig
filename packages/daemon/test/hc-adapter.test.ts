@@ -12,6 +12,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -20,7 +21,7 @@ function tmuxPublicMethods(): string[] {
   const src = readFileSync(join(here, "..", "src", "adapters", "tmux.ts"), "utf8");
   const body = src.slice(src.indexOf("export class TmuxAdapter"));
   const end = body.indexOf("\n}\n");
-  return [...new Set([...body.slice(0, end).matchAll(/^ {2}(async )?([a-zA-Z]\w*)(<[^(]*>)?\(/gm)].map((m) => m[2]!))]
+  return [...new Set([...body.slice(0, end).matchAll(/^ {2}(async )?([a-zA-Z]\w*)(<[^(]*>)?\(/gm)].map((m) => must(m[2])))]
     .filter((name) => name !== "constructor");
 }
 

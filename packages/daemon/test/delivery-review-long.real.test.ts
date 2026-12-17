@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { HC, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { createDeliveryReviewHarness, PAUSE_SHIM, RELAY_OF229, type DeliveryReviewFixture as F } from "./helpers/delivery-review-harness.js";
+import { must } from "./helpers/must.js";
 
 describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long messages)", () => {
   const { core, fixture, daemon, failed, hopSaw, healthSays, state, agent, wait, http } = createDeliveryReviewHarness("drl");
@@ -62,7 +63,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
         await state(s, "long", "received");
         const seen = agent(s, "long");
         expect(seen).toHaveLength(1);
-        expect(seen[0]!.length).toBeLessThan(400);
+        expect(must(seen[0]).length).toBeLessThan(400);
         expect(seen[0]).not.toContain("xxxx");
         expect(context(s, "long")).toEqual([`context long ${sha(body)} 1500`]);
         expect(s.read("long")).toMatchObject({ delivery_state: "delivered", ack_evidence: "gate_seen", message_parts: 1 });

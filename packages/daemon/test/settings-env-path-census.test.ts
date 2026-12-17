@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { isSinglePathEnv, NOT_PATH_ENV, SINGLE_PATH_ENV } from "../src/daemon-path-env.js";
 import { ENV_MAP, getDefaultValue, type SettingsValidKey } from "../src/domain/user-settings/settings-store.js";
+import { must } from "./helpers/must.js";
 
 const names = Object.entries(ENV_MAP).flatMap(([key, n]) =>
   [n.primary, ...(n.legacy ? [n.legacy] : [])].map((name) => ({ key: key as SettingsValidKey, name })));
@@ -27,7 +28,7 @@ describe("5nd1: settings env names the launch routes rebase as paths", () => {
       const found = names.find((n) => n.name === name);
       expect(found, name).toBeDefined();
       expect(SINGLE_PATH_ENV.test(name), name).toBe(true);
-      expect(defaultType(found!.key), name).not.toBe("string");
+      expect(defaultType(must(found).key), name).not.toBe("string");
     }
     expect([...NOT_PATH_ENV]).toEqual(["OPENRIG_TRANSPORT_CODEX_SOCKET"]);
   });

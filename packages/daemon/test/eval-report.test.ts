@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { grade, type EvalCase } from "./helpers/eval-grader.js";
 import { failReason, recordedGrade } from "./helpers/eval-report.js";
 import type { CaseOutcome } from "./helpers/eval-runner.js";
+import { must } from "./helpers/must.js";
 
 // slice-07 R6 F1 — RED-first pins: the recorded grade must EXPLAIN its verdict. Against the lossy
 // stub these fail; GREEN lands when the reporter carries patternResults + order + a FAIL reason.
@@ -42,7 +43,7 @@ describe("eval-report — the artifact explains its own verdict", () => {
     expect(rec.pass).toBe(false);
     expect(rec.patternResults.length).toBeGreaterThan(0);
     expect(rec.order).not.toBeNull();
-    expect(rec.order!.ok).toBe(false);
+    expect(must(rec.order).ok).toBe(false);
     expect(rec.reason).toMatch(/precede/i);
   });
 

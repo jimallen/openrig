@@ -8,6 +8,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { must } from "./helpers/must.js";
 
 const kinds = ["fresh", "fork", "resume", "restore"] as const;
 afterEach(() => vi.unstubAllEnvs());
@@ -35,7 +36,7 @@ async function launch(kind: typeof kinds[number], posture?: "floor" | "full_bypa
   }
   const commands = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));
   expect(commands).toHaveLength(1);
-  const command = commands[0]!;
+  const command = must(commands[0]);
   expect(command.startsWith("codex ")).toBe(true);
   const printer = "process.stdout.write(JSON.stringify(process.argv.slice(1)))";
   return JSON.parse(execFileSync("/bin/sh", ["-c", `${JSON.stringify(process.execPath)} -e ${JSON.stringify(printer)} --${command.slice(5)}`], { encoding: "utf8" })) as string[];

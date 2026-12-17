@@ -30,6 +30,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 /** The real client to the private core, except that the core cannot be reached for a kill while `failKill` is set. */
 class KillFailingClient extends HcClient {
@@ -72,7 +73,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       expect(fs.existsSync(outputPath)).toBe(true);
-      const before = getLastCaptureAt(sessionName)!;
+      const before = must(getLastCaptureAt(sessionName));
       client.failKill = failure;
       const result = await orchestrator.teardown(rig.id);
       expect(await hc.hasSession(sessionName)).toBe(failure);

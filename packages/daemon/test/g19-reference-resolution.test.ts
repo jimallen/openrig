@@ -42,6 +42,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { createRestoreCheckService } from "../src/adapters/restore-check-composition.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -120,7 +121,7 @@ describe("workspaces-1kzs3 F503: slice ambiguity in SliceIndexer, ReviewGatherer
     expect(gatherer.composeAgents("slice:shared")).toBeNull();
     const betaBand = gatherer.composeAgents("slice:shared", "beta");
     expect(betaBand).not.toBeNull();
-    expect(betaBand!.rows.map((r) => r.sessionName)).toEqual(["dev-beta@openrig"]);
+    expect(must(betaBand).rows.map((r) => r.sessionName)).toEqual(["dev-beta@openrig"]);
   });
 
   it("GET /api/review/agents?scope=slice:shared returns 409 slice_name_ambiguous and accepts ?mission= disambiguation", async () => {

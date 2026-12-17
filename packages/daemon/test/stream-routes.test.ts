@@ -19,6 +19,7 @@ import { streamRoutes } from "../src/routes/stream.js";
 import { setContextValue } from "./helpers/context.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 function buildApp(opts: { eventBus: EventBus; streamStore: StreamStore }): Hono {
   const app = new Hono();
@@ -164,7 +165,7 @@ describe("stream routes", () => {
       "item-3", "item-4", "item-5", "item-6", "item-7",
     ]);
 
-    store.archive(items[6]!.streamItemId);
+    store.archive(must(items[6]).streamItemId);
     const afterArchive = await app.request("/api/stream/list?limit=5&direction=latest");
     expect(((await afterArchive.json()) as { body: string }[]).map((item) => item.body)).toEqual([
       "item-2", "item-3", "item-4", "item-5", "item-6",
@@ -276,7 +277,7 @@ describe("stream routes", () => {
       return list(opts);
     });
     const res = await app.request(`/api/stream/${route}`);
-    const reader = res.body!.getReader();
+    const reader = must(res.body).getReader();
     const decoder = new TextDecoder();
     try {
       const first = decoder.decode((await reader.read()).value as Uint8Array);

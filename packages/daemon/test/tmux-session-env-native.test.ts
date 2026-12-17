@@ -7,6 +7,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
 import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 // What a seat's launch recorded about itself (node id, session name, runtime), read back by exact name. tmux read it from the session
 // environment (`show-environment`) and the exact-name risk was a prefix match onto a neighbouring session; hc holds it in labels
@@ -44,7 +45,7 @@ describe.skipIf(!findHc())("hc seat launch environment, read back by exact name"
   it("reads the exact name and the terminal address, each its own seat's value", async () => {
     try {
       await expect(adapter.createSession("worker", scratch.root, { OPENRIG_NODE_ID: "own-node" })).resolves.toEqual({ ok: true });
-      const address = (await adapter.listPanes("worker"))[0]!.id;
+      const address = must((await adapter.listPanes("worker"))[0]).id;
       expect(address).toBe((await scratch.client().call<{ address: string }>("terminal.get", { terminal: hcTerminalName("worker") })).address);
       expect(await adapter.getSessionEnv("worker", "OPENRIG_NODE_ID")).toBe("own-node");
       expect(await adapter.getSessionEnv(address, "OPENRIG_NODE_ID")).toBe("own-node");

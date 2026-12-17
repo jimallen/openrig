@@ -26,6 +26,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { resolveMissionsRoot } from "../../cli/src/lib/scope/scope-fs.js";
+import { must } from "./helpers/must.js";
 
 function memoryConfig(config: Record<string, unknown>): SettingsFile {
   const content = JSON.stringify(config);
@@ -231,7 +232,7 @@ describe("43k2.62 r2 F1: one daemon, one slices root, whichever env name sets it
   });
 
   it("nothing set: the index also serves a slice still in the legacy <workspace>/slices folder, beside the default", async () => {
-    const workspace = process.env["OPENRIG_WORKSPACE_ROOT"]!;
+    const workspace = must(process.env["OPENRIG_WORKSPACE_ROOT"]);
     for (const [root, mission] of [["missions", "newm"], ["slices", "oldm"]] as const) {
       fs.mkdirSync(path.join(workspace, root, mission, "slices", "s1"), { recursive: true });
       fs.writeFileSync(path.join(workspace, root, mission, "slices", "s1", "README.md"), "---\nstatus: active\n---\n# S1\n");

@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const DAEMON_SRC = path.resolve(import.meta.dirname, "../src");
 
@@ -104,7 +105,7 @@ describe("EDG P3c — guarded_exec runtime positional census (workspaces-q0ygw.3
     const startup = stripComments(readFileSync(path.join(DAEMON_SRC, "startup.ts"), "utf8"));
     const constructions = startup.split("new EdgWorkflowExecutor(").slice(1);
     expect(constructions).toHaveLength(1);
-    const block = constructions[0]!.slice(0, constructions[0]!.indexOf("});"));
+    const block = must(constructions[0]).slice(0, must(constructions[0]).indexOf("});"));
     expect(block).toMatch(/\bseatGuard:\s*edgSeatGuard\(\{ readSetting: \(\) => openSettingsStore\(\)\.resolveRawStrict\(EDG_PRE_TOOL_USE_GUARD_KEY\)\.raw \}\)/);
     expect(startup).toMatch(/import \{ EDG_PRE_TOOL_USE_GUARD_KEY, edgSeatGuard \} from "\.\/adapters\/pre-tool-use-seat-guard\.js";/);
   });

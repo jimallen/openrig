@@ -13,6 +13,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 // F1: real runner -> route -> registry with only in-memory persistence and
 // injected runner effects. The independent review first reproduced these four
@@ -73,7 +74,7 @@ function fixture() {
       data: { sessionId: label, sessionFile: `/fixture/${label}.jsonl` } }));
     const responses = await Promise.all(pending.splice(0));
     expect(responses).toHaveLength(1);
-    return responses[0]!;
+    return must(responses[0]);
   };
   const token = () => db.prepare("SELECT * FROM sessions ORDER BY id DESC LIMIT 1").get();
   return { db, registry, events, post, runner, identity, token };

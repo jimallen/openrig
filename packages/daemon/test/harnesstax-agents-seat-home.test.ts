@@ -44,6 +44,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import type { ArgvExecFn } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 const realFsOps = {
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
@@ -682,7 +683,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       }
       if (sub === "new-session") {
         const idx = argv.indexOf("-s");
-        if (idx >= 0 && argv[idx + 1]) createdSessions.add(argv[idx + 1]!);
+        if (idx >= 0 && argv[idx + 1]) createdSessions.add(must(argv[idx + 1]));
         return Promise.resolve("");
       }
       if (sub === "list-sessions") return Promise.resolve([...createdSessions].join("\n"));

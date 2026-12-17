@@ -32,6 +32,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 /**
  * OPR.0.4.6.WF1 FR-2 COMPLETION FIXBACK
@@ -202,7 +203,7 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     const trace = await (await readerAppAt(0).request(`/api/workflow/${instanceId}/trace`)).json() as {
       instance: { currentFrontier: string[] };
     };
-    const packetId = mintQitemId(trace.instance.currentFrontier[0]!);
+    const packetId = mintQitemId(must(trace.instance.currentFrontier[0]));
     await writerRuntime.project({
       instanceId,
       currentPacketId: packetId,

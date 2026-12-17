@@ -10,6 +10,7 @@ import {
   DaemonLiveError,
   CrashCartReadError,
 } from "../src/domain/crash/crash-cart-discovery.js";
+import { must } from "./helpers/must.js";
 
 // Crash-cart C2 — the compose orchestrator: fail-closed guard FIRST, then copy-then-read, read the
 // discovery view, and ALWAYS clean up the scratch copy. All IO injected → hermetic.
@@ -82,7 +83,7 @@ describe("loadCrashCartDiscovery — fail-closed FIRST, always clean up", () => 
     const { discovery, dbPath } = await loadCrashCartDiscovery(deps);
     expect(dbPath.path).toBe("/scratch/.openrig/openrig.sqlite");
     expect(discovery.foundOnHost).toHaveLength(1);
-    expect(discovery.foundOnHost[0]!.rigId).toBe("r1");
+    expect(must(discovery.foundOnHost[0]).rigId).toBe("r1");
     expect(discovery.header.stopReason).toBeNull();
     expect(deps.makeScratchDir).toHaveBeenCalledTimes(1);
     expect(deps.removeScratchDir).toHaveBeenCalledWith("/scratch/tmp/cc-xyz");

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 const probePath = fileURLToPath(new URL("../src/domain/gateway/slack/__options_probe.ts", import.meta.url));
 
@@ -36,6 +37,6 @@ describe("Slack formatter options", () => {
     const result = diagnostics(`, ${key}: ${key === "extraBlocks" ? "[]" : "1"}`);
     expect(result).toHaveLength(1);
     expect(result[0]?.code).toBe(2353);
-    expect(ts.flattenDiagnosticMessageText(result[0]!.messageText, " ")).toContain(key);
+    expect(ts.flattenDiagnosticMessageText(must(result[0]).messageText, " ")).toContain(key);
   });
 });

@@ -22,6 +22,7 @@ import { timeTextOf } from "../src/domain/time-values.js";
 import { BootstrapOrchestrator, type BootstrapSpecFile } from "../src/domain/bootstrap-orchestrator.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { bootstrapOrchestratorDeps, refusingBundleInstallFacts } from "./helpers/bootstrap-orchestrator-deps.js";
+import { must } from "./helpers/must.js";
 
 /** An in-memory ledger: runs, their settled event, and the events in commit order. */
 class InMemoryBootstrapRecords implements BootstrapRecords {
@@ -40,7 +41,7 @@ class InMemoryBootstrapRecords implements BootstrapRecords {
 
   startRun(id: string, sourceKind: string, sourceRef: string, started: RigEvent): PersistedEvent {
     this.insertRun(id, sourceKind, sourceRef);
-    this.runs.get(id)!.status = "running";
+    must(this.runs.get(id)).status = "running";
     return this.append(started);
   }
 

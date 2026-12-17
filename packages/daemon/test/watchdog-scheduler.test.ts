@@ -18,6 +18,7 @@ import { makeDeliveryDeferralPolicy } from "../src/domain/policies/delivery-defe
 import type { QueueRepository } from "../src/domain/queue-repository.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 describe("WatchdogScheduler (PL-004 Phase C)", () => {
   let db: Database.Database;
@@ -85,7 +86,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       intervalSeconds: 30,
       registeredBySession: "ops@kernel",
     });
-    const registeredAt = Date.parse(job.registeredAt!);
+    const registeredAt = Date.parse(must(job.registeredAt));
     expect(isDue(job, registeredAt)).toBe(false);
     expect(isDue(job, registeredAt + 29_999)).toBe(false);
     expect(isDue(job, registeredAt + 30_000)).toBe(true);

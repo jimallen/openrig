@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { HistoryQuery, extractKeywords } from "../src/domain/history-query.js";
 import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 describe("HistoryQuery", () => {
   let tmpDir: string;
@@ -89,7 +90,7 @@ describe("HistoryQuery", () => {
       expect(result.excerpts.length).toBeGreaterThan(0);
       expect(exec).toHaveBeenCalled();
       const call = (exec as ReturnType<typeof vi.fn>).mock.calls[0];
-      expect(call![0]).toBe("rg");
+      expect(must(call)[0]).toBe("rg");
     });
 
     it("falls back to grep when rg exits with code >= 2 (not found)", async () => {

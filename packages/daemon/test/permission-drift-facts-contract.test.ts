@@ -12,6 +12,7 @@ import { createNodePermissionDriftFs } from "../src/adapters/node-permission-dri
 import type { PermissionDriftFacts } from "../src/domain/permission-drift-facts.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 interface Harness { facts: PermissionDriftFacts; observed: NodeId; empty: NodeId; close(): void; failNodeRead(): void; failObservationRead(): void }
 function harness(kind: "fake" | "sqlite"): Harness {
@@ -37,7 +38,7 @@ function harness(kind: "fake" | "sqlite"): Harness {
   const observed = rigs.addNode(rig.id, logicalId("dev.one"), { runtime: "claude-code", cwd: "/work/observed" });
   const empty = rigs.addNode(rig.id, logicalId("dev.two"), { runtime: "codex" });
   sessions.registerClaimedSession(observed.id, "dev-one@drift-contract");
-  const generation = sessions.currentOccupantTenure(observed.id)!.generationUuid;
+  const generation = must(sessions.currentOccupantTenure(observed.id)).generationUuid;
   expect(new SqliteAppliedLaunchObservations(db).recordGeneration(generation, applied)).toBe(true);
   return {
     facts: new SqlitePermissionDriftFacts(db), observed: observed.id, empty: empty.id,

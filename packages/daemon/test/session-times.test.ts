@@ -14,6 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import type { RigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-pocg.15 (slice: Session times). Session.createdAt, lastSeenAt and startupCompletedAt carry the stored text verbatim
 // (TimeText) from SqliteSessionRecords: every read path keeps the session and its spelling, and a Session serialized (a snapshot's
@@ -115,7 +116,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
     try {
       const names = ["r01-impl-a", "r01-impl-b"];
       ids.forEach((id, i) => {
-        const stored = storeSession(f, names[i]!, { createdAt: "2026-07-02 12:00:00" }, { startupStatus: id === "s-2" ? "ready" : "failed" });
+        const stored = storeSession(f, must(names[i]), { createdAt: "2026-07-02 12:00:00" }, { startupStatus: id === "s-2" ? "ready" : "failed" });
         f.db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(id, stored);
       });
       const tracker = new KernelBootTracker({ eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });

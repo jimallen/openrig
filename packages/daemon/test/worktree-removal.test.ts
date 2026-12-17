@@ -6,6 +6,7 @@ import {
   OPERATION_MARKERS, assessWorktreeRemoval, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, removalKeepReasons,
   type PresentTreeFacts, type RemovalPolicy, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
 } from "../src/domain/worktree/worktree-removal.js";
+import { must } from "./helpers/must.js";
 
 const TREE = "/repo/.rig-worktrees/unit-a";
 const NOW = 1_800_000_000_000;
@@ -40,7 +41,7 @@ describe("the worktree removal rule (pure core)", () => {
     expect(removalKeepReasons(facts({}, { directory: { missing: "gitdir file points to non-existent location" } }), policy)).toEqual([
       { code: "prunable-missing", detail: "gitdir file points to non-existent location; leave to 'git worktree prune'" },
     ]);
-    expect(removalKeepReasons(facts({}, { directory: { missing: "" } }), policy)[0]!.detail).toBe("directory is missing; leave to 'git worktree prune'");
+    expect(must(removalKeepReasons(facts({}, { directory: { missing: "" } }), policy)[0]).detail).toBe("directory is missing; leave to 'git worktree prune'");
   });
 
   it("the main checkout is never removable, whatever else holds", () => {

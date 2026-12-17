@@ -24,6 +24,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("fucx real keep-open producer", () => {
   it("a refused direct row the pump never claimed can still retry directly", async () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -83,7 +84,7 @@ describe("fucx real keep-open producer", () => {
       expect(results[0]).toMatchObject({ ok: false, sent: false, reason: "seat_busy" });
       expect(ports.outbox.getById(id)).toMatchObject({ deliveryState: "pending", messageState: "attempting" });
       expect(db.prepare("SELECT coalesce(message_pump_owned, 0) AS owned FROM outbox_entries WHERE outbox_id = ?").get(id)).toMatchObject({ owned: 0 });
-      const generation = ports.outbox.getById(id)!.occupantGeneration ?? null;
+      const generation = must(ports.outbox.getById(id)).occupantGeneration ?? null;
       let finish!: (value: LastHopResult) => void; let started!: () => void;
       const began: Promise<void> = new Promise((resolve) => { started = resolve; });
       const pending: Promise<LastHopResult> = new Promise((resolve) => { finish = resolve; });

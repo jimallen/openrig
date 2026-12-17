@@ -23,6 +23,7 @@ import { TERMINAL_TOKEN_FILE } from "../src/domain/instance-credential-paths.js"
 import { CODEX_SEATS_FOLDER } from "../src/domain/instance-credential-paths.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { defaultReadLocalImage } from "../src/adapters/node-slack-local-attachment.js";
+import { must } from "./helpers/must.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -65,7 +66,7 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
     const item = await repo.create({ sourceSession: "impl@my-rig", destinationSession: human, summary: "proof", body: "see attachment", nudge: false, evidenceRef });
     const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === item.qitemId);
     expect(alert).toBeDefined();
-    expect(wire!.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
+    expect(must(wire).dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(logs.some((message) => message.includes(`delivered `) && message.includes(item.qitemId))).toBe(true); });
     expect(posts).toBe(1);
     if (upload) await vi.waitFor(() => { expect(completes).toBe(1); });

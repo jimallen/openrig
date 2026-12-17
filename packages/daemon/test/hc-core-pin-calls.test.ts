@@ -9,6 +9,7 @@ import { HcAttach } from "../src/adapters/hc-attach.js";
 import { CoreSizeSource } from "../src/adapters/hc-viewer.js";
 import { pinCallsToCore } from "../src/adapters/hc-core-watch.js";
 import { HC_TESTED_VERSION } from "../src/adapters/hc-version.js";
+import { must } from "./helpers/must.js";
 
 // Security review F5: the core pin (version, core id) was a startup gate and a log line. After startup a swapped core was still
 // served. Now every hello this build makes to the pinned socket passes the pin, for calls, attach and the size watch alike.
@@ -57,7 +58,7 @@ const watchOf = (coreId: string | undefined) => {
   return { pinnedCoreId: () => state.id, pinFromHello: (h: HcHello) => { state.id ??= h.core?.id; } };
 };
 /** Each hello answered with the next reply, the last one repeated. */
-const inOrder = (...replies: HcHello[]) => { let next = 0; return () => replies[Math.min(next++, replies.length - 1)]!; };
+const inOrder = (...replies: HcHello[]) => { let next = 0; return () => must(replies[Math.min(next++, replies.length - 1)]); };
 const idless = (): HcHello => hello({ core: { name: "n" } });
 
 describe("a pinned core, after startup", () => {

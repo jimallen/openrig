@@ -9,6 +9,7 @@ import type { FileIo, FileSnapshot } from "../src/domain/files/files-ports.js";
 import { FileWriteError, FileWriteService, WriteConflictError, sha256Hex } from "../src/domain/files/file-write-service.js";
 import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { FakeFileIo } from "./helpers/fake-file-io.js";
+import { must } from "./helpers/must.js";
 
 interface Harness {
   name: string;
@@ -144,7 +145,7 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     const p = h.seed("a.md", "original");
     const expected = snapshot(h, p);
     if (h.name === "in-memory fake") {
-      (h.io as FakeFileIo).entries.get(p)!.bytes = new TextEncoder().encode("concurrent writer");
+      must((h.io as FakeFileIo).entries.get(p)).bytes = new TextEncoder().encode("concurrent writer");
     } else {
       writeFileSync(p, "concurrent writer");
       const unchangedTime = new Date(expected.mtime);

@@ -12,9 +12,10 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 import { findLatestSessionNameMatch } from "./helpers/legacy-latest-session-name-match.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function world() {
   const db = createFullTestDb();

@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { fileURLToPath } from "node:url";
 import { defaultHostDaemon, runScenarioFile } from "./helpers/scenario-pipeline.js";
 import { findHc } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-o9o.29: the two launch-failure library scenarios, run in host mode on the scenario's own private hc core.
 // After the scenario's last step (its `down`) and BEFORE the pipeline tears the scaffold down, this checks what the
@@ -25,7 +26,7 @@ function leftovers(scaffoldRoot: string, env: Record<string, string | undefined>
     throw new Error("the process table read found no node process at all");
   }
   const runners = processes.filter((line) => line.includes("stub-runner") && line.includes(scaffoldRoot));
-  const ls = spawnSync(hc!, ["ls", "--json"], { encoding: "utf8", env: { ...env } });
+  const ls = spawnSync(must(hc), ["ls", "--json"], { encoding: "utf8", env: { ...env } });
   if (ls.status !== 0) throw new Error(`hc ls failed on the scenario's core: ${ls.stderr}`);
   // `hc ls --json` answers { terminals: [...live], hidden_finished: <count> } (measured); only live terminals count.
   const answer = JSON.parse(ls.stdout) as { terminals?: unknown };

@@ -12,6 +12,7 @@ import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const codexBin = (process.env["PATH"] ?? "").split(path.delimiter).map((d) => path.join(d, "codex")).find((p) => {
   try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; }
@@ -84,7 +85,7 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
       fallbackArgs: " --no-daemon -s workspace-write",
     });
     const started = await scratch.client().call<{ address: string }>("terminal.run", {
-      argv: ["/bin/sh", "-c", `exec ${codexSocketSeatCommand(q(codexBin!), script)}`], name: `hfdb3-${label}`, cwd,
+      argv: ["/bin/sh", "-c", `exec ${codexSocketSeatCommand(q(must(codexBin)), script)}`], name: `hfdb3-${label}`, cwd,
       env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: scratch.home, TERM: "xterm-256color", LANG: "C.UTF-8" },
       no_parent: true, no_notify: true, outlive_parent: true,
     });

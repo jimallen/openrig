@@ -12,6 +12,7 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const TEST = fileURLToPath(new URL("./", import.meta.url));
@@ -98,7 +99,7 @@ export function violations(c: Census, isSrc: (file: string) => boolean): Violati
     const files = [...(c.importers.get(name) ?? [])];
     if (files.length === 0) { out.push({ name, rule: "unimported", detail: "no file imports it" }); continue; }
     const srcFiles = files.filter(isSrc);
-    if (srcFiles.length === 1) target.set(name, srcFiles[0]!);
+    if (srcFiles.length === 1) target.set(name, must(srcFiles[0]));
   }
   // Greatest fixpoint: a candidate stays a candidate only while every types.ts declaration that uses it is a candidate for the same file.
   for (let changed = true; changed;) {

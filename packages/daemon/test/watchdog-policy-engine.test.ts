@@ -32,6 +32,7 @@ import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watch
 import type { WatchdogEvaluationUnitOfWork } from "../src/domain/watchdog-evaluation-unit-of-work.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
+import { must } from "./helpers/must.js";
 
 describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   let db: Database.Database;
@@ -295,7 +296,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       occurrenceId: createHash("sha256").update(JSON.stringify([job.jobId, null, job.lastFireAt])).digest("hex"),
     });
     expect(deliveryCalls).toEqual([{ targetSession: "alice@rig", message: "Inspect the queue" }]);
-    expect(formatWatchdogDeliveryMessage(source!, deliveryCalls[0]!.message)).toBe(
+    expect(formatWatchdogDeliveryMessage(must(source), must(deliveryCalls[0]).message)).toBe(
       `[OpenRig watchdog scheduler · policy: periodic-reminder · job: ${job.jobId}]\nInspect the queue`,
     );
     expect(log.listForJob(job.jobId)[0]?.deliveryMessage).toBe("Inspect the queue");

@@ -5,6 +5,7 @@ import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gatew
 import { resolveSlackHandle } from "@openrig/daemon/gateway-human-registry";
 import type { HumanFragment } from "@openrig/daemon/gateway-human-registry";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 // M1 A6 v3 — the inbound REGISTRATION gate. admit-iff-registered: an inbound Slack message
 // becomes a human-provenance qitem ONLY when its sender resolves to a REGISTERED human; the
@@ -15,7 +16,7 @@ function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },

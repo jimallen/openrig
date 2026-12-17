@@ -6,6 +6,7 @@ import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
 import {
   KERNEL_RIG, SPACE_LABEL, TAB_LABEL, placementLabels, planKernelTabs, planLabels, planRigTabs,
 } from "../src/adapters/hc-placement.js";
+import { must } from "./helpers/must.js";
 
 /**
  * rig-here (~/.agents, another repository) places and parks seats in Python with the same scheme as hc-placement.ts. The
@@ -95,7 +96,7 @@ describe.skipIf(!python)("hc-placement.ts and rig-here place seats by the same s
   });
 
   it("puts eztrack's lead alone in `cos`, then the build pod and the verify pod", () => {
-    expect(planRigTabs("eztrack", rigs[6]![1]).map((t) => [t.name, t.seats.length])).toEqual([["cos", 1], ["build", 5], ["verify", 5]]);
+    expect(planRigTabs("eztrack", must(rigs[6])[1]).map((t) => [t.name, t.seats.length])).toEqual([["cos", 1], ["build", 5], ["verify", 5]]);
   });
 
   it("shows the kernel's human seat in the same tab", () => {

@@ -23,6 +23,7 @@ import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import type { SnapshotCaptureStore } from "../src/domain/snapshot-capture-store.js";
 import type { NodeStartupSnapshot, Snapshot, SnapshotData, SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
+import { must } from "./helpers/must.js";
 
 function collectIdentifiersAndStrings(relPath: string): Set<string> {
   const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
@@ -183,9 +184,9 @@ describe("S25 (workspaces-pocg.9, U4): SnapshotCaptureStore boundary, rollback, 
       .prepare<[number], { seq: number; rig_id: string | null; type: string; payload: string }>(
         "SELECT seq, rig_id, type, payload FROM events WHERE seq = ?",
       )
-      .get(received[0]!.seq);
+      .get(must(received[0]).seq);
     expect(dbEvent?.rig_id).toBe(rig.id);
     expect(dbEvent?.type).toBe("snapshot.created");
-    expect(JSON.parse(dbEvent!.payload)).toMatchObject({ type: "snapshot.created", rigId: rig.id, snapshotId: snap.id, kind: "manual" });
+    expect(JSON.parse(must(dbEvent).payload)).toMatchObject({ type: "snapshot.created", rigId: rig.id, snapshotId: snap.id, kind: "manual" });
   });
 });

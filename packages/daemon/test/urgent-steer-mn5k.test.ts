@@ -38,6 +38,7 @@ import { messageId, type SeatMessage, type SeatMessageUrgency } from "../src/dom
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const MARKER = "[openrig-msg m-1:0123456789abcdef0123]";
 const BODY = `Stop that checker now\n${MARKER}`;
 const FOOTER = "  GPT-6-Sol low · /work/cx1 · Run sleep 45 command\n  ? for shortcuts";
@@ -184,11 +185,11 @@ describe("mn5k: which message of a seat goes next", () => {
     const wake = (id: string, urgency?: SeatMessageUrgency) => new OutboxHandler(db).record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}`, ...(urgency ? { urgency } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     wake("w1"); wake("w2", "urgent"); wake("w3");
     store.adoptClaimed([messageId("w1"), messageId("w2"), messageId("w3")]);
-    const urgentHead = store.headOf(SEAT)!;
+    const urgentHead = must(store.headOf(SEAT));
     expect(urgentHead.id).toBe("w2");
     expect(store.groupOf(urgentHead).map((m) => m.id)).toEqual(["w2"]);
     settle("w2");
-    expect(store.groupOf(store.headOf(SEAT)!).map((m) => m.id)).toEqual(["w1", "w3"]);
+    expect(store.groupOf(must(store.headOf(SEAT))).map((m) => m.id)).toEqual(["w1", "w3"]);
   });
 });
 

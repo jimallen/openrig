@@ -27,6 +27,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const RIG = "first-project";
 const SEAT = `crew-lead@${RIG}`;
 const FALLBACK = "orch-lead@ops-rig";
@@ -162,7 +163,7 @@ describe("#141 shrink target members sharing a session name", () => {
   afterEach(() => db.close());
 
   const openWork = () => queueRepo.create({ sourceSession: FALLBACK, destinationSession: SHARED, body: "target's work" });
-  const membersLeft = () => rigRepo.getRig(mintRigId(target.rigId))!.nodes.length;
+  const membersLeft = () => must(rigRepo.getRig(mintRigId(target.rigId))).nodes.length;
 
   it("without --fallback the shrink refuses up front; every member and the work stay", async () => {
     const work = await openWork();

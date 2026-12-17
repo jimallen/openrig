@@ -6,6 +6,7 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { must } from "./helpers/must.js";
 
 it.each(["attempts", "message_parts", "message_parts_done"] as const)("refuses an invalid stored message %s", (column) => {
   const db = createDb();
@@ -56,7 +57,7 @@ it("does not increment a maximum-safe pump attempt count", () => {
     db.prepare("UPDATE outbox_entries SET attempts = ? WHERE outbox_id = ?").run(9007199254740991n, id);
     const head = store.headOf("dev@rig");
     expect(head).not.toBeNull();
-    expect(() => store.claimAttempts([head!], 1)).toThrow("stored_numeric_unavailable");
+    expect(() => store.claimAttempts([must(head)], 1)).toThrow("stored_numeric_unavailable");
     expect(db.prepare("SELECT attempts FROM outbox_entries WHERE outbox_id = ?").get(id)).toEqual({ attempts: Number.MAX_SAFE_INTEGER });
   } finally { db.close(); }
 });

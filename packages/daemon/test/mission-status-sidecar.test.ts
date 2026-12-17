@@ -25,6 +25,7 @@ import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
+import { must } from "./helpers/must.js";
 // NOTE: readMissionNodeDocumentStatus is imported DYNAMICALLY in Tier B — its export is
 // candidate-only (the export-keyword visibility change rides the impl SHA,
 // which the RED leg keeps in place; dynamic access keeps this file one-path).
@@ -114,7 +115,7 @@ describe("Tier A — regression carves (green at BOTH SHAs)", () => {
   it("SliceListEntry shape is untouched — the sidecar is additive (pinned key set)", () => {
     writeMission("m3", "---\nstatus: complete\n---\n", { s9: "---\nstatus: active\n---\n# S9\n" });
     const entries = makeIndexer().list();
-    const entry = entries.find((e) => e.name === "s9")!;
+    const entry = must(entries.find((e) => e.name === "s9"));
     expect(Object.keys(entry).sort()).toEqual(
       [
         "name",
