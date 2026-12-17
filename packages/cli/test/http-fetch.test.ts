@@ -121,4 +121,31 @@ describe("through fetchWithTimeout and DaemonClient, for a budget that needs it"
     expect(err).toBeInstanceOf(DaemonConnectionError);
     expect((err as DaemonConnectionError).causeCode).toBe("ECONNREFUSED");
   });
+
+  it("R49c: httpFetch coerces non-string tuple header names and values to strings", async () => {
+    let seenHeaders: http.IncomingHttpHeaders = {};
+    const base = await serve((req, res) => {
+      seenHeaders = req.headers;
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("ok");
+    });
+    const rawHeaders: unknown = [
+      [123, true],
+      ["x-num", 456],
+      ["x-null", null],
+      ["x-undef", undefined],
+      ["x-obj", { x: 1 }],
+      ["x-str", "plain"],
+    ];
+    const res = await httpFetch(base, {
+      headers: rawHeaders as HeadersInit,
+    });
+    expect(res.status).toBe(200);
+    expect(seenHeaders["123"]).toBe("true");
+    expect(seenHeaders["x-num"]).toBe("456");
+    expect(seenHeaders["x-null"]).toBe("null");
+    expect(seenHeaders["x-undef"]).toBe("undefined");
+    expect(seenHeaders["x-obj"]).toBe("[object Object]");
+    expect(seenHeaders["x-str"]).toBe("plain");
+  });
 });

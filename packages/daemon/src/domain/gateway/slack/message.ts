@@ -102,14 +102,16 @@ export function buildImageBlocks(mediaRefs: readonly SlackMediaRef[] | undefined
   if (!mediaRefs?.length) return [];
   const blocks: unknown[] = [];
   for (const m of mediaRefs) {
-    const url = (m.imageUrl || "");
+    const rawUrl: unknown = m.imageUrl || "";
+    const url = String(rawUrl);
     // Only forward a clean https URL that carries no secret (defense-in-depth, item 7).
     if (!isSafeHttpsUrl(url)) continue;
+    const rawAlt: unknown = m.altText || "attachment";
     blocks.push({
       type: "image",
       image_url: url,
       // R2 B1: alt text is row-carried → the same inert pipeline (redact + neutralize).
-      alt_text: bounded(inert((m.altText || "attachment")), SLACK_ALT_TEXT_CAP, "image description"),
+      alt_text: bounded(inert(String(rawAlt)), SLACK_ALT_TEXT_CAP, "image description"),
     });
   }
   return blocks;
@@ -241,7 +243,8 @@ function buildEvidenceLink(url: string | null | undefined): { text: string; bloc
  *  identity bytes by construction. Parentheses/colon only: no &,<,> so the token is
  *  escape-stable and never parses as Slack control syntax. */
 export function reconcileToken(decisionId: string): string {
-  return `(or-mark:${escapeSlackText(decisionId)})`;
+  const rawDecisionId: unknown = decisionId;
+  return `(or-mark:${escapeSlackText(String(rawDecisionId))})`;
 }
 
 export interface SlackMessagePayload {
@@ -351,30 +354,34 @@ export function buildGateContextLine(tags: readonly string[], instanceOnly = fal
 /** Pure, deterministic rendering. Queue metadata stays in the durable request;
  * the human sees one subject, complete body and one sender attribution. */
 export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): SlackMessagePayload {
-  const summary = inert((q.summary || "(no summary)"));
+  const rawSummary: unknown = q.summary || "(no summary)";
+  const summary = inert(String(rawSummary));
   // #1013 — a gate parked on a human renders from the structured fields: the headline IS
   // the ask (gate.summary) and the evidenceRef rides the evidence link/media path. When
   // that path won't carry it (a local path, not an https ref), the body falls to a single
   // Evidence line — the raw agent packet (instance/step/Continuation lines for the seat
   // that resumes after sign-off) never does. Without a plain-language summary there is
   // nothing to show the person instead, so the packet stays as the fallback.
-  const humanGate = isHumanGatePacket(q) && (q.summary ?? "").trim() !== "";
+  const rawSummaryCheck: unknown = q.summary ?? "";
+  const humanGate = isHumanGatePacket(q) && String(rawSummaryCheck).trim() !== "";
   // PR #1143 review — two instances of the same workflow parked at the same gate otherwise
   // render byte-identical messages. One short line from the row's own tags tells the person
   // which workflow instance is asking (never the agent packet).
   const gateContext = humanGate ? buildGateContextLine(q.tags ?? []) : null;
-  const gateEvidence = (q.evidenceRef ?? "").trim();
+  const rawGateEvidence: unknown = q.evidenceRef ?? "";
+  const gateEvidence = String(rawGateEvidence).trim();
   // The Evidence path drops out only when the render already carries that same reference —
   // an https ref riding as the evidence link, or a media attachment whose URL IS the ref.
   // An image of a DIFFERENT artifact (the common screenshot case) keeps the Evidence line:
   // without it the human cannot find the referenced document.
   const gateEvidenceCarried = Boolean(opts.evidenceLink)
     || (opts.mediaRefs ?? []).some((m) => m.imageUrl === gateEvidence);
+  const rawBody: unknown = q.body || "";
   const body = humanGate
     ? (!gateEvidence || gateEvidenceCarried
       ? ""
       : bounded(`Evidence: ${inert(gateEvidence)}`, SLACK_SECTION_CAP, "body"))
-    : bounded(inert((q.body || "")), SLACK_SECTION_CAP, "body");
+    : bounded(inert(String(rawBody)), SLACK_SECTION_CAP, "body");
   const mention = opts.mentionUserId ? `<@${opts.mentionUserId}> :rotating_light: ` : "";
   const headline = bounded(`${mention}*${summary}*`, SLACK_SECTION_CAP, "subject");
   const attr = bounded(`from ${inert(opts.attribution?.session || opts.sourceLabel)}`, 2000, "sender");

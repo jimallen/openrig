@@ -96,7 +96,8 @@ export function capCodeModeExecOutput(
   let usedBytes = 0;
   let truncated = workerTruncated;
   for (const entry of rawLogs) {
-    const line = entry;
+    const rawEntry: unknown = entry;
+    const line = String(rawEntry);
     const bytes = utf8ByteLength(line);
     if (usedBytes + bytes <= maxBytes) {
       logs.push(line);

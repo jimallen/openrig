@@ -68,7 +68,8 @@ export async function launchAcceptedFreshSeats(
           : `no answer from the daemon (${err.message}); it may still be launching. Verify with: rig ps`;
         outcomes.push({ logicalId, ok: false, httpStatus: null, message, warnings: [], guidance: null });
       } else {
-        outcomes.push({ logicalId, ok: false, httpStatus: null, message: err instanceof Error ? err.message : String(err), warnings: [], guidance: null });
+        const rawErrMessage: unknown = err instanceof Error ? err.message : err;
+        outcomes.push({ logicalId, ok: false, httpStatus: null, message: String(rawErrMessage), warnings: [], guidance: null });
       }
     }
   }

@@ -192,7 +192,8 @@ export class ViewProjector {
         try { return read(); } catch { transitionsState.unreadable = true; return empty; }
       };
       const projected = rows.map((r) => {
-        const activity = this.executionDeps?.seatActivity?.getSeatStateBySession(r.destinationSession);
+        const rawDestinationSession: unknown = r.destinationSession;
+        const activity = this.executionDeps?.seatActivity?.getSeatStateBySession(String(rawDestinationSession));
         const id = mintQitemId(String(r.qitemId));
         const claimedAt = r.claimedAt.at;
         const postClaimMotion = claimedAt === null ? 0 : history(0, () => this.transitions.motionAfterClaim(id, claimedAt));
