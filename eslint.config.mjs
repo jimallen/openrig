@@ -4364,66 +4364,6 @@ export const NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES = [
   "packages/tui/test/held-seat.test.ts",
   "packages/tui/test/slack-print-link.test.ts",
 ];
-/** Monotone positive scope for strict @typescript-eslint/dot-notation on src files (workspaces-oi4t.23.92+). */
-export const DOT_NOTATION_FILES = [
-  // workspaces-oi4t.23.92
-  "packages/daemon/src/domain/bootstrap-orchestrator.ts",
-  "packages/daemon/src/domain/seat-startup-source.ts",
-  "packages/daemon/src/routes/seat.ts",
-  "packages/tui/src/execution/execution-model.ts",
-  "packages/ui/src/hooks/useActivityFeed.ts",
-  // workspaces-oi4t.23.221
-  "packages/cli/src/commands/shrink.ts",
-  "packages/daemon/src/routes/rigspec.ts",
-  "packages/tui/src/cost/cost-model.ts",
-];
-
-/** Monotone positive scope for @typescript-eslint/dot-notation on test files (private/protected allowed, Jim 2026-12-17; workspaces-oi4t.23.92+). */
-export const DOT_NOTATION_TEST_FILES = [
-  // workspaces-oi4t.23.92
-  "packages/daemon/test/bundle-routes.test.ts",
-  "packages/daemon/test/claude-bootstrap-config-home.test.ts",
-  "packages/daemon/test/codex-selected-home.test.ts",
-  "packages/daemon/test/codex-thread-id-process-home.test.ts",
-  "packages/daemon/test/context-pack-atoms.test.ts",
-  "packages/daemon/test/fleet-queue-port.test.ts",
-  "packages/daemon/test/host-default-pins.test.ts",
-  "packages/daemon/test/queue-repository.test.ts",
-  "packages/daemon/test/queue-update-metadata-reject.test.ts",
-  "packages/daemon/test/queue-wake-pump.test.ts",
-  "packages/daemon/test/quiet-waiting.test.ts",
-  "packages/daemon/test/restore-domain-resume.test.ts",
-  "packages/daemon/test/restore-orchestrator.test.ts",
-  "packages/daemon/test/review-attention-queue-port.test.ts",
-  "packages/daemon/test/review-roster-queue-port.test.ts",
-  "packages/daemon/test/review-workflow-queue-port.test.ts",
-  "packages/daemon/test/rigspec-instantiator.test.ts",
-  "packages/daemon/test/running-name-composition.test.ts",
-  "packages/daemon/test/seat-delivery-guard.test.ts",
-  "packages/daemon/test/waiting-backstop.test.ts",
-  "packages/daemon/test/workflow-exception-queue-ports.test.ts",
-  "packages/daemon/test/workflow-mission-boundary.test.ts",
-  "packages/daemon/test/workflow-route.test.ts",
-  "packages/daemon/test/workflow-wait-representation.test.ts",
-  "packages/tui/test/execution-view.test.ts",
-  // workspaces-oi4t.23.221
-  "packages/cli/test/fixtures/refusal-hint-reference.ts",
-  "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
-  "packages/daemon/test/agent-starter-instantiator.test.ts",
-  "packages/daemon/test/claude-native-wiring.test.ts",
-  "packages/daemon/test/of117-workflow-readers.test.ts",
-  "packages/daemon/test/of190-wake-group-order.test.ts",
-  "packages/daemon/test/project-boundary-profile.test.ts",
-  "packages/daemon/test/queue-delivered-update-port.test.ts",
-  "packages/daemon/test/review-settled-queue-port.test.ts",
-  "packages/daemon/test/slack-structured-questions.test.ts",
-  "packages/daemon/test/startup.test.ts",
-  "packages/daemon/test/wake-native-throw-sides.test.ts",
-  "packages/daemon/test/workflow-reconciliation.test.ts",
-  "packages/daemon/test/z4-damaged-rows-4.test.ts",
-  "packages/daemon/test/zylv-committed-wake-node.test.ts",
-  "packages/daemon/test/zylv-native-committed-wake.test.ts",
-];
 /** Monotone positive scope for @typescript-eslint/prefer-nullish-coalescing (workspaces-oi4t.23.99+). */
 export const PREFER_NULLISH_COALESCING_FILES = [
   // workspaces-oi4t.23.99
@@ -4676,6 +4616,7 @@ export default defineConfig(
       "@typescript-eslint/no-unsafe-enum-assignment": "error",
       "@typescript-eslint/prefer-return-this-type": "error",
       "@typescript-eslint/related-getter-setter-pairs": "error",
+      "@typescript-eslint/dot-notation": "error",
       "@typescript-eslint/restrict-template-expressions": ["error", {
         allow: [],
         allowAny: false,
@@ -4728,15 +4669,8 @@ export default defineConfig(
     },
   },
   {
-    name: "openrig/dot-notation",
-    files: DOT_NOTATION_FILES,
-    rules: {
-      "@typescript-eslint/dot-notation": "error",
-    },
-  },
-  {
     name: "openrig/dot-notation-test",
-    files: DOT_NOTATION_TEST_FILES,
+    files: ["packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx,mts,cts}"],
     rules: {
       "@typescript-eslint/dot-notation": ["error", {
         allowPrivateClassPropertyAccess: true,

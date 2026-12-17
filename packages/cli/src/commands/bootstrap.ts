@@ -159,8 +159,8 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
             for (const e of errors) {
               console.error(`  ERROR: ${e}`);
             }
-          } else if (typeof res.data["error"] === "string") {
-            console.error(`  ERROR: ${res.data["error"]}`);
+          } else if (typeof res.data.error === "string") {
+            console.error(`  ERROR: ${res.data.error}`);
           }
           logStageDetailErrors(res.data);
           printRefusalHint(res.data);
@@ -195,8 +195,8 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
           for (const e of errors) {
             console.error(`  ERROR: ${e}`);
           }
-        } else if (typeof res.data["error"] === "string") {
-          console.error(`  ERROR: ${res.data["error"]}`);
+        } else if (typeof res.data.error === "string") {
+          console.error(`  ERROR: ${res.data.error}`);
         }
         logStageDetailErrors(res.data);
         if (isDaemonResponseError(res)) printRefusalHint(res.data);

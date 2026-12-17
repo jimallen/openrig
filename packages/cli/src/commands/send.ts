@@ -1629,7 +1629,7 @@ async function runFanOutSend(params: {
   let effects: { sessionName: string; effect: EffectCheck }[] | undefined;
   if (opts.verify && isDaemonResponseOk(res)) {
     effects = [];
-    const okRecipients = ((res.data["results"] as { sessionName: string; ok: boolean; outcome?: string; promptInteraction?: unknown }[] | undefined) ?? []).filter((r) => r.ok && r.outcome !== "retained" && r.sessionName);
+    const okRecipients = ((res.data.results as { sessionName: string; ok: boolean; outcome?: string; promptInteraction?: unknown }[] | undefined) ?? []).filter((r) => r.ok && r.outcome !== "retained" && r.sessionName);
     let stoppedAfterRefusal = false;
     for (const r of okRecipients) {
       const effect: EffectCheck = stoppedAfterRefusal
@@ -1645,7 +1645,7 @@ async function runFanOutSend(params: {
   if (opts.json) {
     // Round-2 F1: ONE verdict per recipient — a staged-unresolved recipient's
     // row is not a delivery claim in any encoding.
-    const rawResults = (res.data["results"] as { sessionName: string; ok: boolean; outcome?: string }[] | undefined) ?? [];
+    const rawResults = (res.data.results as { sessionName: string; ok: boolean; outcome?: string }[] | undefined) ?? [];
     const encodedResults = rawResults.map((r) => {
       const effect = effectBySeat.get(r.sessionName);
       if (!effectUnresolved(effect)) return r;

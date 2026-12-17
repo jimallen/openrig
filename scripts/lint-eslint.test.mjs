@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { DOT_NOTATION_FILES, DOT_NOTATION_TEST_FILES, NO_CONFUSING_VOID_EXPRESSION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_MEANINGLESS_VOID_OPERATOR_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_BOOLEAN_LITERAL_COMPARE_FILES, NO_UNNECESSARY_CONDITION_FILES, PREFER_NULLISH_COALESCING_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -1684,105 +1684,47 @@ test("oi4t.23.94+: no-unnecessary-boolean-literal-compare is enabled at error on
     `${ruleName} control must fire on strict boolean compared to true literal`,
   );
 });
-test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected in test, off on JS, and pins no src file in DOT_NOTATION_TEST_FILES", async () => {
+test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed on private/protected in test/**, off on JS, and pins no src file in openrig/dot-notation-test", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/dot-notation";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(DOT_NOTATION_FILES.length >= 8);
-  assert.ok(DOT_NOTATION_TEST_FILES.length >= 41);
-  const slice_workspaces_oi4t_23_92_src = [
-    "packages/daemon/src/domain/bootstrap-orchestrator.ts",
-    "packages/daemon/src/domain/seat-startup-source.ts",
-    "packages/daemon/src/routes/seat.ts",
-    "packages/tui/src/execution/execution-model.ts",
-    "packages/ui/src/hooks/useActivityFeed.ts",
+  const testBlock = config.find((b) => b.name === "openrig/dot-notation-test");
+  assert.ok(testBlock && Array.isArray(testBlock.files) && testBlock.files.length > 0, "openrig/dot-notation-test block must declare test file globs");
+  for (const pat of testBlock.files) {
+    assert.ok(typeof pat === "string" && pat.includes("/test/") && !pat.includes("/src/"), `src glob must never land in openrig/dot-notation-test: ${String(pat)}`);
+  }
+  const strictSamples = [
+    "packages/daemon/src/server.ts",
+    "packages/cli/src/index.ts",
+    "packages/ui/src/App.tsx",
+    "packages/ui/twin/example.ts",
+    "packages/tui/src/index.ts",
+    "scripts/example.mts",
   ];
-  const slice_workspaces_oi4t_23_92_test = [
-    "packages/daemon/test/bundle-routes.test.ts",
-    "packages/daemon/test/claude-bootstrap-config-home.test.ts",
-    "packages/daemon/test/codex-selected-home.test.ts",
-    "packages/daemon/test/codex-thread-id-process-home.test.ts",
-    "packages/daemon/test/context-pack-atoms.test.ts",
-    "packages/daemon/test/fleet-queue-port.test.ts",
-    "packages/daemon/test/host-default-pins.test.ts",
-    "packages/daemon/test/queue-repository.test.ts",
-    "packages/daemon/test/queue-update-metadata-reject.test.ts",
-    "packages/daemon/test/queue-wake-pump.test.ts",
-    "packages/daemon/test/quiet-waiting.test.ts",
-    "packages/daemon/test/restore-domain-resume.test.ts",
-    "packages/daemon/test/restore-orchestrator.test.ts",
-    "packages/daemon/test/review-attention-queue-port.test.ts",
-    "packages/daemon/test/review-roster-queue-port.test.ts",
-    "packages/daemon/test/review-workflow-queue-port.test.ts",
-    "packages/daemon/test/rigspec-instantiator.test.ts",
-    "packages/daemon/test/running-name-composition.test.ts",
-    "packages/daemon/test/seat-delivery-guard.test.ts",
-    "packages/daemon/test/waiting-backstop.test.ts",
-    "packages/daemon/test/workflow-exception-queue-ports.test.ts",
-    "packages/daemon/test/workflow-mission-boundary.test.ts",
-    "packages/daemon/test/workflow-route.test.ts",
-    "packages/daemon/test/workflow-wait-representation.test.ts",
-    "packages/tui/test/execution-view.test.ts",
+  for (const rel of strictSamples) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
+    const opts = Array.isArray(resolved.rules[ruleName]) ? resolved.rules[ruleName][1] : undefined;
+    assert.ok(!opts?.allowPrivateClassPropertyAccess && !opts?.allowProtectedClassPropertyAccess, `strict ${rel} must not get relaxed private/protected dot-notation options`);
+  }
+  const testSamples = [
+    "packages/daemon/test/example.test.ts",
+    "packages/cli/test/example.test.ts",
+    "packages/ui/test/example.test.tsx",
+    "packages/tui/test/example.test.ts",
   ];
-  for (const relPath of slice_workspaces_oi4t_23_92_src) {
-    assert.ok(DOT_NOTATION_FILES.includes(relPath), `workspaces-oi4t.23.92 src file missing from DOT_NOTATION_FILES: ${relPath}`);
+  for (const rel of testSamples) {
+    const resolved = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(resolved.rules[ruleName]), 2, `${ruleName} must be an error on ${rel}`);
+    const opts = Array.isArray(resolved.rules[ruleName]) ? resolved.rules[ruleName][1] : undefined;
+    assert.equal(opts?.allowPrivateClassPropertyAccess, true, `test ${rel} must allow private bracket access`);
+    assert.equal(opts?.allowProtectedClassPropertyAccess, true, `test ${rel} must allow protected bracket access`);
   }
-  for (const relPath of slice_workspaces_oi4t_23_92_test) {
-    assert.ok(DOT_NOTATION_TEST_FILES.includes(relPath), `workspaces-oi4t.23.92 test file missing from DOT_NOTATION_TEST_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_221_src = [
-    "packages/cli/src/commands/shrink.ts",
-    "packages/daemon/src/routes/rigspec.ts",
-    "packages/tui/src/cost/cost-model.ts",
-  ];
-  const slice_workspaces_oi4t_23_221_test = [
-    "packages/cli/test/fixtures/refusal-hint-reference.ts",
-    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
-    "packages/daemon/test/agent-starter-instantiator.test.ts",
-    "packages/daemon/test/claude-native-wiring.test.ts",
-    "packages/daemon/test/of117-workflow-readers.test.ts",
-    "packages/daemon/test/of190-wake-group-order.test.ts",
-    "packages/daemon/test/project-boundary-profile.test.ts",
-    "packages/daemon/test/queue-delivered-update-port.test.ts",
-    "packages/daemon/test/review-settled-queue-port.test.ts",
-    "packages/daemon/test/slack-structured-questions.test.ts",
-    "packages/daemon/test/startup.test.ts",
-    "packages/daemon/test/wake-native-throw-sides.test.ts",
-    "packages/daemon/test/workflow-reconciliation.test.ts",
-    "packages/daemon/test/z4-damaged-rows-4.test.ts",
-    "packages/daemon/test/zylv-committed-wake-node.test.ts",
-    "packages/daemon/test/zylv-native-committed-wake.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_221_src) {
-    assert.ok(DOT_NOTATION_FILES.includes(relPath), `workspaces-oi4t.23.221 src file missing from DOT_NOTATION_FILES: ${relPath}`);
-  }
-  for (const relPath of slice_workspaces_oi4t_23_221_test) {
-    assert.ok(DOT_NOTATION_TEST_FILES.includes(relPath), `workspaces-oi4t.23.221 test file missing from DOT_NOTATION_TEST_FILES: ${relPath}`);
-  }
-  const srcSet = new Set(DOT_NOTATION_FILES);
-  for (const rel of DOT_NOTATION_FILES) {
-    assert.ok(!rel.includes("/test/"), `test file must not land in strict DOT_NOTATION_FILES: ${rel}`);
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    const entry = cfg.rules[ruleName];
-    assert.equal(severity(entry), 2, `${ruleName} must be enabled at error on ${rel}`);
-    const opts = Array.isArray(entry) ? entry[1] : undefined;
-    assert.ok(!opts?.allowPrivateClassPropertyAccess && !opts?.allowProtectedClassPropertyAccess, `${ruleName} must stay strict on src file ${rel}`);
-  }
-  for (const rel of DOT_NOTATION_TEST_FILES) {
-    assert.ok(rel.includes("/test/") && !rel.includes("/src/"), `src file must never land in relaxed DOT_NOTATION_TEST_FILES: ${rel}`);
-    assert.ok(!srcSet.has(rel), `file must not appear in both DOT_NOTATION_FILES and DOT_NOTATION_TEST_FILES: ${rel}`);
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    const entry = cfg.rules[ruleName];
-    assert.equal(severity(entry), 2, `${ruleName} must be enabled at error on ${rel}`);
-    const opts = Array.isArray(entry) ? entry[1] : undefined;
-    assert.equal(opts?.allowPrivateClassPropertyAccess, true, `${ruleName} must allow private access in test file ${rel}`);
-    assert.equal(opts?.allowProtectedClassPropertyAccess, true, `${ruleName} must allow protected access in test file ${rel}`);
-  }
-  const srcProbeFile = join(ROOT, DOT_NOTATION_FILES[0]);
+  const srcProbeFile = join(ROOT, "packages/cli/src/commands/bootstrap.ts");
   const srcOriginal = readFileSync(srcProbeFile, "utf8");
   const [srcPublicRes] = await eslint.lintText(
-    `${srcOriginal}\nexport function oi4tDotSrcPub(x: { alpha: number }): number { return x["alpha"]; }\n`,
+    `${srcOriginal}\nexport function oi4tDotSrcPub(o: { foo: number }): number { return o["foo"]; }\n`,
     { filePath: srcProbeFile },
   );
   assert.ok(srcPublicRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must fire on public bracket access in src`);
@@ -1791,10 +1733,10 @@ test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected i
     { filePath: srcProbeFile },
   );
   assert.ok(srcPrivateRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must fire on private bracket access in src`);
-  const testProbeFile = join(ROOT, DOT_NOTATION_TEST_FILES[0]);
+  const testProbeFile = join(ROOT, "packages/cli/test/mcp-server.test.ts");
   const testOriginal = readFileSync(testProbeFile, "utf8");
   const [testPublicRes] = await eslint.lintText(
-    `${testOriginal}\nexport function oi4tDotTestPub(x: { alpha: number }): number { return x["alpha"]; }\n`,
+    `${testOriginal}\nexport function oi4tDotTestPub(o: { foo: number }): number { return o["foo"]; }\n`,
     { filePath: testProbeFile },
   );
   assert.ok(testPublicRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must fire on public bracket access in test`);
@@ -1804,6 +1746,7 @@ test("oi4t.23.92+: dot-notation is strict on src, relaxed on private/protected i
   );
   assert.ok(!testPrivateRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must allow private bracket access in test`);
 });
+
 test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files, off on JS, and detects a violation", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
