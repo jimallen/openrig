@@ -64,7 +64,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const restoredResult = restored;
   const setSessionStart = (sqlite: string) => db.prepare("UPDATE sessions SET created_at = ? WHERE id = ?").run(sqlite, session.id);
   const settle = () => new Promise<void>((r) => setTimeout(r, 25));
-  return { db, eventBus, outbox, rig, node, session, sent, logs, wiring, emitRestore, restoredResult, setSessionStart, settle };
+  return { db, eventBus, outbox, rig, node, session, sent, logs, clock, wiring, emitRestore, restoredResult, setSessionStart, settle };
 }
 
 describe("OF-184: restore.completed on the event bus reaches the seat (the startup seam)", () => {
@@ -190,6 +190,16 @@ describe("OF-184: a daemon restart inside the window does not lose the prompt", 
     w.emitRestore();
     w.db.prepare("UPDATE events SET created_at = datetime('now', '-5 minutes') WHERE type = 'restore.completed'").run();
     w.db.prepare("UPDATE sessions SET created_at = datetime('now', '-20 minutes')").run(); // the resumed seat started before the restore
+    await w.wiring().rederiveFromLog();
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it("judges the restore window against the injected wall clock", async () => {
+    const w = world();
+    w.emitRestore();
+    w.db.prepare("UPDATE events SET created_at = '2001-02-03 04:05:06' WHERE type = 'restore.completed'").run();
+    w.db.prepare("UPDATE sessions SET created_at = '2001-02-02 04:05:06'").run();
+    w.clock.t = Date.parse("2001-02-03T04:10:06.000Z");
     await w.wiring().rederiveFromLog();
     expect(w.sent).toHaveLength(1);
   });
