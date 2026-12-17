@@ -39,7 +39,7 @@ interface TextResult extends Record<string, unknown> {
  * @returns MCP tool result
  */
 function mapResult(
-  res: DaemonResponse<unknown>,
+  res: DaemonResponse,
   structuralCheck?: (data: Record<string, unknown>) => boolean,
 ): TextResult {
   const text = JSON.stringify(res.data);

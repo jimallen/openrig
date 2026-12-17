@@ -79,5 +79,5 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
 export const localWorktreeSeatInventory: WorktreeSeatInventory = worktreeSeatInventory({
   recordedUrl: localDaemonUrl,
   localAddresses: () => Object.values(networkInterfaces()).flatMap((a) => (a ?? []).map((entry) => entry.address)),
-  request: (origin) => new DaemonClient(origin).get<unknown>("/api/worktree/seat-inventory"),
+  request: (origin) => new DaemonClient(origin).get("/api/worktree/seat-inventory"),
 });

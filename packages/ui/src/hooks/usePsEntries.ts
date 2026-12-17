@@ -41,7 +41,7 @@ async function fetchPsEntries(hostId: string, signal?: AbortSignal): Promise<PsE
   return (await res.json()) as PsEntry[];
 }
 
-export function usePsEntries(): UseQueryResult<PsEntry[], Error> {
+export function usePsEntries(): UseQueryResult<PsEntry[]> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["ps", hostId],

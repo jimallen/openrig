@@ -18,7 +18,7 @@ async function fetchArchived(): Promise<RigSummary[]> {
  * (e.g. fetch only once the Archive section is expanded) so a collapsed
  * archive costs nothing.
  */
-export function useArchivedRigs(options?: { enabled?: boolean | undefined }): UseQueryResult<RigSummary[], Error> {
+export function useArchivedRigs(options?: { enabled?: boolean | undefined }): UseQueryResult<RigSummary[]> {
   return useQuery({
     queryKey: ["rigs", "summary", "archived"],
     queryFn: fetchArchived,

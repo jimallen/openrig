@@ -47,7 +47,7 @@ async function fetchLibrarySkills(): Promise<LibrarySkillEntry[]> {
   return (await res.json()) as LibrarySkillEntry[];
 }
 
-export function useLibrarySkills(): UseQueryResult<LibrarySkillEntry[], Error> {
+export function useLibrarySkills(): UseQueryResult<LibrarySkillEntry[]> {
   return useQuery({
     queryKey: ["skills", "library"],
     queryFn: fetchLibrarySkills,

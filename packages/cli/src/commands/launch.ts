@@ -248,7 +248,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           const refusal = await planSupportRefusal(async (path) => {
             if (refusalBody !== undefined) return undefined;
             try {
-              const read = await client.get<unknown>(path);
+              const read = await client.get(path);
               if (read.status !== 200) readError = `HTTP ${String(read.status)}`;
               if (refusalHintLine(read.data) !== null) {
                 refusalBody = read.data;

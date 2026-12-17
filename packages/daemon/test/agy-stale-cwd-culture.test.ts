@@ -545,7 +545,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const makePort = (
       nodes: { runtime?: string | null; cwd?: string | null }[],
       dests: Partial<Record<"codex" | "pi", AgentsManagedBlockDestination | null>> = {},
-    ): ActiveCwdGuidanceReadPort<string> => ({
+    ): ActiveCwdGuidanceReadPort => ({
       listRigs: () => [{ id: "rig-1" }],
       getRig: () => ({ nodes }),
       getRigManagedBlockDestination: (_id, rt) => dests[rt] ?? null,

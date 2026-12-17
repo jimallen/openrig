@@ -20,7 +20,7 @@ async function fetchPackageSummaries(): Promise<PackageSummary[]> {
   return (await res.json()) as PackageSummary[];
 }
 
-export function usePackages(): UseQueryResult<PackageSummary[], Error> {
+export function usePackages(): UseQueryResult<PackageSummary[]> {
   return useQuery({
     queryKey: ["packages"],
     queryFn: fetchPackageSummaries,

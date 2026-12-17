@@ -209,7 +209,7 @@ function deadLetterBacklogFields(
   if (!dead || !deadActions) return {};
   let records = 0;
   let reason: string | undefined;
-  for (const store of [dead, deadActions] as DeadLetterStore<unknown>[]) {
+  for (const store of [dead, deadActions] as DeadLetterStore[]) {
     const result = store.readResult();
     if (result.ok) records += result.entries.length;
     else reason = reason ?? result.reason;

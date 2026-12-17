@@ -12,7 +12,7 @@ export interface NeedsInputSeatEntry {
   rigId?: string;
 }
 
-export function useNeedsInputSeats(): UseQueryResult<NeedsInputSeatEntry[], Error> {
+export function useNeedsInputSeats(): UseQueryResult<NeedsInputSeatEntry[]> {
   return useQuery<NeedsInputSeatEntry[]>({
     queryKey: ["needs-input-seats"],
     queryFn: async () => {

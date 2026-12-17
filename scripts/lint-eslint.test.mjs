@@ -3866,7 +3866,7 @@ test("oi4t.23.96+: no-unnecessary-type-arguments is enabled at error on cohort f
   const ruleName = "@typescript-eslint/no-unnecessary-type-arguments";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.length >= 30);
+  assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.length >= 60);
   const slice_workspaces_oi4t_23_96_files = [
     "packages/cli/src/commands/queue.ts",
     "packages/ui/src/hooks/mutations.ts",
@@ -3901,6 +3901,41 @@ test("oi4t.23.96+: no-unnecessary-type-arguments is enabled at error on cohort f
   ];
   for (const relPath of slice_workspaces_oi4t_23_96_files) {
     assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.includes(relPath), `workspaces-oi4t.23.96 file missing from NO_UNNECESSARY_TYPE_ARGUMENTS_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_226_files = [
+    "packages/cli/src/commands/launch.ts",
+    "packages/cli/src/commands/ps.ts",
+    "packages/cli/src/commands/status.ts",
+    "packages/cli/src/mcp-server.ts",
+    "packages/cli/src/worktree-seat-inventory.ts",
+    "packages/cli/test/fixtures/refusal-hint-reference.ts",
+    "packages/cli/test/ps-resources.test.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-subsystem.ts",
+    "packages/daemon/src/domain/permission-policy/permission-posture.ts",
+    "packages/daemon/test/agy-stale-cwd-culture.test.ts",
+    "packages/ui/src/components/mission-control/hooks/useMissionControlAction.ts",
+    "packages/ui/src/components/mission-control/hooks/useMissionControlAudit.ts",
+    "packages/ui/src/components/mission-control/hooks/useMissionControlCliCapabilities.ts",
+    "packages/ui/src/components/mission-control/hooks/useMissionControlDestinations.ts",
+    "packages/ui/src/components/mission-control/hooks/useMissionControlView.ts",
+    "packages/ui/src/hooks/useArchivedRigs.ts",
+    "packages/ui/src/hooks/useAttentionItems.ts",
+    "packages/ui/src/hooks/useContextFleet.ts",
+    "packages/ui/src/hooks/useDaemonVersion.ts",
+    "packages/ui/src/hooks/useFleet.ts",
+    "packages/ui/src/hooks/useKernelStatus.ts",
+    "packages/ui/src/hooks/useLaunchPlan.ts",
+    "packages/ui/src/hooks/useLibrarySkills.ts",
+    "packages/ui/src/hooks/useMission.ts",
+    "packages/ui/src/hooks/useNeedsInputSeats.ts",
+    "packages/ui/src/hooks/useNodeDetail.ts",
+    "packages/ui/src/hooks/useNodeInventory.ts",
+    "packages/ui/src/hooks/usePackages.ts",
+    "packages/ui/src/hooks/useProgressTree.ts",
+    "packages/ui/src/hooks/usePsEntries.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_226_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_ARGUMENTS_FILES.includes(relPath), `workspaces-oi4t.23.226 file missing from NO_UNNECESSARY_TYPE_ARGUMENTS_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_TYPE_ARGUMENTS_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

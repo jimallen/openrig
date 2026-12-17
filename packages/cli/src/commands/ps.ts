@@ -1806,7 +1806,7 @@ async function runFanOutPs(
       const client = remoteDaemonClientForHost(deps.clientFactory, httpHost, originSelfHostId);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
-        const res = await client.get<unknown>(`/api/ps${psQuery}`);
+        const res = await client.get(`/api/ps${psQuery}`);
         const decoded = decodeRefusalPayload(res.data);
         const rec = asPlainRecord(decoded);
         const errToken = typeof rec?.["error"] === "string" && rec["error"].trim() !== "" ? rec["error"].trim() : null;
