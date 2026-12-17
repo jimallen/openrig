@@ -24,6 +24,7 @@ import { createLibraryProfileSource } from "../src/adapters/library-profile-sour
 import { NodeFileReader } from "../src/adapters/node-file-io.js";
 import { nodeHealthEvidenceFiles } from "../src/adapters/node-health-files.js";
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
 
@@ -120,6 +121,7 @@ function makeIndexer(proofEntries: { name: string; mtimeMs: number | null }[]): 
     slicesRoot: "/fake/workspace/slices",
     dogfoodEvidenceRoot: "/fake/workspace/dogfood-evidence",
     files: makeFakeSliceFiles(proofEntries),
+    clock: nodeMonotonicClock,
     queueItems: {
       sliceMemberCreatedTimes: () => [],
       sliceMemberLatestUpdate: () => null,

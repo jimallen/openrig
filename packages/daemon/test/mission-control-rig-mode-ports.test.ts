@@ -136,10 +136,10 @@ describe("the audit browse over a fake search (verb check, page clamp)", () => {
 });
 
 describe("the rig-mode store over a fake binding store (validation, resolution)", () => {
-  const now = () => new Date("2026-05-04T01:00:00.000Z");
+  const clock = { now: () => parseInstant("2026-05-04T01:00:00.000Z") };
   it("refuses a bad scope/qualifier pair, a bad mode, an invalid record and a scope mismatch without writing", () => {
     const bindings = new FakeBindingStore();
-    const store = new RigModeStore(bindings, { now });
+    const store = new RigModeStore(bindings, clock);
     expect(store.setBinding("global_host", "rig-1", "focus", record("global_host")).ok).toBe(false);
     expect(store.setBinding("rig", null, "focus", record("rig")).ok).toBe(false);
     expect(store.setBinding("rig", "rig-1", "not-a-mode", record("rig")).ok).toBe(false);
@@ -149,7 +149,7 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
   });
   it("writes the binding under its scope:qualifier id with the clock's time, operator-only", () => {
     const bindings = new FakeBindingStore();
-    const res = new RigModeStore(bindings, { now }).setBinding("rig", "rig-1", "focus", record("rig"));
+    const res = new RigModeStore(bindings, clock).setBinding("rig", "rig-1", "focus", record("rig"));
     expect(res.ok).toBe(true);
     expect(bindingId("rig", "rig-1")).toBe("rig:rig-1");
     expect(bindingId("global_host", null)).toBe("global_host:host");
@@ -157,7 +157,7 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
   });
   it("resolves the most specific scope, the host as the last resort, and null when nothing is bound (never a default posture)", () => {
     const bindings = new FakeBindingStore();
-    const store = new RigModeStore(bindings, { now });
+    const store = new RigModeStore(bindings, clock);
     expect(store.resolveEffective({ rigId: "rig-1" })).toBeNull();
     store.setBinding("global_host", null, "sleep", record("global_host"));
     store.setBinding("rig", "rig-1", "focus", record("rig"));
@@ -172,7 +172,7 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
     const invalid = record("rig");
     Reflect.set(invalid, "evidence_citation", null); // a stored record the validator refuses
     bindings.rows.set("rig:rig-1", { id: "rig:rig-1", mode: "focus", record: invalid, qualifier: "rig-1", setAt: storedTimeOf("t"), setBy: "operator" });
-    expect(() => new RigModeStore(bindings, { now }).resolveEffective({ rigId: "rig-1" }, ["focus"])).toThrow("stored mode binding is invalid");
+    expect(() => new RigModeStore(bindings, clock).resolveEffective({ rigId: "rig-1" }, ["focus"])).toThrow("stored mode binding is invalid");
   });
 });
 
@@ -200,7 +200,7 @@ describe("one contract table over the fake and the SQLite adapter", () => {
     });
     it(`${name}: the binding store upserts by id (the later write wins), reads, lists and deletes`, () => {
       const { bindings } = make();
-      const store = new RigModeStore(bindings, { now: () => new Date("2026-05-04T01:00:00.000Z") });
+      const store = new RigModeStore(bindings, { now: () => parseInstant("2026-05-04T01:00:00.000Z") });
       store.setBinding("rig", "rig-1", "focus", record("rig"));
       store.setBinding("rig", "rig-1", "debug", record("rig", { evidence_citation: "second" }));
       store.setBinding("global_host", null, "sleep", record("global_host"));
@@ -291,6 +291,6 @@ describe("placement: the three domain files hold no SQL, driver or table name; t
     const startup = src("startup.ts");
     expect(startup).toMatch(/new MissionControlActionLog\(new SqliteMissionControlActionStore\(db\)\)/);
     expect(startup).toMatch(/new MissionControlAuditBrowse\(new SqliteMissionControlAuditSearch\(db\)\)/);
-    expect(startup).toMatch(/new RigModeStore\(new SqliteRigModeBindingStore\(db\)\)/);
+    expect(startup).toMatch(/new RigModeStore\(new SqliteRigModeBindingStore\(db\), systemClock\)/);
   });
 });

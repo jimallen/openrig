@@ -66,6 +66,8 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const NOT_JSON = "{not json";
 
@@ -535,8 +537,8 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   describe("review/gather.ts: the rig review's workflow band", () => {
     const NOW = "2026-07-11T12:00:00.000Z";
     const band = () => {
-      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
-      return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
+      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
+      return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, clock: { now: () => instantOf(new Date(NOW)) } }).composeRig().needsYou.items;
     };
 
     it.each([
@@ -616,7 +618,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       writeFileSync(join(dir, "alpha", "README.md"), "---\nstatus: active\nqitems:\n  - q-9\n---\n# alpha");
       db.prepare("INSERT OR IGNORE INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body) VALUES ('q-9', '2026-05-04T00:00:00.000Z', '2026-05-04T00:00:00.000Z', 'src@r', 'dst@r', 'in-progress', 'routine', 'alpha work')").run();
       instance("inst-9", '{not json "q-9"');
-      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
 
       const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(must(indexer.get("alpha")));
 

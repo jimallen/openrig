@@ -9,6 +9,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { ScopeApproveError, ScopeApproveService, type ApprovalScope } from "../domain/scope/scope-approve.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { fileIoOf } from "./file-io-of.js";
+import { systemClock } from "../adapters/system-clock.js";
 
 export function scopeApproveRoutes(): Hono {
   const app = createRouteApp();
@@ -55,6 +56,7 @@ export function scopeApproveRoutes(): Hono {
       missionsRoot: () => (indexer?.isReady() ? indexer.slicesRoot : null),
       actionLog,
       fileIo: fileIoOf(c),
+      clock: systemClock,
     });
 
     try {

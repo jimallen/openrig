@@ -1,4 +1,5 @@
 import type { SessionName } from "../session-name.js";
+import type { MonotonicClock } from "../monotonic-clock.js";
 // Preview Terminal v0 (PL-018) — per-session rate limiter for /preview.
 //
 // Live preview polling could hammer tmux if every operator + every
@@ -16,20 +17,20 @@ import type { SessionName } from "../session-name.js";
 
 export interface CachedCapture<T> {
   payload: T;
-  capturedAt: number; // epoch ms
+  capturedAt: number; // monotonic ms
 }
 
 export class PreviewRateLimiter<T> {
   private readonly windowMs: number;
-  private readonly now: () => number;
+  private readonly clock: MonotonicClock;
   private readonly cache: Map<string, CachedCapture<T>> = new Map();
 
   constructor(
     windowMs: number,
-    now: () => number = () => Date.now(),
+    clock: MonotonicClock,
   ) {
     this.windowMs = windowMs;
-    this.now = now;
+    this.clock = clock;
   }
 
   /**
@@ -40,12 +41,12 @@ export class PreviewRateLimiter<T> {
   get(sessionName: string): CachedCapture<T> | null {
     const cached = this.cache.get(sessionName);
     if (!cached) return null;
-    if (this.now() - cached.capturedAt > this.windowMs) return null;
+    if (this.clock.nowMs() - cached.capturedAt > this.windowMs) return null;
     return cached;
   }
 
   set(sessionName: string, payload: T): CachedCapture<T> {
-    const entry: CachedCapture<T> = { payload, capturedAt: this.now() };
+    const entry: CachedCapture<T> = { payload, capturedAt: this.clock.nowMs() };
     this.cache.set(sessionName, entry);
     return entry;
   }

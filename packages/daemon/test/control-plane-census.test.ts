@@ -28,6 +28,7 @@ import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -64,6 +65,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       resolveOperatorSeat: () => null,
       resolveOversightSeat: () => null,
       recordProclamation: () => { return; },
+      clock: systemClock,
     });
     await monitor.checkOnce();
     expect(underlying).toHaveBeenCalledTimes(1);

@@ -27,6 +27,7 @@ import { CANONICAL_MODEL_PINS } from "../spec-validation-advisory.js";
 import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 import type { SessionName } from "../session-name.js";
+import type { Clock } from "../time-values.js";
 
 export function oversightSeatForModelDivergence(runningSeat: (name: string) => string | null): string | null {
   return runningSeat("watch-lead@oversight");
@@ -95,7 +96,7 @@ export interface ModelDivergenceMonitorDeps {
   recordProclamation: (p: ModelDivergenceProclamation) => void;
   /** Optional cause string when a rejection signal is known (diagnosis, NEVER the trigger). */
   diagnose?: (seat: PinnedSeat) => string | null;
-  now?: () => Date;
+  clock: Clock;
   warn?: (message: string) => void;
 }
 
@@ -219,7 +220,7 @@ export class ModelDivergenceMonitor {
   }
 
   private async proclaim(seat: PinnedSeat, effectiveModel: string, resolveOrchSeats: (rigName: string) => string[]): Promise<ModelDivergenceProclamation> {
-    const detectedAt = (this.deps.now?.() ?? new Date()).toISOString();
+    const detectedAt = this.deps.clock.now();
     const base = {
       nodeId: seat.nodeId,
       sessionName: seat.sessionName,

@@ -2,6 +2,7 @@ import type { QueueItems } from "../queue-items.js";
 import type { SliceIndex, SliceIndexes } from "./slice-indexes.js";
 import { belongsToProject } from "../workspace/ports.js";
 import { compareStoredInstants, instantOf, type Instant } from "../time-values.js";
+import type { MonotonicClock } from "../monotonic-clock.js";
 // Slice Story View v0 — slice indexer.
 //
 // Reads slice folders from a configured filesystem root. The default
@@ -150,6 +151,8 @@ export interface SliceIndexerOpts {
   dogfoodEvidenceRoot: string | null;
   queueItems: Pick<QueueItems, "sliceMemberCreatedTimes" | "sliceMemberLatestUpdate" | "sliceMembershipShape" | "sliceTaggedMembership" | "sliceFallbackMembership">;
   files: SliceIndexerFiles;
+  /** Monotonic clock for in-memory cache TTL expiry. */
+  clock: MonotonicClock;
   /** Cache TTL in milliseconds. Default 60_000 (60s) — re-walks on next request after expiry. */
   cacheTtlMs?: number;
 }
@@ -303,6 +306,7 @@ export class SliceIndexer implements SliceIndex {
   readonly dogfoodEvidenceRoot: string | null;
   private readonly queueItems: SliceIndexerOpts["queueItems"];
   private readonly files: SliceIndexerFiles;
+  private readonly clock: MonotonicClock;
   private readonly cacheTtlMs: number;
   private listingCache: CachedListing | null = null;
   private detailCache: Map<string, CachedSlice> = new Map();
@@ -320,6 +324,7 @@ export class SliceIndexer implements SliceIndex {
   constructor(opts: SliceIndexerOpts) {
     this.queueItems = opts.queueItems;
     this.files = opts.files;
+    this.clock = opts.clock;
     this.indexes = opts.indexes;
     this.projectId = opts.projectId;
     this.missionId = opts.missionId;
@@ -396,7 +401,7 @@ export class SliceIndexer implements SliceIndex {
    *  missions route. */
   missionAuthoredStatuses(): Record<string, { authoredStatus: string | null }> {
     if (!this.isReady()) return {};
-    const now = Date.now();
+    const now = this.clock.nowMs();
     if (this.missionStatusCache && this.missionStatusCache.expiresAt > now) {
       return this.missionStatusCache.statuses;
     }
@@ -438,7 +443,7 @@ export class SliceIndexer implements SliceIndex {
   list(): SliceListEntry[] {
     if (!this.isReady()) return [];
     if (this.batchDepth === 0) this.reconcileComposition();
-    const now = Date.now();
+    const now = this.clock.nowMs();
     if (this.listingCache && this.listingCache.expiresAt > now) {
       return this.listingCache.entries;
     }
@@ -461,7 +466,7 @@ export class SliceIndexer implements SliceIndex {
   get(name: string, missionId?: string | null): SliceRecord | null {
     if (!this.isReady()) return null;
     if (this.batchDepth === 0) this.reconcileComposition();
-    const now = Date.now();
+    const now = this.clock.nowMs();
     const key = sliceIdentity(missionId ?? null, name);
     const cached = this.detailCache.get(key);
     if (cached && cached.expiresAt > now) {

@@ -19,6 +19,8 @@ import {
   type ProofWriteFs,
   type ScopeReadiness,
 } from "../domain/proof/judgments.js";
+import type { Clock } from "../domain/time-values.js";
+import { systemClock } from "./system-clock.js";
 
 export const nodeProofFs: ProofWriteFs = {
   exists: (p) => fs.existsSync(p),
@@ -107,6 +109,7 @@ export function recordNodeJudgment(
   actor: string,
   provenance: string,
   projectRoot?: string,
+  clock: Clock = systemClock,
 ): { judgment: Judgment; readiness: ScopeReadiness; replayed: boolean } {
-  return recordJudgment(missionsRoot, input, actor, provenance, projectRoot, nodeProofFs);
+  return recordJudgment(missionsRoot, input, actor, provenance, projectRoot, nodeProofFs, clock);
 }

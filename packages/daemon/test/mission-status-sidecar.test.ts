@@ -26,6 +26,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // NOTE: readMissionNodeDocumentStatus is imported DYNAMICALLY in Tier B — its export is
 // candidate-only (the export-keyword visibility change rides the impl SHA,
 // which the RED leg keeps in place; dynamic access keeps this file one-path).
@@ -72,6 +73,7 @@ function makeIndexer(): SliceIndexer {
   return new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db),
     slicesRoot: missionsRoot(),
     dogfoodEvidenceRoot: null,
+    clock: nodeMonotonicClock,
   });
 }
 

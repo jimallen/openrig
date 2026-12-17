@@ -42,6 +42,7 @@ import type { Instant } from "../src/domain/time-values.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(f => { f(); }); });
@@ -55,7 +56,7 @@ async function setup() {
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigs.createRig("demo");
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true })); queue.attachTransport({ send });
-  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
+  const modes = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock), service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", "projects: [{id: alpha, root: alpha}, {id: beta, root: beta}]\n");
   for (const project of ["alpha", "beta"]) {
@@ -184,7 +185,7 @@ it("OF-117: a damaged qitem tags column, workflow lifecycle binding or mode reco
 
 it("preserves legacy binding bytes through migration and never infers delegation from an ergonomic mode", () => {
   const db = createDb(); cleanup.push(() => db.close()); migrate(db, ALL_MIGRATIONS.slice(0, -1));
-  const store = new RigModeStore(new SqliteRigModeBindingStore(db)); store.setBinding("global_host", null, "focus", record("focus", "global_host"));
+  const store = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock); store.setBinding("global_host", null, "focus", record("focus", "global_host"));
   const before = db.prepare("SELECT * FROM operator_context_mode_bindings").all();
   migrate(db, ALL_MIGRATIONS); expect(db.prepare("SELECT * FROM operator_context_mode_bindings").all()).toEqual(before);
   const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("legacy");
@@ -313,7 +314,7 @@ it("reads the project catalog from the configured workspace.catalog_path, not on
   // Only the configured catalog declares gamma; its root is relative to the catalog's folder,
   // and the entry carries the optional rigs key other catalog readers accept.
   writeFileSync(catalog, "projects: [{id: gamma, root: ../workspace/gamma, rigs: [openrig-dev]}]\n");
-  const service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => workspace, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles, () => catalog);
+  const service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db), systemClock), createNodeFileIo().reader, () => workspace, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles, () => catalog);
   expect(service.resolve({ projectId: "gamma" })).toMatchObject({
     posture: "human-led",
     source: "product-default",
@@ -334,7 +335,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
   const resolveWith = (workspaceConfig: Record<string, string>, projectId: string) => {
     writeFileSync(configPath, JSON.stringify({ workspace: workspaceConfig }));
     const settings = openSettingsStore(configPath);
-    const service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => settings.resolveOne("workspace.root").value as string, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles, configuredCatalogPath(settings));
+    const service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db), systemClock), createNodeFileIo().reader, () => settings.resolveOne("workspace.root").value as string, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles, configuredCatalogPath(settings));
     return service.resolve({ projectId });
   };
 
@@ -374,7 +375,7 @@ function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [
     if (rigName === undefined) throw new Error(`expected a qualified session: ${destinationSession}`);
     return queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + rigName, destinationSession, body: "Scoped work", tags, nudge: false });
   };
-  return Promise.resolve({ home, db, service: new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles), seat, row, write });
+  return Promise.resolve({ home, db, service: new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db), systemClock), createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles), seat, row, write });
 }
 
 it("picks the project the bundle's rig claims for a row that names only its mission", async () => {

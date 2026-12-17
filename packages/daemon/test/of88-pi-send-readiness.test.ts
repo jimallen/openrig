@@ -50,6 +50,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
 const F1_FRAME = ["you ▸ plan it", "Plan drafted.", "Do you want to proceed with the migration?", "── idle ──"].join("\n");
@@ -303,6 +304,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
         return result.ok ? { ok: true, outcome: result.outcome } : { ok: false, error: result.error };
       },
       resolveOrchSeats: () => [], resolveOperatorSeat: () => SEAT, resolveOversightSeat: () => null, recordProclamation: () => undefined, warn: () => undefined,
+      clock: systemClock,
     });
     const [proclamation] = await monitor.checkOnce();
     await new Promise((resolve) => setTimeout(resolve, 0));

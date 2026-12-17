@@ -18,6 +18,7 @@ import {
   type OperatorContextModeRecord,
 } from "../src/domain/rig-mode/rig-mode-types.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function makeRecord(
   overrides?: Partial<OperatorContextModeRecord>,
@@ -43,7 +44,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    store = new RigModeStore(new SqliteRigModeBindingStore(db));
+    store = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
   });
 
   afterEach(() => {
@@ -215,7 +216,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
     store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
     store.setBinding("qitem", "q-1", "debug", makeRecord({ scope: "qitem" }));
 
-    const fresh = new RigModeStore(new SqliteRigModeBindingStore(db));
+    const fresh = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
     expect(fresh.listBindings().length).toBe(2);
     expect(fresh.getBinding("global_host", null)?.mode).toBe("sleep");
     expect(fresh.getBinding("qitem", "q-1")?.mode).toBe("debug");

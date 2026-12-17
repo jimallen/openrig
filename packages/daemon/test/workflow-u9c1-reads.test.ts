@@ -35,6 +35,7 @@ import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import type { NewWorkflowInstance } from "../src/domain/workflow/workflow-instances.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const AT = new Date("2026-11-24T10:00:00.000Z");
 const BINDING = { identity: { mission: "m", project: "p" }, revisionHistory: [{ operationKey: "op-1", note: "one" }] };
@@ -209,7 +210,7 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   });
 
   it("the operating posture service uses injected records and files ports without holding a raw db handle", () => {
-    const modes = new RigModeStore(new SqliteRigModeBindingStore(a));
+    const modes = new RigModeStore(new SqliteRigModeBindingStore(a), systemClock);
     expect(() => new OperatingPostureService(new SqliteOperatingPostureRecords(a), new SqliteWorkflowInstances(a), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w", new SqliteSessionNameLookup(a), nodeOperatingPostureFiles)).not.toThrow();
   });
 

@@ -38,6 +38,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { objectOf, objectsOf, stringOf } from "./helpers/json-values.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 interface SlicesVars { Variables: { sliceIndexer: SliceIndexer; sliceDetailProjector: SliceDetailProjector } }
 
@@ -100,7 +101,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     dogfoodRoot = path.join(base, "dogfood-evidence");
     fs.mkdirSync(slicesRoot, { recursive: true });
     fs.mkdirSync(dogfoodRoot, { recursive: true });
-    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot });
+    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, clock: nodeMonotonicClock });
     projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
@@ -138,7 +139,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       const detail = await app.request("/api/slices/shared?mission=two");
       expect((await detail.json() as { proofAmbiguity?: unknown }).proofAmbiguity).toBeUndefined();
       expect(indexer.get("shared", "two")?.proofPacket?.dirName).toBe("shared-proof");
-      const scoped = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, missionId: "one" });
+      const scoped = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, missionId: "one", clock: nodeMonotonicClock });
       expect(scoped.get("shared")?.proofPacket?.dirName).toBe("shared-proof");
       expect(scoped.get("shared")?.proofAmbiguity).toBeUndefined();
     });
@@ -200,7 +201,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
 
   describe("GET /api/slices (list)", () => {
     it("returns 503 with config-hint when slicesRoot is not configured", async () => {
-      const emptyIndexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: "", dogfoodEvidenceRoot: null });
+      const emptyIndexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: "", dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
       const emptyProjector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: emptyIndexer });
       const emptyApp = buildApp({ indexer: emptyIndexer, projector: emptyProjector });
       const res = await emptyApp.request("/api/slices");
@@ -609,7 +610,7 @@ describe("qitem-render-driver #3 — GET /api/slices qitemCount does not leak mi
        VALUES ('q-mission-tag', '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'routine', ?, 'no slice mention')`,
     ).run(JSON.stringify(["mission:release-x"]));
     insertQitem(db, { qitemId: "q-mission-body", body: "advance the release-x mission" });
-    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });

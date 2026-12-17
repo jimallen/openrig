@@ -27,6 +27,7 @@ import {
 } from "../domain/workspace/frontmatter-validator.js";
 import { WORKSPACE_KINDS, type WorkspaceKind } from "../domain/workspace/workspace-spec-types.js";
 import { fileIoOf } from "./file-io-of.js";
+import { systemClock } from "../adapters/system-clock.js";
 import { deriveWorkspaceDefault } from "../domain/user-settings/settings-store.js";
 import {
   runWorkspaceDoctor,
@@ -158,6 +159,7 @@ export function workspaceRoutes(): Hono {
         daemonResolvedWorkspaceRoot: daemonResolved.value as string,
         configFilePath: store.configPath,
         daemonStartTime,
+        clock: systemClock,
       });
       return c.json(report);
     } catch (err) {

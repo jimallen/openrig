@@ -39,6 +39,7 @@ import { projectRecentTransitions, type RecentQueueTransitionFact } from "../src
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const dbs: Database.Database[] = [];
 const dirs: string[] = [];
@@ -168,7 +169,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
               ('act-2', 'approve', 'q-slice-ztzw', 'peer-op@peer-rig@sparky', '2026-12-06T10:02:00.000Z', 'relayed approval', 'relay:v1')`,
     ).run();
 
-    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
     const ports = sqliteQueuePorts(db);
     const projector = new SliceDetailProjector({
       reviewFiles: nodeReviewFiles,

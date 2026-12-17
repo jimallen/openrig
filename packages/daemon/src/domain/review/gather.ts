@@ -56,7 +56,7 @@ import { resolveNodeFileVia } from "../scope/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems, ReviewAttentionCandidate } from "../queue-items.js";
 import type { QueueTransitions } from "../queue-transition-log.js";
-import { instantOf, storedInstantMs } from "../time-values.js";
+import { instantOf, storedInstantMs, type Clock } from "../time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
 /** Whether stored time `a` is later than stored time `b`, by Instant (workspaces-hxz2 F001). A time the mint cannot read is never
@@ -85,8 +85,8 @@ export interface ReviewGathererDeps {
    *  Optional: absent → every glyph degrades to honest `unknown` (never
    *  guessed). Synchronous SQLite reads; no polling, no agent contact. */
   activityStore?: AgentActivityStore | null;
-  /** Injected clock so composition stays reproducible in tests. */
-  now?: () => string;
+  /** Injected wall clock so composition stays reproducible. */
+  clock: Clock;
 }
 
 interface ReviewQueueCandidate {
@@ -165,7 +165,7 @@ export class ReviewGatherer {
   private readonly gitRepoPath: string | null;
   private readonly repository: WorkspaceRepository;
   private readonly activityStore: AgentActivityStore | null;
-  private readonly now: () => string;
+  private readonly clock: Clock;
 
   constructor(deps: ReviewGathererDeps) {
     this.queueTransitions = deps.queueTransitions;
@@ -177,7 +177,7 @@ export class ReviewGatherer {
     this.gitRepoPath = deps.gitRepoPath ?? null;
     this.repository = deps.repository;
     this.activityStore = deps.activityStore ?? null;
-    this.now = deps.now ?? (() => new Date().toISOString());
+    this.clock = deps.clock;
   }
 
   /** The missions an unqualified review's slice name is ambiguous between, or null (43k2.62: the index's rule). */
@@ -209,7 +209,7 @@ export class ReviewGatherer {
   private composeMissionInBatch(mission: string): ComposedMissionReview | null {
     const slices = this.indexer.list().filter((s) => s.missionId === mission);
     if (slices.length === 0 && !this.missionDirExists(mission)) return null;
-    const nowIso = this.now();
+    const nowIso = this.clock.now();
     // The ledger's recorded-verdict green rides beside each composed review
     // (FR-7): the gatherer holds the artifacts, so it derives the mission-
     // altitude completion fact the slice contract no longer carries (§11).
@@ -242,7 +242,7 @@ export class ReviewGatherer {
    * plan-review-ruled display window, named in provenance).
    */
   composeRig(): ComposedRigAgents {
-    const nowIso = this.now();
+    const nowIso = this.clock.now();
     const todayStart = `${nowIso.slice(0, 10)}T00:00:00.000Z`;
     const agents = this.withTelemetry(this.rigRoster(todayStart), nowIso);
     const attention = this.attentionAll();
@@ -263,7 +263,7 @@ export class ReviewGatherer {
 
   /** The scope-parameterized agents projection — ONE contract, all consumers. */
   composeAgents(scope: AgentsScope, missionId?: string | null): AgentsBand | null {
-    const nowIso = this.now();
+    const nowIso = this.clock.now();
     if (scope === "rig") {
       return composeAgentsBand(this.agentsForSlices(null), scope, [], nowIso);
     }
@@ -330,11 +330,11 @@ export class ReviewGatherer {
       proofDirExists: this.files.exists(path.join(slice.slicePath, "proof")),
       attention,
       agents,
-      workflows: this.gatherWorkflowExceptions(this.now()),
+      workflows: this.gatherWorkflowExceptions(this.clock.now()),
       activeQitemPresent: this.hasActiveQitem(name, undefined, slice.missionId),
       git: this.gatherGitFacts(frontmatter, candidateRef),
       approval,
-      nowIso: this.now(),
+      nowIso: this.clock.now(),
     };
   }
 

@@ -27,6 +27,7 @@ import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scop
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function frontmatterOf(p: string): Record<string, unknown> {
   const content = fs.readFileSync(p, "utf8");
@@ -46,6 +47,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     return new ScopeApproveService({ fileIo: createNodeFileIo(),
       missionsRoot: () => missionsRoot,
       actionLog: overrides?.actionLog ?? actionLog,
+      clock: systemClock,
     });
   }
 

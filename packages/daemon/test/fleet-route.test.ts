@@ -32,6 +32,8 @@ import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js"
 import type { ComposedFleet, ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // TYPE-LEVEL PIN (§0.4): PerHostStatusKind stays the CLOSED 4-value enum.
 // A union GAIN breaks this literal (missing key); a union LOSS breaks it
@@ -96,7 +98,7 @@ function makeApp(opts: {
     const db = createDb();
     databases.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: "/nonexistent", additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: "/nonexistent", additionalSliceRoots: [], dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
     gatherer = new FixedReviewGatherer({
       files: nodeReviewFiles,
       queueTransitions: new SqliteQueueTransitions(db),
@@ -106,7 +108,7 @@ function makeApp(opts: {
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer,
       gitRepoPath: null,
-      now: () => NOW,
+      clock: { now: () => instantOf(new Date(NOW)) },
     });
   }
   const app = new Hono();

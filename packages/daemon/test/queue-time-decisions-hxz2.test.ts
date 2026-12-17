@@ -36,6 +36,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const NOW = "2026-11-26T12:30:00.000Z";
 
@@ -148,7 +149,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     beforeEach(() => { slices = mkdtempSync(join(tmpdir(), "hxz2-slices-")); });
     afterEach(() => { rmSync(slices, { recursive: true, force: true }); });
     const composeRig = () => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db),
-      indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null }), gitRepoPath: null, now: () => NOW }).composeRig();
+      indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock }), gitRepoPath: null, clock: { now: () => instantOf(new Date(NOW)) } }).composeRig();
     const health = () => composeRig().agents.coordinationHealth;
     /** A slice-tagged row for worker@rig in `state`, with the given stored columns. */
     async function sliceRow(state: string, columns: Record<string, string>): Promise<QitemId> {
@@ -254,7 +255,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     // DDD re-review F001 at 63bfd2979: the holders' latest and parked rows were picked by comparing ts_updated as text. A holder's
     // `doing` is its parked row's summary, else its latest row's, and its last transition is that row's update.
     const holderRow = () => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db),
-      indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null }), gitRepoPath: null, now: () => NOW }).composeAgents("rig")?.rows[0];
+      indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock }), gitRepoPath: null, clock: { now: () => instantOf(new Date(NOW)) } }).composeAgents("rig")?.rows[0];
     it("S18 F001: a holder's latest active row is the newest by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
       await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });
       await sliceRow("in-progress", { ts_updated: "2026-11-26 05:00:00", summary: "newer work" });

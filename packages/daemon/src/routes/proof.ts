@@ -5,6 +5,7 @@ import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { JudgmentError, evidenceAt, isSliceScope, readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, resolveProofScope, resolveProjectRoot, type JudgeInput } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
+import { systemClock } from "../adapters/system-clock.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { projectByIdFromContext } from "./project-read-http.js";
 import { ProjectReadError } from "../domain/workspace/project-catalog.js";
@@ -94,7 +95,7 @@ export function proofRoutes(): Hono {
     const { project: reqProject, projectRoot: reqProjectRoot, ...input } = body;
     const { root, scope, owner, project } = target(c, body.scope, reqProject, reqProjectRoot);
     if (scope === undefined) throw new Error("Proof judgment target resolved without a scope");
-    const result = recordJudgment(root, { ...input, scope }, identity.session, resolveRecordedProvenance(c, identity), project?.root, nodeProofFs);
+    const result = recordJudgment(root, { ...input, scope }, identity.session, resolveRecordedProvenance(c, identity), project?.root, nodeProofFs, systemClock);
     owner?.invalidate();
     // The receipt is already durable. A lost notification must not turn a committed write into a claimed rollback.
     let notification = "unchanged";

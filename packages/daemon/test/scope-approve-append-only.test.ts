@@ -20,6 +20,7 @@ import { ScopeApproveService } from "../src/domain/scope/scope-approve.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { must } from "./helpers/must.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // The 51-08 drift-instance shape: folded scalar, quoted strings, tab-free
 // deliberate spacing, metacharacter-laden values ($, backrefs, regex chars) —
@@ -71,7 +72,7 @@ describe("P15 — append-only approve stamping (writer-exceeds-its-ownership fix
     return new ScopeApproveService({ fileIo: createNodeFileIo(),
       missionsRoot: () => missionsRoot,
       actionLog,
-      now: () => new Date("2026-08-07T08:36:50.598Z"),
+      clock: { now: () => instantOf(new Date("2026-08-07T08:36:50.598Z")) },
     });
   }
 

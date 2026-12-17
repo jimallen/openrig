@@ -720,7 +720,8 @@ it("automatic reminder records retained custody and no delivered fire or input",
    readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{ return; },
    sendToSession:async(target,message,id)=>{
     const result=await f.transport.send(target,f.outbox.getById(must(id))?.body??message,{deliveryId:id,actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};
-   }});
+   },
+   clock: systemClock,});
   await monitor.checkOnce();expect(recorded).toHaveLength(1);expect(must(recorded[0]).channels[0]).toMatchObject({status:"retained",target:"worker@test"});
   await monitor.checkOnce();expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);expect(f.writes).toEqual([]);f.db.close();
  });
@@ -733,3 +734,4 @@ it("automatic reminder records retained custody and no delivered fire or input",
  });
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";

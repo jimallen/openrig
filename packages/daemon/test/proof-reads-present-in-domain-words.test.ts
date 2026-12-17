@@ -38,6 +38,8 @@ import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-t
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 /** A port that says a file is missing in its own words: `readText`/`readBytes` throw an error with no errno code, and the
  *  presence readers answer null. Every other member is the node adapter's. */
@@ -81,7 +83,7 @@ describe("workspaces-ca02.2: a proof file that is not there reads as absent thro
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
 
-  const indexer = () => new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+  const indexer = () => new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, clock: nodeMonotonicClock });
 
   it("project-lifecycle-compiler: the compilation is the same", () => {
     const node = compileProjectLifecycle({ missionPath, operationKey: "release", files: nodeLifecycleFiles });
@@ -106,7 +108,7 @@ describe("workspaces-ca02.2: a proof file that is not there reads as absent thro
   it("review/gather: the composed slice is the same", () => {
     const compose = (files: typeof nodeReviewFiles) => new ReviewGatherer({ files, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db),
       repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: indexer(),
-      gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" }).composeSlice(SLICE);
+      gitRepoPath: null, clock: { now: () => instantOf(new Date("2026-07-11T00:00:00.000Z")) } }).composeSlice(SLICE);
     const node = compose(nodeReviewFiles);
     expect(node).toBeTruthy();
     expect(compose(inOwnWords(nodeReviewFiles))).toEqual(node);

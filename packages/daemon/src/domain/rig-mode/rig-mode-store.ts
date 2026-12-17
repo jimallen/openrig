@@ -38,7 +38,7 @@ import {
   missionModeQualifier,
 } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";
-import { instantOf, type Instant } from "../time-values.js";
+import type { Clock, Instant } from "../time-values.js";
 
 export function bindingId(scope: OperatorContextScope, qualifier: string | null): string {
   return `${scope}:${qualifier ?? "host"}`;
@@ -70,18 +70,13 @@ export interface RigModeBindingStore {
   delete(id: string): boolean;
 }
 
-export interface RigModeStoreOpts {
-  /** Override the clock for tests; defaults to new Date(). */
-  now?: () => Date;
-}
-
 export class RigModeStore {
   private readonly bindings: RigModeBindingStore;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
-  constructor(bindings: RigModeBindingStore, opts?: RigModeStoreOpts) {
+  constructor(bindings: RigModeBindingStore, clock: Clock) {
     this.bindings = bindings;
-    this.now = opts?.now ?? (() => new Date());
+    this.clock = clock;
   }
 
   /**
@@ -130,7 +125,7 @@ export class RigModeStore {
     }
 
     const id = bindingId(scope, qualifier);
-    const setAt = instantOf(this.now());
+    const setAt = this.clock.now();
     this.bindings.upsert({ id, scope, qualifier, mode: modeCheck.mode, record, setAt });
 
     return {

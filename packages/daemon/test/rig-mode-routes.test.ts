@@ -31,6 +31,7 @@ import type { OperatorContextMode, OperatorContextModeRecord } from "../src/doma
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 import { objectOf, objectsOf } from "./helpers/json-values.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function makeRecord(overrides?: Partial<OperatorContextModeRecord>): OperatorContextModeRecord {
   return {
@@ -53,7 +54,7 @@ function putBody(mode: OperatorContextMode, recordOverrides?: Partial<OperatorCo
 }
 
 function buildApp(db: Database.Database): { app: Hono; store: RigModeStore } {
-  const store = new RigModeStore(new SqliteRigModeBindingStore(db));
+  const store = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock);
   const app = new Hono();
   app.use("*", async (c, next) => {
     setContextValue(c, "rigModeStore", store);
