@@ -2627,7 +2627,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 136);
+  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 143);
   const slice_workspaces_oi4t_23_99_files = [
     "packages/cli/src/commands/daemon.ts",
     "packages/cli/src/commands/ps.ts",
@@ -2788,6 +2788,18 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   ];
   for (const relPath of slice_workspaces_oi4t_23_235_files) {
     assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.235 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_100_files = [
+    "packages/ui/src/components/project/ArtifactsNavigator.tsx",
+    "packages/ui/src/components/slices/tabs/TimelineTab.tsx",
+    "packages/ui/src/components/specs/SpecsTreeView.tsx",
+    "packages/ui/src/components/topology/HybridTopologyNodes.tsx",
+    "packages/ui/src/components/topology/TerminalLauncher.tsx",
+    "packages/ui/src/components/ui/vellum-card.tsx",
+    "packages/ui/src/lib/topology-activity.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_100_files) {
+    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.100 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
   }
   for (const rel of PREFER_NULLISH_COALESCING_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -291,7 +291,7 @@ function StoryStepCard({
           {event.summary}
         </div>
       ) : null}
-      {(flow.source || flow.target) && (
+      {(Boolean(flow.source) || Boolean(flow.target)) && (
         <div data-testid={`story-step-flow-${event.kind}`} className="mt-2">
           <FlowChips source={flow.source} destination={flow.target} muted />
         </div>

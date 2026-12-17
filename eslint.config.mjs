@@ -5281,6 +5281,14 @@ export const PREFER_NULLISH_COALESCING_FILES = [
   "packages/ui/src/components/graphics/RuntimeMark.tsx",
   "packages/ui/src/components/markdown/MarkdownViewer.tsx",
   "packages/ui/src/components/mission-control/components/CompactStatusRow.tsx",
+  // workspaces-oi4t.23.100
+  "packages/ui/src/components/project/ArtifactsNavigator.tsx",
+  "packages/ui/src/components/slices/tabs/TimelineTab.tsx",
+  "packages/ui/src/components/specs/SpecsTreeView.tsx",
+  "packages/ui/src/components/topology/HybridTopologyNodes.tsx",
+  "packages/ui/src/components/topology/TerminalLauncher.tsx",
+  "packages/ui/src/components/ui/vellum-card.tsx",
+  "packages/ui/src/lib/topology-activity.ts",
 ];
 export default defineConfig(
   {

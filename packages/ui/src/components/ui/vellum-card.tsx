@@ -44,7 +44,7 @@ export function VellumCard({
   onClick,
   ...rest
 }: VellumCardProps): JSX.Element {
-  const isInteractive = Boolean(href || onClick);
+  const isInteractive = Boolean(href) || Boolean(onClick);
   const containerClass = cn(
     variantSurface[variant],
     elevationShadow[elevation],
