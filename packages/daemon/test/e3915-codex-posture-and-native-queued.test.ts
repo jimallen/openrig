@@ -316,6 +316,8 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
     const notices = health.coverage().flatMap((c) => (c.status === "notice" ? [c.reason] : [])).join("\n");
     expect(notices).toContain("native_queued");
     expect(notices).toContain(id1);
+    expect(notices).toContain("rig send --urgent");
+    expect(notices).toContain("--steer on rig queue create|handoff|handoff-and-complete");
 
     // 4. Urgent message still steers past the native_queued routine head without altering routine delivery semantics.
     const urgentId = messageId("urgent-steer-0001");
