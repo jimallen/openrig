@@ -48,7 +48,7 @@ const clock = () => new Date("2026-08-30T01:40:00Z");
 function stubFetch(routes: Record<string, Uint8Array | { status: number } | { html: true }>) {
   const seenAuth: string[] = [];
   const transport = slackTransportFromFetch((url: string, init?: RequestInit): Promise<Response> => {
-    seenAuth.push(String((init?.headers as Record<string, string> | undefined)?.["authorization"] ?? ""));
+    seenAuth.push(((init?.headers as Record<string, string> | undefined)?.["authorization"] ?? ""));
     const hit = routes[url];
     if (hit === undefined) return Promise.resolve(new Response("not found", { status: 404 }));
     if (hit instanceof Uint8Array) return Promise.resolve(new Response(hit.slice().buffer, { status: 200, headers: { "content-type": "application/octet-stream" } }));

@@ -75,7 +75,7 @@ describe("stub compaction behavior fires the real precompact seam", () => {
         transcriptPath: jsonl, injectClockNow: INJECTED_ISO,
       });
       const marker = JSON.parse(readFileSync(result.markerPath, "utf8")) as { createdAt: unknown; outputDir: string };
-      const out = { createdAt: marker.createdAt, outStamp: String(marker.outputDir).split("/").pop() };
+      const out = { createdAt: marker.createdAt, outStamp: marker.outputDir.split("/").pop() };
       rmSync(dir, { recursive: true, force: true });
       return out;
     };

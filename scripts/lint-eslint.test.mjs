@@ -3974,7 +3974,7 @@ test("oi4t.23.97+: no-unnecessary-type-conversion is enabled at error on cohort 
   const ruleName = "@typescript-eslint/no-unnecessary-type-conversion";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.length >= 90);
+  assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.length >= 112);
   const slice_workspaces_oi4t_23_97_files = [
     "packages/daemon/test/genz-activity-read-purity.test.ts",
     "packages/ui/test/mh2-host-level.test.tsx",
@@ -4079,6 +4079,33 @@ test("oi4t.23.97+: no-unnecessary-type-conversion is enabled at error on cohort 
   ];
   for (const relPath of slice_workspaces_oi4t_23_229_files) {
     assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.229 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_230_files = [
+    "packages/daemon/test/prompt-blocked-alert.test.ts",
+    "packages/daemon/test/ps-summary-stall-red.test.ts",
+    "packages/daemon/test/restore-ambiguous-seat-per-seat.test.ts",
+    "packages/daemon/test/restore-honesty-d1-continuity-order.test.ts",
+    "packages/daemon/test/restore-honesty-d1-d6.test.ts",
+    "packages/daemon/test/restore-own-row-cli-bounds.test.ts",
+    "packages/daemon/test/slack-durability.test.ts",
+    "packages/daemon/test/slack-inbound-files.test.ts",
+    "packages/daemon/test/stub-compaction.test.ts",
+    "packages/daemon/test/stub-runner-compaction-e2e.test.ts",
+    "packages/daemon/test/stub-runner-determinism.test.ts",
+    "packages/daemon/test/stub-script.test.ts",
+    "packages/daemon/test/transcript-read-redaction.test.ts",
+    "packages/daemon/test/up-existing-after-fresh-relaunch-reboot.test.ts",
+    "packages/daemon/test/watchdog-evaluation-atomicity-pins.test.ts",
+    "packages/daemon/test/watchdog-policy-engine.test.ts",
+    "packages/tui/test/terminal-open-auth.test.ts",
+    "packages/ui/src/components/dashboard/HostConfigCard.tsx",
+    "packages/ui/src/components/topology/TopologyTreeView.tsx",
+    "packages/ui/test/fileviewer-resolvable-target.test.tsx",
+    "packages/ui/test/setup.ts",
+    "packages/ui/test/use-mission-progress-status.test.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_230_files) {
+    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.230 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_TYPE_CONVERSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -540,7 +540,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
     });
     await h.engine.evaluate(h.job);
     expect(h.log.countForJob(h.job.jobId)).toBe(0);
-    expect(h.captured.filter((e) => String(e.type).startsWith("watchdog."))).toHaveLength(0);
+    expect(h.captured.filter((e) => e.type.startsWith("watchdog."))).toHaveLength(0);
     h.db.close();
   });
 

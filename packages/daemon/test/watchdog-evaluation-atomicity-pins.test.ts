@@ -73,7 +73,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
     historyLog = new SqliteWatchdogHistory(db);
     notified = [];
     bus.subscribe((ev) => {
-      if (String(ev.type).startsWith("watchdog.")) notified.push(ev);
+      if (ev.type.startsWith("watchdog.")) notified.push(ev);
     });
   });
 

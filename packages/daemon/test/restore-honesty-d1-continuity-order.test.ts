@@ -152,7 +152,7 @@ describe("OPR.0.5.7.1 — D1 ambiguity precedes the continuity_state=restoring s
       // base: the restoring short-circuit returns status "fresh" + a skip
       // warning before the resolver ever runs (candidate ~:796-816).
       expect(seat?.status).toBe("failed");
-      const err = seat && "error" in seat ? String(seat.error) : "";
+      const err = seat && "error" in seat ? seat.error : "";
       expect(err).toMatch(/Active-occupant ambiguity/); // the SHARED wording
       expect(err).toContain(ULID_OLD);
       expect(err).toContain(ULID_NEW);

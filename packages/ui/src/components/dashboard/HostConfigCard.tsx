@@ -131,7 +131,7 @@ export function HostConfigCard(): JSX.Element {
 
       {/* Added hosts: one registry, two surfaces (FR-5 AC). */}
       {hostsError ? (
-        <div className="df-hosts-empty">host registry unreadable: {String((hostsError).message)}</div>
+        <div className="df-hosts-empty">host registry unreadable: {(hostsError).message}</div>
       ) : rows.length === 0 ? (
         <div data-testid="host-config-empty" className="df-hosts-empty">
           No remote hosts yet. Paste an address below and pair — one approval on the target, done.

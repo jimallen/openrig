@@ -72,7 +72,7 @@ describe("parseStubScript", () => {
     } catch (e) { err = e; }
     expect(err).toBeInstanceOf(StubScriptError);
     // The message names the locked repertoire (mirrors 51-02's UNKNOWN_EMIT_BEHAVIOR).
-    expect(String((err as Error).message)).toContain("compaction");
+    expect((err as Error).message).toContain("compaction");
   });
 
   it("rejects usage_limit as real-runtime-only (never a silent stub no-op)", () => {

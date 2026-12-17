@@ -44,7 +44,7 @@ function slackDouble(opts: { timeoutFirstPost: boolean; timeoutLanded: boolean; 
   const transport: SlackTransport = slackTransportFromFetch((url, init) => {
     if (url.endsWith("chat.postMessage")) {
       postCalls++;
-      const text = String((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
+      const text = ((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
       if (opts.timeoutFirstPost && postCalls === 1) {
         if (opts.timeoutLanded) posted.push(text); // it LANDED — but the sender never learns
         return Promise.reject(new Error("timeout after 15000ms")); // the ambiguous outcome

@@ -80,7 +80,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       registry: { loadHumanRegistry: load, resolveSlackHandle },
       transport: slackTransportFromFetch((url, init) => {
-        expect(String(url)).toBe("https://slack.com/api/chat.postMessage");
+        expect(url).toBe("https://slack.com/api/chat.postMessage");
         // Re-open the on-disk buffer at the real HTTP boundary. Acceptance is
         // persistence-before-send, not a stub's ok=true response.
         const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending();

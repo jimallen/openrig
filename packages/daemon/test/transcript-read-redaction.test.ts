@@ -42,7 +42,7 @@ const LINE = `export OPENAI_KEY=${SECRET} # set by the deploy step`;
 const realExec: SearchExec = (cmd, args) => new Promise((resolve) => {
   execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
     const code: unknown = err ? (err as { code?: unknown }).code : 0;
-    resolve({ stdout: String(stdout), exitCode: typeof code === "number" ? code : 2 });
+    resolve({ stdout: stdout, exitCode: typeof code === "number" ? code : 2 });
   });
 });
 

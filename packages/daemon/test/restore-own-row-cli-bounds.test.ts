@@ -14,7 +14,7 @@ const code = (text: string): string[] => text.split("\n").map((l) => l.replace(/
 
 /** Every duration literal in the code that is a bound: `timeout: N`, a default `t = N`, or a trailing `}, N);` of an it/hook. */
 function bounds(lines: string[]): { line: string; text: string }[] {
-  return lines.flatMap((line) => [...line.matchAll(/(?:timeout: |\bt = |^\s*\}, )(\d[\d_]*)(?![\d_])( \* MAX_LOAD_SCALE)?/g)].map((m) => ({ line: line.trim(), text: m[0] + "" })));
+  return lines.flatMap((line) => [...line.matchAll(/(?:timeout: |\bt = |^\s*\}, )(\d[\d_]*)(?![\d_])( \* MAX_LOAD_SCALE)?/g)].map((m) => ({ line: line.trim(), text: m[0] })));
 }
 
 describe("restore-own-row-cli.integration's bounds", () => {
