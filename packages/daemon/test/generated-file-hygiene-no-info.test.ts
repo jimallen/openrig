@@ -40,7 +40,7 @@ describe("o9o.70: projection excludes generated plugin files in a repo whose git
     git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "initial");
     fs.mkdirSync(path.join(root, "source", ".codex-plugin"), { recursive: true });
     fs.writeFileSync(path.join(root, "source", ".codex-plugin", "plugin.json"), '{"name":"core"}');
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => { return; });
   });
   afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 

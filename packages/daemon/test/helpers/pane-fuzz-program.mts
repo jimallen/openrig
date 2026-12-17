@@ -19,4 +19,4 @@ for (let r = 0; r < 400; r++) {
   process.stdout.write(filter(s.slice(cut)));
 }
 process.stdout.write("FUZZ-DONE\n");
-setInterval(() => {}, 1e6);
+setInterval(() => { return; }, 1e6);

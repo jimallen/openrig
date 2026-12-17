@@ -138,7 +138,7 @@ describe("workspaces-g44p census: managed-block strip callers and exact parity",
     );
     const seatOps: SeatHomeAgentsFsOps = {
       lstat: (p) => (seatFiles.has(p) ? "file" : p === "/seat" || p === "/" ? "dir" : "missing"),
-      mkdirp: () => {},
+      mkdirp: () => { return; },
       readFile: (p) => seatFiles.get(p) ?? "",
       writeFileAtomic: (p, c) => { seatFiles.set(p, c); },
       removeFile: (p) => { seatFiles.delete(p); },

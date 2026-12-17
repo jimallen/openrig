@@ -12,4 +12,4 @@ const core = scaffold.hcCore;
 if (core === null) throw new Error("the scenario daemon helper started no hc core of the scaffold's");
 const status = JSON.parse(core.run(["server", "status", "--json"]).stdout) as { pid: number };
 process.stdout.write(`READY ${scaffold.root} ${core.root} ${String(status.pid)}\n`);
-setInterval(() => {}, 1000);
+setInterval(() => { return; }, 1000);

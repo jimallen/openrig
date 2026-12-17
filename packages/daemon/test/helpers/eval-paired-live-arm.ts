@@ -996,7 +996,7 @@ export function createLiveIsolatedRigArmRunner(
         );
       }
       if (daemon && spawnedRigId) {
-        await execRig(["down", spawnedRigId], daemon.env, ctx.workspaceDir, commandTimeoutMs).catch(() => {});
+        await execRig(["down", spawnedRigId], daemon.env, ctx.workspaceDir, commandTimeoutMs).catch(() => { return; });
       }
       if (daemon) {
         try {

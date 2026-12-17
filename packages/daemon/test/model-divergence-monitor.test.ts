@@ -40,7 +40,7 @@ function makeMonitor(overrides?: Partial<ConstructorParameters<typeof ModelDiver
     resolveOperatorSeat: () => "operator-admin@kernel",
     resolveOversightSeat: () => "watch-lead@oversight",
     recordProclamation: (p) => { recorded.push(p); },
-    warn: () => {},
+    warn: () => { return; },
     ...overrides,
   });
   return { monitor, sent, recorded };

@@ -112,7 +112,7 @@ describe("the notice follows the core the watch is connected to", () => {
     let version: string | null = null;
     const untested = new HcUntestedVersionHealthSource(() => version, () => T0);
     const refused = new HcCoreRefusalHealthSource(() => client.refusedBecause, () => T0);
-    const watch = await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => {}, onCoreVersion: (v) => { version = v; } });
+    const watch = await connectHcCore({ socketPath: core.socketPath, env: { OPENRIG_HC_NO_START_CORE: "1" }, client, log: () => { return; }, onCoreVersion: (v) => { version = v; } });
     watches.push(watch);
     expect(version).toBe("0.1.16");
     expect(untested.coverage()).toEqual([]);  // control: the tested version shows nothing

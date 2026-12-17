@@ -82,7 +82,7 @@ describe("HcLifecycle.respawnPane", () => {
   it("warns when revocation succeeded but the successor has no credential", async () => {
     const client = fresh(term());
     const launches = new SeatLaunchRecords();
-    launches.issueCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+    launches.issueCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => { return; } }) });
     const result = await new HcLifecycle(client, { daemonEnv, launches }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1" } });
     expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("without a credential")] });
     expect(methods(client)).toContain("terminal.run");

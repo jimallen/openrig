@@ -20,7 +20,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   it("persists a decision durably BEFORE delivery resolves (durable-first)", async () => {
-    let release: (o: SubsystemDeliveryOutcome) => void = () => {};
+    let release: (o: SubsystemDeliveryOutcome) => void = () => { return; };
     const gate: Promise<SubsystemDeliveryOutcome> = new Promise((r) => { release = r; });
     const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: () => gate });
     const res = wire.dispatcher.dispatch("post_message", "mike#slack", { t: 1 });

@@ -68,7 +68,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste") {
   vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
   vi.spyOn(tmux, "submitInput").mockResolvedValue({ ok: true });
   // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).
-  const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => {} });
+  const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => { return; } });
   return { wakeRow, firstResult, ladderMode: classifyWakeResult(firstResult), pastesAfterWake, pastes: pastes.length, tick };
 }
 

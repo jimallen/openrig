@@ -253,7 +253,7 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
         expect(existsSync(join(seatCwd, ".openrig", "stub", "state.json"))).toBe(true);
       } finally {
         // Best effort: daemon.stop() below verifies the daemon gone and the scaffold's core with it (or throws, keeping them).
-        await runRig(["down", "scn-baton", "--json", "--force"], daemon.readEnv, rigBin, 60_000).catch(() => {});
+        await runRig(["down", "scn-baton", "--json", "--force"], daemon.readEnv, rigBin, 60_000).catch(() => { return; });
         await daemon.stop();
       }
     } finally {

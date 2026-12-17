@@ -62,7 +62,7 @@ async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: ()
     // `unrun` reads only whether the staged script is still there, so it answers after the server is gone.
     return { launched: existsSync(marker), unrun: () => adapter.launchLinePending(`=${session}:`), screen };
   } finally {
-    await sh(`${tmuxPath} kill-server`).catch(() => {});
+    await sh(`${tmuxPath} kill-server`).catch(() => { return; });
   }
 }
 

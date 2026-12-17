@@ -19,7 +19,7 @@ function memoryFs(files: Record<string, string> = {}) {
     exists: (p: string) => p in store,
     readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
-    mkdirp: () => {},
+    mkdirp: () => { return; },
   };
 }
 

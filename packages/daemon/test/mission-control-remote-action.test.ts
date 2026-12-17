@@ -227,7 +227,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
   it("reports the exact body-timeout and empty HTTP-refusal diagnostics", async () => {
     let started: (() => void) | undefined;
     const fetchStarted: Promise<void> = new Promise((resolve) => { started = resolve; });
-    const stalled = makeApp({ fetchImpl: () => { started?.(); return Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 503 })); } });
+    const stalled = makeApp({ fetchImpl: () => { started?.(); return Promise.resolve(new Response(new ReadableStream({ start() { return; } }), { status: 503 })); } });
     vi.useFakeTimers();
     try {
       const pending = post(stalled.app, { ...BASE_BODY, hostId: "vps-b" });

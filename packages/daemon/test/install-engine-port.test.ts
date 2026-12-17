@@ -9,7 +9,7 @@ it("applies and rolls back through an in-memory InstallRepository", () => {
   const fs: EngineFsOps = {
     readFile: (p) => { const value = files.get(p); if (value === undefined) throw new Error(`missing ${p}`); return value; },
     writeFile: (p, value) => { files.set(p, value); },
-    exists: (p) => files.has(p), mkdirp: () => {},
+    exists: (p) => files.has(p), mkdirp: () => { return; },
     copyFile: (src, dest) => { const value = files.get(src); if (value === undefined) throw new Error(`missing ${src}`); files.set(dest, value); },
     deleteFile: (p) => { files.delete(p); },
   };

@@ -16,7 +16,7 @@ const db = createDb();
 migrate(db, [eventsSchema]);
 const bus = new EventBus(new SqliteRigEventLog(db));
 const logs: string[] = [];
-const watch = watchProofSources(missionsRoot, () => {}, bus, { watcher: nodeSourceTreeWatcher(), log: (message) => logs.push(message) });
+const watch = watchProofSources(missionsRoot, () => { return; }, bus, { watcher: nodeSourceTreeWatcher(), log: (message) => logs.push(message) });
 // With a second argument, create that directory under the missions root after arming (a slice added later).
 const lateDir = process.argv[3];
 if (lateDir) setTimeout(() => fs.mkdirSync(path.join(missionsRoot, lateDir), { recursive: true }), 100);

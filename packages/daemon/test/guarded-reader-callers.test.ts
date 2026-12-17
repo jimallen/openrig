@@ -101,7 +101,7 @@ describe("workspaces-c2w: the spec library and plugin discovery read through the
     fs.mkdirSync(nodePath.dirname(manifest), { recursive: true });
     fs.writeFileSync(manifest, JSON.stringify({ name: "demo-plugin", version: "0.1.0" }));
     const spy = spyReader();
-    const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: spy.ops, ...dirs, warn: () => {} });
+    const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: spy.ops, ...dirs, warn: () => { return; } });
     expect(service.listPlugins().map((p) => p.id)).toEqual(["demo-plugin"]);
     expect(spy.opened).toContain(manifest);
   });

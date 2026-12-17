@@ -82,7 +82,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("a held tmux sweep cannot stall another seat's timer expiry", async () => {
-    vi.useFakeTimers(); const never = vi.fn(() => new Promise<never>(() => {})); const f = makeFixture(never);
+    vi.useFakeTimers(); const never = vi.fn(() => new Promise<never>(() => { return; })); const f = makeFixture(never);
     const seats = { activitySamplingSeats: () => [...f.seats.activitySamplingSeats(), { nodeId: nodeId("tmux-seat"), sessionName: sessionName("term@rig"), runtime: "fixture", attachmentType: "tmux" }] };
     f.svc.start(seats); f.clock.now += 1_000; await vi.advanceTimersByTimeAsync(1_000);
     expect(never).toHaveBeenCalledTimes(1); f.seen.length = 0;
