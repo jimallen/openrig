@@ -42,6 +42,33 @@ describe("rig tui — alias of the bare-rig front-door mission-control path (no 
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it("omitted io TTY overrides with undefined process stream isTTY degrade identically (piped streams)", async () => {
+    const launchTui = vi.fn(() => Promise.resolve(0));
+    const exit = vi.fn();
+    const prevOut = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    const prevIn = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdout, "isTTY", { value: undefined, configurable: true });
+    Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+    try {
+      await run({ probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => { /* noop */ } });
+      expect(launchTui).not.toHaveBeenCalled();
+      expect(exit).toHaveBeenCalledWith(1);
+
+      const prog = new Command();
+      prog.exitOverride();
+      prog.addCommand(tuiCommand({ stdoutIsTTY: true, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => { /* noop */ } }));
+      await prog.parseAsync(["node", "rig", "tui", "--shared"]);
+      expect(launchTui).not.toHaveBeenCalled();
+      expect(exit).toHaveBeenCalledTimes(2);
+      expect(exit).toHaveBeenLastCalledWith(1);
+    } finally {
+      if (prevOut) Object.defineProperty(process.stdout, "isTTY", prevOut);
+      else Reflect.deleteProperty(process.stdout, "isTTY");
+      if (prevIn) Object.defineProperty(process.stdin, "isTTY", prevIn);
+      else Reflect.deleteProperty(process.stdin, "isTTY");
+    }
+  });
+
   it("the front-door usage lines register the `rig tui` help text", () => {
     expect(USAGE_LINES.join("\n")).toMatch(/rig tui/);
   });

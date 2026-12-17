@@ -14,7 +14,7 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import config, {
   NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES,
-  NO_UNNECESSARY_TYPE_CONVERSION_FILES, NO_UNNECESSARY_TYPE_PARAMETERS_FILES, TYPED_FILES, UNIFIED_SIGNATURES_FILES,
+  NO_UNNECESSARY_TYPE_PARAMETERS_FILES, TYPED_FILES, UNIFIED_SIGNATURES_FILES,
 } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
@@ -3278,149 +3278,11 @@ test("oi4t.23.462: no-unnecessary-type-arguments is enabled at error across all 
   );
 });
 
-test("oi4t.23.97+: no-unnecessary-type-conversion is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+test("oi4t.23.463: no-unnecessary-type-conversion is enabled at error across all typed files, off on JS, and detects an unnecessary String() conversion", async () => {
   const eslint = new ESLint({ cwd: ROOT });
   const ruleName = "@typescript-eslint/no-unnecessary-type-conversion";
-  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
-  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.length >= 112);
-  const slice_workspaces_oi4t_23_97_files = [
-    "packages/daemon/test/genz-activity-read-purity.test.ts",
-    "packages/ui/test/mh2-host-level.test.tsx",
-    "packages/cli/test/bundle.test.ts",
-    "packages/cli/test/host.test.ts",
-    "packages/daemon/src/domain/gateway/slack/message.ts",
-    "packages/daemon/test/seat-handover-sources.test.ts",
-    "packages/ui/test/rig-status-launch-control.test.tsx",
-    "packages/ui/test/rig-agents-page.test.tsx",
-    "packages/cli/test/cross-host-executor.test.ts",
-    "packages/daemon/test/claude-compaction-enforcer.test.ts",
-    "packages/daemon/test/router-stub.test.ts",
-    "packages/ui/test/use-files-list-focus-refetch.test.tsx",
-    "packages/cli/src/commands/gateway.ts",
-    "packages/cli/test/queue-write-receipt.test.ts",
-    "packages/daemon/src/adapters/node-worktree-removal-facts.ts",
-    "packages/daemon/src/domain/gateway/slack/inbound.ts",
-    "packages/daemon/test/relaunch-checks-restore.test.ts",
-    "packages/daemon/test/restore-orchestrator.test.ts",
-    "packages/ui/test/damaged-row-display.test.tsx",
-    "packages/ui/test/foryou-bare-approve-chat.test.tsx",
-    "packages/cli/src/commands/spec-source.ts",
-    "packages/cli/src/commands/start.ts",
-    "packages/cli/src/commands/up.ts",
-    "packages/cli/src/http-fetch.ts",
-    "packages/cli/test/send.test.ts",
-    "packages/cli/test/whoami-host-hint.test.ts",
-    "packages/cli/test/worktree-gc-self.test.ts",
-    "packages/daemon/src/adapters/proof-source-watcher.ts",
-    "packages/daemon/src/adapters/sqlite-workflow-instances.ts",
-    "packages/daemon/src/domain/execution-view.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_97_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.97 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_228_files = [
-    "packages/daemon/src/domain/gateway/slack/slack-api.ts",
-    "packages/daemon/src/domain/gateway/slack/slack-delivery.ts",
-    "packages/daemon/src/domain/view-projector.ts",
-    "packages/daemon/test/bundle-carried-vendor-guard.test.ts",
-    "packages/daemon/test/compaction-drain-readiness.test.ts",
-    "packages/daemon/test/queue-transition-archive-write-port.test.ts",
-    "packages/daemon/test/runtime-probe-bound.test.ts",
-    "packages/daemon/test/seat-apply-spec.test.ts",
-    "packages/daemon/test/session-records-bindings.test.ts",
-    "packages/daemon/test/slack-echo-registration.test.ts",
-    "packages/daemon/test/startup-wiring-pins.test.ts",
-    "packages/daemon/test/workflow-route.test.ts",
-    "packages/ui/test/use-scope-markdown-state.test.tsx",
-    "packages/ui/test/use-scope-markdown.test.tsx",
-    "packages/ui/test/use-slice-timeline-markdown.test.tsx",
-    "packages/cli/src/commands/agent-image.ts",
-    "packages/cli/src/commands/archive.ts",
-    "packages/cli/src/commands/context.ts",
-    "packages/cli/src/commands/launch.ts",
-    "packages/cli/src/commands/plugin.ts",
-    "packages/cli/src/commands/provider.ts",
-    "packages/cli/src/commands/queue.ts",
-    "packages/cli/src/shared-tui.ts",
-    "packages/cli/src/worktree-sweep.ts",
-    "packages/cli/test/archive.test.ts",
-    "packages/cli/test/host-add-by-url.test.ts",
-    "packages/cli/test/ob79-9-human-healthz-refusal.test.ts",
-    "packages/cli/test/specs.test.ts",
-    "packages/cli/test/whoami-bounded-peers.test.ts",
-    "packages/daemon/src/adapters/hc-core-watch.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_228_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.228 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_229_files = [
-    "packages/daemon/src/adapters/node-simctl.ts",
-    "packages/daemon/src/adapters/sqlite-workflow-step-trails.ts",
-    "packages/daemon/src/adapters/tmux.ts",
-    "packages/daemon/src/domain/code-mode-exec/policy.ts",
-    "packages/daemon/src/domain/gateway/slack/slack-subsystem.ts",
-    "packages/daemon/src/domain/policies/artifact-pool-ready.ts",
-    "packages/daemon/src/domain/policies/edge-artifact-required.ts",
-    "packages/daemon/src/domain/profile-resolver.ts",
-    "packages/daemon/src/domain/resume-identity.ts",
-    "packages/daemon/src/domain/scope/scope-approve.ts",
-    "packages/daemon/src/domain/seat-lifecycle-service.ts",
-    "packages/daemon/src/domain/user-settings/settings-store.ts",
-    "packages/daemon/src/domain/wake-resolver.ts",
-    "packages/daemon/src/domain/workflow/workflow-reconciliation.ts",
-    "packages/daemon/src/domain/workflow/workflow-validator.ts",
-    "packages/daemon/test/agent-image-install-order.test.ts",
-    "packages/daemon/test/bundle-create-author-tree.test.ts",
-    "packages/daemon/test/claude-resume-rotation-recovery.test.ts",
-    "packages/daemon/test/claude-resume-rotation-replacement.test.ts",
-    "packages/daemon/test/claude-resume-rotation-restore.test.ts",
-    "packages/daemon/test/context-monitor.test.ts",
-    "packages/daemon/test/delivery-rules-engine.test.ts",
-    "packages/daemon/test/event-envelope-committed-before-heard.test.ts",
-    "packages/daemon/test/event-notify-envelope.test.ts",
-    "packages/daemon/test/fallback-capture-ended-occupants.test.ts",
-    "packages/daemon/test/gateway-destination-routing.test.ts",
-    "packages/daemon/test/hc-client.test.ts",
-    "packages/daemon/test/helpers/lifecycle-ops-daemon.ts",
-    "packages/daemon/test/node-codex-app-server.test.ts",
-    "packages/daemon/test/owner-notification-routing.test.ts",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_229_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.229 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
-  }
-  const slice_workspaces_oi4t_23_230_files = [
-    "packages/daemon/test/prompt-blocked-alert.test.ts",
-    "packages/daemon/test/ps-summary-stall-red.test.ts",
-    "packages/daemon/test/restore-ambiguous-seat-per-seat.test.ts",
-    "packages/daemon/test/restore-honesty-d1-continuity-order.test.ts",
-    "packages/daemon/test/restore-honesty-d1-d6.test.ts",
-    "packages/daemon/test/restore-own-row-cli-bounds.test.ts",
-    "packages/daemon/test/slack-durability.test.ts",
-    "packages/daemon/test/slack-inbound-files.test.ts",
-    "packages/daemon/test/stub-compaction.test.ts",
-    "packages/daemon/test/stub-runner-compaction-e2e.test.ts",
-    "packages/daemon/test/stub-runner-determinism.test.ts",
-    "packages/daemon/test/stub-script.test.ts",
-    "packages/daemon/test/transcript-read-redaction.test.ts",
-    "packages/daemon/test/up-existing-after-fresh-relaunch-reboot.test.ts",
-    "packages/daemon/test/watchdog-evaluation-atomicity-pins.test.ts",
-    "packages/daemon/test/watchdog-policy-engine.test.ts",
-    "packages/tui/test/terminal-open-auth.test.ts",
-    "packages/ui/src/components/dashboard/HostConfigCard.tsx",
-    "packages/ui/src/components/topology/TopologyTreeView.tsx",
-    "packages/ui/test/fileviewer-resolvable-target.test.tsx",
-    "packages/ui/test/setup.ts",
-    "packages/ui/test/use-mission-progress-status.test.tsx",
-  ];
-  for (const relPath of slice_workspaces_oi4t_23_230_files) {
-    assert.ok(NO_UNNECESSARY_TYPE_CONVERSION_FILES.includes(relPath), `workspaces-oi4t.23.230 file missing from NO_UNNECESSARY_TYPE_CONVERSION_FILES: ${relPath}`);
-  }
-  for (const rel of NO_UNNECESSARY_TYPE_CONVERSION_FILES) {
-    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
-    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
-  }
-  const probeFile = join(ROOT, NO_UNNECESSARY_TYPE_CONVERSION_FILES[0]);
+  await assertFullTypedRulePinned(eslint, ruleName);
+  const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
   const [result] = await eslint.lintText(
     `${original}\nexport function oi4tNtcProbe(s: string): string { return String(s); }\n`,

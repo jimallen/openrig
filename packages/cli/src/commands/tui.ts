@@ -71,8 +71,8 @@ export function tuiCommand(io: FrontDoorIo & {
 
   cmd
     .action(async (opts: { shared?: boolean }) => {
-      const stdoutIsTTY = io.stdoutIsTTY ?? Boolean(process.stdout.isTTY);
-      if (!stdoutIsTTY || (opts.shared && !(io.stdinIsTTY ?? Boolean(process.stdin.isTTY)))) {
+      const stdoutIsTTY = io.stdoutIsTTY ?? process.stdout.isTTY;
+      if (!stdoutIsTTY || (opts.shared && !(io.stdinIsTTY ?? process.stdin.isTTY))) {
         // Same TTY-awareness on stdout as the bare-`rig` front door — degrade, never
         // launch the interactive TUI into a redirected/piped stdout.
         const err = io.err ?? ((l: string) => process.stderr.write(l + "\n"));
