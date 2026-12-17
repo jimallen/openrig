@@ -455,7 +455,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     let edited = false;
     reconciler.mockImplementation((input) => {
       const result = reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
-      if (input.apply === false && !edited) {
+      if (!input.apply && !edited) {
         edited = true;
         fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
       }

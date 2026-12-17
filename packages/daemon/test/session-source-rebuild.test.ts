@@ -246,7 +246,7 @@ describe("resolveRebuildArtifacts", () => {
       // appliesOn: ["fresh_start"] — rebuild IS a fresh launch from the runtime's perspective.
       expect(result.files.every((f) => f.appliesOn.includes("fresh_start"))).toBe(true);
       // Required so the orchestrator surfaces missing-resource failures honestly.
-      expect(result.files.every((f) => f.required === true)).toBe(true);
+      expect(result.files.every((f) => f.required)).toBe(true);
     }
   });
 

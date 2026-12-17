@@ -625,7 +625,7 @@ ${worlds}`); };
     );
     const planShape = {
       ...delivery,
-      pieces: delivery.pieces.map((p) => { const { content, ...piece } = p; void content; return piece; }),
+      pieces: delivery.pieces.map((p) => { const piece = { ...p }; Reflect.deleteProperty(piece, "content"); return piece; }),
     };
     expect(JSON.stringify(planShape, null, 2)).toBe(planOnly.logs.join(""));
 

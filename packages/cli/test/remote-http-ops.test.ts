@@ -136,10 +136,10 @@ describe("rig up --host HTTP", () => {
     prog.addCommand(upCommand(remoteDeps(client, [
       { id: "host-b", transport: "http", url: "http://remote:7433" },
     ])));
-    const { exitCode } = await captureLogs(async () => {
+    // the mock answers no path, so the exit status says nothing about the bearer
+    await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "spec.yaml", "--host", "host-b", "--json"]);
     });
-    void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
     expect(client._calls.length).toBeGreaterThan(0);
     for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });
@@ -221,10 +221,10 @@ describe("rig down --host HTTP", () => {
     prog.addCommand(downCommand(remoteDeps(client, [
       { id: "host-b", transport: "http", url: "http://remote:7433" },
     ])));
-    const { exitCode } = await captureLogs(async () => {
+    // the mock answers no path, so the exit status says nothing about the bearer
+    await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "down", "some-rig", "--host", "host-b", "--json"]);
     });
-    void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
     expect(client._calls.length).toBeGreaterThan(0);
     for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });
@@ -634,10 +634,10 @@ describe("rig launch --host HTTP", () => {
     prog.addCommand(launchCommand(remoteDeps(client, [
       { id: "host-b", transport: "http", url: "http://remote:7433" },
     ])));
-    const { exitCode } = await captureLogs(async () => {
+    // the mock answers no path, so the exit status says nothing about the bearer
+    await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "dev.impl", "--host", "host-b", "--json"]);
     });
-    void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
     expect(client._calls.length).toBeGreaterThan(0);
     for (const call of client._calls) expect(call.headers?.["Authorization"]).toBeUndefined();
   });

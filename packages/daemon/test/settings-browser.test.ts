@@ -73,7 +73,7 @@ describe("passive CONFIG read view", () => {
     const result = read();
     expect(result.sources.find((s) => s.id === "general")?.state).toBe("malformed");
     expect(result.entries.filter((e) => e.group === "general").every((e) => e.visibility === "unavailable")).toBe(true);
-    expect(result.entries.filter((e) => e.group === "general").every((e) => e.defaultKnown === false)).toBe(true);
+    expect(result.entries.filter((e) => e.group === "general").every((e) => !e.defaultKnown)).toBe(true);
     expect(result.entries.find((e) => e.key === "health.policy.diagnosis.enabled")?.value).toBe(false);
     expect(result.entries.find((e) => e.key === "slack.enabled")?.value).toBe(false);
   });

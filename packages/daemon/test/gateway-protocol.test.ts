@@ -34,7 +34,7 @@ describe("A4a gateway wire protocol (closed union)", () => {
     expect(decodeGatewayMessage(JSON.stringify({ kind: "ack", decisionId: "d1", ok: true })).ok).toBe(true);
     const f = decodeGatewayMessage(JSON.stringify({ kind: "ack", decisionId: "d1", ok: false, failed: { class: "rate_limited", detail: "429" } }));
     expect(f.ok).toBe(true);
-    if (f.ok && f.message.kind === "ack" && f.message.ok === false) expect(f.message.failed.class).toBe("rate_limited");
+    if (f.ok && f.message.kind === "ack" && !f.message.ok) expect(f.message.failed.class).toBe("rate_limited");
   });
 
   it("REFUSES an unknown message kind (proof-9: closed union)", () => {

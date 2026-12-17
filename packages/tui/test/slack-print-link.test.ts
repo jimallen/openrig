@@ -221,7 +221,7 @@ describe("runCopySession — the main boundary", () => {
       let out = ""; const raw: boolean[] = []; let writes = 0;
       const term: CopyTerminal = {
         write: (t) => { writes++; if (failAt === "first write" && writes === 1) throw new Error("EPIPE"); out += t; },
-        setRawMode: (on) => { raw.push(on); if (failAt === "setRawMode" && on === false) throw new Error("EBADF"); },
+        setRawMode: (on) => { raw.push(on); if (failAt === "setRawMode" && !on) throw new Error("EBADF"); },
         waitForEnter: () => Promise.resolve("enter"),
       };
       const { log, deps } = sessionDeps(term);

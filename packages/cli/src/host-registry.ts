@@ -12,16 +12,16 @@ export { displayHostUrl } from "@openrig/daemon/host-url-display";
 
 export type { FailedStep };
 
-export function classifyHttpFailedStep(status: number, body?: { error?: string }): FailedStep {
-  void body;
+export function classifyHttpFailedStep(status: number, body?: { error?: string }): FailedStep;
+export function classifyHttpFailedStep(status: number): FailedStep {
   if (status >= 200 && status < 300) return "none";
   if (status === 401 || status === 403) return "permission-gate";
   if (status >= 400 && status < 600) return "remote-command-failed";
   return "remote-daemon-unreachable";
 }
 
-export function classifyHttpError(err: unknown): FailedStep {
-  void err;
+export function classifyHttpError(err: unknown): FailedStep;
+export function classifyHttpError(): FailedStep {
   return "remote-daemon-unreachable";
 }
 

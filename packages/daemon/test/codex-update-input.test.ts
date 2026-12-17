@@ -249,7 +249,7 @@ describe.each(paths)("Codex update input: $name", ({ opts }) => {
     { name: "argument named codex", rows: [{pid:101,ppid:1,command:"node other.js --label codex",pgid:101,tpgid:101,executableName:"node", startedAt: "Sat Jan  1 12:00:00 2000"}] },
     { name: "native name only in arguments", rows: [{pid:101,ppid:1,command:"/bin/echo codex",pgid:101,tpgid:101,executableName:"echo", startedAt: "Sat Jan  1 12:00:00 2000"}] },
     { name: "background Codex", rows: processRows("wrapper").map(r=>({...r,tpgid:500})) },
-    { name: "missing group", rows: processRows("wrapper").map(({ pgid, ...r }) => { void pgid; return r; }) },
+    { name: "missing group", rows: processRows("wrapper").map((r) => { const copy = { ...r }; Reflect.deleteProperty(copy, "pgid"); return copy; }) },
     { name: "no terminal foreground", rows: processRows("wrapper").map(r=>({...r,tpgid:-1})) },
     { name: "conflicting terminal group", rows: processRows("wrapper").map(r=>r.pid===103?{...r,tpgid:500}:r) },
     { name: "another pane", rows: processRows("wrapper").map(r=>r.pid===103?{...r,ppid:999}:r) },

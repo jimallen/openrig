@@ -646,6 +646,19 @@ export class PodRigInstantiator {
     };
   }
 
+  /** Read-only view of the instantiator's runtime/preflight ports needed by bootstrap and preflight routes (workspaces-oi4t.23.92). */
+  runtimePorts(): {
+    readonly fsOps: GuardedRigSpecFsOps;
+    readonly tmuxAdapter?: SeatTerminal;
+    readonly probeSeatRuntime?: import("./rigspec-preflight.js").SeatRuntimeProbe | undefined;
+  } {
+    return {
+      fsOps: this.deps.fsOps,
+      ...(this.deps.tmuxAdapter !== undefined ? { tmuxAdapter: this.deps.tmuxAdapter } : {}),
+      ...(this.deps.probeSeatRuntime !== undefined ? { probeSeatRuntime: this.deps.probeSeatRuntime } : {}),
+    };
+  }
+
   private systemWorldResolutionContext(): { systemSkills?: string[]; systemWorldError?: string } {
     const resolution = this.deps.systemWorldResolver?.();
     if (!resolution) return {};

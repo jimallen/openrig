@@ -37,10 +37,10 @@ export function useActivityFeed(): UseActivityFeedResult {
 
   const addEvent = useCallback((parsed: TopologyEvent) => {
     const event: ActivityEvent = {
-      seq: typeof parsed["seq"] === "number" ? parsed["seq"] : Date.now(),
-      type: parsed["type"] ?? "unknown",
+      seq: typeof parsed.seq === "number" ? parsed.seq : Date.now(),
+      type: parsed.type ?? "unknown",
       payload: parsed,
-      createdAt: parsed["createdAt"] ?? new Date().toISOString(),
+      createdAt: parsed.createdAt ?? new Date().toISOString(),
       receivedAt: Date.now(),
     };
     setEvents((prev) => [event, ...prev].slice(0, MAX_ACTIVITY_EVENTS));
@@ -57,7 +57,7 @@ export function useActivityFeed(): UseActivityFeedResult {
     if (event.type === "mission_control.action_executed") {
       void queryClient.invalidateQueries({ queryKey: ["mission-control", "audit"] });
       void queryClient.invalidateQueries({ queryKey: ["slices"] });
-      const qitemId = event.payload["qitemId"] as string | undefined;
+      const qitemId = event.payload.qitemId as string | undefined;
       if (qitemId) {
         void queryClient.invalidateQueries({ queryKey: ["queue", "item", qitemId] });
       }
@@ -117,8 +117,8 @@ export function useActivityFeed(): UseActivityFeedResult {
       || event.type.startsWith("inbox.")
     ) {
       void queryClient.invalidateQueries({ queryKey: ["attention-items"] });
-      const qitemId = (event.payload["qitemId"] as string | undefined)
-        ?? (event.payload["qitem_id"] as string | undefined);
+      const qitemId = (event.payload.qitemId as string | undefined)
+        ?? (event.payload.qitem_id as string | undefined);
       if (qitemId) {
         // Already-fetched detail (useQueueItem*); invalidate so the
         // hydrated FeedCard picks up the new state too.
@@ -198,7 +198,7 @@ export function eventSummary(event: ActivityEvent): string {
   const nodeTail = tailId(p["nodeId"]);
   const logicalId = normalizeText(p["logicalId"]);
   const sender = normalizeText(p["sender"]);
-  const body = normalizeText(p["body"]);
+  const body = normalizeText(p.body);
 
   switch (event.type) {
     case "bootstrap.planned":

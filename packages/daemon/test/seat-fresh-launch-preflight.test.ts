@@ -509,7 +509,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
 
     it("workspaces-2j5m: with per-seat HOME active (default on linux), refuses symlinked auth seed source and target BEFORE --stop", async () => {
       // 1. Symlinked auth seed source under daemonHome
-      const { fakeHome, seatCwd, stateRoot, antigravityCliDir, service } = setupAgyFixture({
+      const { seatCwd, stateRoot, antigravityCliDir, service } = setupAgyFixture({
         platform: "linux",
         includeDaemonHome: true,
       });
@@ -558,7 +558,6 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       expect(killed).toEqual([]);
       expect([...alive]).toEqual([seat.sessionName]);
       expect(livePanes.get(seat.sessionName)).toBe("%old");
-      void fakeHome;
     });
   });
 

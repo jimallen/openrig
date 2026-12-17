@@ -159,8 +159,10 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       catalogJudge: () => stubOf<ReturnType<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>["catalogJudge"]>>({
         catalogTreeReads: NODE_CATALOG_TREE_READS,
       }),
+      runtimePorts: () => ({
+        fsOps: stubOf<ReturnType<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>["runtimePorts"]>["fsOps"]>(realFsOps()),
+      }),
     });
-    Object.defineProperty(podInstantiator, "deps", { value: { fsOps: realFsOps() }, configurable: true });
   });
 
   afterEach(() => {

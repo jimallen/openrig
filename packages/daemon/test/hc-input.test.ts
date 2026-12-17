@@ -218,7 +218,7 @@ describe("HcInput.sendText", () => {
     const { opener, seen } = fakeAttach(PLAIN_PAINT);
     const result = await new HcInput(fakeClient({ "terminal.get": blocked }).client, opener, FAST).sendText(SEAT, "x");
     expect(result).toMatchObject({ ok: false, code: "seat_blocked" });
-    expect(result.ok === false && result.message).toContain("permission");
+    expect(!result.ok && result.message).toContain("permission");
     expect(seen.opened).toEqual([]);
     const allowed = fakeAttach(PLAIN_PAINT);
     await expect(new HcInput(fakeClient({ "terminal.get": blocked }).client, allowed.opener, FAST).sendText(SEAT, "x", undefined, { blocked: "allow" })).resolves.toEqual({ ok: true });
@@ -372,7 +372,7 @@ describe("HcInput.sendKeys", () => {
     const unknown = fakeClient({ "terminal.get": terminal(), "terminal.keys": new HcOutcomeUnknownError("terminal.keys: no reply in 5 ms", "terminal.keys") });
     const result = await new HcInput(unknown.client, fakeAttach(null).opener).sendKeys(SEAT, ["Enter"]);
     expect(result).toMatchObject({ ok: false, code: "delivery_outcome_unknown" });
-    expect(result.ok === false && result.message).toContain("verify");
+    expect(!result.ok && result.message).toContain("verify");
     const gone = fakeClient({ "terminal.get": new HcUnavailableError("down") });
     await expect(new HcInput(gone.client, fakeAttach(null).opener).sendKeys(SEAT, ["Enter"])).resolves.toMatchObject({ ok: false, code: "transport_unavailable" });
   });
@@ -419,7 +419,7 @@ describe("HcInput.submitText", () => {
     const { client } = fakeClient({ "terminal.send": new HcOutcomeUnknownError("terminal.send: no reply in 5 ms", "terminal.send") });
     const result = await new HcInput(client, fakeAttach(null).opener).submitText(SEAT, "hi");
     expect(result).toMatchObject({ ok: false, code: "delivery_outcome_unknown" });
-    expect(result.ok === false && result.message).toMatch(/verify before sending again/);
+    expect(!result.ok && result.message).toMatch(/verify before sending again/);
   });
 
   it("maps hc's own refusals: blocked and status_mismatch both mean nothing was typed", async () => {

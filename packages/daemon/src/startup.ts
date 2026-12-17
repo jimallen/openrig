@@ -3276,7 +3276,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // function scope). Registry loads through the shipped loader.
   const lateGatewayDispatch: { fn?: (op: string, ref: string, payload: unknown, opts?: { decisionId?: string }) => { ok: boolean; error?: string } } = {};
   const { loadHumanRegistry: loadHumanRegistryForDelivery } = await import("./domain/gateway/human-registry.js");
-  void loadHumanRegistryForDelivery; // consumed inside the sessionTransport block below
+  // loadHumanRegistryForDelivery is consumed inside the sessionTransport block below
 
   const sessionTransport = deps.sessionTransport;
   if (sessionTransport) {

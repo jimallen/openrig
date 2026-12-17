@@ -138,7 +138,7 @@ describe("TerminalService — view resolution + one-shape result", () => {
     expect(res.ok).toBe(true);
     expect(res.opened).toEqual(["dev-driver@acme-build", "rev-r1@acme-build"]);
     // interactive → no `-r` in the composed pane commands
-    expect(herdr.lastView?.opened.every((p) => p.readOnly === false)).toBe(true);
+    expect(herdr.lastView?.opened.every((p) => !p.readOnly)).toBe(true);
     expect(herdr.lastView?.opened[0]?.paneCommand).toBe(`hc attach -- '${hcName("dev-driver@acme-build")}'`);
   });
 
@@ -157,7 +157,7 @@ describe("TerminalService — view resolution + one-shape result", () => {
     const res = await svc.openView({ view: "pod:acme-build/dev" });
     expect(res.ok).toBe(true);
     expect(res.opened).toEqual(["dev-driver@acme-build"]);
-    expect(herdr.lastView?.opened.every((p) => p.readOnly === false)).toBe(true);
+    expect(herdr.lastView?.opened.every((p) => !p.readOnly)).toBe(true);
     expect(herdr.lastView?.id).toBe("pod:acme-build/dev");
   });
 
@@ -173,7 +173,7 @@ describe("TerminalService — view resolution + one-shape result", () => {
     const svc = new TerminalService(deps);
     const res = await svc.openView({ view });
     expect(res.ok).toBe(true);
-    expect(herdr.lastView?.opened.every((p) => p.readOnly === true)).toBe(true);
+    expect(herdr.lastView?.opened.every((p) => p.readOnly)).toBe(true);
     expect(herdr.lastView?.opened[0]?.paneCommand).toContain(`hc attach --observe -- '${hcName("dev-driver@acme-build")}'`);
     expect(res.notes?.join("\n") ?? "").not.toMatch(/lead pane|Can you see the team/);
   });

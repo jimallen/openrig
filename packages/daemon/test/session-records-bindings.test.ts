@@ -100,8 +100,8 @@ describe("bind", () => {
 
   it.each(SIX)("an insert leaves %s null when it is not given (the other five are given)", (key) => {
     const seat = f.seat();
-    const { [key]: omitted, ...fields } = first();
-    void omitted;
+    const fields = { ...first() };
+    Reflect.deleteProperty(fields, key);
     const bound = f.records.bind(seat, fields);
     expect(bound[key]).toBe(key === "attachmentType" ? "tmux" : null);
   });

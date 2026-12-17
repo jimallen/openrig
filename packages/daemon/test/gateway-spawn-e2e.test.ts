@@ -99,7 +99,7 @@ describe("A4a gateway spawn wrapper e2e (real spawned process)", () => {
 
     // 4. clean shutdown on SIGTERM.
     child.kill("SIGTERM");
-    await waitFor(() => exited === true, 5000);
+    await waitFor(() => exited, 5000);
     expect(child.exitCode === 0 || child.signalCode === "SIGTERM").toBe(true);
     await closeStub(stub2);
   }, 20_000 * MAX_LOAD_SCALE);

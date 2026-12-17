@@ -615,11 +615,11 @@ export function parseStartupContextShape(
     // #261: shipped-spec resources follow the running install.
     entries.push(reanchorShippedProjectionEntry({
       category: raw["category"],
-      effectiveId: raw["effectiveId"],
-      sourceSpec: raw["sourceSpec"],
-      sourcePath: raw["sourcePath"],
-      resourcePath: raw["resourcePath"],
-      absolutePath: raw["absolutePath"],
+      effectiveId: raw.effectiveId,
+      sourceSpec: raw.sourceSpec,
+      sourcePath: raw.sourcePath,
+      resourcePath: raw.resourcePath,
+      absolutePath: raw.absolutePath,
       classification: "safe_projection",
       ...(typeof raw["resourceType"] === "string" ? { resourceType: raw["resourceType"] } : {}),
       ...(typeof raw["mergeStrategy"] === "string" ? { mergeStrategy: raw["mergeStrategy"] } : {}),
@@ -640,9 +640,9 @@ export function parseStartupContextShape(
     }
     // #261: recognized built-in startup files follow the running install.
     resolvedStartupFiles.push(reanchorBuiltinStartupFile({
-      path: raw["path"],
-      absolutePath: raw["absolutePath"],
-      ownerRoot: raw["ownerRoot"],
+      path: raw.path,
+      absolutePath: raw.absolutePath,
+      ownerRoot: raw.ownerRoot,
       deliveryHint: raw["deliveryHint"],
       required: raw["required"],
       appliesOn: raw["appliesOn"],

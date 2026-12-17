@@ -72,9 +72,9 @@ function label(item: QueuedItemView): string {
 export function formatQueuedListing(view: QueuedListingView, nowMs: number = Date.now()): string[] {
   const items = Array.isArray(view.items) ? view.items : [];
   // An empty list from a name this host does not know is not "nothing queued": the name may be wrong, so it says so.
-  const unknown = view.knownSeat === false ? " (seat unknown on this host)" : "";
+  const unknown = !view.knownSeat ? " (seat unknown on this host)" : "";
   if (items.length === 0) {
-    return [view.knownSeat === false
+    return [!view.knownSeat
       ? `${view.seat}: seat unknown on this host; no messages are queued under that name. Check the name with rig ps --nodes.`
       : `${view.seat}: nothing queued.`];
   }

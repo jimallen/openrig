@@ -326,8 +326,8 @@ class MemoryInstances implements WorkflowInstances {
   listByStatus() { return []; }
   listAll() { return []; }
   reviseLifecycle() { return false; }
-  commitLifecycleRevision(_input: CommitLifecycleRevisionInput): CommitLifecycleRevisionOutcome {
-    void _input;
+  commitLifecycleRevision(input: CommitLifecycleRevisionInput): CommitLifecycleRevisionOutcome;
+  commitLifecycleRevision(): CommitLifecycleRevisionOutcome {
     return this.revisionOutcome;
   }
   applyFrontierChange() { return this.conflictNext ? "version_conflict" as const : "applied" as const; }

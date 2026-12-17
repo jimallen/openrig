@@ -39,15 +39,16 @@ export class SqliteProjectClassifications implements ProjectClassifications {
   private readonly leases: ClassifierLeases;
   private readonly attempts: SqliteClassificationAttempts;
   constructor(
-    db: Database.Database,
-    _eventBus: EventBus | undefined,
-    leases: ClassifierLeases,
-    attempts: SqliteClassificationAttempts,
+    ...[db, , leases, attempts]: [
+      db: Database.Database,
+      eventBus: EventBus | undefined,
+      leases: ClassifierLeases,
+      attempts: SqliteClassificationAttempts,
+    ]
   ) {
     this.db = db;
     this.leases = leases;
     this.attempts = attempts;
-    void _eventBus;
   }
 
   record(request: RecordRequest, decide: (facts: RecordFacts) => RecordDecision): RecordOutcome {

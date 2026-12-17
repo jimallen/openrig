@@ -549,7 +549,7 @@ function renderUptakeSection(report: PairedEvalReport, hasCodeModeAxis: boolean)
 /** Renders a human-readable Markdown report from a `PairedEvalReport`. Pure — no I/O. */
 export function renderPairedMarkdownReport(report: PairedEvalReport): string {
   const excludedCodeModes = report.excludedCodeModes ?? [];
-  const hasCodeModeAxis = report.cells.some((c) => c.codeMode === true) || excludedCodeModes.length > 0;
+  const hasCodeModeAxis = report.cells.some((c) => c.codeMode) || excludedCodeModes.length > 0;
   const lines: string[] = [
     "# EDG Paired Cost Evaluation Report",
     "",

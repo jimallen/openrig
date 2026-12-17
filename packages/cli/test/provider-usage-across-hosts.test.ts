@@ -303,7 +303,7 @@ describe("round 3 through the CLI", () => {
       ["seats", { rewrite: withCodexRow((r) => ({ ...r, seats: TRAP })) }],
       ["plan", { rewrite: withCodexRow((r) => ({ ...r, identity: { ...(r["identity"] as Body), planType: TRAP } })) }],
       ["reason", { rewrite: firstWindow((w) => ({ ...w, freshnessReason: TRAP })) }],
-      ["left", { rewrite: firstWindow(({ remainingPercent: _r, ...w }) => { void _r; return w; }) }],
+      ["left", { rewrite: firstWindow((w) => { const copy = { ...w }; Reflect.deleteProperty(copy, "remainingPercent"); return copy; }) }],
       ["disagree", { rewrite: firstWindow((w) => ({ ...w, disagreeingSeats: [{ seatSession: "x@r", usedPercent: TRAP, resetsAt: null, observedAt: NOW }] })) }],
       ["notes", { rewrite: seat({ registryNotes: 5 }) }],
       ["differs", { rewrite: seat({ observed: { differsFrom: "dev-b@r", note: "n" } }) }],

@@ -328,8 +328,8 @@ export class HcCapture {
    * adapter's `joinWrappedLines` option is accepted, so the two take the same arguments, and has nothing to do: an hc read is
    * joined already (above).
    */
-  async capturePanesContent(targets: string[], lines: number = 20, now: () => Date = this.now, _opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null> {
-    void _opts;
+  capturePanesContent(targets: string[], lines?: number, now?: () => Date, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
+  async capturePanesContent(targets: string[], lines: number = 20, now: () => Date = this.now): Promise<Map<string, PaneCapture> | null> {
     const out: Map<string, PaneCapture> = new Map();
     let unreachable = false;
     const unique = [...new Set(targets)];

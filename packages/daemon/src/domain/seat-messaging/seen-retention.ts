@@ -43,7 +43,7 @@ export interface SeenRetentionContext extends SeenRetentionPolicy {
 
 /** Whether a single seen record may be safely pruned without weakening any delivery guarantee. */
 export function isSeenRecordPrunable(candidate: SeenRetentionCandidate, ctx: SeenRetentionContext): boolean {
-  if (candidate.durable !== true) return false;
+  if (!candidate.durable) return false;
   const retentionMs = ctx.retentionMs ?? SEEN_RETENTION_MS;
   if (!Number.isFinite(retentionMs) || retentionMs < 0) return false;
   if (!Number.isFinite(ctx.nowMs)) return false;

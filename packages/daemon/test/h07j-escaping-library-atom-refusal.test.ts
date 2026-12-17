@@ -264,7 +264,7 @@ describe("workspaces-h07j: shelf refuses escaping library atoms before reading b
     expect(read("alias.md")).toBe("IN_PACK_BODY");
     expect(read("sub/nested-alias.md")).toBe("IN_PACK_BODY");
     expect(read("..hidden.md")).toBe("HIDDEN_INSIDE");
-    expect(records.every((r) => r.escapesRoot === false)).toBe(true);
+    expect(records.every((r) => !r.escapesRoot)).toBe(true);
   });
 
   it("preserves tree-atom report-not-block policy (seat: escaping symlink still reads with escapesRoot=true)", () => {

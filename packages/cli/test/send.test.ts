@@ -2181,10 +2181,9 @@ describe("Send CLI", () => {
       let seenUrl: string | null = null;
       const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig" } }));
       const stubFactory: StatusDeps["clientFactory"] = (baseUrl: string) => { seenUrl = baseUrl; return asDaemonClient({ post: postFn }); };
-      const { logs } = await captureLogs(async () => {
+      await captureLogs(async () => {
         await makeCmd(probeFailNoStateDeps(stubFactory)).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
-      void logs;
       expect(seenUrl).toBe(NO_HOME_DAEMON_URL);
       expect(seenUrl).not.toContain("127.0.0.1:7433");
     });

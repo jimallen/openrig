@@ -219,7 +219,7 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
       nowIso: () => "2026-12-15T16:30:00.000Z",
     });
 
-    expect(driverOffOnly.executedOrder.every((e) => e.codeMode === false)).toBe(true);
+    expect(driverOffOnly.executedOrder.every((e) => !e.codeMode)).toBe(true);
     expect(driverOffOnly.executedOrder).toHaveLength(2);
     expect(reportOffOnly.excludedCodeModes).toEqual([true]);
     expect(reportOffOnly.warnings).toContain("code_mode_excluded_by_filter:on");

@@ -141,7 +141,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
     expect(rowCount("snapshots", "rig_id", archiveRig)).toBeGreaterThan(0);
     // restore is REACHABLE - it does NOT return rig_not_found, because the row exists.
     const restoreArchived = await orch.restore(snapA.id);
-    expect(restoreArchived.ok === false && restoreArchived.code === "rig_not_found").toBe(false);
+    expect(!restoreArchived.ok && restoreArchived.code === "rig_not_found").toBe(false);
     // unarchive returns it to the default view; still non-destructive.
     expect(rigRepo.unarchiveRig(mintRigId(archiveRig))).toBe(true);
     expect(rigRepo.getRig(mintRigId(archiveRig))).not.toBeNull();
@@ -153,7 +153,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
     // restore now breaks with rig_not_found - the row is gone.
     const restoreDeleted = await orch.restore(snapB.id);
     expect(restoreDeleted.ok).toBe(false);
-    if (restoreDeleted.ok === false) {
+    if (!restoreDeleted.ok) {
       expect(restoreDeleted.code).toBe("rig_not_found");
     }
   });

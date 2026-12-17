@@ -89,9 +89,7 @@ describe("rig create", () => {
     let sentHeaders: Record<string, string> | undefined;
     const client = {
       get: vi.fn(() => Promise.resolve({ status: 200, data: library })),
-      postText: vi.fn((_path: string, yaml: string, _contentType: string, headers?: Record<string, string>) => {
-        void _path;
-        void _contentType;
+      postText: vi.fn((...[, yaml, , headers]: [string, string, string, Record<string, string>?]) => {
         sentYaml = yaml;
         sentHeaders = headers;
         return Promise.resolve({

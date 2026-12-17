@@ -94,11 +94,11 @@ describe("R2 bootstrap provenance fault probe", () => {
         original(nodeId, prov);
       };
 
-      const outcome = await setup.podInstantiator.instantiate(TWO_MEMBER_RIG_YAML, existingRigRoot("rig"));
+      // ok may be true under partial-success — that is the preserved contract
+      await setup.podInstantiator.instantiate(TWO_MEMBER_RIG_YAML, existingRigRoot("rig"));
 
       // partial-success semantics: the UNAFFECTED sibling may launch and the rig may report ok
       expect(bindings.length, "exactly the unaffected sibling launches").toBe(1);
-      void outcome; // ok may be true under partial-success — that is the preserved contract
 
       // the load-bearing invariant: NO resumable node lacking required provenance survives.
       const rows = db.prepare("SELECT logical_id FROM nodes WHERE logical_id LIKE 'dev.%'").all() as { logical_id: string }[];

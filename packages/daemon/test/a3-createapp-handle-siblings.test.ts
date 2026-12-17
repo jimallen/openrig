@@ -61,8 +61,9 @@ function sharesHandle(
   return sqliteConnectionOf(service).sharesConnectionWith(handle);
 }
 
-function omitApp<T extends { app: unknown }>({ app, ...rest }: T): Omit<T, "app"> {
-  void app;
+function omitApp<T extends { app: unknown }>(obj: T): Omit<T, "app"> {
+  const rest = { ...obj };
+  Reflect.deleteProperty(rest, "app");
   return rest;
 }
 

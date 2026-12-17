@@ -792,7 +792,7 @@ export interface PiHopDeps {
 export function runnerReadsInput(state: Pick<PiRunnerState, "ready" | "launchId">, foregroundArgv: readonly string[]): boolean {
   const at = foregroundArgv.indexOf("--launch-id");
   const launchId = at >= 0 ? foregroundArgv[at + 1] : undefined;
-  return state.ready === true && launchId !== undefined && state.launchId === launchId;
+  return state.ready && launchId !== undefined && state.launchId === launchId;
 }
 
 /** Pi and OMP: a paste the runner's gate reads. Pi refusing a prompt (M6: during compaction) clears the runner's intent, so the next

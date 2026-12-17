@@ -524,7 +524,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
           process.exitCode = isDaemonServerError(res) ? 2 : 1;
           return;
         }
-        if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused enable (HTTP ${String(res.status)}): ${JSON.stringify(res.data)}`);
+        if (res.status !== 200 || !res.data.ok) throw new Error(`daemon refused enable (HTTP ${String(res.status)}): ${JSON.stringify(res.data)}`);
         log(res.data.onlineStatus);
       } catch (e) {
         log(`✗ enable failed: ${(e as Error).message}`);
@@ -547,7 +547,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
           process.exitCode = isDaemonServerError(res) ? 2 : 1;
           return;
         }
-        if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused disable (HTTP ${String(res.status)}): ${JSON.stringify(res.data)}`);
+        if (res.status !== 200 || !res.data.ok) throw new Error(`daemon refused disable (HTTP ${String(res.status)}): ${JSON.stringify(res.data)}`);
         log("slack connector disabled");
       } catch (e) {
         log(`✗ disable failed: ${(e as Error).message}`);

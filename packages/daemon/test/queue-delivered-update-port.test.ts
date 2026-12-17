@@ -72,10 +72,10 @@ describe("delivered human updates port", () => {
     db.exec("DROP TABLE queue_transitions_archive");
     expect(items.deliveredHumanUpdateReceipts(101, false)).toEqual(live);
     expect(() => items.deliveredHumanUpdateReceipts(101, true)).toThrow();
-    db.function("is_human_seat_session", (value: unknown) => { void value; throw new Error("human function failed"); });
+    db.function("is_human_seat_session", (value: unknown) => { throw new Error(`human function failed (${String(value)})`); });
     expect(() => items.deliveredHumanUpdateReceipts(101, false)).toThrow("human function failed");
-    db.function("is_human_seat_session", (value: unknown) => { void value; return 1; });
-    db.function("stored_instant_ms", (value: unknown) => { void value; throw new Error("time function failed"); });
+    db.function("is_human_seat_session", (value: unknown) => { expect(value).toBeDefined(); return 1; });
+    db.function("stored_instant_ms", (value: unknown) => { throw new Error(`time function failed (${String(value)})`); });
     expect(() => items.deliveredHumanUpdateReceipts(101, false)).toThrow("time function failed");
     db.exec("DROP TABLE queue_transitions");
     expect(() => items.deliveredHumanUpdateReceipts(101, false)).toThrow();

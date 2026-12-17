@@ -97,19 +97,19 @@ export function resolveRigAction(
   }
   switch (spec.verb) {
     case "queue.handoff": {
-      const { qitem: _q, ...rest } = spec;
-      void _q;
-      return { ok: true, action: { ...rest, qitemId } };
+      const action = { ...spec, qitemId };
+      Reflect.deleteProperty(action, "qitem");
+      return { ok: true, action };
     }
     case "queue.close": {
-      const { qitem: _q, ...rest } = spec;
-      void _q;
-      return { ok: true, action: { ...rest, qitemId } };
+      const action = { ...spec, qitemId };
+      Reflect.deleteProperty(action, "qitem");
+      return { ok: true, action };
     }
     case "workflow.project": {
-      const { qitem: _q, ...rest } = spec;
-      void _q;
-      return { ok: true, action: { ...rest, qitemId } };
+      const action = { ...spec, qitemId };
+      Reflect.deleteProperty(action, "qitem");
+      return { ok: true, action };
     }
   }
 }
