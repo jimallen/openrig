@@ -687,7 +687,7 @@ function remoteRefusalPartial(hostId: string, status: number): Record<string, un
   return failedStep !== "none" ? { cross_host: { host: hostId }, failedStep } : { cross_host: { host: hostId } };
 }
 
-function selectFields<T extends object>(entries: readonly T[], fields: string[]): Record<string, unknown>[] {
+function selectFields(entries: readonly object[], fields: string[]): Record<string, unknown>[] {
   return entries.map((e) => {
     const record: Record<string, unknown> = Object.fromEntries(Object.entries(e));
     const out: Record<string, unknown> = {};
@@ -696,7 +696,7 @@ function selectFields<T extends object>(entries: readonly T[], fields: string[])
   });
 }
 
-function selectFanOutFields<T extends { hostId: string }>(entries: readonly T[], fields: string[]): Record<string, unknown>[] {
+function selectFanOutFields(entries: readonly { hostId: string }[], fields: string[]): Record<string, unknown>[] {
   return entries.map((e) => {
     const [selected] = selectFields([e], fields);
     return { ...selected, hostId: e.hostId };

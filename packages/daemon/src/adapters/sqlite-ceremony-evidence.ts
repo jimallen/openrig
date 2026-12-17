@@ -17,7 +17,7 @@ export class SqliteCeremonyEvidence implements CeremonyEvidence {
     const row = this.db.prepare("SELECT qitem_id AS qitemId, handed_off_from AS handedOffFrom, tags FROM queue_items WHERE qitem_id = ?")
       .get(id) as { qitemId: QitemId; handedOffFrom: string | null; tags: string | null } | undefined;
     const columns = new RowColumnReader("queue_items", id);
-    const tags = columns.json<string[]>("tags", row?.tags ?? "[]") ?? [];
+    const tags = columns.strings("tags", row?.tags ?? "[]") ?? [];
     columns.refuseIfDamaged();
     return row ? { ...row, tags } : null;
   }
@@ -46,7 +46,7 @@ export class SqliteCeremonyEvidence implements CeremonyEvidence {
     if (trails.length > 200) throw new Error("health_passive_workflow_receipts_truncated");
     return trails.map((trail) => {
       const columns = new RowColumnReader("workflow_step_trails", trail.trail_id);
-      const evidence = columns.json<unknown>("closure_evidence_json", trail.closure_evidence_json);
+      const evidence = columns.json("closure_evidence_json", trail.closure_evidence_json);
       columns.refuseIfDamaged();
       return { trailId: trail.trail_id, instanceId: trail.instance_id, stepId: trail.step_id, qitemId: trail.prior_qitem_id,
         closureReason: trail.closure_reason, actor: trail.actor_session, at: timeTextOf(trail.closed_at), evidence };

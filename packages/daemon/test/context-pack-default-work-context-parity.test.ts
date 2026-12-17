@@ -130,9 +130,13 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
     vi.unstubAllEnvs();
   });
 
-  const get = async <Body = Record<string, unknown>>(pack: string, qs: string): Promise<{ status: number; body: Body }> => {
+  const get = async (pack: string, qs: string): Promise<{ status: number; body: Record<string, unknown> }> => {
     const res = await app.request(`/api/context-packs/library/by-ref/profile?ref=${encodeURIComponent(`packs/${pack}`)}&${qs}`);
-    return { status: res.status, body: await res.json() as Body };
+    return { status: res.status, body: await res.json() as Record<string, unknown> };
+  };
+  const getProfile = async (pack: string, qs: string): Promise<{ status: number; body: ProfileBody }> => {
+    const res = await app.request(`/api/context-packs/library/by-ref/profile?ref=${encodeURIComponent(`packs/${pack}`)}&${qs}`);
+    return { status: res.status, body: await res.json() as ProfileBody };
   };
   const SEGMENT_RULE = "([A-Za-z0-9][A-Za-z0-9._-]{0,63})";
 
@@ -280,7 +284,7 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
     const view = (pieces: Piece[]) => pieces.map(({ atomId, address, sourceKind, altitude, source, text }) => ({ atomId, address, sourceKind, altitude, source, text }));
 
     it("legacy path: the baseline project -> mission -> slice walk follows the pack's atoms", async () => {
-      const res = await get<ProfileBody>("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1");
+      const res = await getProfile("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1");
       expect(res.status).toBe(200);
       const body = res.body;
       expect(view(body.pieces)).toEqual([
@@ -294,7 +298,7 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
 
     it("legacy path: project.yaml intent and context are taken in order, with manifest provenance", async () => {
       project("install:\n  intent: INTENT.md\n  context: [A.md, B.md]\n");
-      const body = (await get<ProfileBody>("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1")).body;
+      const body = (await getProfile("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1")).body;
       expect(view(body.pieces).slice(1)).toEqual([
         { atomId: "legacy-default-project-spec", address: "project:INTENT.md", sourceKind: "project", altitude: "project", source: "manifest", text: "project intent" },
         { atomId: "legacy-default-project-context-1", address: "project:A.md", sourceKind: "project", altitude: "project", source: "manifest", text: "context a" },
@@ -307,7 +311,7 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
 
     it("invalid project.yaml install values are ignored with these exact warnings, and the baseline is kept", async () => {
       project("install:\n  intent: /abs/INTENT.md\n  context: [A.md, ../B.md]\n");
-      const body = (await get<ProfileBody>("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1")).body;
+      const body = (await getProfile("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1")).body;
       expect(body.warnings).toEqual([
         "project.yaml: optional install.intent must be a relative Markdown address; ignored the invalid value and kept the baseline work install.",
         "project.yaml: optional install.context must be a list of relative Markdown addresses; ignored the invalid value and kept the baseline work install.",
@@ -327,14 +331,14 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
       ["install that is not a map", "install: 5\n", 0],
     ] as const)("project.yaml with %s yields %i warning(s)", async (_label, text, count) => {
       project(text);
-      const res = await get<ProfileBody>("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1");
+      const res = await getProfile("plain", "situation=fresh&runtime=claude&mission=m1&slice=s-1");
       expect(res.status).toBe(200);
       expect(res.body.warnings).toHaveLength(count);
     });
 
     it("profile path: seat, project, mission and slice context arrive in the profile's phase with their default atoms", async () => {
       project("install:\n  context: [A.md]\n");
-      const res = await get<ProfileBody>("world", "situation=fresh&runtime=claude&profile=work&rig=r1&seat=s1&mission=m1&slice=s-1");
+      const res = await getProfile("world", "situation=fresh&runtime=claude&profile=work&rig=r1&seat=s1&mission=m1&slice=s-1");
       expect(res.status).toBe(200);
       const body = res.body;
       expect(body.phases?.map((phase) => [phase.id, phase.pieces.map((piece) => piece.atomId)])).toEqual([
@@ -360,7 +364,7 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
     });
 
     it("seat parameters without a profile add no seat atom to a legacy compose", async () => {
-      const body = (await get<ProfileBody>("plain", "situation=fresh&runtime=claude&rig=r1&seat=s1")).body;
+      const body = (await getProfile("plain", "situation=fresh&runtime=claude&rig=r1&seat=s1")).body;
       expect(body.pieces.map((piece) => piece.atomId)).toEqual(["welcome"]);
     });
   });

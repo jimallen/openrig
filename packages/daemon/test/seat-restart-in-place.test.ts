@@ -1279,9 +1279,24 @@ describe("#1196 round 1: every exit after started records a result; stale starts
       expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, staleRestart: { startedAt: "2026-10-12T20:59:59.000Z", oldPid: null, pane: null } });
     });
 
+    it("a stale started record with non-numeric oldPid or non-string pane normalizes both to null (oi4t.23.98)", async () => {
+      const w = world({ daemonStartedAt: new Date("2026-10-12T21:00:00Z") });
+      record(w, "seat.restart_in_place_started", JSON.stringify({ oldPid: "not-a-pid", pane: 42 }), "2026-10-12 20:59:59");
+      expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, staleRestart: { startedAt: "2026-10-12T20:59:59.000Z", oldPid: null, pane: null } });
+    });
+
     it("verify with a damaged finished record says there is nothing to verify (restart_not_completed), not a throw", async () => {
       const w = world();
       record(w, "seat.restart_in_place_finished", NOT_JSON, "2026-10-12 20:00:00");
+      expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({
+        ok: false, code: "restart_not_completed",
+        message: "The latest in-place restart's saved record is damaged (not JSON), so there is nothing to verify.",
+      });
+    });
+
+    it("verify with a structurally malformed finished record refuses as damaged (restart_not_completed) (oi4t.23.98)", async () => {
+      const w = world();
+      record(w, "seat.restart_in_place_finished", JSON.stringify({ outcome: 123, newPid: "bad" }), "2026-10-12 20:00:00");
       expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({
         ok: false, code: "restart_not_completed",
         message: "The latest in-place restart's saved record is damaged (not JSON), so there is nothing to verify.",

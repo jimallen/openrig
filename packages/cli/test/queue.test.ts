@@ -258,13 +258,13 @@ describe("rig queue CLI", () => {
 
   it("delivery verification names a --reply-to fallback to a top-level post", async () => {
     const result = await waitForDeliveryOutcome(
-      { get: <T>() => Promise.resolve(({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: "root-missing (qitem-earlier)" } as T })) },
+      asDaemonClient({ get: () => Promise.resolve({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: "root-missing (qitem-earlier)" } }) }),
       "qitem-update",
     );
     expect(result).toMatchObject({ outcome: "posted", connectorAccepted: true, threaded: false });
     expect(result.detail).toMatch(/top-level.*root-missing/);
     const threaded = await waitForDeliveryOutcome(
-      { get: <T>() => Promise.resolve(({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: null } as T })) },
+      asDaemonClient({ get: () => Promise.resolve({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: null } }) }),
       "qitem-update",
     );
     expect(threaded).toMatchObject({ outcome: "posted", threaded: true });
@@ -440,7 +440,7 @@ describe("rig queue CLI", () => {
 
   it("delivery verification preserves an HTTP refusal as indeterminate", async () => {
     const result = await waitForDeliveryOutcome(
-      { get: <T>() => Promise.resolve(({ status: 503, data: { error: "projection unavailable" } as T })) },
+      asDaemonClient({ get: () => Promise.resolve({ status: 503, data: { error: "projection unavailable" } }) }),
       "qitem-human-http",
       {},
       { destinationSession: "founder@external" },
@@ -472,13 +472,16 @@ describe("rig queue CLI", () => {
     // Each poll reads the next row; the last row repeats. The caller's array is not mutated.
     function rowsClient(rows: Record<string, unknown>[]) {
       let reads = 0;
-      return {
-        get reads() { return reads; },
-        get: <T>() => {
+      const client = asDaemonClient({
+        get: () => {
           const row = must(rows[Math.min(reads, rows.length - 1)], "poll row");
           reads += 1;
-          return Promise.resolve({ status: 200, data: { ...ROW, ...row } as T });
+          return Promise.resolve({ status: 200, data: { ...ROW, ...row } });
         },
+      });
+      return {
+        get reads() { return reads; },
+        client,
       };
     }
     function boundedDeps(timeoutMs = 10) {
@@ -486,8 +489,8 @@ describe("rig queue CLI", () => {
       return { timeoutMs, intervalMs: 1, sleep: (ms: number) => { now += ms;  return Promise.resolve(); }, now: () => now };
     }
     const verify = (rows: Record<string, unknown>[], target: { destinationSession?: string; nudge?: boolean } = { destinationSession: "bob@rig" }) => {
-      const client = rowsClient(rows);
-      return waitForDeliveryOutcome(client, "qitem-t", boundedDeps(), target).then((result) => ({ result, reads: client.reads }));
+      const holder = rowsClient(rows);
+      return waitForDeliveryOutcome(holder.client, "qitem-t", boundedDeps(), target).then((result) => ({ result, reads: holder.reads }));
     };
 
     it("smoke-test case through create: settles on the first delivered-ack-pending read, not a failed handoff", async () => {

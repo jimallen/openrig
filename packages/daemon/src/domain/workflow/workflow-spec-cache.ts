@@ -18,7 +18,7 @@ import { parse as parseYaml } from "yaml";
 import { validateGuardedExecGuard } from "../edg/ports.js";
 import { instantOf } from "../time-values.js";
 import { GUARDED_EXEC_LIMITS } from "./workflow-guarded-exec-policy.js";
-import type { WorkflowGuardedExecOutcome, WorkflowGuardedExecSpec, WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
+import type { WorkflowGuardedExecOutcome, WorkflowGuardedExecSpec, WorkflowRoleSpec, WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
 import {
   WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS, WORKFLOW_GUARDED_EXEC_DEFAULT_EXITS, WORKFLOW_STEP_EXECUTORS,
 } from "./workflow-types.js";
@@ -991,6 +991,101 @@ function warnLegacyRehydrationOnce(name: string, version: string): void {
   );
 }
 
+function isPlainWorkflowObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function decodeStringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    out.push(item);
+  }
+  return out;
+}
+
+function storedGuardToAuthored(raw: unknown): unknown {
+  if (!isPlainWorkflowObject(raw)) return raw;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (key === "step" && !("node" in raw)) {
+      out["node"] = val;
+    } else if (key === "maxBytes" && !("max_bytes" in raw)) {
+      out["max_bytes"] = val;
+    } else if (key === "guards" && Array.isArray(val)) {
+      out["guards"] = val.map(storedGuardToAuthored);
+    } else if (key === "guard") {
+      out["guard"] = storedGuardToAuthored(val);
+    } else {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function storedStepsToAuthored(steps: unknown): unknown {
+  if (!Array.isArray(steps)) return steps;
+  return (steps as readonly unknown[]).map((step): unknown => {
+    if (!isPlainWorkflowObject(step) || !isPlainWorkflowObject(step["guarded_exec"])) return step;
+    const ge = step["guarded_exec"];
+    const outcomes = ge["outcomes"];
+    if (!Array.isArray(outcomes)) return step;
+    return {
+      ...step,
+      guarded_exec: {
+        ...ge,
+        outcomes: (outcomes as readonly unknown[]).map((outcome): unknown => (
+          isPlainWorkflowObject(outcome) && "guard" in outcome
+            ? { ...outcome, guard: storedGuardToAuthored(outcome["guard"]) }
+            : outcome
+        )),
+      },
+    };
+  });
+}
+
+function decodeStoredWorkflowSpec(value: unknown, sourcePath: string): WorkflowSpec | null {
+  if (!isPlainWorkflowObject(value)) return null;
+  const authored = "steps" in value ? { ...value, steps: storedStepsToAuthored(value["steps"]) } : value;
+  try {
+    return parseWorkflowSpec(JSON.stringify({ workflow: authored }), sourcePath);
+  } catch {
+    return null;
+  }
+}
+
+function decodeStoredWorkflowRoles(value: unknown): WorkflowSpec["roles"] | null {
+  if (!isPlainWorkflowObject(value)) return null;
+  const roles: Record<string, WorkflowRoleSpec> = {};
+  for (const [roleName, rawRole] of Object.entries(value)) {
+    if (!isPlainWorkflowObject(rawRole)) return null;
+    const role: WorkflowRoleSpec = {};
+    if (rawRole["skill_refs"] !== undefined) {
+      const refs = decodeStringList(rawRole["skill_refs"]);
+      if (refs === null) return null;
+      role.skill_refs = refs;
+    }
+    if (rawRole["preferred_targets"] !== undefined) {
+      const targets = decodeStringList(rawRole["preferred_targets"]);
+      if (targets === null) return null;
+      role.preferred_targets = targets;
+    }
+    roles[roleName] = role;
+  }
+  return roles;
+}
+
+function decodeStoredWorkflowSteps(value: unknown, sourcePath: string): WorkflowSpec["steps"] | null {
+  if (!Array.isArray(value)) return null;
+  if (value.length === 0) return [];
+  try {
+    return parseWorkflowSpec(JSON.stringify({ workflow: { id: "stored", version: "1", roles: {}, steps: storedStepsToAuthored(value) } }), sourcePath).steps;
+  } catch {
+    return null;
+  }
+}
+
 function rowToWorkflowSpec(row: StoredWorkflowSpec, parsedSpec?: WorkflowSpec, damage: "refuse" | "mark" = "refuse"): WorkflowSpecRow {
   const columns = new RowColumnReader("workflow_specs", row.specId);
   // OPR.0.4.6.WF1: prefer, in order — the freshly file-parsed spec
@@ -1002,7 +1097,7 @@ function rowToWorkflowSpec(row: StoredWorkflowSpec, parsedSpec?: WorkflowSpec, d
   // readThrough).
   const storedSpec: WorkflowSpec | undefined =
     !parsedSpec && row.specJson
-      ? (columns.json<WorkflowSpec>("spec_json", row.specJson) ?? undefined)
+      ? (columns.decoded("spec_json", row.specJson, (value) => decodeStoredWorkflowSpec(value, row.sourcePath)) ?? undefined)
       : undefined;
   const hydrated = parsedSpec ?? storedSpec;
   // OF-117: a damaged spec_json falls through to the legacy column-only reconstruction below, which has NO
@@ -1028,8 +1123,8 @@ function rowToWorkflowSpec(row: StoredWorkflowSpec, parsedSpec?: WorkflowSpec, d
         version: row.version,
         objective: row.purpose ?? undefined,
         target: row.targetRig ? { rig: row.targetRig } : undefined,
-        roles: (columns.json<WorkflowSpec["roles"]>("roles_json", row.rolesJson) ?? []) as WorkflowSpec["roles"],
-        steps: columns.json<WorkflowSpec["steps"]>("steps_json", row.stepsJson) ?? [],
+        roles: columns.decoded("roles_json", row.rolesJson, decodeStoredWorkflowRoles) ?? {},
+        steps: columns.decoded("steps_json", row.stepsJson, (value) => decodeStoredWorkflowSteps(value, row.sourcePath)) ?? [],
         coordination_terminal_turn_rule: row.coordinationTerminalTurnRule,
       };
   // "refuse" (every read a projection runs against) throws UnreadableRowError; "mark" (the listing) serves the row flagged.

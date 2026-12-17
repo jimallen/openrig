@@ -12,7 +12,7 @@ function client(rigs: unknown, nodes: unknown, status = 200) {
 function target(c: { baseUrl?: string; get: ReturnType<typeof client>["get"] }): Promise<string> {
   return sharedTuiTarget({
     ...(c.baseUrl === undefined ? {} : { baseUrl: c.baseUrl }),
-    get: <T>(path: string) => c.get(path) as Promise<{ status: number; data: T }>,
+    get: (path: string) => c.get(path),
   });
 }
 const kernel = [{ rigId: "selected-instance-kernel", rigName: "kernel" }];

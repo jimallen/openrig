@@ -582,7 +582,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
           super(url);
           this.err = err;
         }
-        override post<T = unknown>(): Promise<{ status: number; data: T }> {
+        override post(): Promise<never> {
           return Promise.reject(this.err);
         }
       }

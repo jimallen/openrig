@@ -16,7 +16,7 @@ import { isSameMessage, storedIdentityOf } from "../domain/seat-messaging/messag
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { type SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
-import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, type OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, type OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxRecordInput, OutboxHandlerError, type HeldMessagesPage, type OutboxCustody, type OutboxUnsettledQuestions, type OutboxUnsettledGroup, type PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody } from "../domain/outbox-handler.js";
+import { decodeGuardBinding, parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, type OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, type OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxRecordInput, OutboxHandlerError, type HeldMessagesPage, type OutboxCustody, type OutboxUnsettledQuestions, type OutboxUnsettledGroup, type PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
@@ -997,7 +997,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   private rowToEntry(row: OutboxEntryRow, damage: "refuse" | "mark" = "refuse", openHead: OpenHeadSnapshot | null = null): OutboxEntry {
     const columns = new RowColumnReader("outbox_entries", row.outbox_id);
     const tags = columns.strings("tags", row.tags);
-    const guardBinding = row.guard_binding !== undefined ? columns.json<NonNullable<OutboxEntry["guardBinding"]>>("guard_binding", row.guard_binding) : null;
+    const guardBinding = row.guard_binding !== undefined ? columns.decoded("guard_binding", row.guard_binding, decodeGuardBinding) : null;
     if (damage === "refuse") columns.refuseIfDamaged();
     // OF-179 F5: an outcome label is a record, not something a decision rests on, so a value outside the vocabulary (a
     // newer daemon's, or damage) reads as null and is flagged in `unreadable`, but never refuses the row.
