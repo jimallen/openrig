@@ -26,6 +26,7 @@ import type {
 } from "./provider-types.js";
 import { USAGE_CLOCK_TOLERANCE_MS } from "./usage-windows.js";
 import { isVendor } from "../runtime.js";
+import type { Clock } from "../time-values.js";
 
 /** Reading a host's served model is an ordinary read: the same 5 s class as the read-through and the feed. */
 export const USAGE_HOSTS_READ_TIMEOUT_MS = 5_000;
@@ -228,7 +229,7 @@ export interface UsageHostsDeps {
   readTimeoutMs?: number;
   viewDeadlineMs?: number;
   concurrency?: number;
-  now?: () => string;
+  clock: Clock;
 }
 
 export type HostSelection =
@@ -412,7 +413,7 @@ interface HostRead {
   seats: SeatConfiguredAccount[] | null;
 }
 
-async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string): Promise<HostRead> {
+async function readHost(host: HostEntry, deps: UsageHostsDeps): Promise<HostRead> {
   const hostId = host.id;
   if (host.transport !== "http") {
     return {
@@ -431,7 +432,7 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
   const timeoutMs = deps.readTimeoutMs ?? USAGE_HOSTS_READ_TIMEOUT_MS;
   const get = (kind: "read-provider-status" | "read-provider-settings") => exchange(host, { kind, deadlineMs: timeoutMs }, deps);
   const res = await get("read-provider-status");
-  const readAt = now();
+  const readAt = deps.clock.now();
   const ok = (usage: HostUsageCoverage, usageReason?: string): UsageHostStatus =>
     ({ hostId, status: "ok", usage, ...(usageReason ? { usageReason } : {}), readAt });
   if (!res.ok) {
@@ -478,9 +479,9 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
 
 /** A host's read with anything it throws (reading, checking or scrubbing its answer) kept to that host. The thrown text
  *  isn't shown: it can carry the host's own content. */
-async function readHostContained(host: HostEntry, deps: UsageHostsDeps, now: () => string): Promise<HostRead> {
+async function readHostContained(host: HostEntry, deps: UsageHostsDeps): Promise<HostRead> {
   try {
-    return await readHost(host, deps, now);
+    return await readHost(host, deps);
   } catch (error) {
     return {
       status: {
@@ -488,7 +489,7 @@ async function readHostContained(host: HostEntry, deps: UsageHostsDeps, now: () 
         status: "ok",
         usage: "unavailable",
         usageReason: error instanceof AnswerTooDeep ? `this host's answer is nested deeper than ${String(USAGE_HOSTS_MAX_DEPTH)} levels` : "this host's answer couldn't be read",
-        readAt: now(),
+        readAt: deps.clock.now(),
       },
       rows: [],
       seats: null,
@@ -502,8 +503,7 @@ export async function readUsageAcrossHosts(
   selection: Extract<HostSelection, { ok: true }>,
   deps: UsageHostsDeps,
 ): Promise<UsageAcrossHosts> {
-  const now = deps.now ?? (() => new Date().toISOString());
-  const asOf = now();
+  const asOf = deps.clock.now();
   const remotes = selection.remotes;
   const reads: (HostRead | undefined)[] = new Array<HostRead | undefined>(remotes.length);
   const deadlineMs = deps.viewDeadlineMs ?? USAGE_HOSTS_VIEW_DEADLINE_MS;
@@ -517,7 +517,7 @@ export async function readUsageAcrossHosts(
       next += 1;
       const host = remotes[i];
       if (!host) continue;
-      const read = await readHostContained(host, deps, now);
+      const read = await readHostContained(host, deps);
       if (!isExpired()) reads[i] = read;
     }
   }));
@@ -604,11 +604,11 @@ export function remoteRefreshLeg(res: RemoteHostAnswer, provider: ProviderKind, 
  * host and provider is kept in memory (a daemon restart forgets it, as each host's own last refresh is forgotten).
  */
 export class UsageRefreshLegs {
-  private readonly opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string };
+  private readonly opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; clock: Clock };
   private readonly inflight: Map<string, Promise<UsageRefreshLeg>> = new Map();
   private readonly last: Map<string, Partial<Record<ProviderKind, UsageRefreshLeg>>> = new Map();
 
-  constructor(opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string } = {}) {
+  constructor(opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; clock: Clock }) {
     this.opts = opts;
   }
 
@@ -624,7 +624,7 @@ export class UsageRefreshLegs {
     const id = `${hostId}\u0000${provider}`;
     const running = this.inflight.get(id);
     if (running) return { ...(await running), coalesced: true };
-    const now = this.opts.now ?? (() => new Date().toISOString());
+    const { clock } = this.opts;
     const leg = (async (): Promise<UsageRefreshLeg> => {
       let result: LegResult;
       try {
@@ -632,8 +632,8 @@ export class UsageRefreshLegs {
       } catch (error) {
         // The thrown text isn't kept or shown: it can carry the host's own content.
         result = error instanceof AnswerTooDeep
-          ? { at: now(), outcome: "failed", reason: "too_deep", detail: `the host's answer is nested deeper than ${String(USAGE_HOSTS_MAX_DEPTH)} levels` }
-          : { at: now(), outcome: "failed", reason: "leg_failed", detail: "this leg's answer couldn't be read" };
+          ? { at: clock.now(), outcome: "failed", reason: "too_deep", detail: `the host's answer is nested deeper than ${String(USAGE_HOSTS_MAX_DEPTH)} levels` }
+          : { at: clock.now(), outcome: "failed", reason: "leg_failed", detail: "this leg's answer couldn't be read" };
       }
       const done: UsageRefreshLeg = { hostId, provider, ...result, coalesced: result.coalesced ?? false };
       this.last.set(hostId, { ...this.last.get(hostId), [provider]: done });
@@ -649,14 +649,14 @@ export class UsageRefreshLegs {
 
   /** One leg to a registry host's own refresh route, bounded by the provider's refresh deadline. */
   remote(host: HostEntry, provider: ProviderKind, deps: Pick<UsageHostsDeps, "remoteDaemons">): Promise<UsageRefreshLeg> {
-    const now = this.opts.now ?? (() => new Date().toISOString());
+    const { clock } = this.opts;
     return this.run(host.id, provider, async () => {
       if (host.transport !== "http") {
-        return { at: now(), outcome: "failed", reason: "unsupported_transport", detail: "ssh-declared host; a refresh across hosts needs an http registry entry" };
+        return { at: clock.now(), outcome: "failed", reason: "unsupported_transport", detail: "ssh-declared host; a refresh across hosts needs an http registry entry" };
       }
       const deadlineMs = this.deadlineFor(provider);
       const res = await exchange(host, { kind: "refresh-provider-usage", provider, deadlineMs }, deps);
-      return remoteRefreshLeg(res, provider, now());
+      return remoteRefreshLeg(res, provider, clock.now());
     });
   }
 }

@@ -14,6 +14,7 @@ import nodePath from "node:path";
 import { claudeStatuslineSignals, type ClaudeStatuslineReading } from "./provider-signals.js";
 import type { ProviderSignal } from "./provider-types.js";
 import { telemetrySidecarFilename } from "../telemetry-state-paths.js";
+import type { Clock } from "../time-values.js";
 
 export interface ProviderUsageCacheFs {
   readFile(path: string): string;
@@ -57,7 +58,7 @@ export interface ClaudeUsageReaderDeps {
   listClaudeSeats: () => ClaudeSeatRef[];
   /** Raw cache JSON for a seat, or null if the cache file is absent (pre-first-response). Never throws. */
   readCacheRaw: (seatSession: string) => string | null;
-  now: () => string;
+  clock: Clock;
 }
 
 /**
@@ -67,7 +68,7 @@ export interface ClaudeUsageReaderDeps {
  * Never throws — a malformed cache is treated as present-with-no-windows, not a crash.
  */
 export function collectClaudeStatuslineSignals(deps: ClaudeUsageReaderDeps): ProviderSignal[] {
-  const now = deps.now();
+  const now = deps.clock.now();
   const out: ProviderSignal[] = [];
   for (const seat of deps.listClaudeSeats()) {
     let cachePresent = false;
@@ -107,7 +108,7 @@ export function collectClaudeStatuslineSignals(deps: ClaudeUsageReaderDeps): Pro
 export function collectClaudeSignalsFromProviderUsageDirectory(
   files: ClaudeUsageFiles,
   directory: string,
-  now: () => string = () => new Date().toISOString(),
+  clock: Clock,
   legacyDirectory?: string,
 ): ProviderSignal[] {
   const seats: Map<string, ClaudeSeatRef> = new Map();
@@ -138,7 +139,7 @@ export function collectClaudeSignalsFromProviderUsageDirectory(
       if (canonical !== null) return canonical;
       return legacyDirectory ? readFrom(legacyDirectory, seatSession) : null;
     },
-    now,
+    clock,
   });
 }
 

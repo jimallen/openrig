@@ -9,6 +9,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "../src/domain/provider/codex/codex-seat-home.js";
 import { folderMakingOf, nameClaimOf, nameRemovalOf, nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SeatLaunchEnvironment, type SeatLaunchEnvironmentFiles } from "../src/domain/seat-launch-environment.js";
 import { nodeSeatLaunchEnvironmentFiles, rigLinkClaimOf } from "../src/adapters/node-seat-launch-environment-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -34,7 +35,7 @@ beforeEach(async () => {
 afterEach(async () => { await fs.rm(tmp, { recursive: true, force: true }); });
 
 const launchWith = (seatFs: CodexSeatHomeFs) => ensureCodexSeatHome(mintSessionName(SEAT), {
-  host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: seatFs, openrigHome, sharedCodexHome: shared, log: () => { return; },
+  host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: seatFs, clock: systemClock, openrigHome, sharedCodexHome: shared, log: () => { return; },
 });
 
 /** A seat home whose profile copy carries another seat's identity, so the next launch moves it aside. */

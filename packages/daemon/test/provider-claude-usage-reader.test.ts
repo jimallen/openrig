@@ -13,13 +13,14 @@ import {
   type ClaudeUsageReaderDeps,
 } from "../src/domain/provider/claude-usage-reader.js";
 import { CLAUDE_UNKNOWN_REASON } from "../src/domain/provider/provider-signals.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 const CACHE_ASOF = "2026-08-03T12:00:00.000Z";
 
 function readerDeps(over: Partial<ClaudeUsageReaderDeps>): ClaudeUsageReaderDeps {
-  return { listClaudeSeats: () => [], readCacheRaw: () => null, now: () => ASOF, ...over };
+  return { listClaudeSeats: () => [], readCacheRaw: () => null, clock: { now: () => parseInstant(ASOF) }, ...over };
 }
 
 describe("writeProviderUsageCacheAtomic — tmp+rename (no torn read)", () => {
@@ -105,19 +106,20 @@ describe("0.5.8 provider-usage compatibility bridge", () => {
     fs.writeFileSync(path.join(legacy, "both@rig.json"), cache("both@rig", 33));
     fs.writeFileSync(path.join(canonical, "both@rig.json"), cache("both@rig", 77));
 
-    const signals = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, () => ASOF, legacy);
+    const asOfClock = { now: () => parseInstant(ASOF) };
+    const signals = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, asOfClock, legacy);
     expect(signals.find((signal) => signal.seatSession === "legacy@rig")?.usedPercent).toBe(22);
     expect(signals.find((signal) => signal.seatSession === "both@rig")?.usedPercent).toBe(77);
 
     fs.writeFileSync(path.join(canonical, "legacy@rig.json"), "not json");
-    const malformedCanonical = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, () => ASOF, legacy);
+    const malformedCanonical = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, asOfClock, legacy);
     expect(malformedCanonical.find((signal) => signal.seatSession === "legacy@rig")?.usedPercent).toBeUndefined();
     expect(malformedCanonical.find((signal) => signal.seatSession === "legacy@rig")?.unknownReason)
       .toBe(CLAUDE_UNKNOWN_REASON.empty_reading);
 
     fs.rmSync(path.join(canonical, "legacy@rig.json"));
     fs.mkdirSync(path.join(canonical, "legacy@rig.json"));
-    const wrongTypeCanonical = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, () => ASOF, legacy);
+    const wrongTypeCanonical = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, asOfClock, legacy);
     expect(wrongTypeCanonical.find((signal) => signal.seatSession === "legacy@rig")?.usedPercent).toBeUndefined();
     expect(wrongTypeCanonical.find((signal) => signal.seatSession === "legacy@rig")?.unknownReason)
       .toBe(CLAUDE_UNKNOWN_REASON.empty_reading);

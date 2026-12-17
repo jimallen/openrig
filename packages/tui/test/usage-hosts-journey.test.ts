@@ -18,12 +18,14 @@ import type { FleetSnapshot, Screen, ViewStateStore } from "../src/types.js";
 import { localTime } from "../src/time.js";
 import { localIfStamp } from "./helpers/local-stamps.js";
 import { closedPortUrl, redirectingRelay, SEAT_SHAPES, UsageHost, usageAcrossHostsFacts, type UsageHostOptions } from "../../daemon/test/helpers/usage-hosts-harness.js";
+import { parseInstant } from "../../daemon/src/domain/time-values.js";
 
 const NOW = "2026-10-13T23:30:00.000Z";
+const NOW_CLOCK = { now: () => parseInstant(NOW) };
 
 const open: UsageHost[] = [];
 async function host(id: string, opts: UsageHostOptions = {}): Promise<UsageHost> {
-  const h = await UsageHost.start(id, { now: () => NOW, routes: { usageAcrossHosts: { now: () => NOW } }, ...opts });
+  const h = await UsageHost.start(id, { now: () => NOW, routes: { usageAcrossHosts: { clock: NOW_CLOCK } }, ...opts });
   open.push(h);
   return h;
 }
@@ -85,7 +87,7 @@ describe("System → Usage across hosts", () => {
     const hub = await host("hub", {
       registry: [a.entry(), b.entry(), c.entry(), off.entry(), older.entry(), { id: "down", transport: "http", url: down }, failing.entry(),
         { id: "shell", transport: "ssh", target: "example.invalid", user: "x" }],
-      routes: { usageAcrossHosts: { now: () => NOW, refreshDeadlineMs: { codex: 300 } } },
+      routes: { usageAcrossHosts: { clock: NOW_CLOCK, refreshDeadlineMs: { codex: 300 } } },
     });
     for (const h of [a, b, c, failing]) await refreshDirect(h);
     failing.codex = { hang: true };
@@ -275,7 +277,7 @@ describe("System → Usage across hosts: what #1246 serves since the plan", () =
       }) as typeof fetch;
       const hub = await host("hub", {
         remoteFetch,
-        routes: { usageAcrossHosts: { now: () => NOW, viewDeadlineMs: 500 } },
+        routes: { usageAcrossHosts: { clock: NOW_CLOCK, viewDeadlineMs: 500 } },
         registry: [malformed.entry(), huge.entry(), nested.entry(), { id: "relay", transport: "http", url: relay.url }, broken.entry(), slow.entry()],
       });
       const tui = tuiOn(hub);

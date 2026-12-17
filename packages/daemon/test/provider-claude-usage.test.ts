@@ -23,6 +23,7 @@ import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
@@ -43,6 +44,7 @@ it("refuses to build the fixture launch path when PATH is absent", () => {
 });
 
 const NOW = "2026-10-12T12:00:00.000Z";
+const NOW_CLOCK = { now: () => parseInstant(NOW) };
 const at = (minutes: number) => new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
 const sample = (seatSession: string, window: "five_hour" | "weekly", usedPercent: number, sampledAt: string, resetsAt = window === "weekly" ? at(2 * 1440) : at(120)): ClaudeWindowSample =>
   ({ seatSession, window, usedPercent, resetsAt: storedTimeOf(resetsAt), sampledAt: storedTimeOf(sampledAt) });
@@ -51,7 +53,7 @@ const authOk = (auth: Record<string, unknown> = {}, observedAt = NOW): UsageRead
 
 function windowsWith(samples: () => ClaudeWindowSample[], reads: UsageReadOutcome<ClaudeAuthAnswer>[] = []) {
   let n = 0;
-  return new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(must(reads[Math.min(n++, reads.length - 1)])), listSamples: samples, now: () => NOW });
+  return new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(must(reads[Math.min(n++, reads.length - 1)])), listSamples: samples, clock: NOW_CLOCK });
 }
 
 describe("Claude windows: the seats' status-line samples", () => {
@@ -155,7 +157,7 @@ describe("Claude windows: the seats' status-line samples", () => {
   });
 
   it("samples that can't be read say so, without breaking the view", () => {
-    const w = new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(authOk()), listSamples: () => { throw new Error("no such table: usage_samples"); }, now: () => NOW });
+    const w = new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(authOk()), listSamples: () => { throw new Error("no such table: usage_samples"); }, clock: NOW_CLOCK });
     expect(w.project(NOW)).toEqual([expect.objectContaining({ identity: null, unavailableReason: "the status-line samples could not be read: no such table: usage_samples" })]);
   });
 
@@ -195,7 +197,7 @@ describe("Claude identity: claude auth status on refresh, joined and labelled, n
 
   it("before any refresh the windows show with the identity not read yet; a view never starts a read", () => {
     let reads = 0;
-    const w = new ClaudeUsageWindows({ readIdentity: () => { reads += 1; return Promise.resolve(authOk()); }, listSamples: samples, now: () => NOW });
+    const w = new ClaudeUsageWindows({ readIdentity: () => { reads += 1; return Promise.resolve(authOk()); }, listSamples: samples, clock: NOW_CLOCK });
     const [row] = w.project(NOW);
     expect(reads).toBe(0);
     expect(row).toMatchObject({
@@ -263,7 +265,7 @@ describe("Claude identity: claude auth status on refresh, joined and labelled, n
 
   it("overlapping refreshes share one identity read", async () => {
     let reads = 0;
-    const w = new ClaudeUsageWindows({ readIdentity: async () => { reads += 1; await new Promise((r) => setTimeout(r, 50)); return authOk(); }, listSamples: samples, now: () => NOW });
+    const w = new ClaudeUsageWindows({ readIdentity: async () => { reads += 1; await new Promise((r) => setTimeout(r, 50)); return authOk(); }, listSamples: samples, clock: NOW_CLOCK });
     const results = await Promise.all([w.refresh(), w.refresh(), w.refresh()]);
     expect(reads).toBe(1);
     expect(results.map((r) => r.refresh.coalesced)).toEqual([false, true, true]);
@@ -277,7 +279,7 @@ describe("LOW-4: a row a later read superseded ages to stale", () => {
       { ok: true as const, observedAt: at(1), account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ accountId: "acct-2" }) },
     ];
     let n = 0;
-    const windows = new CodexUsageWindows({ now: () => NOW, read: () => Promise.resolve(must(outcomes[n++])) });
+    const windows = new CodexUsageWindows({ clock: NOW_CLOCK, read: () => Promise.resolve(must(outcomes[n++])) });
     await windows.refresh();
     await windows.refresh();
     const [older, latest] = windows.project(at(2));
@@ -290,7 +292,7 @@ describe("claudeAuthStatusReader against a fake claude", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "claude-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeClaude>, extra: { timeoutMs?: number; launchPath?: string; graceMs?: number } = {}) =>
     claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${requiredPath()}`, home: home(), claudeConfigDir: fake.configDir,
-      timeoutMs: extra.timeoutMs ?? 5_000, graceMs: extra.graceMs ?? 500 });
+      timeoutMs: extra.timeoutMs ?? 5_000, graceMs: extra.graceMs ?? 500, clock: NOW_CLOCK });
 
   it("reads identity from auth status only, by absolute path, without TMUX, TMUX_PANE or seat variables", async () => {
     const fake = makeFakeClaude();
@@ -378,7 +380,7 @@ describe("claudeAuthStatusReader against a fake claude", () => {
     try {
       const seen: NodeJS.ProcessEnv[] = [];
       await claudeAuthStatusReader((request) => { seen.push(request.env); return Promise.resolve({ code: 0, stdout: "", timedOut: false }); },
-        createNodeHostEnvironment(() => "tmux"), { isExecutableFile: () => true }, { launchPath: "/opt/pin-bin", home: "/h", now: () => "t" })();
+        createNodeHostEnvironment(() => "tmux"), { isExecutableFile: () => true }, { launchPath: "/opt/pin-bin", home: "/h", clock: NOW_CLOCK })();
       expect(seen).toHaveLength(1);
       expect(must(seen[0])["PIN_43K2_KEEP"]).toBe("k");
       expect(Object.keys(must(seen[0])).filter((k) => k === "TMUX" || k === "TMUX_PANE")).toEqual([]);

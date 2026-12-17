@@ -101,7 +101,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     inventory: inventoryOver(db),
     listRigs: () => [{ id: mintRigId("rig-1") }],
     env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
-    now: () => now,
+    clock: { now: () => parseInstant(now) },
     agentActivityStore: store,
   };
   const service = new ProviderServiceImpl(serviceDeps);
@@ -468,7 +468,7 @@ describe("Slice-04 C4 correction — public-altitude eligibility gate + producer
       seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
       listRigs: () => [{ id: mintRigId("rig-1") }],
       env: { CODEX_HOME: codexHome },
-      now: () => options.now ?? NOW,
+      clock: { now: () => parseInstant(options.now ?? NOW) },
       agentActivityStore: testApp.agentActivityStore,
       warn: (message: string) => warnings.push(message),
     });

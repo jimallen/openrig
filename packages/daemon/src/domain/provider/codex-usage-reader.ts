@@ -10,6 +10,7 @@
 // any Codex start can. Plugins and apps are off for this read, so no plugin sync runs.
 
 import type { CodexAppServerConversation } from "./codex/codex-app-server-conversation.js";
+import type { Clock } from "../time-values.js";
 
 export type CodexUsageFailureReason =
   | "binary_not_found"
@@ -36,7 +37,7 @@ export interface CodexUsageReaderOptions {
   deadlineMs?: number;
   graceMs?: number;
   maxOutputBytes?: number;
-  now?: () => string;
+  clock: Clock;
 }
 
 /** The app-server, with plugins and apps switched off for this read only (as `codex-network-default.ts`). */
@@ -50,18 +51,18 @@ export const CODEX_USAGE_READ_GRACE_MS = 2_000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export function codexUsageReader(conversation: CodexAppServerConversation, options: CodexUsageReaderOptions = {}): CodexUsageReader {
+export function codexUsageReader(conversation: CodexAppServerConversation, options: CodexUsageReaderOptions): CodexUsageReader {
   const deadlineMs = options.deadlineMs ?? CODEX_USAGE_READ_DEADLINE_MS;
   const graceMs = options.graceMs ?? CODEX_USAGE_READ_GRACE_MS;
   const maxOutputBytes = options.maxOutputBytes ?? 1024 * 1024;
-  const now = options.now ?? (() => new Date().toISOString());
+  const { clock } = options;
   return async () => {
     const env = {
       ...(options.launchPath ? { PATH: options.launchPath } : {}),
       ...(options.home ? { HOME: options.home } : {}),
       ...(options.codexHome ? { CODEX_HOME: options.codexHome } : {}),
     };
-    const fail = (reason: CodexUsageFailureReason, detail: string): CodexUsageReadOutcome => ({ ok: false, at: now(), reason, detail });
+    const fail = (reason: CodexUsageFailureReason, detail: string): CodexUsageReadOutcome => ({ ok: false, at: clock.now(), reason, detail });
     let account: unknown;
     // Plugins and apps off, as the #275 network reader starts it: no plugin sync during a usage read.
     return conversation.converse<CodexUsageReadOutcome>({ args: CODEX_USAGE_READER_ARGS, cwd: options.home, env, inheritEnvironment: true, deadlineMs, graceMs, maxOutputBytes }, {
@@ -84,7 +85,7 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
           account = message.result;
           send({ id: 3, method: "account/rateLimits/read" });
         } else if (message.id === 3) {
-          return { ok: true, observedAt: now(), account, rateLimits: message.result };
+          return { ok: true, observedAt: clock.now(), account, rateLimits: message.result };
         }
         return undefined;
       },

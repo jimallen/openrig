@@ -4,6 +4,7 @@ import { getSelfHostId, LOCAL_HOST_ID } from "../domain/hosts/fanout-contract.js
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
+import { systemClock } from "../adapters/system-clock.js";
 import type { ProviderService } from "../domain/provider/provider-service.js";
 import type { ProviderKind } from "../domain/provider/provider-types.js";
 import {
@@ -13,6 +14,7 @@ import {
   type UsageHostsDeps,
 } from "../domain/provider/usage-across-hosts.js";
 import { isVendor, VENDORS } from "../domain/runtime.js";
+import type { Clock } from "../domain/time-values.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 // Slice-04 (OPR.0.5.0.4) seam B — the `/api/provider` routes (packet 3ffa3c22 §3). Thin handlers
@@ -28,7 +30,7 @@ export interface ProviderRoutesOptions {
     readTimeoutMs?: number;
     viewDeadlineMs?: number;
     refreshDeadlineMs?: Partial<Record<ProviderKind, number>>;
-    now?: () => string;
+    clock?: Clock;
   };
 }
 
@@ -36,9 +38,10 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   const router = createRouteApp();
   // Refresh legs across hosts live as long as these routes: overlapping requests join a running leg, and the last
   // leg per host and provider is shown beside that host's kept observations.
+  const clock = opts.usageAcrossHosts?.clock ?? systemClock;
   const legs = new UsageRefreshLegs({
     ...(opts.usageAcrossHosts?.refreshDeadlineMs ? { deadlineMs: opts.usageAcrossHosts.refreshDeadlineMs } : {}),
-    ...(opts.usageAcrossHosts?.now ? { now: opts.usageAcrossHosts.now } : {}),
+    clock,
   });
 
   const svcOf = (c: Context): ProviderService | null =>
@@ -122,7 +125,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     remoteDaemons: nodeRemoteDaemonClient(c.get("remoteFetchImpl"), c.get("remoteFetchProtection")),
     ...(opts.usageAcrossHosts?.readTimeoutMs !== undefined ? { readTimeoutMs: opts.usageAcrossHosts.readTimeoutMs } : {}),
     ...(opts.usageAcrossHosts?.viewDeadlineMs !== undefined ? { viewDeadlineMs: opts.usageAcrossHosts.viewDeadlineMs } : {}),
-    ...(opts.usageAcrossHosts?.now ? { now: opts.usageAcrossHosts.now } : {}),
+    clock,
   });
   const hostList = (raw: string | undefined): string[] | undefined => {
     const ids = (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -182,8 +185,8 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     const refresh = await Promise.all(providers.flatMap((provider) => [
       legs.run(LOCAL_HOST_ID, provider, async () => {
         const result = await refreshLocal(provider);
-        if ("disabled" in result) return { at: new Date().toISOString(), outcome: "failed", reason: "usage_windows_off", detail: "usage windows are off on this host" };
-        if ("unavailable" in result) return { at: new Date().toISOString(), outcome: "failed", reason: "not_available", detail: `${provider} usage windows are not available on this host` };
+        if ("disabled" in result) return { at: clock.now(), outcome: "failed", reason: "usage_windows_off", detail: "usage windows are off on this host" };
+        if ("unavailable" in result) return { at: clock.now(), outcome: "failed", reason: "not_available", detail: `${provider} usage windows are not available on this host` };
         return result.refresh;
       }),
       ...selection.remotes.map((host) => legs.remote(host, provider, deps)),

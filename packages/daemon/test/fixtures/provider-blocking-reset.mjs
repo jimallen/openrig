@@ -22,7 +22,7 @@ for (const test of cases) {
   writeFileSync(file, JSON.stringify({ seatSession: seat, accountKind: "subscription", asOf: now,
     rateLimits: { five_hour: test.five, seven_day: test.weekly } }));
   const signals = collectClaudeStatuslineSignals({ listClaudeSeats: () => [{ seatSession: seat }],
-    readCacheRaw: () => readFileSync(file, "utf8"), now: () => now });
+    readCacheRaw: () => readFileSync(file, "utf8"), clock: { now: () => now } });
   const model = collectFourBlockReadModel({ readCodexAuth: () => ({ profiles: [], seats: [] }),
     listSeats: () => [{ seatSession: seat, rigName: "reset-fixture", runtime: "claude-code", lifecycleState: "running" }],
     collectSignals: () => signals, now: () => now });

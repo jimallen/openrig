@@ -21,7 +21,7 @@ import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import type { ProviderUsageAllowance, UsageWindowRow } from "../src/domain/provider/provider-types.js";
 import { configuredSeatAccounts } from "../src/domain/provider/provider-seat-accounts.js";
 import { closedPortUrl, redirectingRelay, UsageHost, type UsageHostOptions } from "./helpers/usage-hosts-harness.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
 
@@ -165,7 +165,7 @@ describe("refresh legs", () => {
   });
 
   it("a leg asked for while the same (host, provider) leg runs joins it", async () => {
-    const legs = new UsageRefreshLegs();
+    const legs = new UsageRefreshLegs({ clock: { now: () => parseInstant(NOW) } });
     let starts = 0;
     let release!: () => void;
     const start = async () => { starts += 1; await new Promise<void>((r) => { release = r; }); return { at: NOW, outcome: "ok" as const }; };

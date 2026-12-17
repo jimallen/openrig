@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -121,6 +122,7 @@ describe("workspaces-vax30: Codex launch refuses untrusted user hooks instead of
       host: fixedHostEnvironment({ homeDir: tmp, openrigHome }),
       credentialFiles: TMP_CREDENTIAL_FILES,
       codexSeatHomeFs: nodeCodexSeatHomeFs,
+      clock: systemClock,
       sessionRegistry,
       sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
@@ -156,6 +158,7 @@ describe("workspaces-vax30: Codex launch refuses untrusted user hooks instead of
       host: launchHostOf(),
       credentialFiles: TMP_CREDENTIAL_FILES,
       codexSeatHomeFs: nodeCodexSeatHomeFs,
+      clock: systemClock,
       sessionEnv: { OPENRIG_HOME: openrigHome, HOME: tmp, CODEX_HOME: sharedCodex },
       newId: () => "01VAX30",
       runtimeAdapters: { codex: fakeAdapter },

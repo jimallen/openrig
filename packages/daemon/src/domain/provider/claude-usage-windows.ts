@@ -26,7 +26,7 @@ import {
   type UsageReadOutcome,
   type UsageRefreshResult,
 } from "./usage-windows.js";
-import { instantOf, InvalidTimeValueError, parseInstant, parseSqliteUtcInstant, type Instant, type StoredTime } from "../time-values.js";
+import { instantOf, InvalidTimeValueError, parseInstant, parseSqliteUtcInstant, type Clock, type Instant, type StoredTime } from "../time-values.js";
 
 /** Parse a reader's observedAt into a canonical Instant: canonical ISO, no-ms/offset ISO, or SQLite UTC text
  *  ("YYYY-MM-DD HH:MM:SS", read as UTC). Empty or unparseable values return null so runRead() records a failed
@@ -177,8 +177,8 @@ interface Snapshot {
 }
 
 export class ClaudeUsageWindows {
-  private readonly deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; now?: () => string };
-  private readonly now: () => string;
+  private readonly deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; clock: Clock };
+  private readonly clock: Clock;
   private current: Snapshot | null = null;
   private readonly frozen: Map<string, Snapshot & { supersededAt: Instant }> = new Map();
   private frozenUnresolved: (Snapshot & { supersededAt: Instant })[] = [];
@@ -187,9 +187,9 @@ export class ClaudeUsageWindows {
   private inflight: Promise<UsageRefreshOutcome> | null = null;
   private lastSamples: ClaudeWindowSample[] | null = null;
 
-  constructor(deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; now?: () => string }) {
+  constructor(deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; clock: Clock }) {
     this.deps = deps;
-    this.now = deps.now ?? (() => new Date().toISOString());
+    this.clock = deps.clock;
   }
 
   /** One bounded identity read. A refresh asked for while one runs joins it. Windows always come from samples. */
@@ -209,7 +209,7 @@ export class ClaudeUsageWindows {
     try {
       outcome = await this.deps.readIdentity();
     } catch (error) {
-      outcome = { ok: false, at: this.now(), reason: "auth_status_failed", detail: `the reader failed: ${error instanceof Error ? error.message : String(error)}` };
+      outcome = { ok: false, at: this.clock.now(), reason: "auth_status_failed", detail: `the reader failed: ${error instanceof Error ? error.message : String(error)}` };
     }
     if (!outcome.ok) {
       this.lastRefresh = { at: outcome.at, outcome: "failed", reason: outcome.reason, detail: outcome.detail };
@@ -218,7 +218,7 @@ export class ClaudeUsageWindows {
     const observedAt = parseObservedInstant(outcome.observedAt);
     if (observedAt === null) {
       this.lastRefresh = {
-        at: this.now(),
+        at: this.clock.now(),
         outcome: "failed",
         reason: "auth_status_failed",
         detail: `invalid observedAt timestamp: ${JSON.stringify(outcome.observedAt.slice(0, 80))}`,

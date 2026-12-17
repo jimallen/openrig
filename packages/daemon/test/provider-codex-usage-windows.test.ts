@@ -15,6 +15,7 @@ import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-
 import { mkTemp } from "./helpers/temp-roots.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import type { CodexAppServerConversation } from "../src/domain/provider/codex/codex-app-server-conversation.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
@@ -34,6 +35,7 @@ it("refuses to build the fixture launch path when PATH is absent", () => {
 });
 
 const T0 = "2026-10-12T20:00:00.000Z";
+const T0_CLOCK = { now: () => parseInstant(T0) };
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
 const epoch = (iso: string) => Date.parse(iso) / 1000;
 
@@ -46,7 +48,7 @@ function scripted(outcomes: (CodexUsageReadOutcome | (() => Promise<CodexUsageRe
   let now = T0;
   let reads = 0;
   const windows = new CodexUsageWindows({
-    now: () => now,
+    clock: { now: () => parseInstant(now) },
     read: async () => {
       const next = must(outcomes[Math.min(reads, outcomes.length - 1)]);
       reads += 1;
@@ -284,13 +286,13 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
 describe("codexUsageReader against a fake codex app-server", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "usage-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeCodex>, deadlineMs = 5_000) =>
-    codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${requiredPath()}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200 });
+    codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${requiredPath()}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200, clock: T0_CLOCK });
 
   it.each([[null, null, "code unknown"], [7, null, "code 7"], [null, "SIGTERM", "SIGTERM"]] as const)(
     "reports an exited app-server with code %s and signal %s",
     async (code, signal, detail) => {
       const conversation: CodexAppServerConversation = { converse: (_request, script) => Promise.resolve(script.onEnd({ kind: "exited", code, signal })) };
-      expect(await codexUsageReader(conversation, { now: () => T0 })()).toMatchObject({
+      expect(await codexUsageReader(conversation, { clock: T0_CLOCK })()).toMatchObject({
         ok: false, reason: "child_exited", detail: `codex app-server exited before answering (${detail})`,
       });
     },
@@ -335,21 +337,21 @@ describe("codexUsageReader against a fake codex app-server", () => {
 
   it("no codex binary on PATH is its own reason", async () => {
     const empty = mkTemp(path.join(os.tmpdir(), "usage-reader-nobin-"));
-    const r = await codexUsageReader(createNodeCodexAppServer(), { launchPath: empty, home: home(), codexHome: empty, deadlineMs: 2_000 })();
+    const r = await codexUsageReader(createNodeCodexAppServer(), { launchPath: empty, home: home(), codexHome: empty, deadlineMs: 2_000, clock: T0_CLOCK })();
     expect(r).toMatchObject({ ok: false, reason: "binary_not_found", detail: "no codex executable on the daemon's PATH" });
   });
 
   it("an unrecognized answer reaches the cache as unrecognized_shape", async () => {
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "bad_shape" });
-    const windows = new CodexUsageWindows({ read: reader(fake) });
+    const windows = new CodexUsageWindows({ read: reader(fake), clock: T0_CLOCK });
     expect((await windows.refresh()).refresh).toMatchObject({ outcome: "failed", reason: "unrecognized_shape" });
   });
 
   it("overlapping refreshes through the real reader start one child; the next refresh starts another", async () => {
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "ok", delayMs: 300, account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({}) });
-    const windows = new CodexUsageWindows({ read: reader(fake) });
+    const windows = new CodexUsageWindows({ read: reader(fake), clock: T0_CLOCK });
     const results = await Promise.all([windows.refresh(), windows.refresh(), windows.refresh()]);
     expect(fake.spawns()).toBe(1);
     expect(results.map((r) => r.refresh.coalesced)).toEqual([false, true, true]);

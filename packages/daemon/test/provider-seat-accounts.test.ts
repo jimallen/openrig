@@ -28,6 +28,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
@@ -290,11 +291,12 @@ describe("seatAccounts through the provider service", () => {
       { id: "old", session: "dev-old@r", runtime: "claude-code" },
     ]);
     const env = { CODEX_HOME: fake.codexHome, HOME: home } as NodeJS.ProcessEnv;
+    const asOfClock = { now: () => parseInstant(ASOF) };
     const windows = new CodexUsageWindows({
-      now: () => ASOF,
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${requiredPath()}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+      clock: asOfClock,
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${requiredPath()}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, clock: asOfClock }),
     });
-    const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
+    const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, clock: asOfClock };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });
     const mainSvc = new ProviderServiceImpl(base);
     return { fake, svc, mainSvc, home };
@@ -358,14 +360,15 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     const sample = (seatSession: string, sampledAt: string, resetsAt: string, used = 40) => {
       for (const window of ["five_hour", "weekly"]) insert.run(seatSession, sampledAt, sampledAt, window, used, resetsAt);
     };
+    const fakeClock = { now: () => parseInstant(clock) };
     const claude = new ClaudeUsageWindows({
-      now: () => clock,
+      clock: fakeClock,
       readIdentity: (): Promise<UsageReadOutcome<ClaudeAuthAnswer>> => Promise.resolve({ ok: true, observedAt: clock,
         auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: org, orgName: "Example Org", subscriptionType: "team" } }),
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
-    const windows = new CodexUsageWindows({ now: () => clock, read: () => Promise.reject(new Error("a read never starts the Codex reader")) });
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
+    const windows = new CodexUsageWindows({ clock: fakeClock, read: () => Promise.reject(new Error("a read never starts the Codex reader")) });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], clock: fakeClock,
       env: { CODEX_HOME: codexHome, HOME: home, ...opts.env },
       usageWindows: { enabled: () => true, windows, claude } });
     const bySeat = async () => new Map(requirePresent((await svc.getReadModel()).seatAccounts).map((row) => [row.seatSession, row]));

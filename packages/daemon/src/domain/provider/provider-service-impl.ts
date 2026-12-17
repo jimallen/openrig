@@ -30,6 +30,7 @@ import type {
 import type { ClaudeHomeLogin, FourBlockReadModel, PrecheckResult, ProviderKind, ProviderSignal } from "./provider-types.js";
 import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
+import type { Clock } from "../time-values.js";
 
 export interface ProviderServiceImplDeps {
   codexAuthFiles: CodexAuthFiles;
@@ -51,7 +52,7 @@ export interface ProviderServiceImplDeps {
   env: HostEnvVars;
   /** The shared login home selected at daemon composition. */
   sharedCodexHome?: string;
-  now?: () => string;
+  clock: Clock;
   /** Slice 01: Codex usage windows, served only while `enabled()` (provider.usage_windows) is true. */
   usageWindows?: { enabled: () => boolean; windows: CodexUsageWindows; claude?: ClaudeUsageWindows };
   /** One bounded `claude auth status` for a seat-owned Claude config home, run only on an explicit Claude refresh. */
@@ -70,7 +71,7 @@ export class ProviderServiceImpl implements ProviderService {
   getReadModel(): Promise<FourBlockReadModel> {
     const env = this.deps.env;
     const codexHome = resolveSharedCodexHome(this.deps.sharedCodexHome ?? env["CODEX_HOME"], env["HOME"] ?? this.deps.host.homeDir());
-    const asOf = (this.deps.now ?? (() => new Date().toISOString()))();
+    const asOf = this.deps.clock.now();
     let auth: CodexAuthMetadata | undefined;
     let seats: ProviderSeat[] | undefined;
     const readAuth = () => auth ??= readCodexAuthMetadata(this.deps.codexAuthFiles, env, this.deps.host.homeDir(), codexHome);
@@ -159,7 +160,7 @@ export class ProviderServiceImpl implements ProviderService {
     for (const home of homes) {
       let outcome: UsageReadOutcome<ClaudeAuthAnswer>;
       try { outcome = await read(home); }
-      catch (error) { outcome = { ok: false, at: new Date().toISOString(), reason: "auth_status_failed", detail: error instanceof Error ? error.message : String(error) }; }
+      catch (error) { outcome = { ok: false, at: this.deps.clock.now(), reason: "auth_status_failed", detail: error instanceof Error ? error.message : String(error) }; }
       this.claudeHomeLogins.set(home, outcome.ok
         ? { at: outcome.observedAt, outcome: "ok", loggedIn: outcome.auth.loggedIn, email: outcome.auth.email, subscriptionType: outcome.auth.subscriptionType }
         : { at: outcome.at, outcome: "failed", reason: outcome.reason, detail: outcome.detail });

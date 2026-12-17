@@ -16,8 +16,10 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
+const ASOF_CLOCK = { now: () => parseInstant(ASOF) };
 
 function emptyCodexHomeEnv(): NodeJS.ProcessEnv {
   const home = mkTemp(nodePath.join(os.tmpdir(), "provider-impl-codex-"));
@@ -30,7 +32,7 @@ function makeSvc() {
     seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
     listRigs: () => [], // no rigs → no seats; getReadModel never touches getNodeInventory
     env: emptyCodexHomeEnv(),
-    now: () => ASOF,
+    clock: ASOF_CLOCK,
   });
 }
 
@@ -63,7 +65,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
   it("getReadModel surfaces Claude statusline signals from the collectClaudeSignals dep (C3 wiring)", async () => {
     const sig = { provider: "claude" as const, accountRef: "sub", sourceClass: "unknown" as const, authority: "unknown" as const, asOf: ASOF, unknownReason: "claude_no_statusline_cache_yet", automationUse: "do_not_automate" as const };
     const db = createFullTestDb();
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), clock: ASOF_CLOCK, collectClaudeSignals: () => [sig] });
     const model = await svc.getReadModel();
     expect(model.signals).toEqual([sig]);
   });
@@ -82,10 +84,10 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
     }
     const reads: string[] = [];
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, now: () => ASOF,
+      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, clock: ASOF_CLOCK,
       usageWindows: { enabled: () => true,
-        windows: new CodexUsageWindows({ read: () => Promise.resolve({ ok: false, at: ASOF, reason: "spawn_failed", detail: "not part of this test" }) }),
-        claude: new ClaudeUsageWindows({ readIdentity: () => Promise.resolve({ ok: false, at: ASOF, reason: "auth_status_failed", detail: "the daemon's own home is not this test" }), listSamples: () => [] }) },
+        windows: new CodexUsageWindows({ read: () => Promise.resolve({ ok: false, at: ASOF, reason: "spawn_failed", detail: "not part of this test" }), clock: ASOF_CLOCK }),
+        claude: new ClaudeUsageWindows({ readIdentity: () => Promise.resolve({ ok: false, at: ASOF, reason: "auth_status_failed", detail: "the daemon's own home is not this test" }), listSamples: () => [], clock: ASOF_CLOCK }) },
       readClaudeHomeIdentity: (home) => { reads.push(home); return Promise.resolve({ ok: true, observedAt: ASOF, auth: { loggedIn: true, authMethod: "claude.ai", email: "cel@example.test", orgId: "o", orgName: null, subscriptionType: "max" } }); },
     });
     const before = await svc.getReadModel();

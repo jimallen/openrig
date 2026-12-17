@@ -1103,12 +1103,14 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "ok", account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ secondaryUsed: 100 }) });
     const windows = new CodexUsageWindows({
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${requiredPath()}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${requiredPath()}`, codexHome: fake.codexHome, deadlineMs: 5_000, clock: systemClock }),
+      clock: systemClock,
     });
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
       seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
       listRigs: () => [],
       env: { CODEX_HOME: fake.codexHome },
+      clock: systemClock,
       usageWindows: { enabled: () => true, windows },
     });
     let reads = 0;

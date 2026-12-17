@@ -18,6 +18,7 @@ import { ProviderServiceImpl } from "../../src/domain/provider/provider-service-
 import { sqliteProviderSeatClaudeHome } from "../../src/adapters/sqlite-provider-seat-homes.js";
 import { CodexUsageWindows } from "../../src/domain/provider/codex-usage-windows.js";
 import { ClaudeUsageWindows, type ClaudeWindowSample } from "../../src/domain/provider/claude-usage-windows.js";
+import { parseInstant } from "../../src/domain/time-values.js";
 import { SettingsStore } from "../../src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../../src/adapters/node-settings-file.js";
 import { loadHostRegistry, type HostEntry, type HostRegistryLoadResult } from "../../src/domain/hosts/hosts-registry-reader.js";
@@ -176,7 +177,7 @@ export class UsageHost {
   }
 
   private service(): ProviderService {
-    const now = () => this.now();
+    const clock = { now: () => parseInstant(this.now()) };
     const codexHome = path.join(this.home, "codex");
     fs.mkdirSync(codexHome, { recursive: true });
     const db = createFullTestDb();
@@ -184,11 +185,11 @@ export class UsageHost {
       seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
       listRigs: () => [],
       env: { HOME: this.home, CODEX_HOME: codexHome },
-      now,
+      clock,
       usageWindows: {
         enabled: () => this.settings.resolveOne("provider.usage_windows").value === true,
-        windows: new CodexUsageWindows({ read: () => this.readCodex(), now }),
-        claude: new ClaudeUsageWindows({ readIdentity: () => this.readClaude(), listSamples: () => this.samples, now }),
+        windows: new CodexUsageWindows({ read: () => this.readCodex(), clock }),
+        claude: new ClaudeUsageWindows({ readIdentity: () => this.readClaude(), listSamples: () => this.samples, clock }),
       },
     });
   }

@@ -206,6 +206,7 @@ export class NodeLauncher {
         ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
         credentialFiles: this.credentialFiles,
         fs: this.codexSeatHomeFs,
+        clock: this.clock,
         skipWriteOnUntrustedHooks: true,
       });
       // workspaces-vax30: fail closed before stopping any live occupant or spawning a Codex pane that would block

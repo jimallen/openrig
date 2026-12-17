@@ -4,6 +4,7 @@ import {
   type AgentActivityStore,
 } from "../agent-activity-store.js";
 import type { SessionName } from "../session-name.js";
+import type { Clock } from "../time-values.js";
 
 /**
  * Codex usage-limit banner detector (#763).
@@ -155,10 +156,10 @@ export function recordCodexLimitBanner(deps: {
   resolveGeneration: (sessionName: SessionName) => string | null;
   sessionName: SessionName;
   banner: CodexLimitBanner | null;
-  now?: () => Date;
+  clock: Clock;
 }): boolean {
-  const nowFn = deps.now ?? (() => new Date());
-  const nowMs = nowFn().getTime();
+  const now = deps.clock.now();
+  const nowMs = Date.parse(now);
   const latest = deps.store.getLatestForNode({ sessionName: deps.sessionName });
   if (!deps.banner) {
     clearRecordedBanner(deps.sessionName);
@@ -171,7 +172,7 @@ export function recordCodexLimitBanner(deps: {
     return deps.store.recordHookEvent({
       runtime: "codex", sessionName: deps.sessionName,
       hookEvent: "Notification", subtype: "usage_limit_cleared",
-      occurredAt: new Date(nowMs).toISOString(), generation,
+      occurredAt: now, generation,
     }).ok;
   }
   if (latest?.rawEvent === "at_limit") {
