@@ -1,3 +1,4 @@
+import { instantOf, type Clock } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { c5WallClock } from "./helpers/c5-real-clocks.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -182,7 +183,12 @@ describe("ContextMonitor", () => {
     sampled_at: new Date().toISOString(),
   };
 
-  function installRealCompactionEnforcer() {
+  function installRealCompactionEnforcer(fixedNowMs?: number) {
+    const clock: Clock = fixedNowMs === undefined ? systemClock : { now: () => instantOf(new Date(fixedNowMs)) };
+    const monotonicClock = fixedNowMs === undefined ? { nowMs: () => Date.now() } : { nowMs: () => fixedNowMs };
+    if (fixedNowMs !== undefined) {
+      store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir, clock });
+    }
     const settings = openSettingsStore(join(tmpDir, "settings.json"));
     settings.set("policies.claude_compaction.enabled", "true");
     settings.set("policies.claude_compaction.threshold_percent", "80");
@@ -196,16 +202,15 @@ describe("ContextMonitor", () => {
       return Promise.resolve({ ok: true, sessionName: _session });
     });
     const transport = stubOf<SessionTransport>({ send });
-    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles, openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
-    monitor = composeContextMonitor(db, store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock, undefined, enforcer);
+    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock, clock, files: nodeCompactionEnforcerFiles, openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
+    monitor = composeContextMonitor(db, store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), clock, undefined, enforcer);
     return send;
   }
 
   it.each([-600_001, 1])("does not compact a high-usage sample with timestamp offset %s", async (offset) => {
     const now = Date.parse("2026-10-02T12:00:00Z");
-    vi.spyOn(Date, "now").mockReturnValue(now);
     const { node, sessionName } = seedClaudeNode();
-    const send = installRealCompactionEnforcer();
+    const send = installRealCompactionEnforcer(now);
     writeSidecar(sessionName, {
       ...VALID_SIDECAR,
       sampled_at: new Date(now + offset).toISOString(),
@@ -219,7 +224,7 @@ describe("ContextMonitor", () => {
   // Bring a seat to the point just after /compact: fresh 80% usage sends the preparation prompt,
   // then the next tick sends /compact, leaving the post-compact turn boundary pending.
   async function compactFreshSeat(sessionName: string, now: number) {
-    const send = installRealCompactionEnforcer();
+    const send = installRealCompactionEnforcer(now);
     const writeUsage = (percentage: number, sampledAt: number) => { writeSidecar(sessionName, {
       ...VALID_SIDECAR,
       sampled_at: new Date(sampledAt).toISOString(),
@@ -237,7 +242,6 @@ describe("ContextMonitor", () => {
 
   it("prepares then compacts fresh usage, then drains the pending restore on stale usage, one stage per tick", async () => {
     const now = Date.parse("2026-10-02T12:00:00Z");
-    vi.spyOn(Date, "now").mockReturnValue(now);
     const { sessionName } = seedClaudeNode();
     const { send, writeUsage } = await compactFreshSeat(sessionName, now);
     // The seat takes no turn after /compact, so its sample stays stale.
@@ -258,7 +262,6 @@ describe("ContextMonitor", () => {
 
   it("drains the pending restore when the sample is unknown (no sidecar)", async () => {
     const now = Date.parse("2026-10-02T12:00:00Z");
-    vi.spyOn(Date, "now").mockReturnValue(now);
     const { node, sessionName } = seedClaudeNode();
     const { send } = await compactFreshSeat(sessionName, now);
     rmSync(join(tmpDir, "state", "context-usage", `${sessionName}.json`));
@@ -270,7 +273,6 @@ describe("ContextMonitor", () => {
 
   it("a stale sample above the threshold drains the pending stage once and starts no new compaction", async () => {
     const now = Date.parse("2026-10-02T12:00:00Z");
-    vi.spyOn(Date, "now").mockReturnValue(now);
     const { sessionName } = seedClaudeNode();
     const { send, writeUsage } = await compactFreshSeat(sessionName, now);
     writeUsage(90, now - 600_001); // the pre-compact reading, never refreshed
