@@ -1398,6 +1398,886 @@ function resolveDeclaredTarget(fromFile, target, fileSources, resolveImport) {
   return null;
 }
 
+const KNOWN_EXTERNAL_BIN_SET = new Set([
+  "cat", "chmod", "claude", "codex", "cp", "curl", "/usr/bin/curl",
+  "echo", "false", "/usr/bin/false", "git", "hc", "id", "kill", "ln", "/bin/ln",
+  "ls", "lsof", "/usr/bin/lsof", "/usr/sbin/lsof", "mkdir", "mv", "pgrep", "pi",
+  "pkill", "ps", "/bin/ps", "rm", "/bin/rm", "sleep", "/bin/sleep", "tar", "tmux",
+  "true", "/usr/bin/true", "uname", "which", "whoami", "zsh",
+]);
+
+const CHILD_PROCESS_SPAWN_FNS = new Set([
+  "spawn", "spawnSync", "execFile", "execFileSync", "exec", "execSync", "fork",
+]);
+
+const REPO_CODE_FILE_RE = /\.(?:[cm]?[jt]sx?|py|sh)$/;
+const INLINE_REPO_REF_RE = /(?:packages\/|\/src\/|\/dist\/|\/assets\/|scripts\/|\.(?:[cm]?[jt]sx?|py|sh)\b)/;
+
+function posixDirname(p) {
+  const norm = normalizeRelPath(p);
+  const idx = norm.lastIndexOf("/");
+  return idx === -1 ? "" : norm.slice(0, idx);
+}
+
+function posixNormalize(p) {
+  const raw = String(p).replace(/\\/g, "/");
+  if (raw.startsWith("/")) return null;
+  const parts = raw.split("/");
+  const stack = [];
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (stack.length === 0) return null;
+      stack.pop();
+    } else {
+      stack.push(part);
+    }
+  }
+  return stack.join("/");
+}
+
+function posixJoin(...parts) {
+  const nonEmpty = parts.filter((p) => typeof p === "string" && p.length > 0);
+  if (nonEmpty.length === 0) return "";
+  return posixNormalize(nonEmpty.join("/"));
+}
+
+function isTestTreeFile(relPath) {
+  const norm = normalizeRelPath(relPath);
+  return /(?:^|\/)test\//.test(norm) || norm.startsWith("scripts/");
+}
+
+function resolveRepoCodePath(fromFile, rawPath, fileSources, resolveImport) {
+  const norm = posixNormalize(rawPath);
+  if (!norm || norm.startsWith("/") || norm.includes("..")) return null;
+  // Map built `packages/<pkg>/dist/<stem>.[cm]?js` back to its TypeScript/JS source entry.
+  const distM = /^packages\/([^/]+)\/dist\/(.+)\.[cm]?js$/.exec(norm);
+  if (distM) {
+    const pkg = distM[1];
+    const stem = distM[2];
+    if (pkg === "cli" && stem === "bin-wrapper") {
+      return resolveDeclaredTarget(fromFile, "packages/cli/src/index.ts", fileSources, resolveImport);
+    }
+    for (const ext of [".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs"]) {
+      const cand = `packages/${pkg}/src/${stem}${ext}`;
+      const hit = resolveDeclaredTarget(fromFile, cand, fileSources, resolveImport);
+      if (hit) return hit;
+    }
+  }
+  if (!REPO_CODE_FILE_RE.test(norm)) return null;
+  return resolveDeclaredTarget(fromFile, norm, fileSources, resolveImport);
+}
+
+function splitTopLevelItems(raw, openCh, closeCh) {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith(openCh) || !trimmed.endsWith(closeCh)) return null;
+  const inner = trimmed.slice(1, -1);
+  const items = [];
+  let depth = 0;
+  let curStart = 0;
+  let i = 0;
+  const n = inner.length;
+  while (i < n) {
+    const c = inner[i];
+    if (c === "'" || c === '"') {
+      i = skipQuotedLiteral(inner, i);
+      continue;
+    }
+    if (c === "`") {
+      i = skipTemplateLiteral(inner, i);
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") depth += 1;
+    else if (c === ")" || c === "]" || c === "}") depth -= 1;
+    else if (c === "," && depth === 0) {
+      const piece = inner.slice(curStart, i).trim();
+      if (piece) items.push(piece);
+      curStart = i + 1;
+    }
+    i += 1;
+  }
+  const tail = inner.slice(curStart).trim();
+  if (tail) items.push(tail);
+  return items;
+}
+
+function readBalancedParenArgs(src, openIdx) {
+  let j = openIdx + 1;
+  let depth = 1;
+  const args = [];
+  let curStart = j;
+  const n = src.length;
+  while (j < n && depth > 0) {
+    const c = src[j];
+    if (c === "'" || c === '"') {
+      j = skipQuotedLiteral(src, j);
+      continue;
+    }
+    if (c === "`") {
+      j = skipTemplateLiteral(src, j);
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") depth += 1;
+    else if (c === ")" || c === "]" || c === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        const piece = src.slice(curStart, j).trim();
+        if (piece) args.push(piece);
+        return { ok: true, args, endIdx: j + 1 };
+      }
+    } else if (c === "," && depth === 1) {
+      args.push(src.slice(curStart, j).trim());
+      curStart = j + 1;
+    }
+    j += 1;
+  }
+  return { ok: false, args: [], endIdx: n };
+}
+
+function extractChildProcessImports(clean) {
+  const fns = new Set();
+  const ns = new Set();
+  const workerFns = new Set();
+  const namedRe = /(?:^|[;\n])\s*import\s+(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}"';]*)\}\s+from\s+["'](?:node:)?child_process["']/gm;
+  let m;
+  while ((m = namedRe.exec(clean)) !== null) {
+    for (const part of m[1].split(",")) {
+      const trimmed = part.trim().replace(/^type\s+/, "");
+      const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
+      if (am && CHILD_PROCESS_SPAWN_FNS.has(am[1])) fns.add(am[2] ?? am[1]);
+    }
+  }
+  const nsRe = /(?:^|[;\n])\s*import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?child_process["']/gm;
+  while ((m = nsRe.exec(clean)) !== null) ns.add(m[1]);
+  const reqDestructRe = /\b(?:const|let|var)\s*\{([^}"';]*)\}\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
+  while ((m = reqDestructRe.exec(clean)) !== null) {
+    for (const part of m[1].split(",")) {
+      const am = /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/.exec(part.trim());
+      if (am && CHILD_PROCESS_SPAWN_FNS.has(am[1])) fns.add(am[2] ?? am[1]);
+    }
+  }
+  const reqNsRe = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
+  while ((m = reqNsRe.exec(clean)) !== null) ns.add(m[1]);
+  const workerRe = /(?:^|[;\n])\s*import\s+\{([^}"';]*)\}\s+from\s+["'](?:node:)?worker_threads["']/gm;
+  while ((m = workerRe.exec(clean)) !== null) {
+    for (const part of m[1].split(",")) {
+      const am = /^Worker(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(part.trim().replace(/^type\s+/, ""));
+      if (am) workerFns.add(am[1] ?? "Worker");
+    }
+  }
+  return { fns, ns, workerFns };
+}
+
+function extractNamedImportMap(clean, fromFile, resolveImport) {
+  const map = new Map();
+  const re = /(?:^|[;\n])\s*import\s+(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}"';]*)\}\s+from\s+["']([^"'\n\r]+)["']/gm;
+  let m;
+  while ((m = re.exec(clean)) !== null) {
+    const target = resolveImport(fromFile, m[2]);
+    if (!target) continue;
+    const normTarget = normalizeRelPath(target);
+    for (const part of m[1].split(",")) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith("type ")) continue;
+      const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
+      if (am) map.set(am[2] ?? am[1], { file: normTarget, exported: am[1] });
+    }
+  }
+  return map;
+}
+
+function parsePlainStringOrNoInterpTemplate(raw) {
+  const plain = parsePlainStringLiteral(raw);
+  if (plain !== null) return plain;
+  const t = raw.trim();
+  if (t.length >= 2 && t.startsWith("`") && t.endsWith("`")) {
+    const inner = t.slice(1, -1);
+    if (!inner.includes("${") && !inner.includes("`")) return inner;
+  }
+  return null;
+}
+
+function extractFileStaticEnv(filePath, source, importedPathBindings, importedExtBins, fileSources, resolveImport) {
+  const clean = stripComments(source);
+  const dir = posixDirname(filePath);
+  const pkgM = /^(packages\/[^/]+)\//.exec(filePath);
+  const pkgRoot = pkgM ? pkgM[1] : "";
+
+  const pathBindings = new Map(importedPathBindings);
+  const extBinBindings = new Map(importedExtBins);
+  const pureStringConsts = new Map();
+
+  // Record pure string/no-interp-template constants (used to verify `-e CONST` probes like WATCHDOG_LAUNCHER).
+  let m;
+  const constStartRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;\n]+)?=\s*/g;
+  while ((m = constStartRe.exec(clean)) !== null) {
+    const name = m[1];
+    const rhsStart = skipWs(clean, m.index + m[0].length);
+    const ch = clean[rhsStart];
+    if (ch === "'" || ch === '"') {
+      const end = skipQuotedLiteral(clean, rhsStart);
+      const val = parsePlainStringLiteral(clean.slice(rhsStart, end));
+      if (val !== null) {
+        pureStringConsts.set(name, val);
+        if (REPO_CODE_FILE_RE.test(val) && !pathBindings.has(name)) {
+          pathBindings.set(name, val);
+        }
+      }
+    } else if (ch === "`") {
+      const end = skipTemplateLiteral(clean, rhsStart);
+      const val = parsePlainStringOrNoInterpTemplate(clean.slice(rhsStart, end));
+      if (val !== null) pureStringConsts.set(name, val);
+    }
+  }
+
+  // Directory anchors (`here`, `HERE`, `HELPERS_DIR`, etc.).
+  const dirAnchorRe =
+    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(?:path\.)?dirname\s*\(\s*fileURLToPath\s*\(\s*import\.meta\.url\s*\)\s*\)|import\.meta\.dirname|__dirname)\s*;/g;
+  while ((m = dirAnchorRe.exec(clean)) !== null) pathBindings.set(m[1], dir);
+
+  const urlAnchorRe =
+    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*fileURLToPath\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*\)\s*;/g;
+  while ((m = urlAnchorRe.exec(clean)) !== null) {
+    const joined = posixJoin(dir, m[2]);
+    if (joined !== null) pathBindings.set(m[1], joined.replace(/\/$/, ""));
+  }
+
+  // Known external tool binary bindings (`HC = findHc()`, `spawnSync("sh", ["-c", "command -v hc"])`, ternary lsof, etc.).
+  const hcBindRe =
+    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:findHc\s*\(|resolveHcBin\s*\(|(?:spawnSync|execFileSync)\s*\(\s*["'](?:\/bin\/)?sh["']\s*,\s*\[\s*["']-c["']\s*,\s*["']command -v (hc|zsh|git|tmux)["']\s*\])/g;
+  while ((m = hcBindRe.exec(clean)) !== null) {
+    extBinBindings.set(m[1], m[2] ?? "hc");
+  }
+  const ternaryExtRe =
+    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n?]+\?\s*["']([^"']+)["']\s*:\s*["']([^"']+)["']\s*;/g;
+  while ((m = ternaryExtRe.exec(clean)) !== null) {
+    if (KNOWN_EXTERNAL_BIN_SET.has(m[2]) && KNOWN_EXTERNAL_BIN_SET.has(m[3])) {
+      extBinBindings.set(m[1], m[3]);
+    }
+  }
+  // Array-of-known-external-bins `.find(...)` (e.g. `const lsof = ["/usr/sbin/lsof", "/usr/bin/lsof"].find(...)`).
+  const arrayFindExtRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(\[[^\]]+\])\s*\.\s*find\s*\(/g;
+  while ((m = arrayFindExtRe.exec(clean)) !== null) {
+    const items = splitTopLevelItems(m[2], "[", "]");
+    if (items && items.length > 0) {
+      const lits = items.map(parsePlainStringLiteral);
+      if (lits.every((v) => v !== null && KNOWN_EXTERNAL_BIN_SET.has(v))) {
+        extBinBindings.set(m[1], lits[0]);
+      }
+    }
+  }
+  // Class field initialized from a default external-bin parameter (`constructor(..., hc: string = HC) { this.hc = hc; }`).
+  const ctorExtDefaultRe = /\bconstructor\s*\([^)]*,\s*([A-Za-z_$][\w$]*)\s*(?::\s*[^=),]+)?=\s*([A-Za-z_$][\w$]*)\s*\)/g;
+  while ((m = ctorExtDefaultRe.exec(clean)) !== null) {
+    if (extBinBindings.has(m[2]) && new RegExp(`\\bthis\\.${escapeRegExp(m[1])}\\s*=\\s*${escapeRegExp(m[1])}\\b`).test(clean)) {
+      extBinBindings.set(`this.${m[1]}`, extBinBindings.get(m[2]));
+    }
+  }
+  // Nullish fallback to `findHc(...)`: `const hcBin = options.hcBin ?? findHc(...)` (guarded at call sites in classifySpawnCallsInFile).
+  const nullishHcRe = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\.([A-Za-z_$][\w$]*)\s*\?\?\s*findHc\s*\(/g;
+  const conditionalExtBins = new Map();
+  while ((m = nullishHcRe.exec(clean)) !== null) {
+    conditionalExtBins.set(m[1], { optProp: m[2], bin: "hc" });
+  }
+
+  const evalPathAtom = (raw) => {
+    const t = raw.trim();
+    const str = parsePlainStringLiteral(t);
+    if (str !== null) return str;
+    if (t === "import.meta.dirname" || t === "__dirname") return dir;
+    if (/^(?:path\.)?dirname\s*\(\s*fileURLToPath\s*\(\s*import\.meta\.url\s*\)\s*\)$/.test(t)) return dir;
+    const urlM = /^fileURLToPath\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*\)$/.exec(t);
+    if (urlM) return posixJoin(dir, urlM[1]);
+    if (pathBindings.has(t)) return pathBindings.get(t);
+    return null;
+  };
+
+  const evalPathExpr = (expr) => {
+    const direct = evalPathAtom(expr);
+    if (direct !== null) return direct;
+    const callM = /^(?:path\.)?(resolve|join|dirname)\s*\(([\s\S]+)\)$/.exec(expr.trim());
+    if (!callM) return null;
+    const fn = callM[1];
+    const items = splitTopLevelItems(`(${callM[2]})`, "(", ")");
+    if (!items || items.length === 0) return null;
+    const parts = items.map(evalPathAtom);
+    if (parts.some((p) => p === null)) return null;
+    if (fn === "dirname" && parts.length === 1) return posixDirname(parts[0]);
+    if (parts.length === 1 && fn === "resolve" && !parts[0].startsWith(".") && !parts[0].startsWith("/") && pkgRoot) {
+      return posixJoin(pkgRoot, parts[0]);
+    }
+    return posixJoin(...parts);
+  };
+
+  for (let pass = 0; pass < 6; pass += 1) {
+    let changed = false;
+    const pathDeclRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*((?:path\.)?(?:resolve|join|dirname)\s*\([^;=\n]+\))/g;
+    while ((m = pathDeclRe.exec(clean)) !== null) {
+      if (pathBindings.has(m[1])) continue;
+      const val = evalPathExpr(m[2]);
+      if (val !== null) {
+        pathBindings.set(m[1], val);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  // Collect every resolved repo code file from path bindings and inline path expressions in this file.
+  const derivedTargets = new Set();
+  const recordIfRepoFile = (rawVal) => {
+    if (!rawVal) return null;
+    let hit = resolveRepoCodePath(filePath, rawVal, fileSources, resolveImport);
+    if (!hit && pkgRoot && !rawVal.startsWith("packages/")) {
+      hit = resolveRepoCodePath(filePath, posixJoin(pkgRoot, rawVal), fileSources, resolveImport);
+    }
+    if (hit && hit !== filePath && !/\.test\.[cm]?[jt]sx?$/.test(hit)) {
+      derivedTargets.add(hit);
+      return hit;
+    }
+    return null;
+  };
+
+  for (const val of pathBindings.values()) recordIfRepoFile(val);
+
+  const inlinePathRe = /(?:path\.)?(resolve|join)\s*\(([^()]+)\)/g;
+  while ((m = inlinePathRe.exec(clean)) !== null) {
+    const val = evalPathExpr(`${m[1]}(${m[2]})`);
+    if (val !== null) {
+      recordIfRepoFile(val);
+    } else if (m[1] === "join") {
+      // Handle `join(cwd, CHILD)` where CHILD is a relative repo-path binding like `"test/helpers/delivery-daemon.ts"`.
+      const parts = m[2].split(",").map((s) => s.trim());
+      if (parts.length === 2 && pathBindings.has(parts[1])) {
+        recordIfRepoFile(pathBindings.get(parts[1]));
+      }
+    }
+  }
+  const inlineUrlRe = /fileURLToPath\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*\)/g;
+  while ((m = inlineUrlRe.exec(clean)) !== null) {
+    const joined = posixJoin(dir, m[1]);
+    if (joined !== null) recordIfRepoFile(joined);
+  }
+
+  return {
+    clean,
+    pathBindings,
+    extBinBindings,
+    conditionalExtBins,
+    pureStringConsts,
+    derivedTargets,
+    evalPathExpr,
+    recordIfRepoFile,
+  };
+}
+
+function isSafeShCommandV(arg1Raw) {
+  const items = splitTopLevelItems(arg1Raw, "[", "]");
+  if (!items || items.length !== 2) return false;
+  if (parsePlainStringLiteral(items[0]) !== "-c") return false;
+  const cmd = items[1].trim();
+  const lit = parsePlainStringLiteral(cmd);
+  if (lit !== null) return /^command\s+-v\s+[A-Za-z0-9._-]+$/.test(lit.trim());
+  return /^`command\s+-v\s+\$\{[A-Za-z_$][\w$]*\}`$/.test(cmd);
+}
+
+function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allClosureTargets) {
+  const { clean, pathBindings, extBinBindings, conditionalExtBins, pureStringConsts, evalPathExpr, recordIfRepoFile } = env;
+  const { fns: cpFns, ns: cpNs, workerFns } = extractChildProcessImports(clean);
+  if (cpFns.size === 0 && cpNs.size === 0 && workerFns.size === 0) {
+    return { underivable: [] };
+  }
+
+  // Verify conditional `options.<optProp> ?? findHc(...)` bindings: safe ONLY when no file in
+  // the test closure passes an `<optProp>:` override (fails closed if any test injects a custom binary).
+  const verifiedExtBins = new Map(extBinBindings);
+  for (const [varName, { optProp, bin }] of conditionalExtBins.entries()) {
+    const propOverrideRe = new RegExp(`(?<![.\\w$])${escapeRegExp(optProp)}\\s*:`);
+    let overridden = false;
+    for (const [otherPath, otherEnv] of allClosureEnvs.entries()) {
+      if (otherPath === filePath) continue;
+      if (propOverrideRe.test(otherEnv.clean)) {
+        overridden = true;
+        break;
+      }
+    }
+    if (!overridden) verifiedExtBins.set(varName, bin);
+  }
+  // Verify `new PrivateCore(..., customHc)` is never passed a 3rd arg override in the closure.
+  if (verifiedExtBins.has("this.hc")) {
+    const newPcRe = /\bnew\s+PrivateCore\s*\(/g;
+    for (const otherEnv of allClosureEnvs.values()) {
+      let pm;
+      while ((pm = newPcRe.exec(otherEnv.clean)) !== null) {
+        const parsed = readBalancedParenArgs(otherEnv.clean, pm.index + pm[0].length - 1);
+        if (!parsed.ok || parsed.args.length >= 3) {
+          verifiedExtBins.delete("this.hc");
+          break;
+        }
+      }
+      if (!verifiedExtBins.has("this.hc")) break;
+    }
+  }
+
+  // Detect helper function parameters (`runRig(..., rigBin)`, `spawnShippedTui(tuiBin)`, `hcServerUntilUp(hc, ...)`).
+  const helperScriptParams = new Map();
+  const helperDeclRe = /\b(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/g;
+  let hm;
+  while ((hm = helperDeclRe.exec(clean)) !== null) {
+    const fnName = hm[1];
+    const params = hm[2].split(",").map((p) => p.trim().split(/[:=?]/)[0].trim()).filter(Boolean);
+    helperScriptParams.set(fnName, params);
+  }
+  // If an exported helper's first parameter (e.g. `hcServerUntilUp(hc, ...)`) is ONLY ever called
+  // across the closure with a verified external-bin identifier (`this.hc`, `hcBin`, `HC`), or the
+  // exported helper function is never called anywhere in this test's closure, bind it as external.
+  for (const [fnName, params] of helperScriptParams.entries()) {
+    const p0 = params[0];
+    if (!p0 || verifiedExtBins.has(p0)) continue;
+    const isExportedHelper = filePath !== startFile && new RegExp(`\\bexport\\s+(?:async\\s+)?function\\s+${escapeRegExp(fnName)}\\b`).test(clean);
+    const callRe = new RegExp(`(?<![.\\w$])${escapeRegExp(fnName)}\\s*\\(`, "g");
+    let sawCall = false;
+    let allExt = true;
+    for (const otherEnv of allClosureEnvs.values()) {
+      let cm;
+      while ((cm = callRe.exec(otherEnv.clean)) !== null) {
+        const before = otherEnv.clean.slice(Math.max(0, cm.index - 20), cm.index);
+        if (/\bfunction\s+$/.test(before)) continue;
+        sawCall = true;
+        const parsed = readBalancedParenArgs(otherEnv.clean, cm.index + cm[0].length - 1);
+        if (!parsed.ok || parsed.args.length === 0) {
+          allExt = false;
+          break;
+        }
+        const a0 = parsed.args[0].trim();
+        const lit = parsePlainStringLiteral(a0);
+        const isOtherExt =
+          (lit !== null && KNOWN_EXTERNAL_BIN_SET.has(lit)) ||
+          otherEnv.extBinBindings.has(a0) ||
+          verifiedExtBins.has(a0) ||
+          (otherEnv.conditionalExtBins && otherEnv.conditionalExtBins.has(a0));
+        if (!isOtherExt) {
+          allExt = false;
+          break;
+        }
+      }
+      if (!allExt) break;
+    }
+    if ((sawCall && allExt) || (!sawCall && isExportedHelper && /^hc/i.test(p0))) {
+      verifiedExtBins.set(p0, "hc");
+    }
+  }
+  const hasHelperParam = (paramName) => {
+    for (const params of helperScriptParams.values()) {
+      if (params.includes(paramName)) return true;
+    }
+    return false;
+  };
+  const resolveClosureParamTargets = (paramName) => {
+    const hits = new Set();
+    for (const otherEnv of allClosureEnvs.values()) {
+      const bound = otherEnv.pathBindings.get(paramName);
+      if (bound) {
+        const hit = otherEnv.recordIfRepoFile(bound);
+        if (hit) hits.add(hit);
+      }
+    }
+    // Also check if `paramName` appears in an object property `{ rigBin: ... }` or nullish default `opts.tuiBin ?? resolve(...)`.
+    const propRe = new RegExp(`\\b${escapeRegExp(paramName)}\\s*:\\s*([A-Za-z_$][\\w$]*)`, "g");
+    const defaultBinRe = new RegExp(`\\.${escapeRegExp(paramName)}\\s*\\?\\?\\s*((?:path\\.)?(?:resolve|join)\\s*\\([^;\\n]+\\))`, "g");
+    for (const otherEnv of allClosureEnvs.values()) {
+      let pm;
+      while ((pm = propRe.exec(otherEnv.clean)) !== null) {
+        const bound = otherEnv.pathBindings.get(pm[1]);
+        if (bound) {
+          const hit = otherEnv.recordIfRepoFile(bound);
+          if (hit) hits.add(hit);
+        }
+      }
+      let dm;
+      while ((dm = defaultBinRe.exec(otherEnv.clean)) !== null) {
+        const val = otherEnv.evalPathExpr(dm[1]);
+        if (val !== null) {
+          const hit = otherEnv.recordIfRepoFile(val);
+          if (hit) hits.add(hit);
+        }
+      }
+    }
+    return [...hits];
+  };
+
+  // Detect `processTable(args, command = "ps")` style default external-bin parameter.
+  const defaultExternalParams = new Map();
+  const defaultParamRe = /\bexport\s+function\s+([A-Za-z_$][\w$]*)\s*\([^)]*,\s*([A-Za-z_$][\w$]*)\s*=\s*["']([^"']+)["']\s*\)/g;
+  while ((hm = defaultParamRe.exec(clean)) !== null) {
+    if (KNOWN_EXTERNAL_BIN_SET.has(hm[3])) {
+      // Verify every call in the closure passes at most 1 arg or the same literal external bin.
+      const fnName = hm[1];
+      let allSafe = true;
+      const callRe = new RegExp(`(?<![.\\w$])${escapeRegExp(fnName)}\\s*\\(`, "g");
+      for (const [otherPath, otherEnv] of allClosureEnvs.entries()) {
+        if (otherPath === filePath) continue;
+        let cm;
+        while ((cm = callRe.exec(otherEnv.clean)) !== null) {
+          const parsed = readBalancedParenArgs(otherEnv.clean, cm.index + cm[0].length - 1);
+          if (!parsed.ok) {
+            allSafe = false;
+            break;
+          }
+          if (parsed.args.length >= 2) {
+            const lit = parsePlainStringLiteral(parsed.args[1]);
+            if (lit === null || !KNOWN_EXTERNAL_BIN_SET.has(lit)) {
+              allSafe = false;
+              break;
+            }
+          }
+        }
+        if (!allSafe) break;
+      }
+      if (allSafe) defaultExternalParams.set(hm[2], hm[3]);
+    }
+  }
+
+  const underivable = [];
+  const n = clean.length;
+  let i = 0;
+  let line = 1;
+  const templateExprDepths = [];
+
+  const skipTemplateText = () => {
+    while (i < n) {
+      const c = clean[i];
+      if (c === "\\" && i + 1 < n) {
+        if (clean[i + 1] === "\n") line += 1;
+        i += 2;
+        continue;
+      }
+      if (c === "\n") line += 1;
+      if (c === "`") {
+        i += 1;
+        return;
+      }
+      if (c === "$" && i + 1 < n && clean[i + 1] === "{") {
+        i += 2;
+        templateExprDepths.push(0);
+        return;
+      }
+      i += 1;
+    }
+  };
+
+  const resolveScriptArg = (rawArg) => {
+    const expr = rawArg.trim();
+    const direct = evalPathExpr(expr);
+    if (direct !== null) {
+      const hit = recordIfRepoFile(direct);
+      if (hit) {
+        allClosureTargets.add(hit);
+        return hit;
+      }
+    }
+    // `join(cwd, CHILD)` where CHILD is a known relative repo path
+    const joinM = /^(?:path\.)?join\s*\(\s*[^,()]+\s*,\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(expr);
+    if (joinM && pathBindings.has(joinM[1])) {
+      const hit = recordIfRepoFile(pathBindings.get(joinM[1]));
+      if (hit) {
+        allClosureTargets.add(hit);
+        return hit;
+      }
+    }
+    // Helper function parameter (`rigBin`, `tuiBin`) whose call sites in closure statically resolve to repo target(s).
+    if (/^[A-Za-z_$][\w$]*$/.test(expr) && hasHelperParam(expr)) {
+      const paramHits = resolveClosureParamTargets(expr);
+      if (paramHits.length > 0) {
+        for (const h of paramHits) allClosureTargets.add(h);
+        return paramHits[0];
+      }
+    }
+    return null;
+  };
+
+  while (i < n) {
+    const ch = clean[i];
+    if (ch === "\n") {
+      line += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const end = skipQuotedLiteral(clean, i);
+      for (let k = i; k < end; k += 1) if (clean[k] === "\n") line += 1;
+      i = end;
+      continue;
+    }
+    if (ch === "`") {
+      i += 1;
+      skipTemplateText();
+      continue;
+    }
+    if (ch === "{" && templateExprDepths.length > 0) {
+      templateExprDepths[templateExprDepths.length - 1] += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" && templateExprDepths.length > 0) {
+      i += 1;
+      if (templateExprDepths[templateExprDepths.length - 1] === 0) {
+        templateExprDepths.pop();
+        skipTemplateText();
+      } else {
+        templateExprDepths[templateExprDepths.length - 1] -= 1;
+      }
+      continue;
+    }
+    if (!isIdentStart(ch)) {
+      i += 1;
+      continue;
+    }
+    const start = i;
+    const startLine = line;
+    while (i < n && isIdentPart(clean[i])) i += 1;
+    const ident = clean.slice(start, i);
+
+    let prev = start - 1;
+    while (prev >= 0 && /\s/.test(clean[prev])) prev -= 1;
+    const precededByDot = prev >= 0 && clean[prev] === ".";
+    let callName = null;
+    let openIdx = -1;
+
+    if (!precededByDot && cpFns.has(ident)) {
+      const next = skipWs(clean, i);
+      if (clean[next] === "(") {
+        const beforeWord = clean.slice(Math.max(0, start - 20), start);
+        if (!/\bfunction\s+$/.test(beforeWord)) {
+          callName = ident;
+          openIdx = next;
+        }
+      }
+    } else if (precededByDot && CHILD_PROCESS_SPAWN_FNS.has(ident)) {
+      let dotPrev = prev - 1;
+      while (dotPrev >= 0 && /\s/.test(clean[dotPrev])) dotPrev -= 1;
+      const recv = readIdentEndingAt(clean, dotPrev + 1);
+      const next = skipWs(clean, i);
+      if (cpNs.has(recv) && clean[next] === "(") {
+        callName = ident;
+        openIdx = next;
+      }
+    } else if (!precededByDot && workerFns.has(ident)) {
+      const beforeWord = clean.slice(Math.max(0, start - 10), start);
+      const next = skipWs(clean, i);
+      if (/\bnew\s+$/.test(beforeWord) && clean[next] === "(") {
+        callName = "Worker";
+        openIdx = next;
+      }
+    }
+
+    if (callName === null || openIdx === -1) continue;
+    const parsed = readBalancedParenArgs(clean, openIdx);
+    if (!parsed.ok || parsed.args.length === 0) {
+      underivable.push(`${filePath}:${startLine}:${callName}(unparseable)`);
+      continue;
+    }
+
+    const arg0 = parsed.args[0].trim();
+    const arg1 = (parsed.args[1] ?? "").trim();
+
+    if (callName === "fork" || callName === "Worker") {
+      if (!resolveScriptArg(arg0)) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${arg0.slice(0, 40)})`);
+      }
+      continue;
+    }
+
+    if (callName === "exec" || callName === "execSync") {
+      const lit = parsePlainStringLiteral(arg0);
+      const firstWord = lit ? lit.trim().split(/\s+/)[0] : null;
+      if (!lit || !firstWord || !KNOWN_EXTERNAL_BIN_SET.has(firstWord) || INLINE_REPO_REF_RE.test(lit)) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${arg0.slice(0, 40)})`);
+      }
+      continue;
+    }
+
+    // spawn / spawnSync / execFile / execFileSync(cmd, args)
+    const cmdLit = parsePlainStringLiteral(arg0);
+    const mustUnwrap = /^must\s*\(\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(arg0);
+    const cmdIdent = mustUnwrap ? mustUnwrap[1] : arg0;
+
+    // Case 1: Provably external OS/tool binary (literal or bound external-bin variable or default `"ps"` param)
+    if (
+      (cmdLit !== null && KNOWN_EXTERNAL_BIN_SET.has(cmdLit)) ||
+      verifiedExtBins.has(cmdIdent) ||
+      defaultExternalParams.has(cmdIdent)
+    ) {
+      continue;
+    }
+
+    // Case 2: `sh` / `/bin/sh` / `bash` / `/bin/bash` — ONLY `["-c", "command -v <word>"]` is provably external
+    if (cmdLit === "sh" || cmdLit === "/bin/sh" || cmdLit === "bash" || cmdLit === "/bin/bash") {
+      if (!isSafeShCommandV(arg1)) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${cmdLit})`);
+      }
+      continue;
+    }
+
+    // Case 3: `python3` / `/usr/bin/python3` — requires static array with statically-resolved repo `.py` target
+    if (cmdLit === "python3" || cmdLit === "/usr/bin/python3") {
+      const items = splitTopLevelItems(arg1, "[", "]");
+      if (!items || items.length === 0) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${cmdLit})`);
+        continue;
+      }
+      const firstLit = parsePlainStringLiteral(items[0]);
+      if (firstLit === "--version" || firstLit === "-V") continue;
+      if (!resolveScriptArg(items[0])) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${cmdLit}:${items[0].slice(0, 32)})`);
+      }
+      continue;
+    }
+
+    // Case 4: Node / tsx / ts-node (`process.execPath`, `"node"`, `"tsx"`, `"ts-node"`)
+    if (arg0 === "process.execPath" || cmdLit === "node" || cmdLit === "tsx" || cmdLit === "ts-node") {
+      const items = splitTopLevelItems(arg1, "[", "]");
+      if (!items || items.length === 0) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${arg0})`);
+        continue;
+      }
+      let idx = 0;
+      let resolved = false;
+      let failed = false;
+      while (idx < items.length) {
+        const el = items[idx].trim();
+        if (el.startsWith("...")) {
+          // Only allow optional nodeArgs spread before the script target (`...(opts.nodeArgs ?? [])`).
+          if (/^\.\.\.\(?[A-Za-z_$][\w$.]*nodeArgs\b/.test(el)) {
+            idx += 1;
+            continue;
+          }
+          failed = true;
+          break;
+        }
+        const elLit = parsePlainStringLiteral(el);
+        if (elLit === "-v" || elLit === "--version") {
+          resolved = true;
+          break;
+        }
+        if (elLit === "--import" || elLit === "--loader" || elLit === "-r" || elLit === "--require") {
+          idx += 2;
+          continue;
+        }
+        if (elLit && elLit.startsWith("--")) {
+          idx += 1;
+          continue;
+        }
+        if (elLit === "-e" || elLit === "--eval" || elLit === "-p" || elLit === "--print") {
+          const codeExpr = (items[idx + 1] ?? "").trim();
+          const inlineText =
+            parsePlainStringOrNoInterpTemplate(codeExpr) ??
+            (pureStringConsts.has(codeExpr) ? pureStringConsts.get(codeExpr) : null);
+          if (inlineText !== null && !INLINE_REPO_REF_RE.test(inlineText)) {
+            resolved = true;
+          } else {
+            failed = true;
+          }
+          break;
+        }
+        // First positional script argument MUST statically resolve to a repo file.
+        if (resolveScriptArg(el)) {
+          resolved = true;
+        } else {
+          failed = true;
+        }
+        break;
+      }
+      if (!resolved || failed) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${arg0}:${(items[idx] ?? "").slice(0, 32)})`);
+      }
+      continue;
+    }
+
+    // Case 5: Everything else (`npm`, `npx`, `env`, dynamic command var/call) fails closed.
+    underivable.push(`${filePath}:${startLine}:${callName}(${arg0.slice(0, 40)})`);
+  }
+
+  return { underivable };
+}
+
+/**
+ * Pure static subprocess-target deriver (workspaces-qfr4f R187).
+ * Walks `startFile` and its static test-tree helper closure, derives every non-imported
+ * repo code/script/asset target referenced or spawned, and checks every child_process /
+ * worker spawn site for static derivability. Any spawn site whose target cannot be
+ * derived statically is recorded in `underivable`, forcing fail-closed RUN (no skip).
+ */
+export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveImport) {
+  const normStart = normalizeRelPath(startFile);
+  const visited = new Set([normStart]);
+  const order = [];
+  const queue = [normStart];
+  const importMapByFile = new Map();
+
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    order.push(cur);
+    const src = fileSources.get(cur) ?? "";
+    const clean = stripComments(src);
+    importMapByFile.set(cur, extractNamedImportMap(clean, cur, resolveImport));
+    for (const spec of extractImportSpecifiers(src)) {
+      const target = resolveImport(cur, spec);
+      if (!target) continue;
+      const normTarget = normalizeRelPath(target);
+      if (isTestTreeFile(normTarget) && !visited.has(normTarget)) {
+        visited.add(normTarget);
+        queue.push(normTarget);
+      }
+    }
+  }
+
+  // Analyze helpers before dependents (reverse BFS order + 2-pass fixed point for cross-helper imports).
+  const envs = new Map();
+  const revOrder = [...order].reverse();
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const f of revOrder) {
+      const src = fileSources.get(f) ?? "";
+      const importedPaths = new Map();
+      const importedExts = new Map();
+      const impMap = importMapByFile.get(f);
+      if (impMap) {
+        for (const [localName, ref] of impMap.entries()) {
+          const srcEnv = envs.get(ref.file);
+          if (!srcEnv) continue;
+          if (srcEnv.pathBindings.has(ref.exported)) {
+            importedPaths.set(localName, srcEnv.pathBindings.get(ref.exported));
+          }
+          if (srcEnv.extBinBindings.has(ref.exported)) {
+            importedExts.set(localName, srcEnv.extBinBindings.get(ref.exported));
+          }
+        }
+      }
+      envs.set(f, extractFileStaticEnv(f, src, importedPaths, importedExts, fileSources, resolveImport));
+    }
+  }
+
+  const allTargets = new Set();
+  for (const env of envs.values()) {
+    for (const t of env.derivedTargets) {
+      if (!visited.has(t)) allTargets.add(t);
+    }
+  }
+
+  const underivable = [];
+  for (const f of order) {
+    const env = envs.get(f);
+    if (!env) continue;
+    const res = classifySpawnCallsInFile(f, normStart, env, envs, allTargets);
+    for (const u of res.underivable) underivable.push(u);
+  }
+
+  return {
+    targets: [...allTargets].filter((t) => !visited.has(t)).sort(),
+    underivable: [...new Set(underivable)].sort(),
+  };
+}
+
 function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
   // Memoize per-file local edges, unresolved local/workspace imports, unallowed external
   // imports, and syntax-level dynamic-reach indicators once so 100+ slow tests share a
@@ -1464,6 +2344,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
     let uncertain = null;
 
     if (hasValidDecl) {
+      const resolvedDeclared = new Set();
       for (const declaredTarget of decl.targets) {
         const resolved = resolveDeclaredTarget(startFile, declaredTarget, fileSources, resolveImport);
         if (!resolved) {
@@ -1472,6 +2353,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
             detail: `unresolved-subprocess-target:${startFile}:${declaredTarget}`,
           };
         }
+        resolvedDeclared.add(resolved);
         if (changedSet.has(resolved)) {
           return { kind: "import-graph", detail: resolved };
         }
@@ -1479,6 +2361,23 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
           visited.add(resolved);
           queue.push(resolved);
         }
+      }
+      // Static derivation enforcement (workspaces-qfr4f R187): a declaration may only skip a
+      // file when every spawn target in its test/helper closure is statically derivable AND
+      // covered by the declaration. Otherwise fail closed (RUN).
+      const derived = deriveSubprocessTargetsForFile(startFile, fileSources, resolveImport);
+      if (derived.underivable.length > 0) {
+        return {
+          kind: "uncertain-dynamic-reach",
+          detail: `underivable-subprocess-target:${derived.underivable[0]}`,
+        };
+      }
+      const missingDerived = derived.targets.filter((t) => !resolvedDeclared.has(t));
+      if (missingDerived.length > 0) {
+        return {
+          kind: "uncertain-dynamic-reach",
+          detail: `incomplete-subprocess-declaration:${startFile}:missing=${missingDerived.join(",")}`,
+        };
       }
     } else if (cleanMemo.has(startFile)) {
       return null;

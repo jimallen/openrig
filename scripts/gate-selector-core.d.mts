@@ -48,7 +48,17 @@ export interface GatePlanInput {
   readonly nowMs: number;
 }
 
+export interface DerivedSubprocessTargets {
+  readonly targets: string[];
+  readonly underivable: string[];
+}
+
 export function classifyDynamicReachIndicators(source: string): DynamicReachClassification;
+export function deriveSubprocessTargetsForFile(
+  startFile: string,
+  fileSources: { get(relPath: string): string | undefined },
+  resolveImport: (fromFile: string, spec: string) => string | null,
+): DerivedSubprocessTargets;
 export function extractImportSpecifiers(source: string): string[];
 export function isSlowTestFile(relPath: string): boolean;
 export function parseSubprocessTargetDeclaration(source: string): SubprocessTargetDeclaration;

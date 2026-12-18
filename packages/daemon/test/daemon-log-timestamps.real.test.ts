@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/index.ts
 import { describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";

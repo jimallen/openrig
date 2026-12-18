@@ -381,3 +381,120 @@ test("qfr4f-pin-3: selectGatePlan resolves declared subprocess targets into impo
   assert.match(trans?.reason ?? "", /^import-graph:/);
   assert.match(malformedEmpty?.reason ?? "", /invalid-subprocess-declaration:/);
 });
+
+test("qfr4f-pin-4: selectGatePlan rejects wrong none, omitted helper target, missing path, and underivable dynamic shell spawns (R187)", () => {
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const nightly = [{ filename: "2026-12-18.md", content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n` }];
+  const fileSources = new Map([
+    ["packages/daemon/src/domain/unrelated.ts", "export const u = 2;\n"],
+    ["packages/daemon/assets/relay.cjs", "console.log('relay');\n"],
+    ["packages/daemon/src/adapters/runner.ts", "export const r = 1;\n"],
+    ["packages/cli/src/commands/whoami.ts", "export const who = 1;\n"],
+    [
+      "packages/daemon/test/helpers/shared-harness.ts",
+      [
+        'import { dirname, resolve } from "node:path";',
+        'import { fileURLToPath } from "node:url";',
+        "const here = dirname(fileURLToPath(import.meta.url));",
+        'export const RELAY = resolve(here, "../../assets/relay.cjs");',
+        'export const RUNNER = resolve(here, "../../src/adapters/runner.ts");',
+        "",
+      ].join("\n"),
+    ],
+    // Mutant 1: wrong `none` on a file that bundles/resolves whoami.ts
+    [
+      "packages/cli/test/wrong-none.real.test.ts",
+      [
+        "// @gate-subprocess-targets: none",
+        'import { dirname, resolve } from "node:path";',
+        'import { fileURLToPath } from "node:url";',
+        "const HERE = dirname(fileURLToPath(import.meta.url));",
+        'const entry = resolve(HERE, "../src/commands/whoami.ts");',
+        "void entry;",
+        "",
+      ].join("\n"),
+    ],
+    // Mutant 2: omitted target (`relay.cjs` via helper) while declaring `runner.ts`
+    [
+      "packages/daemon/test/omitted-helper-target.real.test.ts",
+      [
+        "// @gate-subprocess-targets: packages/daemon/src/adapters/runner.ts",
+        'import { spawnSync } from "node:child_process";',
+        'import { RELAY } from "./helpers/shared-harness.js";',
+        "spawnSync(process.execPath, [RELAY]);",
+        "",
+      ].join("\n"),
+    ],
+    // Mutant 3: missing/nonexistent path
+    [
+      "packages/cli/test/missing-path.real.test.ts",
+      [
+        "// @gate-subprocess-targets: packages/cli/src/commands/does-not-exist.ts",
+        'import { spawnSync } from "node:child_process";',
+        'spawnSync("node", ["-v"]);',
+        "",
+      ].join("\n"),
+    ],
+    // Mutant 4: underivable dynamic `sh -c <cmd>` with skip declaration MUST fail closed
+    [
+      "packages/daemon/test/underivable-sh.real.test.ts",
+      [
+        "// @gate-subprocess-targets: none",
+        'import { execFile } from "node:child_process";',
+        'export const run = (cmd: string) => execFile("/bin/sh", ["-c", cmd]);',
+        "",
+      ].join("\n"),
+    ],
+    // Control: complete declaration covering BOTH helper targets skips cleanly on unrelated diff
+    [
+      "packages/daemon/test/complete-helper-targets.real.test.ts",
+      [
+        "// @gate-subprocess-targets: packages/daemon/assets/relay.cjs, packages/daemon/src/adapters/runner.ts",
+        'import { spawnSync } from "node:child_process";',
+        'import { RELAY } from "./helpers/shared-harness.js";',
+        "spawnSync(process.execPath, [RELAY]);",
+        "",
+      ].join("\n"),
+    ],
+  ]);
+  const resolveImport = (fromFile, spec) => {
+    if (spec === "./helpers/shared-harness.js") return "packages/daemon/test/helpers/shared-harness.ts";
+    if (fileSources.has(spec)) return spec;
+    return null;
+  };
+  const plan = selectGatePlan({
+    baseRef: "a".repeat(40),
+    headRef: "b".repeat(40),
+    changedFiles: ["packages/daemon/src/domain/unrelated.ts"],
+    diffText: "diff --git a/packages/daemon/src/domain/unrelated.ts b/packages/daemon/src/domain/unrelated.ts\n+export const u = 2;\n",
+    packageTests: {
+      daemon: [
+        "packages/daemon/test/complete-helper-targets.real.test.ts",
+        "packages/daemon/test/omitted-helper-target.real.test.ts",
+        "packages/daemon/test/underivable-sh.real.test.ts",
+      ],
+      cli: [
+        "packages/cli/test/missing-path.real.test.ts",
+        "packages/cli/test/wrong-none.real.test.ts",
+      ],
+      tui: [],
+    },
+    fileSources,
+    resolveImport,
+    nightlyEntries: nightly,
+    nowMs: Date.now(),
+  });
+  assert.equal(plan.mode, "reach-only");
+  assert.deepEqual(
+    plan.packages.daemon.excludedSlow.map((s) => s.pkgRel),
+    ["test/complete-helper-targets.real.test.ts"],
+  );
+  const omitted = plan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/omitted-helper-target.real.test.ts");
+  const underiv = plan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/underivable-sh.real.test.ts");
+  const wrongNone = plan.packages.cli.selectedSlow.find((s) => s.pkgRel === "test/wrong-none.real.test.ts");
+  const missingPath = plan.packages.cli.selectedSlow.find((s) => s.pkgRel === "test/missing-path.real.test.ts");
+  assert.match(omitted?.reason ?? "", /incomplete-subprocess-declaration:.*packages\/daemon\/assets\/relay\.cjs/);
+  assert.match(underiv?.reason ?? "", /underivable-subprocess-target:/);
+  assert.match(wrongNone?.reason ?? "", /incomplete-subprocess-declaration:.*packages\/cli\/src\/commands\/whoami\.ts/);
+  assert.match(missingPath?.reason ?? "", /unresolved-subprocess-target:/);
+});

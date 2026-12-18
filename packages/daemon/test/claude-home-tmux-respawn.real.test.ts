@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // A real tmux server (a private socket directory; never the operator's): the session environment outlives
 // respawn-pane, so a seat's Claude home the predecessor was launched with reaches its successor unless the respawn
 // removes it. `rig seat set-claude-home --clear` then handover must give the successor the daemon's own home.
