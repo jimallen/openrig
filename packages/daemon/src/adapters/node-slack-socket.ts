@@ -1,7 +1,18 @@
 import dc from "node:diagnostics_channel";
-import type { SlackSocketPort, WsLike } from "../domain/gateway/slack/socket-inbound.js";
+import type { ServerPing, SlackSocketPort, WsLike } from "../domain/gateway/slack/socket-inbound.js";
 
 const PING_CHANNEL = "undici:websocket:ping";
+
+function extractUndiciPingSocket(message: unknown): { readonly named: boolean; readonly socket: object | null } {
+  if (typeof message !== "object" || message === null || !("websocket" in message)) {
+    return { named: false, socket: null };
+  }
+  const raw = message.websocket;
+  if (raw === undefined) {
+    return { named: false, socket: null };
+  }
+  return { named: true, socket: typeof raw === "object" && raw !== null ? raw : null };
+}
 
 function wrapWebSocket(ws: WebSocket): WsLike {
   let onopen: WsLike["onopen"] = null;
@@ -24,11 +35,33 @@ function wrapWebSocket(ws: WebSocket): WsLike {
 
 /** Node's Socket Mode transport, assembled once for each gateway at startup. */
 export function createNodeSlackSocketPort(): SlackSocketPort {
+  const socketsByNative: WeakMap<object, WsLike> = new WeakMap();
   return {
-    open: (url) => wrapWebSocket(new globalThis.WebSocket(url)),
-    pings: {
-      subscribe: (listener) => { dc.subscribe(PING_CHANNEL, listener); },
-      unsubscribe: (listener) => { dc.unsubscribe(PING_CHANNEL, listener); },
+    open: (url) => {
+      const native = new globalThis.WebSocket(url);
+      const wrapped = wrapWebSocket(native);
+      socketsByNative.set(native, wrapped);
+      return wrapped;
+    },
+    onServerPing: (listener: (ping: ServerPing) => void) => {
+      const onRawPing = (message: unknown): void => {
+        const extracted = extractUndiciPingSocket(message);
+        if (!extracted.named) {
+          listener({ kind: "unattributed" });
+          return;
+        }
+        const wrapped = extracted.socket ? socketsByNative.get(extracted.socket) : undefined;
+        if (wrapped) {
+          listener({ kind: "socket", socket: wrapped });
+        }
+      };
+      dc.subscribe(PING_CHANNEL, onRawPing);
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        dc.unsubscribe(PING_CHANNEL, onRawPing);
+      };
     },
   };
 }

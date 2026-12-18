@@ -12,7 +12,7 @@
 // Liveness: an open socket is not proof that Slack delivers events to it. A connection on Build
 // stayed "connected" for an hour while Slack delivered nothing, and two button presses were
 // lost. Two signals catch that, each armed only once this connection has shown it: server pings
-// (what Slack's own Node client watches; undici publishes each one on diagnostics_channel), and
+// observed by the socket transport (what Slack's own Node client watches), and
 // the echo of our own posts, which comes back as an event on a healthy connection. A failed
 // signal replaces the connection: a new one opens first, then the old one goes.
 
@@ -31,15 +31,16 @@ export interface WsLike {
   onerror: ((this: unknown, ev?: unknown) => void) | null;
 }
 
-export interface PingChannel {
-  subscribe(onMessage: (message: unknown) => void): void;
-  unsubscribe(onMessage: (message: unknown) => void): void;
-}
+/** A server keepalive ping observed by the transport: attributed to one socket when the
+ *  transport identifies it, or unattributed when the transport cannot distinguish sockets. */
+export type ServerPing =
+  | { readonly kind: "socket"; readonly socket: WsLike }
+  | { readonly kind: "unattributed" };
 
 /** Platform I/O for one Socket Mode loop; the domain owns when to open and observe it. */
 export interface SlackSocketPort {
   open(url: string): WsLike;
-  pings: PingChannel;
+  onServerPing(listener: (ping: ServerPing) => void): () => void;
 }
 
 /** One source of wall time and scheduled callbacks for a Socket Mode loop. */
@@ -149,7 +150,6 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   const serverPingTimeoutMs = deps.serverPingTimeoutMs ?? 30_000;
   const echoTimeoutMs = deps.echoTimeoutMs ?? 60_000;
   const minAutoReplaceIntervalMs = deps.minAutoReplaceIntervalMs ?? 5 * 60 * 1000;
-  const pingChannel = deps.socket.pings;
   let connects = 0;
   let backoff = 1000;
   let stopped = false;
@@ -212,16 +212,15 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     });
   };
 
-  // A ping proves an open connection alive. undici 6 names no socket in the message, so an
-  // unnamed ping credits a connection only when it is the one open; while two overlap, it could
-  // be the draining one's. A later undici that names the socket credits only that one.
-  const onPing = (message: unknown): void => {
-    const target = (message as { websocket?: unknown } | null)?.websocket;
+  // A ping proves an open connection alive. An unattributed ping credits a connection only
+  // when it is the sole open socket; while two overlap during refresh, it could belong to the
+  // draining one. An attributed ping credits only its matching socket.
+  const onPing = (ping: ServerPing): void => {
     const nowIso = time.clock.now();
     const nowMono = monoNowMs();
     const open = [...conns].filter((conn) => !conn.closed && conn.opened);
     for (const conn of open) {
-      if (target !== undefined ? target !== conn.ws : open.length !== 1) continue;
+      if (ping.kind === "socket" ? ping.socket !== conn.ws : open.length !== 1) continue;
       conn.lastPingAt = nowMono;
       conn.pingArmed = true;
       if (conn !== current) continue;
@@ -235,7 +234,13 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       }
     }
   };
-  pingChannel.subscribe(onPing);
+  const stopPings = deps.socket.onServerPing(onPing);
+  let pingsStopped = false;
+  const unsubscribePings = (): void => {
+    if (pingsStopped) return;
+    pingsStopped = true;
+    stopPings();
+  };
 
   let connectRef: (() => void) | undefined;
   /** Open a replacement first, then let the old connection go: Slack may hand a payload to any
@@ -300,7 +305,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   const done: Promise<void> = new Promise((resolveDone) => {
     const resolve = (): void => {
       cancelTimer(livenessTimer);
-      pingChannel.unsubscribe(onPing);
+      unsubscribePings();
       resolveDone();
     };
     finish = resolve;
@@ -529,7 +534,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       deps.recovery?.stop();
       if (retryTimer) cancelTimer(retryTimer);
       cancelTimer(livenessTimer);
-      pingChannel.unsubscribe(onPing);
+      unsubscribePings();
       status.state = "stopped";
       if (pendingTimer) cancelTimer(pendingTimer);
       if (openTimer) cancelTimer(openTimer);

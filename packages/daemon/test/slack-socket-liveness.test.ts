@@ -7,7 +7,7 @@ import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js
 // replaced, a healthy quiet one is not, Slack's refresh opens the replacement before the old
 // connection goes, link_disabled stops the loop, and hello's connection count is kept.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { WsLike, PingChannel, SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
+import type { WsLike, ServerPing, SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
 import { startTestSocketInbound as startSocketInbound } from "./helpers/slack-socket-port.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
@@ -44,7 +44,7 @@ const botEcho = (ts: string) => ({ envelope_id: `e-${ts}`, type: "events_api", p
 
 describe("Socket Mode liveness", () => {
   let sockets: FakeWs[];
-  let pings: Set<(m: unknown) => void>;
+  let pings: Set<(p: ServerPing) => void>;
   let receipts: InboundReceiptStore;
   let landed: number;
   let handle: SocketInboundHandle | undefined;
@@ -58,8 +58,11 @@ describe("Socket Mode liveness", () => {
     if (openGate) await openGate;
     return new Response(JSON.stringify(openFails ? { ok: false, error: "temporary outage" } : { ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } });
   });
-  const pingChannel: PingChannel = { subscribe: (fn) => { pings.add(fn); }, unsubscribe: (fn) => { pings.delete(fn); } };
-  const ping = () => { for (const fn of pings) fn({ payload: Buffer.from("") }); };
+  const onServerPing = (fn: (p: ServerPing) => void) => {
+    pings.add(fn);
+    return () => { pings.delete(fn); };
+  };
+  const ping = (p: ServerPing = { kind: "unattributed" }) => { for (const fn of pings) fn(p); };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -89,7 +92,7 @@ describe("Socket Mode liveness", () => {
         sockets.push(fake);
         return ws;
       },
-      pingChannel,
+      onServerPing,
       receipts,
       log: () => { return; },
     });
@@ -128,7 +131,7 @@ describe("Socket Mode liveness", () => {
         sockets.push(fake);
         return ws;
       },
-      pingChannel,
+      onServerPing,
       time: { clock: { now: () => instantOf(new Date(now)) }, monotonicClock: { nowMs: () => now }, defer, repeat },
     });
     await openSocket(1);
@@ -287,6 +290,19 @@ describe("Socket Mode liveness", () => {
     closeSocket(first);
     ping(); // one connection open: unambiguous
     expect(must(handle).status().lastServerPingAt).toBeDefined();
+  });
+
+  it("credits only the matching socket for an attributed ServerPing during a refresh overlap and unsubscribes on stop (F203)", async () => {
+    const first = await openSocket(1);
+    message(first, { envelope_id: "d-3b", type: "disconnect", reason: "refresh_requested" });
+    const second = await openSocket(2);
+    ping({ kind: "socket", socket: first.ws }); // draining connection only
+    expect(must(handle).status().lastServerPingAt).toBeUndefined();
+    ping({ kind: "socket", socket: second.ws }); // attributed to the current replacement socket
+    expect(must(handle).status().lastServerPingAt).toBeDefined();
+    expect(pings.size).toBe(1);
+    must(handle).stop();
+    expect(pings.size).toBe(0);
   });
 
   it("does not call our own draining connection another consumer after a refresh", async () => {
