@@ -882,7 +882,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     expect(await service.runOnce("hourly")).toEqual({ ran: false, reason: "stopped" });
   });
 
-  it("F2 + D4: saves alert state per condition across sweeps (partial recipient refusal does not re-alert accepted CoS; steady second sweep deduplicates)", async () => {
+  it("F2 + D4: saves alert state per condition across sweeps (one coordinator row; steady second sweep deduplicates)", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "goc1-dedup-"));
     try {
       const rigA = mintRigId("rig_eztrack");
@@ -922,10 +922,6 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         alertLedger: ledger,
         alertSink: {
           file: (n) => {
-            // Simulate refused seat delivery while CoS delivery succeeds (verify-sec F2 probe C).
-            if (n.destinationSession === "build-impl2@eztrack") {
-              return Promise.reject(new Error("validateRig: unaddressable seat"));
-            }
             filed.push(n);
             return Promise.resolve();
           },
@@ -936,7 +932,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         log: vi.fn(),
       });
 
-      // Sweep 1: CoS gets swap_high alert and swapHigh state is persisted even though seat delivery failed.
+      // Sweep 1: the rig coordinator alone gets the swap_high row (workspaces-alskr), and swapHigh state is persisted.
       const s1 = await service.runOnce("hourly");
       expect(s1.ran).toBe(true);
       expect(filed.map((n) => n.destinationSession)).toEqual(["exec-cos@eztrack"]);
