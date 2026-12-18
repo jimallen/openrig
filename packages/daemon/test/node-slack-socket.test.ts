@@ -1,6 +1,7 @@
 import dc from "node:diagnostics_channel";
 import { expect, it, vi } from "vitest";
 import { createNodeSlackSocketPort } from "../src/adapters/node-slack-socket.js";
+import type { ServerPing } from "../src/domain/gateway/slack/socket-inbound.js";
 import { must } from "./helpers/must.js";
 
 it("passes native WebSocket events and sends through the socket port", () => {
@@ -36,20 +37,46 @@ it("passes native WebSocket events and sends through the socket port", () => {
   }
 });
 
-it("subscribes and unsubscribes to the undici server-ping channel", () => {
-  const port = createNodeSlackSocketPort();
-  const received: unknown[] = [];
-  const onPing = (message: unknown) => { received.push(message); };
-  const channel = dc.channel("undici:websocket:ping");
-  port.pings.subscribe(onPing);
-  try {
-    channel.publish({ fixture: 1 });
-    expect(received).toEqual([{ fixture: 1 }]);
-  } finally {
-    port.pings.unsubscribe(onPing);
+it("translates unnamed, attributed, and foreign undici pings into domain ServerPing events and unsubscribes idempotently", () => {
+  class FakeWebSocket {
+    static readonly instances: FakeWebSocket[] = [];
+    onopen: ((event: unknown) => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onclose: ((event: unknown) => void) | null = null;
+    onerror: ((event: unknown) => void) | null = null;
+    readonly url: string;
+    constructor(url: string) { this.url = url; FakeWebSocket.instances.push(this); }
+    send() { /* noop */ }
+    close() { /* noop */ }
   }
-  channel.publish({ fixture: 2 });
-  expect(received).toEqual([{ fixture: 1 }]);
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  try {
+    const port = createNodeSlackSocketPort();
+    const opened = port.open("wss://fixture.invalid/ping");
+    const native = must(FakeWebSocket.instances[0]);
+    const foreign = new FakeWebSocket("wss://foreign.invalid/other");
+    const received: ServerPing[] = [];
+    const channel = dc.channel("undici:websocket:ping");
+    const unsubscribe = port.onServerPing((ping) => { received.push(ping); });
+    try {
+      channel.publish({ payload: Buffer.from("") });
+      channel.publish({ websocket: native });
+      channel.publish({ websocket: foreign });
+      channel.publish({ websocket: "non-object" });
+      expect(received).toEqual([
+        { kind: "unattributed" },
+        { kind: "socket", socket: opened },
+      ]);
+    } finally {
+      unsubscribe();
+      unsubscribe(); // idempotent
+    }
+    channel.publish({ payload: Buffer.from("") });
+    channel.publish({ websocket: native });
+    expect(received).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("forwards native WebSocket onclose events through the socket port (L555 M7b)", () => {

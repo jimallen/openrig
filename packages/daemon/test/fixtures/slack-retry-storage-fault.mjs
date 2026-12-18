@@ -40,9 +40,9 @@ const router = new InboundRouter({
 const pingSubscribers = new Set();
 const socket = {
   open: (url) => new globalThis.WebSocket(url),
-  pings: {
-    subscribe: (listener) => pingSubscribers.add(listener),
-    unsubscribe: (listener) => pingSubscribers.delete(listener),
+  onServerPing: (listener) => {
+    pingSubscribers.add(listener);
+    return () => { pingSubscribers.delete(listener); };
   },
 };
 const event = { type: "message", user: "U-FIXTURE", channel: "C-FIXTURE", text: "durable recovery", ts: "1000.1" };

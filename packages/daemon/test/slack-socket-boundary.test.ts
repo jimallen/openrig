@@ -12,9 +12,12 @@ it("keeps bare WebSocket construction outside the Slack inbound domain core (L55
   expect(source).not.toMatch(/\bnew\s+WebSocket\b/);
 });
 
-it("keeps the undici ping subscription outside the Slack inbound domain core", () => {
+it("keeps the undici ping subscription and diagnostics payload outside the Slack inbound domain core (F203)", () => {
   expect(source).not.toContain("node:diagnostics_channel");
   expect(source).not.toContain("undici:websocket:ping");
+  expect(source).not.toContain("diagnostics_channel");
+  expect(source).not.toContain("PingChannel");
+  expect(source).not.toMatch(/\bwebsocket\b/);
 });
 
 it("supplies the Node socket port explicitly at the daemon composition root", () => {

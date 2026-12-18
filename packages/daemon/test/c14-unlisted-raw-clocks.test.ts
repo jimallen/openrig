@@ -25,7 +25,7 @@ import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbo
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import {
   startSocketInbound,
-  type PingChannel,
+  type ServerPing,
   type SocketInboundTimePort,
   type SocketInboundTimer,
   type WsLike,
@@ -524,15 +524,13 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     const wsOpened: Promise<WsLike> = new Promise((resolve) => {
       resolveOpened = resolve;
     });
-    let pingListener: ((msg: unknown) => void) | undefined;
+    let pingListener: ((ping: ServerPing) => void) | undefined;
 
-    const pings: PingChannel = {
-      subscribe(onMessage): void {
-        pingListener = onMessage;
-      },
-      unsubscribe(): void {
+    const onServerPing = (onPing: (ping: ServerPing) => void): (() => void) => {
+      pingListener = onPing;
+      return () => {
         pingListener = undefined;
-      },
+      };
     };
     const noopTimer: SocketInboundTimer = { cancel: () => undefined, unref: () => undefined };
     const time: SocketInboundTimePort = {
@@ -565,7 +563,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
           resolveOpened?.(ws);
           return ws;
         },
-        pings,
+        onServerPing,
       },
       inboundMaxConnects: 1,
     });
@@ -577,7 +575,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
     expect(handle.status().connectedAt).toBe("2026-07-04T09:00:00.000Z");
 
     wall.set("2026-07-04T09:00:15.000Z");
-    must(pingListener)({ websocket: ws });
+    must(pingListener)({ kind: "socket", socket: ws });
     expect(handle.status().lastServerPingAt).toBe("2026-07-04T09:00:15.000Z");
 
     wall.set("2026-07-04T09:00:20.000Z");
@@ -2247,7 +2245,7 @@ describe("R104 F2 wall-vs-monotonic divergence proofs for mixed wall/elapsed ser
     const firstOpened: Promise<WsLike> = new Promise((resolve) => {
       resolveFirst = resolve;
     });
-    let pingListener: ((msg: unknown) => void) | undefined;
+    let pingListener: ((ping: ServerPing) => void) | undefined;
     let livenessTick: (() => void) | undefined;
     const noopTimer: SocketInboundTimer = { cancel: () => undefined, unref: () => undefined };
 
@@ -2287,16 +2285,16 @@ describe("R104 F2 wall-vs-monotonic divergence proofs for mixed wall/elapsed ser
           if (openCalls === 1) resolveFirst?.(ws);
           return ws;
         },
-        pings: {
-          subscribe: (fn) => { pingListener = fn; },
-          unsubscribe: () => { pingListener = undefined; },
+        onServerPing: (fn) => {
+          pingListener = fn;
+          return () => { pingListener = undefined; };
         },
       },
     });
 
     const ws1 = await firstOpened;
     ws1.onopen?.();
-    pingListener?.({});
+    pingListener?.({ kind: "unattributed" });
     // Arm echo tracking by echoing one post, then register two un-echoed posts
     handle.expectEcho("1700000000.000001");
     ws1.onmessage?.({ data: JSON.stringify({ type: "events_api", envelope_id: "e1", payload: { event: { type: "message", ts: "1700000000.000001" } } }) });
