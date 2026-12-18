@@ -1534,38 +1534,195 @@ function readBalancedParenArgs(src, openIdx) {
   return { ok: false, args: [], endIdx: n };
 }
 
+const SPAWNER_MODULE_SPEC_RE =
+  /["'`](?:(?:node:)?(?:child_process|worker_threads|cluster|module|vm)|execa|cross-spawn|shelljs|zx|tinyexec)(?:\/[^"'`\n]*)?["'`]/g;
+
+const CREATE_REQUIRE_IDENT_RE = /\bcreateRequire\b/g;
+
+/**
+ * Explicit allowlist of external (bare-specifier) modules permitted in a slow test's
+ * test/helper closure when `@gate-subprocess-targets` discharges subprocess reach
+ * (workspaces-qfr4f R189). Includes `SAFE_STATIC_EXTERNAL_IMPORTS` plus vetted
+ * non-spawner Node built-ins / test-harness packages only; excludes `node:module`,
+ * `node:cluster`, `node:vm`, `execa`, `cross-spawn`, `esbuild`, and every unvetted
+ * third-party package. `node:child_process` / `child_process` / `node:worker_threads` /
+ * `worker_threads` are accounted for separately by `extractChildProcessImports` +
+ * `classifySpawnCallsInFile`.
+ */
+const DERIVER_KNOWN_NON_SPAWNER_EXTERNALS = new Set([
+  ...SAFE_STATIC_EXTERNAL_IMPORTS,
+  "fs",
+  "node:fs",
+  "fs/promises",
+  "node:fs/promises",
+  "os",
+  "node:os",
+  "http",
+  "node:http",
+  "https",
+  "node:https",
+  "net",
+  "node:net",
+  "readline",
+  "node:readline",
+  "async_hooks",
+  "node:async_hooks",
+  "better-sqlite3",
+  "commander",
+  "hono",
+  "ws",
+  "yaml",
+]);
+
+const DERIVER_ACCOUNTED_SPAWNER_EXTERNALS = new Set([
+  "child_process",
+  "node:child_process",
+  "worker_threads",
+  "node:worker_threads",
+]);
+
+const CHILD_PROCESS_TYPE_EXPORTS = new Set([
+  "ChildProcess",
+  "ChildProcessByStdio",
+  "ChildProcessWithoutNullStreams",
+  "SpawnOptions",
+  "SpawnOptionsWithoutStdio",
+  "SpawnOptionsWithStdioTuple",
+  "SpawnSyncOptions",
+  "SpawnSyncOptionsWithBufferEncoding",
+  "SpawnSyncOptionsWithStringEncoding",
+  "SpawnSyncReturns",
+  "ExecOptions",
+  "ExecOptionsWithBufferEncoding",
+  "ExecOptionsWithStringEncoding",
+  "ExecSyncOptions",
+  "ExecSyncOptionsWithBufferEncoding",
+  "ExecSyncOptionsWithStringEncoding",
+  "ExecFileOptions",
+  "ExecFileOptionsWithBufferEncoding",
+  "ExecFileOptionsWithStringEncoding",
+  "ExecFileSyncOptions",
+  "ExecFileSyncOptionsWithBufferEncoding",
+  "ExecFileSyncOptionsWithStringEncoding",
+  "ExecException",
+  "ForkOptions",
+  "StdioOptions",
+  "IOType",
+  "Serializable",
+  "SendHandle",
+]);
+
+const WORKER_THREADS_NON_SPAWNER_EXPORTS = new Set([
+  "isMainThread",
+  "parentPort",
+  "workerData",
+  "threadId",
+  "MessageChannel",
+  "MessagePort",
+  "BroadcastChannel",
+  "TransferListItem",
+  "WorkerOptions",
+]);
+
 function extractChildProcessImports(clean) {
   const fns = new Set();
   const ns = new Set();
   const workerFns = new Set();
-  const namedRe = /(?:^|[;\n])\s*import\s+(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}"';]*)\}\s+from\s+["'](?:node:)?child_process["']/gm;
+  const workerNs = new Set();
+  const accountedSpecOffsets = new Set();
+  const importDeclRanges = [];
+  const unprovenImports = [];
+
+  const recordMatch = (match) => {
+    importDeclRanges.push([match.index, match.index + match[0].length]);
+    const raw = match[0];
+    const qIdx = Math.max(raw.lastIndexOf('"'), raw.lastIndexOf("'"));
+    if (qIdx <= 0) return;
+    const q = raw[qIdx];
+    const startQ = raw.lastIndexOf(q, qIdx - 1);
+    if (startQ >= 0) accountedSpecOffsets.add(match.index + startQ);
+  };
+
+  // Type-only static imports emit zero runtime code and never acquire a runtime spawner.
+  const typeOnlyRe =
+    /(?:^|[;\n])\s*import\s+type\s+(?:\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}"';]*\}|[A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?(?:child_process|worker_threads)["']/gm;
   let m;
+  while ((m = typeOnlyRe.exec(clean)) !== null) recordMatch(m);
+
+  // Static named (and optional default + named) import from child_process.
+  const namedRe = /(?:^|[;\n])\s*import\s+(?:([A-Za-z_$][\w$]*)\s*,\s*)?\{([^}"';]*)\}\s+from\s+["'](?:node:)?child_process["']/gm;
   while ((m = namedRe.exec(clean)) !== null) {
-    for (const part of m[1].split(",")) {
-      const trimmed = part.trim().replace(/^type\s+/, "");
+    recordMatch(m);
+    if (m[1]) ns.add(m[1]);
+    for (const part of m[2].split(",")) {
+      const trimmed = part.trim();
+      if (!trimmed || trimmed.startsWith("type ")) continue;
       const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
-      if (am && CHILD_PROCESS_SPAWN_FNS.has(am[1])) fns.add(am[2] ?? am[1]);
+      if (!am) {
+        unprovenImports.push(`unparseable-child_process-import(${trimmed})`);
+        continue;
+      }
+      if (CHILD_PROCESS_SPAWN_FNS.has(am[1])) {
+        fns.add(am[2] ?? am[1]);
+      } else if (am[1] === "default") {
+        ns.add(am[2] ?? "default");
+      } else if (!CHILD_PROCESS_TYPE_EXPORTS.has(am[1])) {
+        unprovenImports.push(`unproven-child_process-import(${am[1]})`);
+      }
     }
   }
   const nsRe = /(?:^|[;\n])\s*import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?child_process["']/gm;
-  while ((m = nsRe.exec(clean)) !== null) ns.add(m[1]);
+  while ((m = nsRe.exec(clean)) !== null) {
+    recordMatch(m);
+    ns.add(m[1]);
+  }
   const reqDestructRe = /\b(?:const|let|var)\s*\{([^}"';]*)\}\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
   while ((m = reqDestructRe.exec(clean)) !== null) {
+    recordMatch(m);
     for (const part of m[1].split(",")) {
-      const am = /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/.exec(part.trim());
-      if (am && CHILD_PROCESS_SPAWN_FNS.has(am[1])) fns.add(am[2] ?? am[1]);
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const am = /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/.exec(trimmed);
+      if (am && CHILD_PROCESS_SPAWN_FNS.has(am[1])) {
+        fns.add(am[2] ?? am[1]);
+      } else {
+        unprovenImports.push(`unproven-require-child_process(${trimmed})`);
+      }
     }
   }
   const reqNsRe = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
-  while ((m = reqNsRe.exec(clean)) !== null) ns.add(m[1]);
-  const workerRe = /(?:^|[;\n])\s*import\s+\{([^}"';]*)\}\s+from\s+["'](?:node:)?worker_threads["']/gm;
-  while ((m = workerRe.exec(clean)) !== null) {
-    for (const part of m[1].split(",")) {
-      const am = /^Worker(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(part.trim().replace(/^type\s+/, ""));
-      if (am) workerFns.add(am[1] ?? "Worker");
+  while ((m = reqNsRe.exec(clean)) !== null) {
+    recordMatch(m);
+    ns.add(m[1]);
+  }
+  // Static named, default, and namespace imports from worker_threads.
+  const workerNamedRe = /(?:^|[;\n])\s*import\s+(?:([A-Za-z_$][\w$]*)\s*,\s*)?\{([^}"';]*)\}\s+from\s+["'](?:node:)?worker_threads["']/gm;
+  while ((m = workerNamedRe.exec(clean)) !== null) {
+    recordMatch(m);
+    if (m[1]) workerNs.add(m[1]);
+    for (const part of m[2].split(",")) {
+      const trimmed = part.trim();
+      if (!trimmed || trimmed.startsWith("type ")) continue;
+      const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
+      if (!am) {
+        unprovenImports.push(`unparseable-worker_threads-import(${trimmed})`);
+        continue;
+      }
+      if (am[1] === "Worker") {
+        workerFns.add(am[2] ?? "Worker");
+      } else if (am[1] === "default") {
+        workerNs.add(am[2] ?? "default");
+      } else if (!WORKER_THREADS_NON_SPAWNER_EXPORTS.has(am[1])) {
+        unprovenImports.push(`unproven-worker_threads-import(${am[1]})`);
+      }
     }
   }
-  return { fns, ns, workerFns };
+  const workerNsRe = /(?:^|[;\n])\s*import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?worker_threads["']/gm;
+  while ((m = workerNsRe.exec(clean)) !== null) {
+    recordMatch(m);
+    workerNs.add(m[1]);
+  }
+  return { fns, ns, workerFns, workerNs, accountedSpecOffsets, importDeclRanges, unprovenImports };
 }
 
 function extractNamedImportMap(clean, fromFile, resolveImport) {
@@ -1609,6 +1766,7 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
 
   // Record pure string/no-interp-template constants (used to verify `-e CONST` probes like WATCHDOG_LAUNCHER).
   let m;
+  const pureStringRanges = new Map();
   const constStartRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;\n]+)?=\s*/g;
   while ((m = constStartRe.exec(clean)) !== null) {
     const name = m[1];
@@ -1619,6 +1777,7 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
       const val = parsePlainStringLiteral(clean.slice(rhsStart, end));
       if (val !== null) {
         pureStringConsts.set(name, val);
+        pureStringRanges.set(name, [rhsStart, end]);
         if (REPO_CODE_FILE_RE.test(val) && !pathBindings.has(name)) {
           pathBindings.set(name, val);
         }
@@ -1626,7 +1785,10 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
     } else if (ch === "`") {
       const end = skipTemplateLiteral(clean, rhsStart);
       const val = parsePlainStringOrNoInterpTemplate(clean.slice(rhsStart, end));
-      if (val !== null) pureStringConsts.set(name, val);
+      if (val !== null) {
+        pureStringConsts.set(name, val);
+        pureStringRanges.set(name, [rhsStart, end]);
+      }
     }
   }
 
@@ -1765,6 +1927,7 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
     extBinBindings,
     conditionalExtBins,
     pureStringConsts,
+    pureStringRanges,
     derivedTargets,
     evalPathExpr,
     recordIfRepoFile,
@@ -1782,10 +1945,43 @@ function isSafeShCommandV(arg1Raw) {
 }
 
 function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allClosureTargets) {
-  const { clean, pathBindings, extBinBindings, conditionalExtBins, pureStringConsts, evalPathExpr, recordIfRepoFile } = env;
-  const { fns: cpFns, ns: cpNs, workerFns } = extractChildProcessImports(clean);
-  if (cpFns.size === 0 && cpNs.size === 0 && workerFns.size === 0) {
-    return { underivable: [] };
+  const { clean, pathBindings, extBinBindings, conditionalExtBins, pureStringConsts, pureStringRanges, evalPathExpr, recordIfRepoFile } = env;
+  const {
+    fns: cpFns,
+    ns: cpNs,
+    workerFns,
+    workerNs,
+    accountedSpecOffsets,
+    importDeclRanges,
+    unprovenImports,
+  } = extractChildProcessImports(clean);
+  const underivable = [];
+  for (const reason of unprovenImports) underivable.push(`${filePath}:${reason}`);
+  const verifiedInlineConstNames = new Set();
+
+  const checkUnaccountedSpawnerModules = () => {
+    const verifiedInlineRanges = [];
+    for (const name of verifiedInlineConstNames) {
+      const range = pureStringRanges.get(name);
+      if (range) verifiedInlineRanges.push(range);
+    }
+    SPAWNER_MODULE_SPEC_RE.lastIndex = 0;
+    let sm;
+    while ((sm = SPAWNER_MODULE_SPEC_RE.exec(clean)) !== null) {
+      if (accountedSpecOffsets.has(sm.index)) continue;
+      if (insideAnyRange(sm.index, verifiedInlineRanges)) continue;
+      underivable.push(`${filePath}:unproven-spawner-module(${sm[0]})`);
+    }
+    CREATE_REQUIRE_IDENT_RE.lastIndex = 0;
+    while ((sm = CREATE_REQUIRE_IDENT_RE.exec(clean)) !== null) {
+      if (insideAnyRange(sm.index, verifiedInlineRanges)) continue;
+      underivable.push(`${filePath}:unproven-module-loader(createRequire)`);
+    }
+  };
+
+  if (cpFns.size === 0 && cpNs.size === 0 && workerFns.size === 0 && workerNs.size === 0) {
+    checkUnaccountedSpawnerModules();
+    return { underivable };
   }
 
   // Verify conditional `options.<optProp> ?? findHc(...)` bindings: safe ONLY when no file in
@@ -1938,7 +2134,6 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     }
   }
 
-  const underivable = [];
   const n = clean.length;
   let i = 0;
   let line = 1;
@@ -2038,20 +2233,46 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     while (i < n && isIdentPart(clean[i])) i += 1;
     const ident = clean.slice(start, i);
 
+    const inImportDecl = insideAnyRange(start, importDeclRanges);
     let prev = start - 1;
     while (prev >= 0 && /\s/.test(clean[prev])) prev -= 1;
     const precededByDot = prev >= 0 && clean[prev] === ".";
+    const isObjectPropKey = (nextIdx) =>
+      clean[nextIdx] === ":" && prev >= 0 && (clean[prev] === "{" || clean[prev] === ",");
     let callName = null;
     let openIdx = -1;
 
-    if (!precededByDot && cpFns.has(ident)) {
+    if (!inImportDecl && !precededByDot && cpFns.has(ident)) {
       const next = skipWs(clean, i);
-      if (clean[next] === "(") {
-        const beforeWord = clean.slice(Math.max(0, start - 20), start);
-        if (!/\bfunction\s+$/.test(beforeWord)) {
-          callName = ident;
-          openIdx = next;
+      const beforeWord = clean.slice(Math.max(0, start - 20), start);
+      if (clean[next] === "(" && !/\bfunction\s+$/.test(beforeWord)) {
+        callName = ident;
+        openIdx = next;
+      } else if (!isObjectPropKey(next) && !/\bfunction\s+$/.test(beforeWord)) {
+        // Class-level fail-closed accounting (workspaces-qfr4f R189): any non-call reference
+        // to an imported spawner binding (re-export, alias, promisify, .call/.apply/.bind,
+        // ternary value, higher-order pass, return, shorthand property) fails closed so the file RUNS.
+        underivable.push(`${filePath}:${startLine}:unproven-spawner-ref(${ident})`);
+      }
+    } else if (!inImportDecl && !precededByDot && cpNs.has(ident)) {
+      const next = skipWs(clean, i);
+      let accountedNsUse = false;
+      if (clean[next] === ".") {
+        const memStart = skipWs(clean, next + 1);
+        let memEnd = memStart;
+        while (memEnd < n && isIdentPart(clean[memEnd])) memEnd += 1;
+        const member = clean.slice(memStart, memEnd);
+        const afterMem = skipWs(clean, memEnd);
+        if (CHILD_PROCESS_SPAWN_FNS.has(member) && clean[afterMem] === "(") {
+          accountedNsUse = true;
+        } else if (CHILD_PROCESS_TYPE_EXPORTS.has(member)) {
+          accountedNsUse = true;
         }
+      } else if (isObjectPropKey(next)) {
+        accountedNsUse = true;
+      }
+      if (!accountedNsUse) {
+        underivable.push(`${filePath}:${startLine}:unproven-spawner-namespace-ref(${ident})`);
       }
     } else if (precededByDot && CHILD_PROCESS_SPAWN_FNS.has(ident)) {
       let dotPrev = prev - 1;
@@ -2062,10 +2283,42 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
         callName = ident;
         openIdx = next;
       }
-    } else if (!precededByDot && workerFns.has(ident)) {
+    } else if (!inImportDecl && !precededByDot && workerFns.has(ident)) {
       const beforeWord = clean.slice(Math.max(0, start - 10), start);
       const next = skipWs(clean, i);
       if (/\bnew\s+$/.test(beforeWord) && clean[next] === "(") {
+        callName = "Worker";
+        openIdx = next;
+      } else if (!isObjectPropKey(next)) {
+        underivable.push(`${filePath}:${startLine}:unproven-spawner-ref(${ident})`);
+      }
+    } else if (!inImportDecl && !precededByDot && workerNs.has(ident)) {
+      const beforeWord = clean.slice(Math.max(0, start - 10), start);
+      const next = skipWs(clean, i);
+      let accountedWnsUse = false;
+      if (clean[next] === ".") {
+        const memStart = skipWs(clean, next + 1);
+        let memEnd = memStart;
+        while (memEnd < n && isIdentPart(clean[memEnd])) memEnd += 1;
+        const member = clean.slice(memStart, memEnd);
+        const afterMem = skipWs(clean, memEnd);
+        if (member === "Worker" && /\bnew\s+$/.test(beforeWord) && clean[afterMem] === "(") {
+          accountedWnsUse = true;
+        } else if (WORKER_THREADS_NON_SPAWNER_EXPORTS.has(member)) {
+          accountedWnsUse = true;
+        }
+      } else if (isObjectPropKey(next)) {
+        accountedWnsUse = true;
+      }
+      if (!accountedWnsUse) {
+        underivable.push(`${filePath}:${startLine}:unproven-spawner-namespace-ref(${ident})`);
+      }
+    } else if (precededByDot && ident === "Worker") {
+      let dotPrev = prev - 1;
+      while (dotPrev >= 0 && /\s/.test(clean[dotPrev])) dotPrev -= 1;
+      const recv = readIdentEndingAt(clean, dotPrev + 1);
+      const next = skipWs(clean, i);
+      if (workerNs.has(recv) && clean[next] === "(") {
         callName = "Worker";
         openIdx = next;
       }
@@ -2174,6 +2427,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
             parsePlainStringOrNoInterpTemplate(codeExpr) ??
             (pureStringConsts.has(codeExpr) ? pureStringConsts.get(codeExpr) : null);
           if (inlineText !== null && !INLINE_REPO_REF_RE.test(inlineText)) {
+            if (pureStringConsts.has(codeExpr)) verifiedInlineConstNames.add(codeExpr);
             resolved = true;
           } else {
             failed = true;
@@ -2198,6 +2452,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     underivable.push(`${filePath}:${startLine}:${callName}(${arg0.slice(0, 40)})`);
   }
 
+  checkUnaccountedSpawnerModules();
   return { underivable };
 }
 
@@ -2215,19 +2470,33 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
   const queue = [normStart];
   const importMapByFile = new Map();
 
+  const externalUnderivable = [];
   while (queue.length > 0) {
     const cur = queue.shift();
     order.push(cur);
     const src = fileSources.get(cur) ?? "";
+    const hardInd = classifyDynamicReachIndicators(src).hard;
+    if (hardInd) externalUnderivable.push(`${cur}:${hardInd}`);
     const clean = stripComments(src);
     importMapByFile.set(cur, extractNamedImportMap(clean, cur, resolveImport));
     for (const spec of extractImportSpecifiers(src)) {
       const target = resolveImport(cur, spec);
-      if (!target) continue;
-      const normTarget = normalizeRelPath(target);
-      if (isTestTreeFile(normTarget) && !visited.has(normTarget)) {
-        visited.add(normTarget);
-        queue.push(normTarget);
+      if (target) {
+        const normTarget = normalizeRelPath(target);
+        if (isTestTreeFile(normTarget) && !visited.has(normTarget)) {
+          visited.add(normTarget);
+          queue.push(normTarget);
+        }
+      } else if (
+        !isLocalOrWorkspaceSpec(spec) &&
+        !DERIVER_KNOWN_NON_SPAWNER_EXTERNALS.has(spec) &&
+        !DERIVER_ACCOUNTED_SPAWNER_EXTERNALS.has(spec)
+      ) {
+        // Class-level fail-closed rule (workspaces-qfr4f R189): any external module outside
+        // the explicit non-spawner allowlist and accounted child_process/worker_threads
+        // imports (e.g. execa, cross-spawn, node:cluster, node:module, esbuild, or any
+        // unvetted third-party package) forces fail-closed RUN.
+        externalUnderivable.push(`${cur}:unproven-external-module(${spec})`);
       }
     }
   }
@@ -2264,7 +2533,7 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
     }
   }
 
-  const underivable = [];
+  const underivable = [...externalUnderivable];
   for (const f of order) {
     const env = envs.get(f);
     if (!env) continue;

@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // The seat-host check against a private hc core (own HOME, HC_SESSION and XDG paths; never the machine's core).

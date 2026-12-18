@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/cli/src/commands/whoami.ts
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
