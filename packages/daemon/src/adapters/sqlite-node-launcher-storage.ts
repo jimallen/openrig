@@ -1,9 +1,11 @@
 import type Database from "better-sqlite3";
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
-import type {
-  NodeLaunchCommit,
-  NodeLaunchCommitResult,
-  NodeLauncherStorage,
+import { archivedRigRefusal } from "../domain/archived-rig.js";
+import {
+  RigArchivedLaunchError,
+  type NodeLaunchCommit,
+  type NodeLaunchCommitResult,
+  type NodeLauncherStorage,
 } from "../domain/node-launcher.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { PersonaLaunchWriter } from "../domain/persona-release-drift.js";
@@ -47,6 +49,18 @@ export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
 
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
     return this.db.transaction(() => {
+      // INV-ARCHIVED-RIG-NO-LAUNCH (workspaces-jjsga, F263): re-check rigs.archived_at inside the commit
+      // transaction so a concurrent archive cannot end up with a running session, live binding, or active credential.
+      const archived = archivedRigRefusal({
+        findRigById: (id) => {
+          const row = this.db.prepare("SELECT id, name, archived_at FROM rigs WHERE id = ?").get(id);
+          if (typeof row !== "object" || row === null || !("name" in row) || !("archived_at" in row)) return null;
+          const name = typeof row.name === "string" ? row.name : "";
+          return { rig: { id, name }, archived: row.archived_at !== null };
+        },
+      }, input.rigId);
+      if (archived) throw new RigArchivedLaunchError(archived);
+
       // SEAT-INV-1 (workspaces-3lrr, CoS ruling A): the launched row is registered and moved to running through the seat writer, which
       // refuses it while the seat has a live row (a row that appeared after the launcher's early check is now refused, not doubled), and
       // supersedes the seat's parked (detached) rows first (SEAT-INV-3, workspaces-5rq6).

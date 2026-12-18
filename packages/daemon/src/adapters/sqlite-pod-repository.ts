@@ -86,8 +86,8 @@ export class SqlitePodRepository implements PodRepository {
    * Nodes with this pod_id will have pod_id set to NULL (ON DELETE SET NULL).
    * @param podId - pod id
    */
-  deletePod(podId: string): void {
-    this.db.prepare("DELETE FROM pods WHERE id = ?").run(podId);
+  deletePod(podId: string): boolean {
+    return this.db.prepare("DELETE FROM pods WHERE id = ?").run(podId).changes > 0;
   }
 
   private rowToPod(row: PodRow): Pod {

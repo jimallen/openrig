@@ -22,6 +22,6 @@ export interface PodRepository {
   getPodsForRig(rigId: RigId): Pod[];
   /** Every pod of this rig, in the order the store recorded them: the order a snapshot keeps (workspaces-4p5j). */
   getPodsForRigInRecordOrder(rigId: RigId): Pod[];
-  /** Delete a pod; its nodes keep no pod (ON DELETE SET NULL). */
-  deletePod(podId: string): void;
+  /** Delete a pod; its nodes keep no pod (ON DELETE SET NULL). Returns true only when a row was deleted (`changes > 0`). */
+  deletePod(podId: string): boolean;
 }

@@ -2,12 +2,16 @@
 // No I/O, no database, no adapter imports. The owning adapter reads current rig/pod facts
 // inside its transaction and calls these functions at each original step, preserving exact
 // placement, error order, and conflict values.
+import { archivedRigRefusal } from "./archived-rig.js";
 import { logicalId, qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
+import type { RigId } from "./rig-id.js";
 import type { MaterializeConflict, TopologyMaterialization } from "./rig-materialization-store.js";
 import type { RigSpec, RigSpecPod } from "./rigspec-types.js";
 
 export interface TopologyPreWriteFacts {
+  readonly rigId?: RigId | undefined;
+  readonly rigArchived?: boolean | undefined;
   readonly rigName: string;
   readonly existingLogicalIds: readonly LogicalId[];
   readonly plan: Pick<TopologyMaterialization, "existingPodNamespace" | "pods">;
@@ -24,8 +28,33 @@ export type EdgeResolution =
   | { ok: true; from: NodeId; to: NodeId; kind: string }
   | { ok: false; conflict: MaterializeConflict };
 
-/** Decide pre-write topology conflicts (pod_exists with existingPodNamespace exception, logical_id_exists) from transaction-local facts. */
+export interface TopologyArchivedFacts {
+  readonly rigId: RigId;
+  readonly rigName: string;
+  readonly rigArchived: boolean;
+}
+
+/**
+ * INV-ARCHIVED-RIG-NO-MATERIALIZE (workspaces-jjsga, F263): decide whether a target rig is archived
+ * before any rig-level or topology writes execute inside the materialization transaction.
+ */
+export function decideTopologyArchivedConflict(facts: TopologyArchivedFacts): MaterializeConflict | null {
+  if (!facts.rigArchived) return null;
+  const refused = archivedRigRefusal({
+    findRigById: (id) => ({ rig: { id, name: facts.rigName }, archived: true }),
+  }, facts.rigId);
+  return refused ? { kind: "rig_archived", rigId: facts.rigId, rig: facts.rigName, message: refused.message } : null;
+}
+
+/**
+ * Decide pre-write topology conflicts (INV-ARCHIVED-RIG-NO-MATERIALIZE, pod_exists with
+ * existingPodNamespace exception, logical_id_exists) from transaction-local facts.
+ */
 export function decideTopologyPreWriteConflict(facts: TopologyPreWriteFacts): MaterializeConflict | null {
+  if (facts.rigArchived && facts.rigId !== undefined) {
+    const archived = decideTopologyArchivedConflict({ rigId: facts.rigId, rigName: facts.rigName, rigArchived: true });
+    if (archived) return archived;
+  }
   const existingLogicalIdSet = new Set(facts.existingLogicalIds);
   const existingPods = new Set(
     facts.existingLogicalIds.flatMap((id) => {

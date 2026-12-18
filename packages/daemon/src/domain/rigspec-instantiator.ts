@@ -488,6 +488,7 @@ export type MaterializeOutcome =
   | { ok: false; code: "validation_failed"; errors: string[] }
   | { ok: false; code: "preflight_failed"; errors: string[]; warnings: string[] }
   | { ok: false; code: "target_rig_not_found"; message: string }
+  | { ok: false; code: "rig_archived"; message: string }
   | { ok: false; code: "materialize_conflict"; message: string }
   | { ok: false; code: "materialize_error"; message: string }
   // S5b (OPR.0.5.4.11) — running-name guard refusal on the CREATE branch only
@@ -571,6 +572,7 @@ function deferMaterialization<T>(decide: () => T): DeferredMaterialization<T> {
 
 function materializationConflictMessage(conflict: MaterializeConflict): string {
   switch (conflict.kind) {
+    case "rig_archived": return conflict.message;
     case "pod_exists": return `Pod id '${conflict.pod}' already exists in rig '${conflict.rig}'`;
     case "logical_id_exists": return `Logical ID '${conflict.logicalId}' already exists in rig '${conflict.rig}'`;
     case "existing_pod_missing": return `Existing pod '${conflict.pod}' not found in rig '${conflict.rig}'`;
@@ -921,7 +923,12 @@ export class PodRigInstantiator {
         edges: rigSpec.edges,
       };
       const materialized = this.deps.materialization.materializeTopology(plan);
-      if (!materialized.ok) return { ok: false, code: "materialize_conflict", message: materializationConflictMessage(materialized.conflict) };
+      if (!materialized.ok) {
+        if (materialized.conflict.kind === "rig_archived") {
+          return { ok: false, code: "rig_archived", message: materialized.conflict.message };
+        }
+        return { ok: false, code: "materialize_conflict", message: materializationConflictMessage(materialized.conflict) };
+      }
       const materializedRigId = materialized.rigId;
       const nodeResults = plan.pods.flatMap((pod) => pod.members.map((member) => ({ logicalId: member.logicalId, status: "materialized" as const })));
 
@@ -1302,6 +1309,9 @@ export class PodRigInstantiator {
         : "errors" in materialized
           ? materialized.errors.join("; ")
           : "member materialization failed";
+      if (materialized.code === "rig_archived") {
+        return { ok: false, code: "rig_archived", message };
+      }
       if (materialized.code === "materialize_conflict") {
         return { ok: false, code: "member_conflict", message };
       }

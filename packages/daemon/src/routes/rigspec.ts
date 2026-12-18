@@ -232,7 +232,7 @@ rigspecImportRoutes.post("/materialize", async (c) => {
     const status = outcome.code === "validation_failed" || outcome.code === "task_required" ? 400
       : outcome.code === "preflight_failed" ? 409
       : outcome.code === "target_rig_not_found" ? 404
-      : outcome.code === "materialize_conflict" || outcome.code === "task_not_open" ? 409
+      : outcome.code === "materialize_conflict" || outcome.code === "task_not_open" || outcome.code === "rig_archived" ? 409
       : outcome.code === "rig_name_running" ? 409
       : outcome.code === "task_unknown" ? 503
       : 500;

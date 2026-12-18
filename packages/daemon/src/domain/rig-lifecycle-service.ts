@@ -1,4 +1,4 @@
-import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
+import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver, withRigLifecycleLease } from "./rig-record-lifecycle.js";
 import type { RigRecords } from "./rig-records.js";
 import type { RigDirectory } from "./rig-directory.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -256,86 +256,107 @@ export class RigLifecycleService {
   }
 
   async releaseRig(rigId: RigId, opts?: { delete?: boolean }): Promise<ReleaseRigResult> {
-    const rig = this.rigRepo.getRig(rigId);
-    if (!rig) {
-      return { ok: false, code: "rig_not_found", error: `Rig '${rigId}' not found.` };
-    }
+    // INV-RIG-LIFECYCLE-LEASE (workspaces-jjsga, F264): hold a rig-wide recursive lifecycle lease across
+    // all nodes of the rig during release + optional deletion so concurrent launches cannot interleave.
+    return withRigLifecycleLease(
+      this.tmuxAdapter?.deliveryGuard,
+      () => this.rigRepo.getRig(rigId)?.nodes.map((node) => node.id) ?? null,
+      async () => {
+        const rig = this.rigRepo.getRig(rigId);
+        if (!rig) {
+          return { ok: false, code: "rig_not_found", error: `Rig '${rigId}' not found.` };
+        }
 
-    const rows = this.rigDirectory.releaseRows(rigId);
+        const rows = this.rigDirectory.releaseRows(rigId);
 
-    const launchedLogicalIds = rows
-      .filter((row) => row.sessionId && row.sessionOrigin === "launched")
-      .map((row) => row.logicalId);
-    if (launchedLogicalIds.length > 0) {
-      return {
-        ok: false,
-        code: "contains_launched_nodes",
-        error: "Rig contains launched nodes and cannot be released safely. Use rig down for OpenRig-launched rigs.",
-        launchedLogicalIds,
-      };
-    }
+        const launchedLogicalIds = rows
+          .filter((row) => row.sessionId && row.sessionOrigin === "launched")
+          .map((row) => row.logicalId);
+        if (launchedLogicalIds.length > 0) {
+          return {
+            ok: false,
+            code: "contains_launched_nodes",
+            error: "Rig contains launched nodes and cannot be released safely. Use rig down for OpenRig-launched rigs.",
+            launchedLogicalIds,
+          };
+        }
 
-    const released: {
-      nodeId: NodeId;
-      logicalId: LogicalId;
-      sessionId: string;
-      sessionName: SessionName;
-    }[] = [];
-    const failed: {
-      nodeId: NodeId;
-      logicalId: LogicalId;
-      sessionId: string | null;
-      sessionName: SessionName | null;
-      error: string;
-    }[] = [];
+        const released: {
+          nodeId: NodeId;
+          logicalId: LogicalId;
+          sessionId: string;
+          sessionName: SessionName;
+        }[] = [];
+        const failed: {
+          nodeId: NodeId;
+          logicalId: LogicalId;
+          sessionId: string | null;
+          sessionName: SessionName | null;
+          error: string;
+        }[] = [];
 
-    for (const row of rows) {
-      if (!row.sessionId || row.sessionOrigin !== "claimed") continue;
-      const result = await this.unclaimSession(row.sessionId);
-      if (result.ok) {
-        released.push({
-          nodeId: result.nodeId,
-          logicalId: result.logicalId,
-          sessionId: result.sessionId,
-          sessionName: result.sessionName,
-        });
-      } else {
-        failed.push({
-          nodeId: row.nodeId,
-          logicalId: row.logicalId,
-          sessionId: row.sessionId,
-          sessionName: row.sessionName,
-          error: result.error,
-        });
-      }
-    }
+        for (const row of rows) {
+          if (!row.sessionId || row.sessionOrigin !== "claimed") continue;
+          const result = await this.unclaimSession(row.sessionId);
+          if (result.ok) {
+            released.push({
+              nodeId: result.nodeId,
+              logicalId: result.logicalId,
+              sessionId: result.sessionId,
+              sessionName: result.sessionName,
+            });
+          } else {
+            failed.push({
+              nodeId: row.nodeId,
+              logicalId: row.logicalId,
+              sessionId: row.sessionId,
+              sessionName: row.sessionName,
+              error: result.error,
+            });
+          }
+        }
 
-    let deleted = false;
-    let pendingMessageIds: string[] = [];
-    let heldMessageIds: string[] = [];
-    if (failed.length === 0 && opts?.delete) {
-      // OF-211: read what is still open for the rig's seats before the record goes (the same seat names `removeNode` reads, OF-209).
-      const seatNames = [...new Set(rows.flatMap((row) => [
-        ...(row.sessionName ? [row.sessionName] : []),
-        composeSeatName(row.logicalId, rig.rig.name),
-      ]))];
-      pendingMessageIds = this.storage.openMessageIdsFor(seatNames);
-      heldMessageIds = this.storage.heldMessageIdsFor(seatNames);
-      deleteRigRecord({ transitions: rigRecordTransitionsOver(this.rigRecords),
-        broadcast: broadcastOver(this.eventBus), ...(this.simulatorLifecycle ? { simulators: this.simulatorLifecycle } : {}) }, rigId);
-      deleted = true;
-    }
+        let deleted = false;
+        let pendingMessageIds: string[] = [];
+        let heldMessageIds: string[] = [];
+        if (failed.length === 0 && opts?.delete) {
+          // INV-RIG-LIFECYCLE-RELEASE-NO-LAUNCHED (workspaces-jjsga, F264): re-check after tmux awaits
+          // that no launched node appeared before deleting the rig (even when deliveryGuard is absent).
+          const postRows = this.rigDirectory.releaseRows(rigId);
+          const postLaunchedLogicalIds = postRows
+            .filter((row) => row.sessionId && row.sessionOrigin === "launched")
+            .map((row) => row.logicalId);
+          if (postLaunchedLogicalIds.length > 0) {
+            return {
+              ok: false,
+              code: "contains_launched_nodes",
+              error: "Rig contains launched nodes and cannot be released safely. Use rig down for OpenRig-launched rigs.",
+              launchedLogicalIds: postLaunchedLogicalIds,
+            };
+          }
+          // OF-211: read what is still open for the rig's seats before the record goes (the same seat names `removeNode` reads, OF-209).
+          const seatNames = [...new Set([...rows, ...postRows].flatMap((row) => [
+            ...(row.sessionName ? [row.sessionName] : []),
+            composeSeatName(row.logicalId, rig.rig.name),
+          ]))];
+          pendingMessageIds = this.storage.openMessageIdsFor(seatNames);
+          heldMessageIds = this.storage.heldMessageIdsFor(seatNames);
+          deleted = deleteRigRecord({ transitions: rigRecordTransitionsOver(this.rigRecords),
+            broadcast: broadcastOver(this.eventBus), ...(this.simulatorLifecycle ? { simulators: this.simulatorLifecycle } : {}) }, rigId).changed;
+        }
 
-    return {
-      ok: true,
-      status: failed.length > 0 ? "partial" : "ok",
-      rigId,
-      deleted,
-      released,
-      failed,
-      pendingMessageIds,
-      heldMessageIds,
-    };
+        return {
+          ok: true,
+          status: failed.length > 0 ? "partial" : "ok",
+          rigId,
+          deleted,
+          released,
+          failed,
+          pendingMessageIds,
+          heldMessageIds,
+        };
+      },
+    );
   }
 
   async removeNode(
@@ -424,6 +445,11 @@ export class RigLifecycleService {
       if (!kill || kill.ok) sessionsKilled++;
       olderDetached.push(name);
     }
+    // INV-RIG-LIFECYCLE-HONEST-DETACH (workspaces-jjsga, F273): emit session.detached only when the
+    // seat's latest session was actually live or a live tmux session was killed (never for already
+    // exited/detached/superseded rows whose kill was a session_not_found no-op).
+    const latestSessionWasLive = isLiveSessionStatus(node.latestSessionStatus ?? "");
+    let latestSessionDetached = false;
     if (node.latestSessionName && !keepSession) {
       const kill = await this.tmuxAdapter?.killSession(node.latestSessionName);
       if (kill && !kill.ok && kill.code !== "session_not_found") {
@@ -436,7 +462,12 @@ export class RigLifecycleService {
           reroutedQitemIds: activeQitemIds,
         };
       }
-      sessionsKilled += !kill || kill.ok ? 1 : 0;
+      if (kill ? kill.ok : latestSessionWasLive) {
+        sessionsKilled += 1;
+        latestSessionDetached = true;
+      } else if (latestSessionWasLive) {
+        latestSessionDetached = true;
+      }
     }
     // OF-116 R3: an adopted older row that carries the newest row's name is not "left running" when that newest session
     // was just killed (it is the same tmux session).
@@ -447,7 +478,7 @@ export class RigLifecycleService {
     const seatTreeWarnings = await this.worktreeWarnings?.(rigId, node.nodeId, [...seatNames, ...olderSessionNames]).catch((err: unknown) => [`Could not inspect seat worktrees: ${err instanceof Error ? err.message : String(err)}`]) ?? [];
     // The newest session's detach is stored first, then each older one's, then node.removed and the roster, in one commit (RigRecords.removeNode).
     const events = this.rigRecords.removeNode(rigId, node.nodeId, [
-      ...(node.latestSessionName && !keepSession ? [node.latestSessionName] : []),
+      ...(node.latestSessionName && latestSessionDetached ? [node.latestSessionName] : []),
       ...olderDetached,
     ]);
     for (const event of events) this.eventBus.notifySubscribers(event);
@@ -619,7 +650,8 @@ export class RigLifecycleService {
       });
     }
 
-    this.eventBus.notifySubscribers(this.rigRecords.deletePod(rigId, pod.id));
+    const podDeleted = this.rigRecords.deletePod(rigId, pod.id);
+    if (podDeleted.event) this.eventBus.notifySubscribers(podDeleted.event);
 
     return {
       ok: true,

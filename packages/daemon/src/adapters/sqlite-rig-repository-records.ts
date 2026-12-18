@@ -846,12 +846,12 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return result.changes > 0;
   }
 
-  deleteRig(rigId: RigId): void {
-    this.db.prepare("DELETE FROM rigs WHERE id = ?").run(rigId);
+  deleteRig(rigId: RigId): boolean {
+    return this.db.prepare("DELETE FROM rigs WHERE id = ?").run(rigId).changes > 0;
   }
 
-  deleteNode(nodeId: NodeId): void {
-    this.db.prepare("DELETE FROM nodes WHERE id = ?").run(nodeId);
+  deleteNode(nodeId: NodeId): boolean {
+    return this.db.prepare("DELETE FROM nodes WHERE id = ?").run(nodeId).changes > 0;
   }
 
   /** Facts only: the rig being torn down and the rigs whose services record names the project. Creation order is the creation moment

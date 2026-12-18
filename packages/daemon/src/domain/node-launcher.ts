@@ -1,6 +1,6 @@
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { isRetiredRuntime } from "./runtime.js";
-import { archivedRigRefusal } from "./archived-rig.js";
+import { archivedRigRefusal, type ArchivedRigRefusal } from "./archived-rig.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/ports.js";
@@ -54,6 +54,20 @@ export interface NodeLaunchCommit {
 export interface NodeLaunchCommitResult {
   readonly sessionId: string;
   readonly persistedEvent: PersistedEvent;
+}
+
+/**
+ * INV-ARCHIVED-RIG-NO-LAUNCH (workspaces-jjsga, F263): thrown from `NodeLauncherStorage.commitNodeLaunch`
+ * inside its SQLite transaction if the rig became archived before launch commit, so the transaction rolls
+ * back cleanly and `NodeLauncher` kills the tmux session, abandons credentials, and returns `rig_archived`.
+ */
+export class RigArchivedLaunchError extends Error {
+  readonly refusal: ArchivedRigRefusal;
+  constructor(refusal: ArchivedRigRefusal) {
+    super(refusal.message);
+    this.name = "RigArchivedLaunchError";
+    this.refusal = refusal;
+  }
 }
 
 export interface NodeLauncherStorage {
@@ -279,6 +293,10 @@ export class NodeLauncher {
       return guard.lifecycle([node.id], () => this.launchNodeById(rigId, id, opts));
     }
 
+    // INV-ARCHIVED-RIG-NO-LAUNCH (workspaces-jjsga, F263): re-check after lifecycle lease wait before creating tmux.
+    const archived = archivedRigRefusal(this.rigRepo, rigId);
+    if (archived) return { ok: false, code: archived.code, message: archived.message };
+
     // SEAT-INV-1: check the Seat aggregate's binding AND live occupant(s), not bare node.binding alone.
     const seat = this.storage.readLaunchOccupancy(seatId(rigId, node.logicalId));
     if ((seat?.bound) || (seat === null && node.binding !== null)) {
@@ -484,6 +502,9 @@ export class NodeLauncher {
       } catch (err) {
         // DB failed — best-effort tmux cleanup
         await this.tmuxAdapter.killSession(sessionName);
+        if (err instanceof RigArchivedLaunchError) {
+          return { ok: false, code: err.refusal.code, message: err.refusal.message };
+        }
         return {
           ok: false,
           code: "db_error",

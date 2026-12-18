@@ -11,7 +11,7 @@ import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
-import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";
+import { decideExistingPodConflict, decideTopologyArchivedConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";
 import { wouldCreateLaunchCycle } from "../domain/rig-edge-service.js";
 
 class GenerationSetChanged extends Error {}
@@ -62,6 +62,16 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
           rigId = this.rigs.createRig(plan.name).id;
           persisted.push(appendEventInTransaction(this.db, { type: "rig.created", rigId }));
         }
+        // INV-ARCHIVED-RIG-NO-MATERIALIZE (workspaces-jjsga, F263): refuse archived rigs BEFORE writing
+        // workspace/managedBlocks/rigPolicy/pods/nodes, while preserving rig-attachment vs pod-conflict order
+        // for active rigs below.
+        const targetRecord = this.rigs.findRigById(rigId);
+        const archivedConflict = decideTopologyArchivedConflict({
+          rigId,
+          rigName: targetRecord?.rig.name ?? plan.name,
+          rigArchived: targetRecord?.archived === true,
+        });
+        if (archivedConflict) throw new TopologyConflict(archivedConflict);
         if (plan.workspace) this.rigColumns.setRigWorkspace(rigId, plan.workspace);
         if (plan.managedBlocks?.["claude-code"]) this.rigs.setRigClaudeManagedBlockFile(rigId, plan.managedBlocks["claude-code"]);
         if (plan.managedBlocks?.codex) this.rigs.setRigManagedBlockDestination(rigId, "codex", plan.managedBlocks.codex);
@@ -75,6 +85,8 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
         const current = this.rigs.getRig(rigId);
         if (!current) throw new Error(`RigMaterializationStore: rig not found: ${rigId}`);
         const preConflict = decideTopologyPreWriteConflict({
+          rigId: current.rig.id,
+          rigArchived: targetRecord?.archived === true,
           rigName: current.rig.name,
           existingLogicalIds: current.nodes.map((node) => node.logicalId),
           plan,

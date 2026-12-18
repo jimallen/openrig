@@ -30,7 +30,7 @@ function fakes(opts: { rig?: { name: string } | null; seats?: RigSeatState[]; ar
   const transitions: RigRecordTransitions = {
     archive: vi.fn((): Committed => { order.push("commit:archive"); return opts.archive ?? { changed: true, event: archivedEvent }; }),
     unarchive: vi.fn((): ReturnType<RigRecordTransitions["unarchive"]> => { order.push("commit:unarchive"); return opts.unarchive ?? { ok: true, changed: true, event: unarchivedEvent }; }),
-    delete: vi.fn((): PersistedEvent => { order.push("commit:delete"); if (opts.failDelete) throw new Error("event table broken"); return deletedEvent; }),
+    delete: vi.fn((): Committed => { order.push("commit:delete"); if (opts.failDelete) throw new Error("event table broken"); return { changed: true, event: deletedEvent }; }),
     imported: vi.fn((): PersistedEvent[] => { order.push("commit:imported"); return []; }),
   };
   const broadcast: LifecycleBroadcast = { notify: vi.fn((event: PersistedEvent) => { order.push(`notify:${event.type}`); if (opts.failNotify) throw new Error("fanout broke"); }) };
@@ -162,7 +162,8 @@ describe("the commits over the repository and the event bus", () => {
     transitions.archive(rig.id);
     expect(transitions.unarchive(rig.id)).toMatchObject({ ok: true, changed: true, event: { type: "rig.unarchived" } });
     expect(transitions.unarchive(rig.id)).toEqual({ ok: true, changed: false, event: null });
-    expect(transitions.delete(rig.id)).toMatchObject({ type: "rig.deleted", rigId: rig.id });
+    expect(transitions.delete(rig.id)).toMatchObject({ changed: true, event: { type: "rig.deleted", rigId: rig.id } });
+    expect(transitions.delete(rig.id)).toEqual({ changed: false, event: null });
     expect(rigRepo.getRig(rig.id)).toBeNull();
     expect(events(db, "rig.deleted")).toHaveLength(1);
     db.close();

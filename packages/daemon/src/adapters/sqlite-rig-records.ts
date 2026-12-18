@@ -64,11 +64,11 @@ export class SqliteRigRecords implements RigRecords {
     })();
   }
 
-  deleteRig(rigId: RigId): PersistedEvent {
-    return this.db.transaction((): PersistedEvent => {
-      const event = appendEventInTransaction(this.db, { type: "rig.deleted", rigId });
-      this.rigRepo.deleteRig(rigId);
-      return event;
+  deleteRig(rigId: RigId): Committed {
+    return this.db.transaction((): Committed => {
+      // INV-RIG-RECORDS-HONEST-DELETE (workspaces-jjsga, F272): delete first; store rig.deleted only when changes > 0.
+      const changed = this.rigRepo.deleteRig(rigId);
+      return { changed, event: changed ? appendEventInTransaction(this.db, { type: "rig.deleted", rigId }) : null };
     })();
   }
 
@@ -93,12 +93,14 @@ export class SqliteRigRecords implements RigRecords {
 
   removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[] {
     return this.db.transaction((): PersistedEvent[] => {
+      // workspaces-2kk9 U1: capture cwd before the node row is deleted.
+      const cwd = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.id === nodeId)?.cwd;
+      // INV-RIG-RECORDS-HONEST-DELETE (workspaces-jjsga, F272): delete first; emit zero events if changes === 0.
+      const changed = this.rigRepo.deleteNode(nodeId);
+      if (!changed) return [];
       const events: PersistedEvent[] = [];
       for (const sessionName of detachedSessionNames) events.push(appendEventInTransaction(this.db, { type: "session.detached", rigId, nodeId, sessionName }));
-      // workspaces-2kk9 U1: the seat's cwd rides on the event; the row is gone once the event is published.
-      const cwd = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.id === nodeId)?.cwd;
       events.push(appendEventInTransaction(this.db, { type: "node.removed", rigId, nodeId, ...(cwd ? { cwd } : {}) }));
-      this.rigRepo.deleteNode(nodeId);
       events.push(appendEventInTransaction(this.db, {
         type: "topology.roster_recorded", rigId, intendedNodeIds: this.rigRepo.getRig(rigId)?.nodes.map((node) => node.id) ?? [], source: "materialized_topology",
       }));
@@ -106,11 +108,11 @@ export class SqliteRigRecords implements RigRecords {
     })();
   }
 
-  deletePod(rigId: RigId, podId: string): PersistedEvent {
-    return this.db.transaction((): PersistedEvent => {
-      const event = appendEventInTransaction(this.db, { type: "pod.deleted", rigId, podId });
-      this.podRepo.deletePod(podId);
-      return event;
+  deletePod(rigId: RigId, podId: string): Committed {
+    return this.db.transaction((): Committed => {
+      // INV-RIG-RECORDS-HONEST-DELETE (workspaces-jjsga, F272): delete first; store pod.deleted only when changes > 0.
+      const changed = this.podRepo.deletePod(podId);
+      return { changed, event: changed ? appendEventInTransaction(this.db, { type: "pod.deleted", rigId, podId }) : null };
     })();
   }
 
