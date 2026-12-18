@@ -14,6 +14,7 @@ import { SEAT_MESSAGE_ROLLBACK_SQL } from "../src/db/migrations/122_seat_message
 import { SEAT_MESSAGE_STATE_ROLLBACK_SQL } from "../src/db/migrations/123_seat_message_state.js";
 import { CLAUDE_SPOOL_ROUTE, LONG_INLINE_AFTER_MS, PASTE_LIMIT, ClaudeSeatHop, CodexSeatHop, PiSeatHop, foregroundHoldsAgent, isSeatAgent, markedText, readClaudeComposer, type HopGuard, type SeatSpool } from "../src/adapters/seat-hops.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import type { SeatDirectory } from "../src/domain/seat-messaging/pump-ports.js";
 import { promptMarkers, spooledNote, type SeatMarker } from "../src/adapters/seat-gate-marker.js";
@@ -826,6 +827,8 @@ describe("the hops", () => {
         const pump = new MessagePump({
           store, ports: { gateFor: () => gate, hopFor: () => seatHop }, directory: { fate: () => ({ kind: "live", occupantGeneration: null }) }, held: { status: () => "held" },
           senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: systemClock, timing: { tickMs: 2, pauseRecheckMs: 2, backoffMs: [100_000] }, log: () => undefined,
+          sleep: nodeSleep,
+          timers: nodeTimerPort,
         });
         pump.start();
         try {
@@ -1113,6 +1116,8 @@ describe("the hops", () => {
           const pump = new MessagePump({
             store, ports: { gateFor: () => gate, hopFor: () => seatHop }, directory, held: { status: () => "held" },
             senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path" as const, reason: "none" }) }, clock: systemClock, timing: { tickMs: 2, pauseRecheckMs: 2, backoffMs: [100_000] }, log: () => undefined,
+            sleep: nodeSleep,
+            timers: nodeTimerPort,
           });
           pump.start();
           try {

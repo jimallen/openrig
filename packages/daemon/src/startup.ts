@@ -276,6 +276,8 @@ import { CodexThreadIdResolver, codexHomeResolverOf, homeResolverOf } from "./do
 import { sqliteCodexThreadLogStore } from "./adapters/sqlite-codex-thread-log-store.js";
 import { ProcessCensus, censusListerOf } from "./domain/process-census.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
+import { TranscriptRotator } from "./domain/transcript-rotation.js";
+import { nodeSleep, nodeTimerPort } from "./adapters/node-timer.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
 import { findUnmatchedDestination } from "./domain/seat-destination.js";
 import { admitQueueDestination } from "./domain/queue/ports.js";
@@ -910,6 +912,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // the folder the file routes refuse is the one the store writes to (review F001).
   const compatibleTranscriptsRoot = nodePath.resolve(hostEnvironment.statePath(TRANSCRIPTS_FOLDER));
   const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : nodePath.resolve(transcriptsPath);
+  const transcriptRotator = new TranscriptRotator({ timers: nodeTimerPort });
   const transcriptStore = new TranscriptStore({
     processIdentity: nodeProcessIdentity,
     clock: systemClock,
@@ -919,6 +922,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     loopYield: nodeLoopYield,
     enabled: transcriptsEnabled,
     transcriptsRoot,
+    rotator: transcriptRotator,
   });
   // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root;
   // workspaces-70be: with every folder the transcripts are written to or read from.
@@ -1394,7 +1398,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { AgyRuntimeAdapter } = await import("./adapters/agy-runtime-adapter.js");
 
-  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: nodeMonotonicClock, launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: nodeMonotonicClock, sleep: nodeSleep, launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
   const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
@@ -2523,6 +2527,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     }),
     teardownOrchestrator: composeRigTeardownOrchestrator(composedRigRepo, {
       db, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath, seatHomeFs: nodeSeatHomeAgentsFsOps, platform: process.platform,
+      stopTranscriptRotation: (sessionName) => { transcriptRotator.stop(sessionName); },
     }),
     podInstantiator,
     podBundleSourceResolver,
@@ -3390,6 +3395,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
         retiredTargets,
         clock: systemClock,
+        sleep: nodeSleep,
+        timers: nodeTimerPort,
       });
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
       queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, () => new OutboxHandler(db));

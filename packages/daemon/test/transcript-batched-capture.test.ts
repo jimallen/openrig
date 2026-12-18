@@ -9,9 +9,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import {
-  startTranscriptRotation, stopTranscriptRotation, clearAllTranscriptRotationsForTest, getLastCaptureAt, getTranscriptCaptureStats,
-} from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { must } from "./helpers/must.js";
@@ -97,19 +96,21 @@ async function advance(ms: number) {
 }
 
 let root: string;
+let rotator: TranscriptRotator;
 const live = { lines: 1000, pollIntervalMs: 2000 };
 const resolve = () => live;
 const file = (name: string) => path.join(root, `${name}.log`);
-const start = (t: ReturnType<typeof fakeTmux>, name: string) => { startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock); };
+const start = (t: ReturnType<typeof fakeTmux>, name: string) => { rotator.startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock); };
 const names = (n: number, prefix = "seat") => Array.from({ length: n }, (_, i) => `${prefix}-${String(i)}@rig`);
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-capture-"));
+  rotator = new TranscriptRotator({ timers: nodeTimerPort });
   vi.useFakeTimers();
   live.lines = 1000; live.pollIntervalMs = 2000;
 });
 afterEach(async () => {
-  clearAllTranscriptRotationsForTest();
+  rotator.stopAll();
   await advance(6000);
   vi.useRealTimers();
   fs.rmSync(root, { recursive: true, force: true });
@@ -175,7 +176,7 @@ describe("batched transcript capture (#161)", () => {
     // Unchanged output backs the idle seats off to the 3s ceiling (the per-session schedule); the busy rounds in between
     // do not capture them.
     for (const n of idle) expect(captureTimes.get(n)).toEqual([2000, 5000, 8000, 11_000, 14_000]);
-    expect(getTranscriptCaptureStats().idleSeats).toBe(3);
+    expect(rotator.getCaptureStats().idleSeats).toBe(3);
   });
 
   it("stop() during a batch: no write or liveness for the stopped session, the others are written", async () => {
@@ -186,11 +187,11 @@ describe("batched transcript capture (#161)", () => {
     for (const n of all) t.write(n, `${n} late\n`);
     t.hold();
     await advance(2000);
-    stopTranscriptRotation(first);
+    rotator.stop(first);
     t.release();
     await advance(0);
     expect(fs.readFileSync(file(first), "utf8")).toBe(`${first} output\n`);
-    expect(getLastCaptureAt(first)).toBeUndefined();
+    expect(rotator.getLastCaptureAt(first)).toBeUndefined();
     for (const n of all.slice(1)) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} late\n`);
   });
 
@@ -203,7 +204,7 @@ describe("batched transcript capture (#161)", () => {
     t.hold();
     await advance(2000);
     const replaced = path.join(root, "replaced.log");
-    startTranscriptRotation(nodeTranscriptFiles(), t.adapter, first, replaced, { ...live }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
+    rotator.startTranscriptRotation(nodeTranscriptFiles(), t.adapter, first, replaced, { ...live }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
     await advance(3000);
     expect(fs.existsSync(replaced)).toBe(false);
     t.write(first, `${first} new\n`);
@@ -232,31 +233,31 @@ describe("batched transcript capture (#161)", () => {
   it("an unreachable tmux counts one failure per due session without a fork each, and leaves freshness alone", async () => {
     const t = fakeTmux(); const all = names(5);
     await startAll(t, all);
-    const fresh = all.map((n) => getLastCaptureAt(n));
+    const fresh = all.map((n) => rotator.getLastCaptureAt(n));
     t.fail.server = true;
     const before = t.calls.length;
     await advance(2000);
     // The listing runs beside the chain; both fail, which ends the round with no retry or per-target read.
     expect(t.calls.slice(before).filter((a) => a[1] !== "list-windows").map((a) => a[1])).toEqual(["list-sessions", "display-message"]);
-    expect(getTranscriptCaptureStats()).toMatchObject({ captures: 10, failures: 5 });
-    expect(all.map((n) => getLastCaptureAt(n))).toEqual(fresh);
+    expect(rotator.getCaptureStats()).toMatchObject({ captures: 10, failures: 5 });
+    expect(all.map((n) => rotator.getLastCaptureAt(n))).toEqual(fresh);
   });
 
   it("a batch past the result deadline counts failures, overlaps nothing, and never publishes its late bytes", async () => {
     const t = fakeTmux(); const all = names(4);
     await startAll(t, all);
-    const fresh = all.map((n) => getLastCaptureAt(n));
+    const fresh = all.map((n) => rotator.getLastCaptureAt(n));
     for (const n of all) t.write(n, `${n} late\n`);
     t.hold();
     await advance(2000);
     const held = t.captureCalls().length;
     await advance(12_000);
     expect(t.captureCalls()).toHaveLength(held);
-    expect(getTranscriptCaptureStats().failures).toBe(4);
+    expect(rotator.getCaptureStats().failures).toBe(4);
     t.release();
     await advance(0);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} output\n`);
-    expect(all.map((n) => getLastCaptureAt(n))).toEqual(fresh);
+    expect(all.map((n) => rotator.getLastCaptureAt(n))).toEqual(fresh);
     await advance(1000);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} late\n`);
   });
@@ -302,7 +303,7 @@ describe("batched transcript capture (#161)", () => {
         await advance(250);
       }
     }
-    expect(getTranscriptCaptureStats().failures).toBe(0);
+    expect(rotator.getCaptureStats().failures).toBe(0);
   });
 
   // OF-176 (was: "the listing drops it from the chain, then it reads per target until it captures again"): a session the
@@ -380,10 +381,10 @@ describe("batched transcript capture (#161)", () => {
     t.sessions.delete(must(all[1]));
     const alive = all.filter((n) => n !== all[1]);
     for (const n of alive) t.write(n, `${n} after kill\n`);
-    const fresh = alive.map((n) => must(getLastCaptureAt(n)));
+    const fresh = alive.map((n) => must(rotator.getLastCaptureAt(n)));
     await advance(6000);
     for (const n of alive) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} after kill\n`);
-    alive.forEach((n, i) => { expect(getLastCaptureAt(n)).toBeGreaterThan(must(fresh[i])); });
+    alive.forEach((n, i) => { expect(rotator.getLastCaptureAt(n)).toBeGreaterThan(must(fresh[i])); });
   });
 
   it("the server dies right after the listing: no split, no per-target retries, one failure per session", async () => {
@@ -398,7 +399,7 @@ describe("batched transcript capture (#161)", () => {
     const before = t.calls.length;
     await advance(1000);
     expect(t.calls.slice(before).filter((a) => a[1] !== "list-windows").map((a) => a[1])).toEqual(["display-message"]);
-    expect(getTranscriptCaptureStats().failures).toBe(24);
+    expect(rotator.getCaptureStats().failures).toBe(24);
   });
 
   it("a slow host (3s per exec, past 2.5 s): the listing runs beside the chain, so batched captures still land", async () => {
@@ -406,11 +407,11 @@ describe("batched transcript capture (#161)", () => {
     await startAll(t, all);
     t.latency.ms = 3000;
     await advance(12_000);
-    const before = getTranscriptCaptureStats();
+    const before = rotator.getCaptureStats();
     for (const n of all) t.write(n, `${n} late host\n`);
     await advance(10_000);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} late host\n`);
-    expect(getTranscriptCaptureStats().failures - before.failures).toBe(0);
+    expect(rotator.getCaptureStats().failures - before.failures).toBe(0);
   });
 
   it("a session killed while its chain is in flight (1s per exec): the 23 healthy peers are current within 5 s", async () => {
@@ -438,7 +439,7 @@ describe("batched transcript capture (#161)", () => {
     await advance(0);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(big(n, 0));
     // Only one session changes: it is the round's single due capture, read per target.
-    stopTranscriptRotation(must(all[1])); stopTranscriptRotation(must(all[2]));
+    rotator.stop(must(all[1])); rotator.stop(must(all[2]));
     t.write(must(all[0]), big(must(all[0]), 1));
     const before = t.calls.length;
     await advance(2000);
@@ -493,8 +494,8 @@ describe("batched transcript capture: generative", () => {
         for (let step = 0; step < 40; step++) {
           for (const n of all) {
             const roll = random();
-            if (roll < 0.08) { stopTranscriptRotation(n); running.delete(n); }
-            else if (roll < 0.2 && !running.has(n)) { startTranscriptRotation(nodeTranscriptFiles(), adapter, n, file(n), { ...live }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock); running.add(n); }
+            if (roll < 0.08) { rotator.stop(n); running.delete(n); }
+            else if (roll < 0.2 && !running.has(n)) { rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter, n, file(n), { ...live }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock); running.add(n); }
             else if (roll < 0.5) t.write(n, `${n} ${String(step)}\n`);
           }
           await advance(Math.floor(random() * 4) * 250);
@@ -504,7 +505,7 @@ describe("batched transcript capture: generative", () => {
           }
         }
         runs.push(events);
-        clearAllTranscriptRotationsForTest();
+        rotator.stopAll();
         await advance(6000);
         fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root);
       }

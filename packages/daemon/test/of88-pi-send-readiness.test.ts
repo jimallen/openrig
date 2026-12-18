@@ -35,6 +35,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
@@ -288,6 +289,8 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
       store, ports, obligations: new MessageObligations(), clock: systemClock, log: () => undefined,
       directory: { fate: () => ({ kind: "live", occupantGeneration: null }) }, held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, ports);
     return { pump, hopInput, rows: () => db.prepare("SELECT outbox_id, delivery_state, message_pump_owned FROM outbox_entries WHERE destination_session = ?").all(SEAT) };

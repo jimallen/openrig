@@ -28,6 +28,7 @@ import { evaluatePersonaReleaseDrift } from "../src/domain/persona-release-drift
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { nodeSleep } from "../src/adapters/node-timer.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -1903,6 +1904,8 @@ describe("StartupOrchestrator", () => {
   describe("readiness deadline", () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
+    const createTimedOrchestrator = (overrides: Exclude<Parameters<typeof createOrchestrator>[0], TmuxAdapter | undefined> = {}) =>
+      createOrchestrator({ sleep: nodeSleep, ...overrides });
 
     it("reports settings failures for both resumed launch and readiness", async () => {
       const seed = seedSession();
@@ -1925,7 +1928,7 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const clock = { nowMs: vi.fn(() => 10_000) };
       const checkReady = vi.fn().mockResolvedValueOnce({ ready: false }).mockResolvedValueOnce({ ready: true });
-      const pending = createOrchestrator({ monotonicClock: clock }).startNode(makeInput(seed, { adapter: mockAdapter({ checkReady }) }));
+      const pending = createTimedOrchestrator({ monotonicClock: clock }).startNode(makeInput(seed, { adapter: mockAdapter({ checkReady }) }));
       await vi.advanceTimersByTimeAsync(1_000);
       expect(await pending).toMatchObject({ ok: true, startupStatus: "ready" });
       expect(clock.nowMs.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -1938,7 +1941,7 @@ describe("StartupOrchestrator", () => {
       const readinessSettings = stubOf<Pick<SettingsStore, "resolveOne">>({
         resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 45, source: "file", defaultValue: 30 }),
       });
-      const pending = createOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter }));
+      const pending = createTimedOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter }));
 
       await vi.advanceTimersByTimeAsync(45_000);
       expect(await pending).toMatchObject({ ok: true, startupStatus: "ready" });
@@ -1954,7 +1957,7 @@ describe("StartupOrchestrator", () => {
       });
 
       try {
-        const pending = createOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter }));
+        const pending = createTimedOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter }));
         await vi.advanceTimersByTimeAsync(30_000);
 
         expect(await pending).toMatchObject({ ok: true, startupStatus: "ready" });
@@ -1971,7 +1974,7 @@ describe("StartupOrchestrator", () => {
         checkReady: vi.fn(() => Promise.resolve({ ready: Date.now() - started >= readyAfterMs })),
       });
       let settled = false;
-      const pending = createOrchestrator().startNode(makeInput(seed, { adapter }))
+      const pending = createTimedOrchestrator().startNode(makeInput(seed, { adapter }))
         .then((result) => { settled = true; return result; });
 
       await vi.advanceTimersByTimeAsync(15_000);
@@ -1991,7 +1994,7 @@ describe("StartupOrchestrator", () => {
         checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: `not ready at ${String(Date.now() - started)}ms` })),
       });
       let settled = false;
-      const pending = createOrchestrator().startNode(makeInput(seed, { adapter, readinessTimeoutMs: timeoutMs }))
+      const pending = createTimedOrchestrator().startNode(makeInput(seed, { adapter, readinessTimeoutMs: timeoutMs }))
         .then((result) => { settled = true; return result; });
 
       await vi.advanceTimersByTimeAsync(timeoutMs - 1);
@@ -2014,7 +2017,7 @@ describe("StartupOrchestrator", () => {
           ? { ready: false, code: "trust_gate", reason: "workspace trust required" }
           : { ready: false, reason: "starting" })),
       });
-      const pending = createOrchestrator().startNode(makeInput(seed, { adapter }));
+      const pending = createTimedOrchestrator().startNode(makeInput(seed, { adapter }));
       await vi.advanceTimersByTimeAsync(30_000);
 
       expect(await pending).toMatchObject({

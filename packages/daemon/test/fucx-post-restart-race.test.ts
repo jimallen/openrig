@@ -6,6 +6,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { messageId, type LastHopResult } from "../src/domain/seat-messaging/ports.js";
 import { qitemId } from "../src/domain/qitem-id.js";
@@ -92,7 +93,7 @@ describe("fucx real keep-open producer", () => {
       const began: Promise<void> = new Promise((resolve) => { started = resolve; });
       const pending: Promise<LastHopResult> = new Promise((resolve) => { finish = resolve; });
       const gate = { version: 3, lookup: () => Promise.resolve({ kind: "not_seen" as const }) };
-      const pump = new MessagePump({ store, ports: { gateFor: () => gateAvailable ? gate : null, hopFor: () => ({ attempt: () => { started(); return pending.then((r) => { writes.push("pump"); return r; }); } }) }, directory: { fate: () => ({ kind: "live" as const, occupantGeneration: generation }) }, held: { status: () => "lifted" as const }, senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: qitemId("fixture") }) }, clock: systemClock, log: () => undefined });
+      const pump = new MessagePump({ store, ports: { gateFor: () => gateAvailable ? gate : null, hopFor: () => ({ attempt: () => { started(); return pending.then((r) => { writes.push("pump"); return r; }); } }) }, directory: { fate: () => ({ kind: "live" as const, occupantGeneration: generation }) }, held: { status: () => "lifted" as const }, senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: qitemId("fixture") }) }, clock: systemClock, log: () => undefined, sleep: nodeSleep, timers: nodeTimerPort });
       gateAvailable = true; const inflight = pump.tick(); await began; gateAvailable = false;
       resumeRetry(); await secondSeen;
       finish({ kind: "sent", delivery: { path: "native" } }); await inflight;

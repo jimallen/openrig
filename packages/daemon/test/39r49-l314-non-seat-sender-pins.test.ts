@@ -21,6 +21,7 @@ import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { restampLocalSpoofedEnvelope } from "../src/domain/seat-messaging/reply-path.js";
@@ -81,6 +82,8 @@ function side(opts: { gated: boolean; far?: FarDaemons }): Side {
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
     senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST,
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
   const tmuxAdapter = tmuxStub({
     hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),

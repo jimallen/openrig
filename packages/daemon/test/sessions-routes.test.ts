@@ -1028,7 +1028,9 @@ describe("Session routes", () => {
     fs.mkdirSync(tmpDir, { recursive: true });
 
     const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
+    const { TranscriptRotator } = await import("../src/domain/transcript-rotation.js");
+    const { nodeTimerPort } = await import("../src/adapters/node-timer.js");
+    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
     const { createApp } = await import("../src/server.js");
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("test-rig");

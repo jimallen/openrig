@@ -34,6 +34,8 @@ import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -61,7 +63,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   migrate(db, migs);
   rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-  const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
+  const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp", rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
   whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 

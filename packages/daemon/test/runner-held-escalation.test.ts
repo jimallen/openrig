@@ -41,6 +41,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import type { OpenSeatSummary } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import {
@@ -194,6 +195,8 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
       clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: (s: string) => s.endsWith("@eztrack") || s === HUMAN,

@@ -15,6 +15,8 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { WhoamiService, WhoamiAmbiguousError } from "../src/domain/whoami-service.js";
 import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { renderSessionNameAmbiguity } from "../src/domain/session-name-lookup.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -56,7 +58,7 @@ describe("session name ambiguity counts seats within one rig", () => {
     return new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), seatHistory: new SqliteSeatHistoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo: rigs, sessionRecords: records, tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")) });
   }
   function whoami() {
-    const transcripts = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/sosy-fixture", enabled: true });
+    const transcripts = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/sosy-fixture", enabled: true, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
     return new WhoamiService({ sessionNames: lookup, env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, transcriptStore: transcripts, seatReader: new SqliteSeatReader(db) });
   }
 

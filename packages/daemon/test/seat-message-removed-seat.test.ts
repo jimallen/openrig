@@ -43,6 +43,7 @@ import { transportRoutes } from "../src/routes/transport.js";
 import { messageRoutes } from "../src/routes/messages.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
 import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
 import type { RetiredTargetHandler } from "../src/domain/seat-messaging/retired-target-handler.js";
@@ -137,6 +138,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
     store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
     retiredTargets,
     ports: { gateFor: () => (hasGate ? gate : null), hopFor: () => (hasGate ? lastHop : null) },
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
   const accept = (input: Parameters<MessageStore["accept"]>[0]) => store.accept(input, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), input.seat));
   const send = (id: string) => accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: `body of ${id}` });
@@ -291,7 +294,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       removeSeat(); addSuccessor();
       const pump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held,
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queue), () => "local", queue), clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
-        ports: { gateFor: () => gate, hopFor: () => hop } });
+        ports: { gateFor: () => gate, hopFor: () => hop }, sleep: nodeSleep, timers: nodeTimerPort });
       db.exec("CREATE TRIGGER reject_adopted_wake_note BEFORE INSERT ON queue_transitions WHEN NEW.transition_note LIKE 'Wake target replaced:%' BEGIN SELECT RAISE(ABORT, 'transition unavailable'); END");
       await pump.tick();
       expect(row(db, `wake-intent-${item.qitemId}`)).toMatchObject({ delivery_state: "pending", message_state: "accepted" });
@@ -708,7 +711,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
         return Promise.resolve({ kind: "sent" as const });
       }, message.expectedNodeId, message.nodeAddressed) };
       const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "ambiguous" }) }, held, senders, clock: { now: () => instantOf(new Date(now)) }, log: () => undefined,
-        ports: { gateFor: () => gate, hopFor: () => guardedHop } });
+        ports: { gateFor: () => gate, hopFor: () => guardedHop }, sleep: nodeSleep, timers: nodeTimerPort });
       await pump.tick();
       expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);
       if (replaced) expect(row(db, "unknown-node")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });

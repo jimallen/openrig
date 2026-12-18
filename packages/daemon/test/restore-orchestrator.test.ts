@@ -4676,8 +4676,11 @@ describe("RestoreOrchestrator", () => {
     const snap = seedRigAndSnapshot({ resumeType: "none" });
 
     const { TranscriptStore } = await import("../src/domain/transcript-store.js");
+    const { TranscriptRotator } = await import("../src/domain/transcript-rotation.js");
+    const { nodeTimerPort } = await import("../src/adapters/node-timer.js");
     const tmpDir = mkTemp(path.join(os.tmpdir(), "restore-transcript-"));
-    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
+    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
 
     const tmux = mockTmux();
     // V1 pre-release Item 1: capture is via the rotation module, whose
@@ -4698,22 +4701,25 @@ describe("RestoreOrchestrator", () => {
     })).orchestrator;
 
     // A1 premise: each default-seed node's captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("orchestrator"), mintLogicalId("worker-a"), mintLogicalId("worker-b")] });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      // Boundary markers were actually written to transcript files
-      const rigDir = path.join(tmpDir, "r99");
-      expect(fs.existsSync(rigDir)).toBe(true);
+    try {
+      const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("orchestrator"), mintLogicalId("worker-a"), mintLogicalId("worker-b")] });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        // Boundary markers were actually written to transcript files
+        const rigDir = path.join(tmpDir, "r99");
+        expect(fs.existsSync(rigDir)).toBe(true);
 
-      // Check that at least one transcript file has a boundary marker with the snapshot ID
-      const transcriptFiles = fs.readdirSync(rigDir).filter((f) => f.endsWith(".log"));
-      expect(transcriptFiles.length).toBeGreaterThan(0);
-      const firstContent = fs.readFileSync(path.join(rigDir, must(transcriptFiles[0])), "utf-8");
-      expect(firstContent).toContain("--- SESSION BOUNDARY:");
-      expect(firstContent).toContain(`restore attempt from snapshot ${snap.id}`);
+        // Check that at least one transcript file has a boundary marker with the snapshot ID
+        const transcriptFiles = fs.readdirSync(rigDir).filter((f) => f.endsWith(".log"));
+        expect(transcriptFiles.length).toBeGreaterThan(0);
+        const firstContent = fs.readFileSync(path.join(rigDir, must(transcriptFiles[0])), "utf-8");
+        expect(firstContent).toContain("--- SESSION BOUNDARY:");
+        expect(firstContent).toContain(`restore attempt from snapshot ${snap.id}`);
+      }
+    } finally {
+      rotator.stopAll();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
-
-    fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it("restored sessions inherit OPENRIG_NODE_ID and OPENRIG_SESSION_NAME env vars", async () => {

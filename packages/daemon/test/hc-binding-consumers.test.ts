@@ -41,7 +41,8 @@ import { inventoryCaptureOptions, ShadowCapture } from "../src/domain/shadow-cap
 import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { resumeRunningTranscriptCaptures } from "../src/domain/transcript-capture.js";
-import { clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
@@ -61,8 +62,9 @@ import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { must } from "./helpers/must.js";
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
+const rotator = new TranscriptRotator({ timers: nodeTimerPort });
 afterEach(() => {
-  clearAllTranscriptRotationsForTest();
+  rotator.stopAll();
   for (const db of databases.splice(0)) db.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -267,7 +269,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     dirs.push(root);
     const capture = vi.fn(() => Promise.resolve("recent work\n"));
 
-    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
+    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true, rotator }));
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(resumed).toBe(1);

@@ -9,9 +9,12 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { CAPTURE_BATCH, type PaneCapture } from "../src/domain/seat-terminal.js";
-import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator, type TranscriptHost } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+
+const rotator = new TranscriptRotator({ timers: nodeTimerPort });
 
 const waitFor = async (cond: () => boolean) => {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
@@ -21,7 +24,7 @@ const waitFor = async (cond: () => boolean) => {
 // workspaces-pocg.2 (2c): CAPTURE_BATCH is the domain's number now (domain/seat-terminal.ts). Rotation reads at most that many sessions in one
 // chained capture; a session left over from a full chunk reads on its own.
 describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", () => {
-  afterEach(() => { clearAllTranscriptRotationsForTest(); });
+  afterEach(() => { rotator.stopAll(); });
 
   it("CAPTURE_BATCH + 1 sessions in one tick: one full batch, and the odd one out read alone", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pocg2-batch-"));
@@ -37,20 +40,20 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 }; // one tick each: the first
-      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) rotator.startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await waitFor(() => batchSizes.length >= 1 && single.length >= 1);
       expect(CAPTURE_BATCH).toBe(24);
       expect(batchSizes).toEqual([CAPTURE_BATCH]);
       expect(single).toHaveLength(1);
     } finally {
-      clearAllTranscriptRotationsForTest();
+      rotator.stopAll();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
 
 describe("transcript rotation: the unlisted per-target read joins wrapped rows too", () => {
-  afterEach(() => { clearAllTranscriptRotationsForTest(); });
+  afterEach(() => { rotator.stopAll(); });
 
   it("a session the batch marked missing is read alone next time, with joinWrappedLines", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "o9o28-join-"));
@@ -69,8 +72,8 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
       // NEXT tick of a rotation still running takes the unlisted path.
       const opts = { lines: 50, pollIntervalMs: 20 };
       // Two sessions in one tick share a batch, which marks both missing.
-      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-x", path.join(dir, "x.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
-      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-y", path.join(dir, "y.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-x", path.join(dir, "x.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-y", path.join(dir, "y.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await waitFor(() => batched.length >= 1);
       expect(single).toEqual([]);
 
@@ -88,7 +91,7 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
 // workspaces-43k2.55 (F423): which targets a batch can read is the host's answer (readsInCaptureBatch), not the domain's
 // reading of a target's grammar. The domain asks per target and reads alone every target the host says it cannot batch.
 describe("transcript rotation asks the host which targets a batch can read", () => {
-  afterEach(() => { clearAllTranscriptRotationsForTest(); });
+  afterEach(() => { rotator.stopAll(); });
 
   it("a target the host answers false for is read alone; the rest share the batch", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "43k2-55-batch-"));
@@ -105,13 +108,13 @@ describe("transcript rotation asks the host which targets a batch can read", () 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 };
-      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) rotator.startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await waitFor(() => batched.length >= 1 && single.length >= 1);
       expect(new Set(asked)).toEqual(new Set(["43k2-55-a", "43k2-55-alone", "43k2-55-b"]));
       expect(single).toEqual(["43k2-55-alone"]);
       expect(batched.map((t) => [...t].sort())).toEqual([["43k2-55-a", "43k2-55-b"]]);
     } finally {
-      clearAllTranscriptRotationsForTest();
+      rotator.stopAll();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

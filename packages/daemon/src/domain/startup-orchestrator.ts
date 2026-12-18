@@ -38,6 +38,7 @@ import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { resolveReadinessTimeoutMs, type ReadinessWarningSink } from "./readiness-timeout.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { shellQuote } from "./shell-quote.js";
+import type { SleepPort } from "./timer-edge.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
 import { observeClaudeResumeLaunch, type ClaudeLaunchedProcess, type NativeProcessLister, type NativeRuntime } from "./native-process-lineage.js";
 import { claudeBackgroundSessionIn, claudeBackgroundSessionMessage } from "./claude-background-session.js";
@@ -250,7 +251,8 @@ interface StartupOrchestratorDeps {
    *  Required: production passes adapters/node-guarded-file-reader.ts nodeGuardedReadOps. */
   guardedRead: GuardedReadOps;
   /** Sleep between paste and submit for tmux-driven TUIs. */
-  sleep?: ((ms: number) => Promise<void>) | undefined;
+  /** Injectable sleep seam (workspaces-h0tmy, F219): every delay including waitForReady routes through this port. */
+  sleep: SleepPort;
   readinessSettings?: SettingsReader | undefined;
   readinessWarning?: ReadinessWarningSink | undefined;
   /** Process observation for a Claude resume launch's own record of its process (#1077). */
@@ -295,7 +297,7 @@ export class StartupOrchestrator {
   private readonly startupFailureRecorder: StartupFailureRecorder;
   private eventBus: EventBus;
   private tmuxAdapter: StartupTerminal;
-  private sleep: (ms: number) => Promise<void>;
+  private sleep: SleepPort;
   private appliedLaunchStore: AppliedLaunchObservationWriter;
   private readonly rigRepo: RigRepository;
   /** Sessions whose startup must end as attention_required because typing was stopped on an unreadable pane. */
@@ -323,7 +325,7 @@ export class StartupOrchestrator {
     this.tmuxAdapter = deps.tmuxAdapter;
     this.readFile = deps.readFile ?? (() => "");
     this.guardedRead = deps.guardedRead;
-    this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.sleep = deps.sleep;
     this.readinessSettings = deps.readinessSettings ?? DEFAULT_SETTINGS;
     this.readinessWarning = deps.readinessWarning;
     this.listProcesses = deps.listProcesses;
@@ -966,6 +968,7 @@ export class StartupOrchestrator {
     timeoutMs: number = 30_000,
   ): Promise<import("./runtime-adapter.js").ReadinessResult> {
     const startTime = this.monotonicClock.nowMs();
+    let sleptMs = 0;
     let delay = 1000; // Start at 1s
     const maxDelay = 16_000;
 
@@ -988,12 +991,15 @@ export class StartupOrchestrator {
         };
       }
 
-      const remaining = timeoutMs - (this.monotonicClock.nowMs() - startTime);
+      const elapsed = Math.max(this.monotonicClock.nowMs() - startTime, sleptMs);
+      const remaining = timeoutMs - elapsed;
       if (remaining <= 0) {
         return { ready: false, reason: result.reason ?? "readiness timeout", ...(result.code === undefined ? {} : { code: result.code }) };
       }
 
-      await new Promise((resolve) => setTimeout(resolve, Math.min(delay, remaining)));
+      const waitMs = Math.min(delay, remaining);
+      await this.sleep(waitMs);
+      sleptMs += waitMs;
       delay = Math.min(delay * 2, maxDelay);
     }
   }

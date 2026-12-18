@@ -27,6 +27,7 @@ import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
@@ -116,6 +117,8 @@ describe("startup text through the pump", () => {
         store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
         senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none in this test" }) },
         clock: systemClock, timing: { tickMs, pauseRecheckMs: 20, backoffMs: [100_000] }, log: () => undefined,
+        sleep: nodeSleep,
+        timers: nodeTimerPort,
       });
       pump.start();
       if (tmux) tmux.messageHandOff = new PumpHandOff(store, pump, ports);
@@ -131,8 +134,8 @@ describe("startup text through the pump", () => {
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const orchestrator = (waitMs = 300) => composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: must(tmux), sleep: async () => { await Promise.resolve(); }, startupTextWaitMs: waitMs,
+  const orchestrator = (waitMs = 300, sleep: (ms: number) => Promise<void> = async () => { await Promise.resolve(); }) => composeStartupOrchestrator(composeRigRepository(db), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: must(tmux), sleep, startupTextWaitMs: waitMs,
     readinessSettings: stubOf<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>>({ resolveOne: () => stubOf<ReturnType<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>["resolveOne"]>>({ value: 5, source: "default" }) }),
   });
 
@@ -426,7 +429,7 @@ describe("startup text through the pump", () => {
     const started = Date.now();
     onAttempt = () => ({ kind: "sent" });
     const slowReady = Object.assign(adapter(), { checkReady: () => Promise.resolve({ ready: Date.now() - started >= readyAfter }) });
-    const result = await orchestrator(WAIT).startNode(input({ adapter: slowReady, readinessTimeoutMs: WINDOW }));
+    const result = await orchestrator(WAIT, nodeSleep).startNode(input({ adapter: slowReady, readinessTimeoutMs: WINDOW }));
     const elapsed = Date.now() - started;
     expect(result).toMatchObject({ ok: false, startupStatus: "failed" });
     expect(JSON.stringify(result)).toContain("did not record startup text");

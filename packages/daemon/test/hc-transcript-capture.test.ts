@@ -10,7 +10,8 @@ import * as path from "node:path";
 import { HcCapture, type ModeSource } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { TerminalModes } from "../src/adapters/hc-viewer.js";
-import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost, type TranscriptReads } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator, type TranscriptHost, type TranscriptReads } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { FakeHc } from "./helpers/hc-fake-client.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
@@ -29,9 +30,10 @@ async function advance(ms: number) {
 }
 
 let root: string;
-beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "hc-transcript-")); vi.useFakeTimers(); });
+let rotator: TranscriptRotator;
+beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "hc-transcript-")); rotator = new TranscriptRotator({ timers: nodeTimerPort }); vi.useFakeTimers(); });
 afterEach(async () => {
-  clearAllTranscriptRotationsForTest();
+  rotator.stopAll();
   await advance(6000);
   vi.useRealTimers();
   fs.rmSync(root, { recursive: true, force: true });
@@ -55,7 +57,7 @@ function seatHost(seats: Record<string, TerminalModes>) {
 const live = { lines: 1000, pollIntervalMs: POLL };
 const file = (seat: string) => path.join(root, `${seat}.log`);
 const startAll = async (host: TranscriptHost, seats: string[]) => {
-  for (const seat of seats) startTranscriptRotation(nodeTranscriptFiles(), host, seat, file(seat), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
+  for (const seat of seats) rotator.startTranscriptRotation(nodeTranscriptFiles(), host, seat, file(seat), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
   await advance(0);
 };
 
@@ -121,7 +123,7 @@ describe("transcript rotation over a host with only an activity listing", () => 
     const still = new Listing(() => 7);
     const stillReads = await polls(still);
     expect(still.asked).toBeGreaterThan(0);  // the listing was asked, as a method of the host (an unbound call would throw and read as no hint)
-    clearAllTranscriptRotationsForTest();
+    rotator.stopAll();
     let moving = 0;
     const busy = new Listing(() => ++moving);
     const busyReads = await polls(busy);

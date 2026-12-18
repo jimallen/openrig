@@ -14,6 +14,7 @@ import { HookSeenStore, seatGateFolder, seatGateRoot, transcriptMarkers } from "
 import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { messageId, type LastHop, type LastHopResult } from "../src/domain/seat-messaging/ports.js";
 import type { SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -95,6 +96,8 @@ function setupWorld() {
     },
     clock: { now: () => instantOf(new Date(now)) },
     log: () => undefined,
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
 
   return {

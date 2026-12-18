@@ -3,7 +3,7 @@ import { requireTranscriptFiles, type TranscriptFiles, type TranscriptReader } f
 import { requireLoopYield, type LoopYield } from "./loop-yield.js";
 import { join, dirname, relative, isAbsolute, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
+import { DEFAULT_TRANSCRIPT_STALE_AFTER_MS, type TranscriptRotator } from "./transcript-rotation.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { SessionName } from "./session-name.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
@@ -24,6 +24,8 @@ export interface TranscriptStoreOpts {
   monotonicClock: MonotonicClock;
   /** Shared wall clock for pane capture timestamps. */
   clock: Clock;
+  /** Instantiable transcript rotator wired at the composition root (workspaces-h0tmy, F221). */
+  rotator: TranscriptRotator;
 }
 
 export type TranscriptIngestState = "live" | "degraded" | "unavailable";
@@ -228,6 +230,8 @@ export class TranscriptStore {
   readonly loopYield: LoopYield;
   readonly monotonicClock: MonotonicClock;
   readonly clock: Clock;
+  /** Transcript rotation instance owned/shared by this store (workspaces-h0tmy, F221). */
+  readonly rotator: TranscriptRotator;
 
   constructor(opts: TranscriptStoreOpts) {
     const optionalOpts = <T>(value: T): T | undefined => value;
@@ -236,6 +240,7 @@ export class TranscriptStore {
     this.loopYield = requireLoopYield(rawOpts?.loopYield, "TranscriptStore");
     this.monotonicClock = opts.monotonicClock;
     this.clock = opts.clock;
+    this.rotator = opts.rotator;
     this.root = opts.transcriptsRoot;
     this._enabled = opts.enabled ?? true;
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_TRANSCRIPT_STALE_AFTER_MS;
@@ -282,7 +287,7 @@ export class TranscriptStore {
       // even though capture is still running every tick. Prefer the in-memory
       // last-capture timestamp; fall back to mtime when no rotation record exists
       // for this session (adopted sessions, or before this process's first tick).
-      const lastCaptureMs = getLastCaptureAt(sessionName) ?? stat.mtimeMs;
+      const lastCaptureMs = this.rotator.getLastCaptureAt(sessionName) ?? stat.mtimeMs;
       const lastCapturedAt = new Date(lastCaptureMs).toISOString();
       if (stat.size === 0) {
         return { state: "degraded", reason: "capture_empty", lastCapturedAt };

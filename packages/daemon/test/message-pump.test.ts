@@ -19,6 +19,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { ATTEMPT_BACKOFF_MS, MessagePump, PREVIOUS_OCCUPANT_LABEL, PUMP_PAUSE_RECHECK_MS, nextAttemptDelayMs, type MessagePumpDeps } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { PumpHandOff, type MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MESSAGE_LANES } from "../src/domain/seat-messaging/message-store.js";
 import { partId } from "../src/domain/seat-messaging/long-message.js";
@@ -83,7 +84,7 @@ class World {
   };
   deps(store: MessageStore): MessagePumpDeps {
     return {
-      store, directory: this.directory, held: this.held, senders: this.senders, clock: { now: () => instantOf(new Date(this.now)) }, log: () => undefined,
+      store, directory: this.directory, held: this.held, senders: this.senders, clock: { now: () => instantOf(new Date(this.now)) }, sleep: nodeSleep, timers: nodeTimerPort, log: () => undefined,
       ports: { gateFor: (s) => (this.ungated.has(s) ? null : this.gate), hopFor: (s) => (this.ungated.has(s) ? null : this.hop) },
     };
   }

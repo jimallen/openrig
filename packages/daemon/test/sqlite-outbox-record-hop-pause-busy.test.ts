@@ -47,6 +47,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
@@ -222,6 +223,8 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
       clock: { now: () => instantOf(new Date(now)) },
       timing: { tickMs: 40, pauseRecheckMs: 80, backoffMs: [60_000] },
       log: (line) => { logged.push(line); },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
 
     const id = messageId(`guard-watchdog-${jobId}`);

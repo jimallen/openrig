@@ -17,6 +17,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import type { LastHop, LastHopResult, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { transportRoutes } from "../src/routes/transport.js";
@@ -53,7 +54,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
     const hop: LastHop = { attempt: () => opts.hop === "holds" ? new Promise<LastHopResult>(() => undefined) : Promise.resolve({ kind: "paused", reason: "busy" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };
     const store = new MessageStore(db);
-    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock });
+    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, sleep: nodeSleep, timers: nodeTimerPort });
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),

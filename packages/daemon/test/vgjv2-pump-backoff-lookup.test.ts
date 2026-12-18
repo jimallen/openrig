@@ -26,6 +26,7 @@ import {
   MessagePump,
   PUMP_PAUSE_RECHECK_MS,
 } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../src/transport-budget.js";
 import { messageId, type GateLookupMode, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
@@ -127,6 +128,8 @@ function setupWorld(opts?: {
     obligations: opts?.obligations,
     clock: { now: () => instantOf(new Date(now)) },
     log: () => undefined,
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
 
   const writeSeen = (id: string, nonce: string) => {
@@ -397,6 +400,8 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("qitem-c") }) },
       clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
 
     messages.accept({ messageClass: "content", id: messageId("mc-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());

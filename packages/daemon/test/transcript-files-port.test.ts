@@ -3,7 +3,8 @@ import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
-import { clearAllTranscriptRotationsForTest, getActiveRotationCount, startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import type { TranscriptFiles, TranscriptReader } from "../src/domain/transcript-files.js";
 import type { LoopYield } from "../src/domain/loop-yield.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -52,12 +53,14 @@ function memoryFiles(): TranscriptFiles & { ops: Op[]; files: Map<string, { body
   };
 }
 
-afterEach(() => { clearAllTranscriptRotationsForTest(); });
+const rotator = new TranscriptRotator({ timers: nodeTimerPort });
+
+afterEach(() => { rotator.stopAll(); });
 
 describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
   it("a boundary marker creates the rig folder 0700 and appends to a 0600 file, and nothing else", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator });
     expect(store.writeBoundaryMarker("rig", mintSessionName("seat@rig"), "restore")).toBe(true);
     expect(files.ops).toEqual([
       { op: "makeFolder", path: "/transcripts/rig", mode: 0o700 },
@@ -68,13 +71,13 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("ensureTranscriptDir creates the rig folder 0700", () => {
     const files = memoryFiles();
-    expect(new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" }).ensureTranscriptDir("rig")).toBe(true);
+    expect(new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator }).ensureTranscriptDir("rig")).toBe(true);
     expect(files.ops).toEqual([{ op: "makeFolder", path: "/transcripts/rig", mode: 0o700 }]);
   });
 
   it("readTail, readFull and grep read through the port and close every reader they open", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator });
     files.files.set("/transcripts/rig/seat@rig.log", { body: Buffer.from("alpha\nbeta\ngamma\n", "utf-8"), mode: 0o600 });
     expect(store.readTail("rig", "seat@rig", 2)).toBe("beta\ngamma\n");
     expect(store.readFull("rig", "seat@rig")).toBe("alpha\nbeta\ngamma\n");
@@ -86,7 +89,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("a missing transcript is null on every read and capture_missing in health, through the port", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator });
     expect(store.readTail("rig", "seat@rig", 5)).toBeNull();
     expect(store.readFull("rig", "seat@rig")).toBeNull();
     expect(store.grep("rig", "seat@rig", "x")).toBeNull();
@@ -96,7 +99,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("an empty transcript reads as an empty tail and capture_empty", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator });
     files.files.set("/transcripts/rig/seat@rig.log", { body: Buffer.alloc(0), mode: 0o600 });
     expect(store.readTail("rig", "seat@rig", 5)).toBe("");
     expect(store.getIngestHealth("rig", "seat@rig").reason).toBe("capture_empty");
@@ -104,7 +107,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("a reader that comes up short is an I/O failure (null), never NUL padding, and is still closed", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator });
     files.files.set("/transcripts/rig/seat@rig.log", { body: Buffer.from("one\ntwo\n", "utf-8"), mode: 0o600 });
     const open = files.openRead.bind(files);
     files.openRead = (path) => ({ ...open(path), read: () => 0 });
@@ -117,9 +120,9 @@ describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
   it("a capture is written to a 0600 temp in a 0700 folder and renamed over the transcript", async () => {
     const files = memoryFiles();
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("pane line\n")) };
-    startTranscriptRotation(files, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+    rotator.startTranscriptRotation(files, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
     await vi.waitFor(() => { expect(files.files.has("/transcripts/rig/seat@rig.log")).toBe(true); });
-    stopTranscriptRotation("seat@rig");
+    rotator.stop("seat@rig");
     const tmp = `/transcripts/rig/seat@rig.log.tmp.${String(process.pid)}`;
     expect(files.ops).toEqual([
       { op: "makeFolder", path: "/transcripts/rig", mode: 0o700 },
@@ -134,16 +137,16 @@ describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
     const path = "/transcripts/rig/seat@rig.log";
     files.files.set(path, { body: Buffer.from("--- SESSION BOUNDARY: restore at t ---\nold\n", "utf-8"), mode: 0o600 });
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("new\n")) };
-    startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+    rotator.startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
     await vi.waitFor(() => { expect(files.ops.some((o) => o.op === "rename")).toBe(true); });
-    stopTranscriptRotation("seat@rig");
+    rotator.stop("seat@rig");
     expect(files.readText(path)).toBe("--- SESSION BOUNDARY: restore at t ---\nnew\n");
 
     files.ops.length = 0;
-    startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+    rotator.startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
     await vi.waitFor(() => { expect(host.capturePaneContent).toHaveBeenCalledTimes(2); });
     await new Promise((r) => setImmediate(r));
-    stopTranscriptRotation("seat@rig");
+    rotator.stop("seat@rig");
     expect(files.ops).toEqual([]);
   });
 });
@@ -168,29 +171,41 @@ describe("o9o.69: no TranscriptFiles port is refused at the start, never a silen
   it.each(["exists", "stat", "makeFolder", "append", "readText", "write", "rename", "openRead"])("a port without %s is refused", (op) => {
     const partial = Object.fromEntries(Object.entries(memoryFiles()).filter(([name]) => name !== op));
     expect(() => { Reflect.construct(TranscriptStore, [{ files: partial, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" }]); }).toThrow(/TranscriptFiles port/);
-    expect(() => new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: memoryFiles(), loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" })).not.toThrow();
+    expect(() => new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: memoryFiles(), loopYield: memoryLoopYield, transcriptsRoot: "/transcripts", rotator })).not.toThrow();
   });
+
+  const invokeStartRotation = (args: unknown[]): void => {
+    const fn: unknown = Reflect.get(rotator, "startTranscriptRotation");
+    if (typeof fn !== "function") throw new Error("missing startTranscriptRotation");
+    Reflect.apply(fn, rotator, args);
+  };
 
   it("starting a rotation without a port throws and leaves no rotation running", () => {
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("x\n")) };
-    expect(() => { Reflect.apply(startTranscriptRotation, undefined, [undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield]); })
+    expect(() => { invokeStartRotation([undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield]); })
       .toThrow(/TranscriptFiles port/);
-    expect(getActiveRotationCount()).toBe(0);
+    expect(rotator.getActiveCount()).toBe(0);
     expect(host.capturePaneContent).not.toHaveBeenCalled();
   });
 
   it("a refused start leaves the session's running rotation alone", () => {
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("x\n")) };
-    startTranscriptRotation(memoryFiles(), host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
-    expect(getActiveRotationCount()).toBe(1);
-    expect(() => { Reflect.apply(startTranscriptRotation, undefined, [undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield]); })
+    rotator.startTranscriptRotation(memoryFiles(), host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+    expect(rotator.getActiveCount()).toBe(1);
+    expect(() => { invokeStartRotation([undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield]); })
       .toThrow(/TranscriptFiles port/);
-    expect(getActiveRotationCount()).toBe(1);
-    stopTranscriptRotation("seat@rig");
+    expect(rotator.getActiveCount()).toBe(1);
+    rotator.stop("seat@rig");
   });
 });
 
 describe("workspaces-4irw9: no LoopYield port is refused at the start, never a silent no-op", () => {
+  const invokeStartRotation = (args: unknown[]): void => {
+    const fn: unknown = Reflect.get(rotator, "startTranscriptRotation");
+    if (typeof fn !== "function") throw new Error("missing startTranscriptRotation");
+    Reflect.apply(fn, rotator, args);
+  };
+
   it.each([
     ["options without loopYield", { files: memoryFiles(), transcriptsRoot: "/transcripts", enabled: true }],
     ["a non-object loopYield", { files: memoryFiles(), loopYield: null, transcriptsRoot: "/transcripts" }],
@@ -208,7 +223,7 @@ describe("workspaces-4irw9: no LoopYield port is refused at the start, never a s
   ])("starting a rotation with %s throws and leaves no rotation running", (_label, badLoopYield) => {
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("x\n")) };
     expect(() => {
-      Reflect.apply(startTranscriptRotation, undefined, [
+      invokeStartRotation([
         memoryFiles(),
         host,
         "seat@rig",
@@ -217,16 +232,16 @@ describe("workspaces-4irw9: no LoopYield port is refused at the start, never a s
         badLoopYield,
       ]);
     }).toThrow(/startTranscriptRotation needs a LoopYield port/);
-    expect(getActiveRotationCount()).toBe(0);
+    expect(rotator.getActiveCount()).toBe(0);
     expect(host.capturePaneContent).not.toHaveBeenCalled();
   });
 
   it("a start refused for a missing LoopYield leaves the session's running rotation alone", () => {
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("x\n")) };
-    startTranscriptRotation(memoryFiles(), host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
-    expect(getActiveRotationCount()).toBe(1);
+    rotator.startTranscriptRotation(memoryFiles(), host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }, memoryLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+    expect(rotator.getActiveCount()).toBe(1);
     expect(() => {
-      Reflect.apply(startTranscriptRotation, undefined, [
+      invokeStartRotation([
         memoryFiles(),
         host,
         "seat@rig",
@@ -235,7 +250,7 @@ describe("workspaces-4irw9: no LoopYield port is refused at the start, never a s
         undefined,
       ]);
     }).toThrow(/startTranscriptRotation needs a LoopYield port/);
-    expect(getActiveRotationCount()).toBe(1);
-    stopTranscriptRotation("seat@rig");
+    expect(rotator.getActiveCount()).toBe(1);
+    rotator.stop("seat@rig");
   });
 });

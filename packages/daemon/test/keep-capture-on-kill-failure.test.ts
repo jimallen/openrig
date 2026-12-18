@@ -18,7 +18,8 @@ import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
-import { startTranscriptRotation, stopTranscriptRotation, getActiveRotationCount, getLastCaptureAt } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 
 import fs from "node:fs";
@@ -58,6 +59,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
     migrate(db, ALL_MIGRATIONS);
     const client = new KillFailingClient(scratch.socketPath);
     const hc = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
     try {
       expect(await hc.createSession(sessionName, temp)).toEqual({ ok: true });
       const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
@@ -69,38 +71,38 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       forceSessionStatus(sessionRegistry, session.id, "running");
       const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
-      const orchestrator = new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
+      const orchestrator = new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: hc, stopTranscriptRotation: (s) => { rotator.stop(s); } });
       const outputPath = path.join(temp, "transcript.log");
-      startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       const firstCapture = waitBound(5_000);
-      while (getLastCaptureAt(sessionName) === undefined) {
+      while (rotator.getLastCaptureAt(sessionName) === undefined) {
         if (firstCapture.expired()) throw waitTimedOut("timed out waiting for the first transcript capture", firstCapture);
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       expect(fs.existsSync(outputPath)).toBe(true);
-      const before = must(getLastCaptureAt(sessionName));
+      const before = must(rotator.getLastCaptureAt(sessionName));
       client.failKill = failure;
       const result = await orchestrator.teardown(rig.id);
       expect(await hc.hasSession(sessionName)).toBe(failure);
       expect(sessionRegistry.getSessionsForRig(rig.id).find((entry) => entry.id === session.id)?.status).toBe(failure ? "running" : "exited");
       expect(result.sessionsKilled).toBe(failure ? 0 : 1);
-      expect(getActiveRotationCount()).toBe(failure ? 1 : 0);
+      expect(rotator.getActiveCount()).toBe(failure ? 1 : 0);
       if (failure) {
         expect(result.errors.join("\n")).toContain("hc core unavailable");
         const laterCapture = waitBound(5_000);
-        while ((getLastCaptureAt(sessionName) ?? 0) <= before) {
+        while ((rotator.getLastCaptureAt(sessionName) ?? 0) <= before) {
           if (laterCapture.expired()) {
-            const lastCapture = getLastCaptureAt(sessionName);
+            const lastCapture = rotator.getLastCaptureAt(sessionName);
             throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${fixtureNumberText(lastCapture)}, before ${String(before)}`);
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
         }
       } else {
         expect(result.errors).toEqual([]);
-        expect(getLastCaptureAt(sessionName)).toBeUndefined();
+        expect(rotator.getLastCaptureAt(sessionName)).toBeUndefined();
       }
     } finally {
-      stopTranscriptRotation(sessionName);
+      rotator.stop(sessionName);
       client.failKill = false;
       await hc.killSession(sessionName).catch(() => undefined);
       db.close(); fs.rmSync(temp, { recursive: true, force: true });

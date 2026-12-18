@@ -10,6 +10,7 @@ import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -121,6 +122,8 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
         held: { status: () => "held" },
         senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
         clock: systemClock,
+        sleep: nodeSleep,
+        timers: nodeTimerPort,
       });
       return new PumpHandOff(store, pump, ports);
     };
@@ -234,6 +237,8 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
             held: { status: () => "held" },
             senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
             clock: systemClock,
+            sleep: nodeSleep,
+            timers: nodeTimerPort,
           });
           return new PumpHandOff(store, pump, ports);
         };
@@ -267,6 +272,8 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
       clock: { now: () => parseInstant(cancelIso) },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
 
     const id = messageId("m-pump-cancel");

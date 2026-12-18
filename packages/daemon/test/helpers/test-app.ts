@@ -180,6 +180,8 @@ import { HealthProjectionService, LiveContextHealthSource } from "../../src/doma
 import { WhoamiService } from "../../src/domain/whoami-service.js";
 import { SqliteWhoamiRecords } from "../../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
+import { TranscriptRotator } from "../../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../../src/adapters/node-transcript-files.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
 import { composeRigRepository } from "../../src/adapters/compose-rig-repository.js";
@@ -471,7 +473,7 @@ export function createTestApp(
   const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo) });
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
-  const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: nodeTranscriptFiles(), loopYield: nodeLoopYield, transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
+  const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: nodeTranscriptFiles(), loopYield: nodeLoopYield, transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts"), rotator: new TranscriptRotator({ timers: nodeTimerPort }) }); // the folder the daemon itself names when no operator path is set
   const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), db });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);

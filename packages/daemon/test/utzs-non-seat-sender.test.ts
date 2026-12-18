@@ -23,6 +23,7 @@ import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -427,6 +428,8 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: systemClock,
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     recv.tmux.messageHandOff = new PumpHandOff(store, pump, ports);
 
@@ -513,6 +516,8 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: systemClock,
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     tmux.messageHandOff = new PumpHandOff(store, f1Pump, f1Ports);
     const legacyFarId = crossHostMessageId(STU_HOST_ID, "f1-xh-legacy");

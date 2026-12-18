@@ -884,35 +884,37 @@ describe("NodeLauncher", () => {
 
   describe("transcript integration", () => {
     it("starts the transcript rotation timer on successful launch when TranscriptStore is enabled", async () => {
-      const {
-        getActiveRotationCount,
-        clearAllTranscriptRotationsForTest,
-      } = await import("../src/domain/transcript-rotation.js");
-      clearAllTranscriptRotationsForTest();
+      const { TranscriptRotator } = await import("../src/domain/transcript-rotation.js");
+      const { nodeTimerPort } = await import("../src/adapters/node-timer.js");
+      const rotator = new TranscriptRotator({ timers: nodeTimerPort });
       const { rig } = seedRigWithNode();
       const tmux = mockTmuxAdapter({
         createSession: () => Promise.resolve({ ok: true as const }),
       });
 
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
-      const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
+      const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true, rotator });
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(true);
 
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore, db });
 
-      const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
-      expect(result.ok).toBe(true);
-      // Rotation timer registered for the launched session.
-      expect(getActiveRotationCount()).toBeGreaterThan(0);
-      if (result.ok) {
-        expect(result.warnings).toBeUndefined();
+      try {
+        const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
+        expect(result.ok).toBe(true);
+        // Rotation timer registered for the launched session.
+        expect(rotator.getActiveCount()).toBeGreaterThan(0);
+        if (result.ok) {
+          expect(result.warnings).toBeUndefined();
+        }
+      } finally {
+        rotator.stopAll();
       }
-      clearAllTranscriptRotationsForTest();
     });
 
     it("forwards transcriptStore.loopYield into batched transcript rotation on launch", async () => {
-      const { clearAllTranscriptRotationsForTest, getLastCaptureAt } = await import("../src/domain/transcript-rotation.js");
-      clearAllTranscriptRotationsForTest();
+      const { TranscriptRotator } = await import("../src/domain/transcript-rotation.js");
+      const { nodeTimerPort } = await import("../src/adapters/node-timer.js");
+      const rotator = new TranscriptRotator({ timers: nodeTimerPort });
       const { rig } = seedRigWithNode();
       rigRepo.addNode(rig.id, mintLogicalId("dev2-impl"), { runtime: "claude-code" });
 
@@ -955,6 +957,7 @@ describe("NodeLauncher", () => {
         files: memoryFiles,
         transcriptsRoot: "/mem-transcripts",
         enabled: true,
+        rotator,
         loopYield: {
           yieldToLoop: () => {
             yieldCalls += 1;
@@ -965,17 +968,20 @@ describe("NodeLauncher", () => {
 
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: batchedTmux, host: hostOfAdapter(batchedTmux), transcriptStore, db });
 
-      const [r1, r2] = await Promise.all([
-        launcher.launchNode(rig.id, mintLogicalId("dev1-impl")),
-        launcher.launchNode(rig.id, mintLogicalId("dev2-impl")),
-      ]);
-      expect(r1.ok).toBe(true);
-      expect(r2.ok).toBe(true);
-      await vi.waitFor(() => { expect(yieldCalls).toBeGreaterThanOrEqual(2); expect(writtenPaths).toHaveLength(2); });
-      expect(writtenPaths.every((path) => path.endsWith(".tmp.4321"))).toBe(true);
-      expect(capturedNames).toHaveLength(2);
-      expect(capturedNames.every((name) => getLastCaptureAt(name) === 1000)).toBe(true);
-      clearAllTranscriptRotationsForTest();
+      try {
+        const [r1, r2] = await Promise.all([
+          launcher.launchNode(rig.id, mintLogicalId("dev1-impl")),
+          launcher.launchNode(rig.id, mintLogicalId("dev2-impl")),
+        ]);
+        expect(r1.ok).toBe(true);
+        expect(r2.ok).toBe(true);
+        await vi.waitFor(() => { expect(yieldCalls).toBeGreaterThanOrEqual(2); expect(writtenPaths).toHaveLength(2); });
+        expect(writtenPaths.every((path) => path.endsWith(".tmp.4321"))).toBe(true);
+        expect(capturedNames).toHaveLength(2);
+        expect(capturedNames.every((name) => rotator.getLastCaptureAt(name) === 1000)).toBe(true);
+      } finally {
+        rotator.stopAll();
+      }
     });
 
     it("warns and still succeeds when the transcript directory cannot be created", async () => {
@@ -985,7 +991,9 @@ describe("NodeLauncher", () => {
       });
 
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
-      const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
+      const { TranscriptRotator } = await import("../src/domain/transcript-rotation.js");
+      const { nodeTimerPort } = await import("../src/adapters/node-timer.js");
+      const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(false);
 
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore, db });
