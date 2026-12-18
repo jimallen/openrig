@@ -7,3 +7,18 @@ export type { AgentImageEntry } from "./agent-image-types.js";
 export type { DiscoveryOutcome } from "./resume-token-discovery.js";
 export { chooseForkImageNames, decideForkImageRetention, decideForkImageTarget } from "./fork-image-decision.js";
 export type { ForkConvergenceOutcome, ForkImageNames, ForkImageRetention, ForkImageRetentionInput, ForkTargetDecision, ForkTargetLookup, ForkTargetRig } from "./fork-image-decision.js";
+export { buildForkMemberFragment, SeatForkService } from "./seat-fork-service.js";
+export type {
+  ForkAddMemberPort,
+  ForkAddMemberRequest,
+  ForkAddMemberResult,
+  ForkImageAttachment,
+  ForkImageCleanupFailure,
+  ForkImageLibrary,
+  ForkImageRecord,
+  ForkMemberEdge,
+  ForkSnapshotCapturer,
+  SeatForkCommand,
+  SeatForkDeps,
+  SeatForkOutcome,
+} from "./seat-fork-service.js";
