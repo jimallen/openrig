@@ -11,10 +11,6 @@ import type { HostEnvironment } from "./host-environment.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 import { validateSessionName, deriveSessionName, type SessionName } from "./session-name.js";
-import {
-  startTranscriptRotation,
-  getTranscriptRotationOptionsFromEnv,
-} from "./transcript-rotation.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
 import { identityOfVerdict, seatId, type SeatId, type SeatIdentity, type SeatReader } from "./seat/ports.js";
@@ -448,15 +444,15 @@ export class NodeLauncher {
         const dirOk = transcriptStore.ensureTranscriptDir(rig.rig.name);
         if (dirOk) {
           const transcriptPath = transcriptStore.getTranscriptPath(rig.rig.name, sessionName);
-          startTranscriptRotation(
+          transcriptStore.rotator.startTranscriptRotation(
             transcriptStore.files,
             this.tmuxAdapter,
             sessionName,
             transcriptPath,
-            getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
+            transcriptStore.rotator.getOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
             transcriptStore.loopYield,
             transcriptStore.clock,
-                    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
+            () => transcriptStore.rotator.getOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
             transcriptStore.rotationIdentity,
             transcriptStore.monotonicClock,
           );

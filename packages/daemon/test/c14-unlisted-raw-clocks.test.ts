@@ -68,6 +68,7 @@ import { rigId } from "../src/domain/rig-id.js";
 import { BlockedSeatNotices, type BlockedSeatNote } from "../src/domain/seat-messaging/blocked-seat-notice.js";
 import { FarDaemons, farSeatName, MESSAGING_CAPABILITY, RemoteDaemonGate } from "../src/domain/seat-messaging/far-daemon.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import {
   MESSAGE_LANES,
   type AcceptedMessage,
@@ -1192,6 +1193,8 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: "q-ret" }) },
       clock: wall.clock,
       timing: { pauseRecheckMs: 7_500 },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
 
     // 1) cancel stamps Instant from fake Clock

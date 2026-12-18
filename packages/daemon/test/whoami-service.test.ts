@@ -13,6 +13,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -47,7 +49,7 @@ describe("WhoamiService", () => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-    transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+    transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
     svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
 
@@ -707,7 +709,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: "/workspace/app" });
       const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@repo-rig"));
       forceSessionStatus(sessionRegistry, sess.id, "running");
-      const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+      const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
       const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
       return svc.resolve({ nodeId: node.id })?.workspace?.activeRepo;
     } finally {

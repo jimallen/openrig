@@ -11,6 +11,9 @@
 //   - pollIntervalMs:  millisecond cadence between ticks (default 2000)
 //
 // SC-29 EXCEPTION #4 declared in pre-release CLI/daemon ACK §5.
+// workspaces-h0tmy (F221, HEX-005): all mutable rotation state is encapsulated in the
+// instantiable `TranscriptRotator` service with an injected `TimerPort` and configurable
+// deadline budgets; no `NodeJS.Timeout` or hardcoded real timers live inside the rotator.
 
 import * as path from "node:path";
 import { requireLoopYield, type LoopYield } from "./loop-yield.js";
@@ -20,6 +23,7 @@ import { redactTranscriptContent } from "./transcript-redaction.js";
 import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
 import type { Clock, ProcessIdentity } from "./time-values.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
+import type { TimerHandle, TimerPort } from "./timer-edge.js";
 
 /**
  * What a rotation needs of a seat host: tmux's adapter, or HcAdapter. Captures are requests, not promises. On hc a terminal that is
@@ -42,6 +46,15 @@ export interface TranscriptRotationOptions {
   lines: number;
   /** Poll interval in milliseconds. */
   pollIntervalMs: number;
+}
+
+export interface TranscriptRotatorOptions {
+  /** Injected timer port (HEX-005): schedules activity-hint, capture-result, and step timers. */
+  readonly timers: TimerPort;
+  /** Configurable capture-result deadline budget (default CAPTURE_RESULT_DEADLINE_MS = 5000). */
+  readonly captureResultDeadlineMs?: number | undefined;
+  /** Configurable activity-hint deadline budget (default ACTIVITY_HINT_DEADLINE_MS = 1000). */
+  readonly activityHintDeadlineMs?: number | undefined;
 }
 
 export const DEFAULT_TRANSCRIPT_LINES = 1000;
@@ -75,55 +88,12 @@ export function createTranscriptRotationOptionsResolver(store: SettingsReader, c
   };
 }
 
-let settingsReloadError: string | null = null;
-/** One live resolver per settings reader (workspaces-6ul: the reader is the transcript store's, which the daemon gives its real
- *  settings), so every rotator of this daemon shares one read per second. */
-let liveResolvers: WeakMap<SettingsReader, () => TranscriptRotationOptions> = new WeakMap();
-
-/** Live environment > file > default settings from `settings`; read at most once per second across all production rotators that share it. */
-export function getTranscriptRotationOptionsFromEnv(settings: SettingsReader, clock: MonotonicClock): TranscriptRotationOptions {
-  let resolve = liveResolvers.get(settings);
-  if (!resolve) {
-    resolve = createTranscriptRotationOptionsResolver(settings, clock, (error) => { settingsReloadError = error; });
-    liveResolvers.set(settings, resolve);
-  }
-  return resolve();
-}
-
 interface CaptureStats {
   captures: number; failures: number; bytes: number; durationMs: number;
   idle: boolean; intervalMs: number; lines: number; idleCeilingMs: number;
 }
-const captureStats: Map<string, CaptureStats> = new Map();
 interface ActivityListing { activity: Map<string, number>; sessions: Set<string> | null }
-let activitySnapshots: WeakMap<TranscriptHost, { at: number; pending: boolean; result: Promise<ActivityListing | null> }> = new WeakMap();
-
-/** The session's window activity, and whether a listing that answered lacks the session (it does not exist on the server). */
-async function activityHint(adapter: TranscriptHost, session: string, cadence: number, clock: MonotonicClock): Promise<{ activity: number | undefined; absent: boolean }> {
-  const readAll = adapter.readAllSessionWindowActivity?.bind(adapter);
-  if (typeof readAll !== "function") return { activity: undefined, absent: false };
-  let snapshot = activitySnapshots.get(adapter);
-  if (!snapshot || (!snapshot.pending && clock.nowMs() - snapshot.at >= Math.min(cadence, 1000))) {
-    const next = { at: clock.nowMs(), pending: true, result: Promise.resolve<ActivityListing | null>(null) };
-    // Hints are advisory. A stalled tmux metadata call must not block otherwise
-    // functioning pane captures. Keep pending tied to the actual child, rather
-    // than the deadline, so timeout fallback never starts an accumulating probe.
-    // OF-176: the shared snapshot, so a listing the activity sweep made within the hint's own reuse window costs no fork.
-    const request = Promise.resolve().then((): Promise<ActivityListing | null> => (typeof adapter.readSessionWindowSnapshot === "function"
-      ? adapter.readSessionWindowSnapshot(Math.min(cadence, 1000)).then((snapshot) => snapshot && { activity: snapshot.activity, sessions: snapshot.sessions })
-      : readAll().then((activity) => activity && { activity, sessions: null })))
-      .catch(() => null).finally(() => { next.pending = false; });
-    next.result = new Promise((resolve) => {
-      const deadline = setTimeout(() => { resolve(null); }, ACTIVITY_HINT_DEADLINE_MS);
-      deadline.unref();
-      void request.then((result) => { clearTimeout(deadline); resolve(result); });
-    });
-    snapshot = next;
-    activitySnapshots.set(adapter, snapshot);
-  }
-  const listing = await snapshot.result;
-  return { activity: listing?.activity.get(session), absent: listing?.sessions != null && listing.sessions.size > 0 && !listing.sessions.has(session) };
-}
+interface CaptureRequest { sessionName: string; isCurrent: () => boolean; loopYield: LoopYield; resolve: (content: string | null) => void }
 
 /** Process-local capture observations across the rotating seats; the interval and line figures are null with no seat. */
 export interface TranscriptCaptureStats {
@@ -132,372 +102,438 @@ export interface TranscriptCaptureStats {
   activityHintDeadlineMs: number; captureResultDeadlineMs: number;
 }
 
-/** Process-local capture observations, never provider readiness or per-process CPU. */
-export function getTranscriptCaptureStats(): TranscriptCaptureStats {
-  const entries = [...captureStats.values()];
-  return {
-    rotatingSeats: entries.length, idleSeats: entries.filter((s) => s.idle).length,
-    captures: entries.reduce((n, s) => n + s.captures, 0),
-    failures: entries.reduce((n, s) => n + s.failures, 0),
-    capturedBytes: entries.reduce((n, s) => n + s.bytes, 0),
-    captureDurationMs: entries.reduce((n, s) => n + s.durationMs, 0),
-    activeIntervalMs: entries.length ? entries.reduce((max, s) => Math.max(max, s.intervalMs), 0) : null,
-    lines: entries.length ? entries.reduce((max, s) => Math.max(max, s.lines), 0) : null,
-    maxIdleIntervalMs: entries.length ? entries.reduce((max, s) => Math.max(max, s.idleCeilingMs), 0) : null,
-    settingsReloadError,
-    activityHintDeadlineMs: ACTIVITY_HINT_DEADLINE_MS,
-    captureResultDeadlineMs: CAPTURE_RESULT_DEADLINE_MS,
-  };
-}
-
 // Every capture joins soft-wrapped rows (workspaces-o9o.28 review): unjoined, a token wider than the pane lands in the
 // transcript file as two fragments, each too short for the redaction policy, and both survive every read that redacts.
 // On hc a read is joined already (hc-capture.ts); this is tmux's `-J`.
 const JOINED = { joinWrappedLines: true } as const;
-// Sessions on one timer step tick together, so the captures due in a tick can share one batched call (#161).
-const tickers: Map<number, { timer: NodeJS.Timeout; ticks: Map<string, () => void> }> = new Map();
-const activeSteps: Map<string, number> = new Map();
-interface CaptureRequest { sessionName: string; isCurrent: () => boolean; loopYield: LoopYield; resolve: (content: string | null) => void }
 
-// Sessions a batch's listing lacked: a seat that exited on its own keeps rotating until teardown. They read per target,
-// one fork that fails alone, instead of failing their chunk's chain every round. One that captures again rejoins.
-// (OF-176: a session the activity hint's listing lacks no longer reaches a capture at all; see the tick.)
-let unlistedSessions: Set<string> = new Set();
-let pendingCaptures: Map<TranscriptHost, Map<Clock, Map<number, CaptureRequest[]>>> = new Map();
-/** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
- *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
-function captureSoon(
-  adapter: TranscriptHost,
-  sessionName: string,
-  lines: number,
-  isCurrent: () => boolean,
-  loopYield: LoopYield,
-  clock: Clock,
-): Promise<string | null> {
-  // A target the host's batch does not read is read per target.
-  if (adapter.capturePanesContent === undefined || !adapter.readsInCaptureBatch(sessionName)) {
-    return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines, JOINED));
+/**
+ * Instantiable transcript rotation coordinator (workspaces-h0tmy, F221 / HEX-005).
+ * Holds all per-daemon rotation timers, capture stats, liveness records, and batching state
+ * with zero process-global mutable singletons and zero hardcoded real timers.
+ */
+export class TranscriptRotator {
+  private readonly timers: TimerPort;
+  private readonly captureResultDeadlineMs: number;
+  private readonly activityHintDeadlineMs: number;
+
+  private settingsReloadError: string | null = null;
+  private liveResolvers: WeakMap<SettingsReader, () => TranscriptRotationOptions> = new WeakMap();
+  private readonly captureStats: Map<string, CaptureStats> = new Map();
+  private activitySnapshots: WeakMap<TranscriptHost, { at: number; pending: boolean; result: Promise<ActivityListing | null> }> = new WeakMap();
+  // Sessions on one timer step tick together, so the captures due in a tick can share one batched call (#161).
+  private readonly tickers: Map<number, { timer: TimerHandle; ticks: Map<string, () => void> }> = new Map();
+  private readonly activeSteps: Map<string, number> = new Map();
+  // Sessions a batch's listing lacked: a seat that exited on its own keeps rotating until teardown. They read per target,
+  // one fork that fails alone, instead of failing their chunk's chain every round. One that captures again rejoins.
+  // (OF-176: a session the activity hint's listing lacks no longer reaches a capture at all; see the tick.)
+  private unlistedSessions: Set<string> = new Set();
+  private pendingCaptures: Map<TranscriptHost, Map<Clock, Map<number, CaptureRequest[]>>> = new Map();
+  // Shared across replacing starts: a stopped capture can still own a child.
+  // ponytail: bound overlap per session, leaving normal non-overlapping cost unchanged.
+  private readonly capturingSessions: Set<string> = new Set();
+  // Liveness decoupled from the file mtime. A COMPLETED HEALTHY tick records a
+  // timestamp here — on the unchanged-content early return (the file already holds
+  // the current bytes) or after a successful atomic rename — NOT merely on a
+  // successful capture: a capture whose required persistence then fails must not
+  // advertise freshness over stale on-disk bytes. getIngestHealth reads THIS
+  // (with an mtime fallback). Keyed by sessionName (globally unique: {pod}-{member}@{rig}).
+  private readonly lastCaptureAtBySession: Map<string, number> = new Map();
+  // Per-start generation token. stop() and a replacing start() invalidate the
+  // session's entry, so an in-flight tick that resumes after its async capture
+  // cannot resurrect liveness (or write the file) for a session that has since
+  // been stopped or replaced.
+  private rotationGeneration = 0;
+  private readonly activeGeneration: Map<string, number> = new Map();
+
+  constructor(opts: TranscriptRotatorOptions) {
+    this.timers = opts.timers;
+    this.captureResultDeadlineMs = opts.captureResultDeadlineMs ?? CAPTURE_RESULT_DEADLINE_MS;
+    this.activityHintDeadlineMs = opts.activityHintDeadlineMs ?? ACTIVITY_HINT_DEADLINE_MS;
   }
-  if (unlistedSessions.has(sessionName)) {
-    return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines, JOINED)).then((content) => {
-      if (content !== null) unlistedSessions.delete(sessionName);
-      return content;
+
+  /** Live environment > file > default settings from `settings`; read at most once per second across all sessions on this rotator. */
+  getOptionsFromEnv(settings: SettingsReader, clock: MonotonicClock): TranscriptRotationOptions {
+    let resolve = this.liveResolvers.get(settings);
+    if (!resolve) {
+      resolve = createTranscriptRotationOptionsResolver(settings, clock, (error) => { this.settingsReloadError = error; });
+      this.liveResolvers.set(settings, resolve);
+    }
+    return resolve();
+  }
+
+  /** Capture observations across the rotating seats on this rotator, never provider readiness or per-process CPU. */
+  getCaptureStats(): TranscriptCaptureStats {
+    const entries = [...this.captureStats.values()];
+    return {
+      rotatingSeats: entries.length, idleSeats: entries.filter((s) => s.idle).length,
+      captures: entries.reduce((n, s) => n + s.captures, 0),
+      failures: entries.reduce((n, s) => n + s.failures, 0),
+      capturedBytes: entries.reduce((n, s) => n + s.bytes, 0),
+      captureDurationMs: entries.reduce((n, s) => n + s.durationMs, 0),
+      activeIntervalMs: entries.length ? entries.reduce((max, s) => Math.max(max, s.intervalMs), 0) : null,
+      lines: entries.length ? entries.reduce((max, s) => Math.max(max, s.lines), 0) : null,
+      maxIdleIntervalMs: entries.length ? entries.reduce((max, s) => Math.max(max, s.idleCeilingMs), 0) : null,
+      settingsReloadError: this.settingsReloadError,
+      activityHintDeadlineMs: this.activityHintDeadlineMs,
+      captureResultDeadlineMs: this.captureResultDeadlineMs,
+    };
+  }
+
+  /** Last successful capture time (epoch ms) for a session on this rotator, or undefined if none has captured. */
+  getLastCaptureAt(sessionName: string): number | undefined {
+    return this.lastCaptureAtBySession.get(sessionName);
+  }
+
+  /** Count of active rotating sessions on this rotator. */
+  getActiveCount(): number {
+    return this.activeSteps.size;
+  }
+
+  /** Start a per-session capture-pane rotation timer. Idempotent: a
+   *  second start for the same session replaces the first timer. The
+   *  first tick fires immediately unless an old capture for this session is
+   *  still pending; replacement then waits for a scheduled tick after it settles. */
+  startTranscriptRotation(
+    files: TranscriptFiles,
+    tmuxAdapter: TranscriptHost,
+    sessionName: string,
+    outputPath: string,
+    opts: TranscriptRotationOptions,
+    loopYield: LoopYield,
+    clock: Clock,
+    resolveOptions: (() => TranscriptRotationOptions) | undefined,
+    identity: ProcessIdentity,
+    monotonicClock: MonotonicClock,
+  ): void {
+    requireTranscriptFiles(files, "startTranscriptRotation");
+    requireLoopYield(loopYield, "startTranscriptRotation");
+    this.stop(sessionName);
+
+    const myGeneration = ++this.rotationGeneration;
+    this.activeGeneration.set(sessionName, myGeneration);
+    // True only while THIS start is the current rotation for the session — false
+    // once stop() or a replacing start() has run. Guards the async gap so a stale
+    // in-flight tick performs no write and records no liveness.
+    const isCurrent = (): boolean => this.activeGeneration.get(sessionName) === myGeneration;
+    const timerStepMs = resolveOptions ? Math.min(opts.pollIntervalMs, 1000) : opts.pollIntervalMs;
+    // Reserve the worst-case hint, capture result and timer spacing in the
+    // default freshness window. Longer configured cadences remain explicit.
+    const idleCeiling = () => Math.max(opts.pollIntervalMs, Math.min(MAX_IDLE_CAPTURE_INTERVAL_MS,
+      DEFAULT_TRANSCRIPT_STALE_AFTER_MS - this.activityHintDeadlineMs - this.captureResultDeadlineMs - timerStepMs));
+    const stats: CaptureStats = { captures: 0, failures: 0, bytes: 0, durationMs: 0, idle: false, intervalMs: opts.pollIntervalMs, lines: opts.lines, idleCeilingMs: idleCeiling() };
+    this.captureStats.set(sessionName, stats);
+    let nextCaptureAt = 0;
+    let lastCaptureStartedAt = 0;
+    let previousHint: number | undefined;
+    let idleIntervalMs = opts.pollIntervalMs;
+
+    const tick = async (): Promise<void> => {
+      if (!isCurrent() || this.capturingSessions.has(sessionName)) return;
+      const tickStartedAt = identity.now();
+      this.capturingSessions.add(sessionName);
+      let captureStartedAt: number | undefined;
+      let captureStillRunning = false;
+      let captureTimedOut = false;
+      let captureDeadline: TimerHandle | undefined;
+      try {
+        const currentOptions = resolveOptions?.() ?? opts;
+        if (currentOptions.pollIntervalMs !== opts.pollIntervalMs || currentOptions.lines !== opts.lines) {
+          opts = currentOptions;
+          idleIntervalMs = opts.pollIntervalMs;
+          nextCaptureAt = 0;
+          stats.idle = false;
+        }
+        stats.intervalMs = opts.pollIntervalMs;
+        stats.lines = opts.lines;
+        stats.idleCeilingMs = idleCeiling();
+        const listed = typeof tmuxAdapter.readAllSessionWindowActivity === "function"
+          ? await this.activityHint(tmuxAdapter, sessionName, opts.pollIntervalMs, monotonicClock) : { activity: undefined, absent: false };
+        if (!isCurrent()) return;
+        // OF-176: a session the listing does not name is gone from the server (a seat that exited on its own keeps rotating
+        // until teardown): a failed capture, as its capture would be, without the fork.
+        if (listed.absent) {
+          stats.failures += 1;
+          stats.idle = false;
+          nextCaptureAt = tickStartedAt + opts.pollIntervalMs;
+          return;
+        }
+        const hint = listed.activity;
+        const activityChanged = hint !== undefined && hint !== previousHint;
+        if (activityChanged) {
+          idleIntervalMs = opts.pollIntervalMs;
+          stats.idle = false;
+          nextCaptureAt = Math.min(nextCaptureAt, lastCaptureStartedAt + opts.pollIntervalMs);
+        }
+        previousHint = hint;
+        // Unknown hints never mean idle; keep the configured full-capture cadence.
+        if (hint === undefined) {
+          stats.idle = false;
+          idleIntervalMs = opts.pollIntervalMs;
+          nextCaptureAt = Math.min(nextCaptureAt, lastCaptureStartedAt + opts.pollIntervalMs);
+        }
+        // Due at the nearest shared tick: a session started between ticks keeps its cadence instead of slipping a step.
+        if (identity.now() + timerStepMs / 2 < nextCaptureAt) return;
+        // Schedule from this tick, not its eventual completion: work inside a
+        // fixed-step timer must not shift an active capture past the next tick.
+        lastCaptureStartedAt = tickStartedAt;
+        captureStartedAt = monotonicClock.nowMs();
+        stats.captures += 1;
+        captureStillRunning = true;
+        const request = this.captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent, loopYield, clock)
+          .finally(() => {
+            captureStillRunning = false;
+            // A result deadline never releases ownership of an unfinished child.
+            if (captureTimedOut) this.capturingSessions.delete(sessionName);
+          });
+        const content = await Promise.race([
+          request,
+          new Promise<null>((resolve) => {
+            captureDeadline = this.timers.defer(() => { captureTimedOut = true; resolve(null); }, this.captureResultDeadlineMs);
+          }),
+        ]);
+        captureDeadline?.cancel();
+        // Re-check AFTER the async capture: stop()/replacement may have run while we
+        // awaited. A dead session (null) is deliberately not recorded either way,
+        // so getIngestHealth falls back to a stale mtime for it.
+        if (!isCurrent()) return;
+        if (content === null) {
+          stats.failures += 1;
+          stats.idle = false;
+          nextCaptureAt = tickStartedAt + opts.pollIntervalMs;
+          return;
+        }
+        stats.bytes += Buffer.byteLength(content, "utf8");
+
+        // Preserve SESSION BOUNDARY lines that the restore orchestrator
+        // writes to the transcript file before launch. The capture-pane
+        // overwrite would otherwise wipe them on the first tick. The
+        // marker is the only structural header the transcript file is
+        // expected to carry across rotations; everything else is
+        // terminal-scrollback content from capture-pane.
+        let header = "";
+        let prevContent: string | null = null;
+        try {
+          if (files.exists(outputPath)) {
+            const prev = files.readText(outputPath);
+            prevContent = prev;
+            // A pane may echo a boundary marker (for example while inspecting a
+            // transcript). Retain each structural marker once so repeated captures
+            // cannot promote the same scrollback line into an ever-growing header.
+            const boundaryLines = [...new Set(prev
+              .split("\n")
+              .filter((line) => line.startsWith("--- SESSION BOUNDARY:")))];
+            if (boundaryLines.length > 0) header = boundaryLines.join("\n") + "\n";
+          }
+        } catch {
+          // Best-effort header read; missing file or read error means no header
+          // (and no prevContent, so the guard below cannot suppress a real write).
+        }
+
+        // workspaces-7eyg: redact secrets (including seat credentials) before writing bytes to disk,
+        // keeping TranscriptStore read-time redaction as defense-in-depth for pre-existing files.
+        // Unchanged-content guard: if the transcript file already holds exactly
+        // these bytes, skip the temp-write + rename. The 2s-cadence tick otherwise
+        // rewrote every transcript file unconditionally, which macOS amplifies
+        // through fseventsd into a host CPU/RSS storm across hundreds of seats.
+        // `prevContent` is the SAME read used for boundary extraction — no extra I/O.
+        const payload = header + redactTranscriptContent(content);
+        if (prevContent !== null && prevContent === payload) {
+          // The file already holds exactly these bytes (persisted + current), so
+          // this IS a completed healthy tick — record liveness, skip the rewrite.
+          this.lastCaptureAtBySession.set(sessionName, identity.now());
+          stats.idle = hint !== undefined && !activityChanged;
+          idleIntervalMs = stats.idle ? Math.min(idleCeiling(), idleIntervalMs * 2) : opts.pollIntervalMs;
+          // Idle work starts after the last healthy completion; the derived
+          // ceiling reserves enough time for the following bounded capture.
+          nextCaptureAt = (stats.idle ? identity.now() : tickStartedAt) + idleIntervalMs;
+          return;
+        }
+
+        // A transcript is the seat's conversation: private to its owner whatever the umask (workspaces-o9o.36).
+        files.makeFolder(path.dirname(outputPath), 0o700);
+        const tmpPath = `${outputPath}.tmp.${String(identity.pid)}`;
+        files.write(tmpPath, payload, 0o600);
+        files.rename(tmpPath, outputPath);
+        // Persistence succeeded — only NOW is the tick healthy, so record liveness.
+        // A throw above jumps to the catch and never reaches here, so a failed
+        // required write leaves liveness un-advanced and getIngestHealth reads the
+        // (correctly stale) file mtime.
+        this.lastCaptureAtBySession.set(sessionName, identity.now());
+        stats.idle = false;
+        idleIntervalMs = opts.pollIntervalMs;
+        nextCaptureAt = tickStartedAt + idleIntervalMs;
+      } catch {
+        stats.failures += 1;
+        stats.idle = false;
+        nextCaptureAt = tickStartedAt + opts.pollIntervalMs;
+        // Best-effort capture: target session may have died, output path
+        // may be unwritable, etc. The next tick retries; failure here
+        // does not bubble up to the daemon's launch / lifecycle paths.
+      } finally {
+        if (captureStartedAt !== undefined) stats.durationMs += monotonicClock.nowMs() - captureStartedAt;
+        captureDeadline?.cancel();
+        if (!captureStillRunning) this.capturingSessions.delete(sessionName);
+      }
+    };
+
+    void tick();
+    let ticker = this.tickers.get(timerStepMs);
+    if (!ticker) {
+      const ticks: Map<string, () => void> = new Map();
+      const timer = this.timers.repeat(() => { for (const t of ticks.values()) t(); }, timerStepMs);
+      this.tickers.set(timerStepMs, ticker = { timer, ticks });
+    }
+    ticker.ticks.set(sessionName, () => void tick());
+    this.activeSteps.set(sessionName, timerStepMs);
+  }
+
+  /** Clear the rotation timer for a session. Safe to call when no timer is registered. */
+  stop(sessionName: string): void {
+    const step = this.activeSteps.get(sessionName);
+    this.activeSteps.delete(sessionName);
+    if (step !== undefined) {
+      const ticker = this.tickers.get(step);
+      if (ticker) {
+        ticker.ticks.delete(sessionName);
+        if (ticker.ticks.size === 0) { ticker.timer.cancel(); this.tickers.delete(step); }
+      }
+    }
+    // Drop the liveness record: once rotation stops, capture really has stopped,
+    // so getIngestHealth should fall back to mtime (which correctly reads stale).
+    this.lastCaptureAtBySession.delete(sessionName);
+    // Invalidate the generation so any in-flight tick from this start bails out
+    // after its async capture instead of resurrecting liveness / writing.
+    this.activeGeneration.delete(sessionName);
+    this.captureStats.delete(sessionName);
+    this.unlistedSessions.delete(sessionName);
+  }
+
+  /** Cancel every active timer and reset all state owned by this rotator instance. */
+  stopAll(): void {
+    for (const { timer } of this.tickers.values()) timer.cancel();
+    this.tickers.clear();
+    this.activeSteps.clear();
+    this.lastCaptureAtBySession.clear();
+    this.activeGeneration.clear();
+    this.captureStats.clear();
+    this.settingsReloadError = null;
+    this.liveResolvers = new WeakMap();
+    this.activitySnapshots = new WeakMap();
+    this.unlistedSessions = new Set();
+  }
+
+  /** The session's window activity, and whether a listing that answered lacks the session (it does not exist on the server). */
+  private async activityHint(adapter: TranscriptHost, session: string, cadence: number, clock: MonotonicClock): Promise<{ activity: number | undefined; absent: boolean }> {
+    const readAll = adapter.readAllSessionWindowActivity?.bind(adapter);
+    if (typeof readAll !== "function") return { activity: undefined, absent: false };
+    let snapshot = this.activitySnapshots.get(adapter);
+    if (!snapshot || (!snapshot.pending && clock.nowMs() - snapshot.at >= Math.min(cadence, 1000))) {
+      const next = { at: clock.nowMs(), pending: true, result: Promise.resolve<ActivityListing | null>(null) };
+      // Hints are advisory. A stalled tmux metadata call must not block otherwise
+      // functioning pane captures. Keep pending tied to the actual child, rather
+      // than the deadline, so timeout fallback never starts an accumulating probe.
+      // OF-176: the shared snapshot, so a listing the activity sweep made within the hint's own reuse window costs no fork.
+      const request = Promise.resolve().then((): Promise<ActivityListing | null> => (typeof adapter.readSessionWindowSnapshot === "function"
+        ? adapter.readSessionWindowSnapshot(Math.min(cadence, 1000)).then((snap) => snap && { activity: snap.activity, sessions: snap.sessions })
+        : readAll().then((activity) => activity && { activity, sessions: null })))
+        .catch(() => null).finally(() => { next.pending = false; });
+      next.result = new Promise((resolve) => {
+        const deadline = this.timers.defer(() => { resolve(null); }, this.activityHintDeadlineMs);
+        void request.then((result) => { deadline.cancel(); resolve(result); });
+      });
+      snapshot = next;
+      this.activitySnapshots.set(adapter, snapshot);
+    }
+    const listing = await snapshot.result;
+    return { activity: listing?.activity.get(session), absent: listing?.sessions != null && listing.sessions.size > 0 && !listing.sessions.has(session) };
+  }
+
+  /** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
+   *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
+  private captureSoon(
+    adapter: TranscriptHost,
+    sessionName: string,
+    lines: number,
+    isCurrent: () => boolean,
+    loopYield: LoopYield,
+    clock: Clock,
+  ): Promise<string | null> {
+    // A target the host's batch does not read is read per target.
+    if (adapter.capturePanesContent === undefined || !adapter.readsInCaptureBatch(sessionName)) {
+      return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines, JOINED));
+    }
+    if (this.unlistedSessions.has(sessionName)) {
+      return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines, JOINED)).then((content) => {
+        if (content !== null) this.unlistedSessions.delete(sessionName);
+        return content;
+      });
+    }
+    return new Promise((resolve) => {
+      if (this.pendingCaptures.size === 0) queueMicrotask(() => { this.flushCaptures(); });
+      let byClock = this.pendingCaptures.get(adapter);
+      if (!byClock) this.pendingCaptures.set(adapter, byClock = new Map<Clock, Map<number, CaptureRequest[]>>());
+      let byLines = byClock.get(clock);
+      if (!byLines) byClock.set(clock, byLines = new Map<number, CaptureRequest[]>());
+      let requests = byLines.get(lines);
+      if (!requests) byLines.set(lines, requests = []);
+      requests.push({ sessionName, isCurrent, loopYield, resolve });
     });
   }
-  return new Promise((resolve) => {
-    if (pendingCaptures.size === 0) queueMicrotask(flushCaptures);
-    let byClock = pendingCaptures.get(adapter);
-    if (!byClock) pendingCaptures.set(adapter, byClock = new Map<Clock, Map<number, CaptureRequest[]>>());
-    let byLines = byClock.get(clock);
-    if (!byLines) byClock.set(clock, byLines = new Map<number, CaptureRequest[]>());
-    let requests = byLines.get(lines);
-    if (!requests) byLines.set(lines, requests = []);
-    requests.push({ sessionName, isCurrent, loopYield, resolve });
-  });
-}
-function flushCaptures(): void {
-  const batches = pendingCaptures;
-  pendingCaptures = new Map();
-  for (const [adapter, byClock] of batches) {
-    for (const [clock, byLines] of byClock) {
-      for (const [lines, requests] of byLines) {
-        // One batch per chunk, so a stalled chain holds only its own sessions.
-        for (let i = 0; i < requests.length; i += CAPTURE_BATCH) void captureBatch(adapter, lines, clock, requests.slice(i, i + CAPTURE_BATCH));
-      }
-    }
-  }
-}
 
-/** One chained call, with a listing beside it. A session the batch left out reads per target. */
-async function captureBatch(adapter: TranscriptHost, lines: number, clock: Clock, requests: CaptureRequest[]): Promise<void> {
-  const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines, JOINED)).then(r.resolve, () => { r.resolve(null); });
-  if (requests.length === 1) {
-    const only = requests[0];
-    if (only) void perTarget(only);
-    return;
-  }
-  const panes = await Promise.resolve().then(() => adapter.capturePanesContent?.(requests.map((r) => r.sessionName), lines, clock, JOINED) ?? null).catch(() => null);
-  for (const r of requests) {
-    const pane = panes?.get(r.sessionName);
-    if (pane) {
-      // A stopped or replaced start must not mark the name for its successor.
-      if (pane.missing && r.isCurrent()) unlistedSessions.add(r.sessionName);
-      r.resolve(pane.text);
-      // Each session writes its transcript as it resumes. Yielding to the loop between them keeps a chunk's writes
-      // out of one task; a burst of immediates queued at once would still run in one check phase.
-      await r.loopYield.yieldToLoop();
-    }
-    // No listing means tmux is unreachable: each session records a failed capture without a fork each.
-    else if (!panes) r.resolve(null);
-    else void perTarget(r);
-  }
-}
-
-// Shared across replacing starts: a stopped capture can still own a child.
-// ponytail: bound overlap per session, leaving normal non-overlapping cost unchanged.
-const capturingSessions: Set<string> = new Set();
-
-// Liveness decoupled from the file mtime. A COMPLETED HEALTHY tick records a
-// timestamp here — on the unchanged-content early return (the file already holds
-// the current bytes) or after a successful atomic rename — NOT merely on a
-// successful capture: a capture whose required persistence then fails must not
-// advertise freshness over stale on-disk bytes. getIngestHealth reads THIS
-// (with an mtime fallback). Keyed by sessionName (globally unique: {pod}-{member}@{rig}).
-const lastCaptureAtBySession: Map<string, number> = new Map();
-
-// Per-start generation token. stop() and a replacing start() invalidate the
-// session's entry, so an in-flight tick that resumes after its async capture
-// cannot resurrect liveness (or write the file) for a session that has since
-// been stopped or replaced.
-let rotationGeneration = 0;
-const activeGeneration: Map<string, number> = new Map();
-
-/** Last successful capture time (epoch ms) for a session, or undefined if no
- *  rotation has captured for it in this process. getIngestHealth reads this so
- *  ingest liveness is decoupled from the (write-suppressed) file mtime. */
-export function getLastCaptureAt(sessionName: string): number | undefined {
-  return lastCaptureAtBySession.get(sessionName);
-}
-
-/** Start a per-session capture-pane rotation timer. Idempotent: a
- *  second start for the same session replaces the first timer. The
- *  first tick fires immediately unless an old capture for this session is
- *  still pending; replacement then waits for a scheduled tick after it settles. */
-export function startTranscriptRotation(
-  files: TranscriptFiles,
-  tmuxAdapter: TranscriptHost,
-  sessionName: string,
-  outputPath: string,
-  opts: TranscriptRotationOptions,
-  loopYield: LoopYield,
-  clock: Clock,
-  resolveOptions: (() => TranscriptRotationOptions) | undefined,
-  identity: ProcessIdentity, monotonicClock: MonotonicClock,
-): void {
-  requireTranscriptFiles(files, "startTranscriptRotation");
-  requireLoopYield(loopYield, "startTranscriptRotation");
-  stopTranscriptRotation(sessionName);
-
-  const myGeneration = ++rotationGeneration;
-  activeGeneration.set(sessionName, myGeneration);
-  // True only while THIS start is the current rotation for the session — false
-  // once stop() or a replacing start() has run. Guards the async gap so a stale
-  // in-flight tick performs no write and records no liveness.
-  const isCurrent = (): boolean => activeGeneration.get(sessionName) === myGeneration;
-  const timerStepMs = resolveOptions ? Math.min(opts.pollIntervalMs, 1000) : opts.pollIntervalMs;
-  // Reserve the worst-case hint, capture result and timer spacing in the
-  // default freshness window. Longer configured cadences remain explicit.
-  const idleCeiling = () => Math.max(opts.pollIntervalMs, Math.min(MAX_IDLE_CAPTURE_INTERVAL_MS,
-    DEFAULT_TRANSCRIPT_STALE_AFTER_MS - ACTIVITY_HINT_DEADLINE_MS - CAPTURE_RESULT_DEADLINE_MS - timerStepMs));
-  const stats: CaptureStats = { captures: 0, failures: 0, bytes: 0, durationMs: 0, idle: false, intervalMs: opts.pollIntervalMs, lines: opts.lines, idleCeilingMs: idleCeiling() };
-  captureStats.set(sessionName, stats);
-  let nextCaptureAt = 0;
-  let lastCaptureStartedAt = 0;
-  let previousHint: number | undefined;
-  let idleIntervalMs = opts.pollIntervalMs;
-
-  const tick = async (): Promise<void> => {
-    if (!isCurrent() || capturingSessions.has(sessionName)) return;
-    const tickStartedAt = identity.now();
-    capturingSessions.add(sessionName);
-    let captureStartedAt: number | undefined;
-    let captureStillRunning = false;
-    let captureTimedOut = false;
-    let captureDeadline: NodeJS.Timeout | undefined;
-    try {
-      const currentOptions = resolveOptions?.() ?? opts;
-      if (currentOptions.pollIntervalMs !== opts.pollIntervalMs || currentOptions.lines !== opts.lines) {
-        opts = currentOptions;
-        idleIntervalMs = opts.pollIntervalMs;
-        nextCaptureAt = 0;
-        stats.idle = false;
-      }
-      stats.intervalMs = opts.pollIntervalMs;
-      stats.lines = opts.lines;
-      stats.idleCeilingMs = idleCeiling();
-      const listed = typeof tmuxAdapter.readAllSessionWindowActivity === "function"
-        ? await activityHint(tmuxAdapter, sessionName, opts.pollIntervalMs, monotonicClock) : { activity: undefined, absent: false };
-      if (!isCurrent()) return;
-      // OF-176: a session the listing does not name is gone from the server (a seat that exited on its own keeps rotating
-      // until teardown): a failed capture, as its capture would be, without the fork.
-      if (listed.absent) {
-        stats.failures += 1;
-        stats.idle = false;
-        nextCaptureAt = tickStartedAt + opts.pollIntervalMs;
-        return;
-      }
-      const hint = listed.activity;
-      const activityChanged = hint !== undefined && hint !== previousHint;
-      if (activityChanged) {
-        idleIntervalMs = opts.pollIntervalMs;
-        stats.idle = false;
-        nextCaptureAt = Math.min(nextCaptureAt, lastCaptureStartedAt + opts.pollIntervalMs);
-      }
-      previousHint = hint;
-      // Unknown hints never mean idle; keep the configured full-capture cadence.
-      if (hint === undefined) {
-        stats.idle = false;
-        idleIntervalMs = opts.pollIntervalMs;
-        nextCaptureAt = Math.min(nextCaptureAt, lastCaptureStartedAt + opts.pollIntervalMs);
-      }
-      // Due at the nearest shared tick: a session started between ticks keeps its cadence instead of slipping a step.
-      if (identity.now() + timerStepMs / 2 < nextCaptureAt) return;
-      // Schedule from this tick, not its eventual completion: work inside a
-      // fixed-step timer must not shift an active capture past the next tick.
-      lastCaptureStartedAt = tickStartedAt;
-      captureStartedAt = monotonicClock.nowMs();
-      stats.captures += 1;
-      captureStillRunning = true;
-      const request = captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent, loopYield, clock)
-        .finally(() => {
-          captureStillRunning = false;
-          // A result deadline never releases ownership of an unfinished child.
-          if (captureTimedOut) capturingSessions.delete(sessionName);
-        });
-      const content = await Promise.race([
-        request,
-        new Promise<null>((resolve) => {
-          captureDeadline = setTimeout(() => { captureTimedOut = true; resolve(null); }, CAPTURE_RESULT_DEADLINE_MS);
-          captureDeadline.unref();
-        }),
-      ]);
-      clearTimeout(captureDeadline);
-      // Re-check AFTER the async capture: stop()/replacement may have run while we
-      // awaited. A dead session (null) is deliberately not recorded either way,
-      // so getIngestHealth falls back to a stale mtime for it.
-      if (!isCurrent()) return;
-      if (content === null) {
-        stats.failures += 1;
-        stats.idle = false;
-        nextCaptureAt = tickStartedAt + opts.pollIntervalMs;
-        return;
-      }
-      stats.bytes += Buffer.byteLength(content, "utf8");
-
-      // Preserve SESSION BOUNDARY lines that the restore orchestrator
-      // writes to the transcript file before launch. The capture-pane
-      // overwrite would otherwise wipe them on the first tick. The
-      // marker is the only structural header the transcript file is
-      // expected to carry across rotations; everything else is
-      // terminal-scrollback content from capture-pane.
-      let header = "";
-      let prevContent: string | null = null;
-      try {
-        if (files.exists(outputPath)) {
-          const prev = files.readText(outputPath);
-          prevContent = prev;
-          // A pane may echo a boundary marker (for example while inspecting a
-          // transcript). Retain each structural marker once so repeated captures
-          // cannot promote the same scrollback line into an ever-growing header.
-          const boundaryLines = [...new Set(prev
-            .split("\n")
-            .filter((line) => line.startsWith("--- SESSION BOUNDARY:")))];
-          if (boundaryLines.length > 0) header = boundaryLines.join("\n") + "\n";
+  private flushCaptures(): void {
+    const batches = this.pendingCaptures;
+    this.pendingCaptures = new Map();
+    for (const [adapter, byClock] of batches) {
+      for (const [clock, byLines] of byClock) {
+        for (const [lines, requests] of byLines) {
+          // One batch per chunk, so a stalled chain holds only its own sessions.
+          for (let i = 0; i < requests.length; i += CAPTURE_BATCH) void this.captureBatch(adapter, lines, clock, requests.slice(i, i + CAPTURE_BATCH));
         }
-      } catch {
-        // Best-effort header read; missing file or read error means no header
-        // (and no prevContent, so the guard below cannot suppress a real write).
       }
-
-      // workspaces-7eyg: redact secrets (including seat credentials) before writing bytes to disk,
-      // keeping TranscriptStore read-time redaction as defense-in-depth for pre-existing files.
-      // Unchanged-content guard: if the transcript file already holds exactly
-      // these bytes, skip the temp-write + rename. The 2s-cadence tick otherwise
-      // rewrote every transcript file unconditionally, which macOS amplifies
-      // through fseventsd into a host CPU/RSS storm across hundreds of seats.
-      // `prevContent` is the SAME read used for boundary extraction — no extra I/O.
-      const payload = header + redactTranscriptContent(content);
-      if (prevContent !== null && prevContent === payload) {
-        // The file already holds exactly these bytes (persisted + current), so
-        // this IS a completed healthy tick — record liveness, skip the rewrite.
-        lastCaptureAtBySession.set(sessionName, identity.now());
-        stats.idle = hint !== undefined && !activityChanged;
-        idleIntervalMs = stats.idle ? Math.min(idleCeiling(), idleIntervalMs * 2) : opts.pollIntervalMs;
-        // Idle work starts after the last healthy completion; the derived
-        // ceiling reserves enough time for the following bounded capture.
-        nextCaptureAt = (stats.idle ? identity.now() : tickStartedAt) + idleIntervalMs;
-        return;
-      }
-
-      // A transcript is the seat's conversation: private to its owner whatever the umask (workspaces-o9o.36).
-      files.makeFolder(path.dirname(outputPath), 0o700);
-      const tmpPath = `${outputPath}.tmp.${String(identity.pid)}`;
-      files.write(tmpPath, payload, 0o600);
-      files.rename(tmpPath, outputPath);
-      // Persistence succeeded — only NOW is the tick healthy, so record liveness.
-      // A throw above jumps to the catch and never reaches here, so a failed
-      // required write leaves liveness un-advanced and getIngestHealth reads the
-      // (correctly stale) file mtime.
-      lastCaptureAtBySession.set(sessionName, identity.now());
-      stats.idle = false;
-      idleIntervalMs = opts.pollIntervalMs;
-      nextCaptureAt = tickStartedAt + idleIntervalMs;
-    } catch {
-      stats.failures += 1;
-      stats.idle = false;
-      nextCaptureAt = tickStartedAt + opts.pollIntervalMs;
-      // Best-effort capture: target session may have died, output path
-      // may be unwritable, etc. The next tick retries; failure here
-      // does not bubble up to the daemon's launch / lifecycle paths.
-    } finally {
-      if (captureStartedAt !== undefined) stats.durationMs += monotonicClock.nowMs() - captureStartedAt;
-      clearTimeout(captureDeadline);
-      if (!captureStillRunning) capturingSessions.delete(sessionName);
     }
+  }
+
+  /** One chained call, with a listing beside it. A session the batch left out reads per target. */
+  private async captureBatch(adapter: TranscriptHost, lines: number, clock: Clock, requests: CaptureRequest[]): Promise<void> {
+    const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines, JOINED)).then(r.resolve, () => { r.resolve(null); });
+    if (requests.length === 1) {
+      const only = requests[0];
+      if (only) void perTarget(only);
+      return;
+    }
+    const panes = await Promise.resolve().then(() => adapter.capturePanesContent?.(requests.map((r) => r.sessionName), lines, clock, JOINED) ?? null).catch(() => null);
+    for (const r of requests) {
+      const pane = panes?.get(r.sessionName);
+      if (pane) {
+        // A stopped or replaced start must not mark the name for its successor.
+        if (pane.missing && r.isCurrent()) this.unlistedSessions.add(r.sessionName);
+        r.resolve(pane.text);
+        // Each session writes its transcript as it resumes. Yielding to the loop between them keeps a chunk's writes
+        // out of one task; a burst of immediates queued at once would still run in one check phase.
+        await r.loopYield.yieldToLoop();
+      }
+      // No listing means tmux is unreachable: each session records a failed capture without a fork each.
+      else if (!panes) r.resolve(null);
+      else void perTarget(r);
+    }
+  }
+}
+
+/** Pure zeroed capture stats for endpoints when no TranscriptStore/TranscriptRotator is configured. */
+export function emptyTranscriptCaptureStats(): TranscriptCaptureStats {
+  return {
+    rotatingSeats: 0,
+    idleSeats: 0,
+    captures: 0,
+    failures: 0,
+    capturedBytes: 0,
+    captureDurationMs: 0,
+    activeIntervalMs: null,
+    lines: null,
+    maxIdleIntervalMs: null,
+    settingsReloadError: null,
+    activityHintDeadlineMs: ACTIVITY_HINT_DEADLINE_MS,
+    captureResultDeadlineMs: CAPTURE_RESULT_DEADLINE_MS,
   };
-
-  void tick();
-  let ticker = tickers.get(timerStepMs);
-  if (!ticker) {
-    const ticks: Map<string, () => void> = new Map();
-    const timer = setInterval(() => { for (const t of ticks.values()) t(); }, timerStepMs);
-    // Don't keep the daemon process alive solely on transcript timers.
-    if (typeof timer.unref === "function") timer.unref();
-    tickers.set(timerStepMs, ticker = { timer, ticks });
-  }
-  ticker.ticks.set(sessionName, () => void tick());
-  activeSteps.set(sessionName, timerStepMs);
-}
-
-/** Clear the rotation timer for a session. Safe to call when no timer
- *  is registered. */
-export function stopTranscriptRotation(sessionName: string): void {
-  const step = activeSteps.get(sessionName);
-  activeSteps.delete(sessionName);
-  if (step !== undefined) {
-    const ticker = tickers.get(step);
-    if (ticker) {
-      ticker.ticks.delete(sessionName);
-      if (ticker.ticks.size === 0) { clearInterval(ticker.timer); tickers.delete(step); }
-    }
-  }
-  // Drop the liveness record: once rotation stops, capture really has stopped,
-  // so getIngestHealth should fall back to mtime (which correctly reads stale).
-  lastCaptureAtBySession.delete(sessionName);
-  // Invalidate the generation so any in-flight tick from this start bails out
-  // after its async capture instead of resurrecting liveness / writing.
-  activeGeneration.delete(sessionName);
-  captureStats.delete(sessionName);
-  unlistedSessions.delete(sessionName);
-}
-
-/** Test-only: count of active rotators. Production code should not
- *  depend on this. */
-export function getActiveRotationCount(): number {
-  return activeSteps.size;
-}
-
-/** Test-only: clear all active rotators. Production code should not
- *  call this; use stopTranscriptRotation for individual sessions. */
-export function clearAllTranscriptRotationsForTest(): void {
-  for (const { timer } of tickers.values()) clearInterval(timer);
-  tickers.clear();
-  activeSteps.clear();
-  lastCaptureAtBySession.clear();
-  activeGeneration.clear();
-  captureStats.clear();
-  settingsReloadError = null;
-  liveResolvers = new WeakMap();
-  activitySnapshots = new WeakMap();
-  unlistedSessions = new Set();
 }

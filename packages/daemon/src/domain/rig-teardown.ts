@@ -9,7 +9,6 @@ import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
 import nodePath from "node:path";
 import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "./managed-blocks.js";
 import { stripSeatHomeManagedBlocks, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
-import { stopTranscriptRotation } from "./transcript-rotation.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
@@ -94,6 +93,8 @@ interface TeardownDeps {
   /** The rig record's atomic writes (the delete commit); checked at the SQLite composition edge. */
   rigRecords: RigRecords;
   resumeMetadataRefresher?: ResumeMetadataRefresher;
+  /** Outbound port to stop transcript capture for a killed session (workspaces-h0tmy, F221). */
+  stopTranscriptRotation?: ((sessionName: string) => void) | undefined;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
   /** OF-208: erases a deleted rig's attributed, shut-down simulators after the delete committed. */
   simulatorLifecycle?: SimulatorLifecycle | undefined;
@@ -400,7 +401,7 @@ export class RigTeardownOrchestrator {
       // the session running. An archived namesake leaves the live owner's
       // rotation intact even when its stale row is removed.
       if (!notOursToKill) {
-        stopTranscriptRotation(session.sessionName);
+        this.deps.stopTranscriptRotation?.(session.sessionName);
         handledNames.set(session.sessionName, "ended");
       }
       // Success or already gone — update DB atomically

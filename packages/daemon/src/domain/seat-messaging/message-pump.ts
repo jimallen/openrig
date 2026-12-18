@@ -9,6 +9,7 @@ import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPort
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
 import type { Supersession } from "./supersession.js";
 import type { Clock } from "../time-values.js";
+import type { SleepPort, TimerHandle, TimerPort } from "../timer-edge.js";
 import { WAKE_INTENT_PREFIX } from "../outbox-handler.js";
 import { ATTEMPT_BACKOFF_MS, PUMP_PAUSE_RECHECK_MS, PUMP_TICK_MS } from "./pump-timing.js";
 
@@ -37,6 +38,10 @@ export interface MessagePumpDeps {
   obligations?: MessageObligations | undefined;
   retiredTargets?: import("./retired-target-handler.js").RetiredTargetHandler | undefined;
   clock: Clock;
+  /** Injectable async sleep seam for awaitReceived polling (workspaces-h0tmy, F220). */
+  sleep: SleepPort;
+  /** Injectable timer port for pump tick interval scheduling (workspaces-h0tmy, F220). */
+  timers: TimerPort;
   timing?: Partial<MessagePumpTiming> | undefined;
   log?: (line: string) => void;
 }
@@ -67,18 +72,22 @@ export class MessagePump {
   private readonly deps: MessagePumpDeps;
   private readonly timing: MessagePumpTiming;
   private readonly clock: Clock;
+  private readonly sleep: SleepPort;
+  private readonly timers: TimerPort;
   private readonly log: (line: string) => void;
   /** Seats with a pass running, and how it ends. It guards this process only: across a restart, the row's committed next time does the same job. */
   private readonly inFlight: Map<string, Promise<void>> = new Map();
   /** Seats whose content lane is held, and by how many. In memory by design: see `MessageHandOff.holdContentLane`. */
   private readonly contentLaneHolds: Map<string, number> = new Map();
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: TimerHandle | null = null;
   private stopped = false;
 
   constructor(deps: MessagePumpDeps) {
     this.deps = deps;
     this.timing = { tickMs: PUMP_TICK_MS, pauseRecheckMs: PUMP_PAUSE_RECHECK_MS, backoffMs: ATTEMPT_BACKOFF_MS, ...deps.timing };
     this.clock = deps.clock;
+    this.sleep = deps.sleep;
+    this.timers = deps.timers;
     this.log = deps.log ?? ((line) => { console.warn(`[message-pump] ${line}`); });
   }
 
@@ -91,13 +100,12 @@ export class MessagePump {
     this.stopped = false;
     this.deps.retiredTargets?.sweep();
     void this.tick();
-    this.timer = setInterval(() => { void this.tick(); }, this.timing.tickMs);
-    this.timer.unref();
+    this.timer = this.timers.repeat(() => { void this.tick(); }, this.timing.tickMs);
   }
 
   stop(): void {
     this.stopped = true;
-    if (this.timer) clearInterval(this.timer);
+    this.timer?.cancel();
     this.timer = null;
   }
 
@@ -115,11 +123,15 @@ export class MessagePump {
 
   /** Waits up to `waitMs` for the message to end, then says where it stands. `open` is not a failure: the pump goes on. */
   async awaitReceived(id: MessageId, waitMs: number): Promise<MessageOutcome> {
-    const deadline = this.nowMs() + waitMs;
+    const start = this.nowMs();
+    let sleptMs = 0;
     for (;;) {
       const outcome = this.deps.store.outcomeOf(id);
-      if (outcome !== "open" || this.nowMs() >= deadline) return outcome;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_MS, Math.max(deadline - this.nowMs(), 1))));
+      const elapsed = Math.max(this.nowMs() - start, sleptMs);
+      if (outcome !== "open" || elapsed >= waitMs) return outcome;
+      const step = Math.min(AWAIT_POLL_MS, Math.max(waitMs - elapsed, 1));
+      await this.sleep(step);
+      sleptMs += step;
     }
   }
 

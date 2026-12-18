@@ -8,15 +8,17 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { startTranscriptRotation, clearAllTranscriptRotationsForTest, getTranscriptCaptureStats } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { must } from "./helpers/must.js";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const roots: string[] = [];
+const rotator = new TranscriptRotator({ timers: nodeTimerPort });
 afterEach(async () => {
-  clearAllTranscriptRotationsForTest();
+  rotator.stopAll();
   await sleep(500);
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
@@ -59,7 +61,7 @@ function start(t: ReturnType<typeof fakeTmux>, names: string[]) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-steady-"));
   roots.push(root);
   const live = { lines: 1000, pollIntervalMs: 2000 };
-  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+  for (const n of names) rotator.startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
   return (n: string) => fs.readFileSync(path.join(root, n), "utf8");
 }
 
@@ -72,13 +74,13 @@ it("a seat that exited on its own and keeps rotating leaves its chunk-mates insi
   t.sessions.delete(must(names[0]));
   // The first round after the exit finds it; steady state is measured after that.
   await sleep(7000);
-  const before = getTranscriptCaptureStats();
+  const before = rotator.getCaptureStats();
   for (let round = 1; round <= 3; round++) {
     for (const n of names.slice(1)) t.sessions.set(n, `${n} ${String(round)}\n`);
     await sleep(2000);
   }
   await sleep(4000);
-  const after = getTranscriptCaptureStats();
+  const after = rotator.getCaptureStats();
   for (const n of names.slice(1)) expect(read(n)).toBe(`${n} 3\n`);
   // Only the dead seat's own reads fail, as with a per-target read each: at most one per 2.6 s exec over the window.
   expect(after.failures - before.failures).toBeLessThanOrEqual(5);

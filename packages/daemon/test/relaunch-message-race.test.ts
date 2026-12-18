@@ -39,6 +39,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { carryIdOf, carryOriginOf, redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
@@ -174,6 +175,8 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: { now: () => instantOf(new Date(now)) }, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
   });
@@ -535,6 +538,8 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: systemClock, log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     const obligations = new MessageObligations();
     queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, () => new OutboxHandler(db));

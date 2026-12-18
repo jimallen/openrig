@@ -467,8 +467,10 @@ describe("daemon startServer", () => {
       expect(fs.realpathSync.native(spelled)).toBe(physical);
       if (kind === "transcripts") {
         const { TranscriptStore } = await import("../src/domain/transcript-store.js");
+        const { TranscriptRotator } = await import("../src/domain/transcript-rotation.js");
         const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-        const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled) });
+        const { nodeTimerPort } = await import("../src/adapters/node-timer.js");
+        const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled), rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
         expect(store.getTranscriptPath("rig", "worker@rig")).toBe(path.join(lexical, "rig", "worker@rig.log"));
       }
       vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", configured);

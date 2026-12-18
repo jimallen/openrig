@@ -44,6 +44,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { carryOriginOf } from "../src/domain/seat-messaging/message-store.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
@@ -173,6 +174,8 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("q") }) },
       clock: { now: () => instantOf(new Date(now)) }, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
   });

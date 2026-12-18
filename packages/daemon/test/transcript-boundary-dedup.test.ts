@@ -9,7 +9,8 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
-import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
@@ -38,6 +39,7 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
     const echoedBoundary = "--- SESSION BOUNDARY: latest restore";
     const client = new CountingClient(scratch.socketPath);
     const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
     try {
       await scratch.client().call("terminal.run", {
         argv: ["sh", "-c", `printf '%s\\n' '${echoedBoundary}' 'stable terminal output'; sleep 60`], name: hcTerminalName(sessionName),
@@ -51,20 +53,20 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
       expect(await adapter.capturePaneContent(sessionName, 20)).toContain(echoedBoundary);
       fs.writeFileSync(outputPath, `${oldBoundary}\n${echoedBoundary}\n`);
       client.reads = 0;
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       const captured = waitBound(5_000);
       while (client.reads < 4) {
         if (captured.expired()) throw waitTimedOut(`timed out waiting for 4 transcript reads (${String(client.reads)} so far)`, captured);
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      stopTranscriptRotation(sessionName);
+      rotator.stop(sessionName);
       const lines = fs.readFileSync(outputPath, "utf8").split("\n");
       expect(lines.filter((line) => line === oldBoundary)).toHaveLength(1);
       // One retained structural header and one unmodified terminal-scrollback line.
       expect(lines.filter((line) => line === echoedBoundary)).toHaveLength(2);
       expect(lines).toContain("stable terminal output");
     } finally {
-      stopTranscriptRotation(sessionName);
+      rotator.stopAll();
       await adapter.killSession(sessionName);
       fs.rmSync(temp, { recursive: true, force: true });
     }

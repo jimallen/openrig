@@ -6,6 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
@@ -22,7 +24,7 @@ it.each([
 ])("normalizes consecutive and Unicode backspaces from owned transcript bytes", (raw, expected) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "transcript-backspace-"));
   roots.push(root);
-  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
   expect(store.ensureTranscriptDir("owned-rig")).toBe(true);
   fs.writeFileSync(store.getTranscriptPath("owned-rig", "owned-seat"), raw);
   expect(store.readTail("owned-rig", "owned-seat", 10)).toBe(expected);

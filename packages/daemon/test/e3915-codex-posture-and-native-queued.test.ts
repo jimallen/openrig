@@ -25,6 +25,7 @@ import { classifyPaneActivity, SessionTransport } from "../src/domain/session-tr
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, turnId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { messageId, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { listQueued } from "../src/domain/seat-messaging/queued-messages.js";
 import { SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
@@ -216,6 +217,8 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
       clock: { now: () => instantOf(new Date(now)) },
       log: (line) => { throw new Error(`unexpected pump log: ${line}`); },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
   });
 

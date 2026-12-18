@@ -23,6 +23,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
@@ -217,6 +218,8 @@ describe("workspaces-d8uw2 F502: SessionTransport enforces admitReplaceKeySender
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: systemClock,
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true),

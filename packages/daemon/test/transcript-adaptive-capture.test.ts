@@ -8,14 +8,16 @@ import * as path from "node:path";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { startTranscriptRotation, clearAllTranscriptRotationsForTest, getLastCaptureAt, getTranscriptCaptureStats } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { must } from "./helpers/must.js";
 
 let root: string;
-beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "adaptive-capture-")); vi.useFakeTimers(); });
-afterEach(async () => { clearAllTranscriptRotationsForTest(); await vi.advanceTimersByTimeAsync(2000); vi.useRealTimers(); fs.rmSync(root, { recursive: true, force: true }); });
+let rotator: TranscriptRotator;
+beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "adaptive-capture-")); rotator = new TranscriptRotator({ timers: nodeTimerPort }); vi.useFakeTimers(); });
+afterEach(async () => { rotator.stopAll(); await vi.advanceTimersByTimeAsync(2000); vi.useRealTimers(); fs.rmSync(root, { recursive: true, force: true }); });
 
 function fixture() {
   let hint = 1;
@@ -29,7 +31,7 @@ function fixture() {
 
 function start(adapter: object, session = "seat", resolve?: () => { lines: number; pollIntervalMs: number }) {
   const file = path.join(root, session);
-  startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, session, file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
+  rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, session, file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
   return file;
 }
 
@@ -42,8 +44,8 @@ describe("adaptive capture", () => {
     // Idle captures at 0, 2, 5, 8, 11 and 14s fit the freshness budget.
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(12);
     expect(adapter.readAllSessionWindowActivity).toHaveBeenCalledTimes(17);
-    expect(getTranscriptCaptureStats().idleSeats).toBe(2);
-    expect(Date.now() - must(getLastCaptureAt("seat"))).toBe(2000);
+    expect(rotator.getCaptureStats().idleSeats).toBe(2);
+    expect(Date.now() - must(rotator.getLastCaptureAt("seat"))).toBe(2000);
     activity(1, "same-second output not reflected by the hint\n");
     await vi.advanceTimersByTimeAsync(6000);
     expect(fs.readFileSync(file, "utf8")).toBe("same-second output not reflected by the hint\n");
@@ -58,7 +60,7 @@ describe("adaptive capture", () => {
     activity(2, "burst αβ\nlast line\n");
     await vi.advanceTimersByTimeAsync(2000);
     expect(fs.readFileSync(file, "utf8")).toBe("--- SESSION BOUNDARY: fixture\nburst αβ\nlast line\n");
-    expect(getTranscriptCaptureStats().idleSeats).toBe(0);
+    expect(rotator.getCaptureStats().idleSeats).toBe(0);
   });
 
   it("does not infer idle when hints are missing or unavailable", async () => {
@@ -67,7 +69,7 @@ describe("adaptive capture", () => {
     start(adapter);
     await vi.advanceTimersByTimeAsync(8000);
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(5);
-    expect(getTranscriptCaptureStats().idleSeats).toBe(0);
+    expect(rotator.getCaptureStats().idleSeats).toBe(0);
   });
 
   it("restores configured cadence when an established idle hint becomes unavailable", async () => {
@@ -80,7 +82,7 @@ describe("adaptive capture", () => {
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(captures + 1);
     await vi.advanceTimersByTimeAsync(1000);
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(captures + 1);
-    expect(getTranscriptCaptureStats().idleSeats).toBe(0);
+    expect(rotator.getCaptureStats().idleSeats).toBe(0);
   });
 
   it("falls back to full captures without overlapping probes while a shared hint read is stalled", async () => {
@@ -92,7 +94,7 @@ describe("adaptive capture", () => {
     expect(adapter.readAllSessionWindowActivity).toHaveBeenCalledTimes(1);
     // Both seats keep capturing at configured cadence after the 1s hint deadline.
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(12);
-    expect(getTranscriptCaptureStats().idleSeats).toBe(0);
+    expect(rotator.getCaptureStats().idleSeats).toBe(0);
     release(new Map([["seat", 1], ["other", 1]]));
     await vi.advanceTimersByTimeAsync(2000);
     expect(adapter.readAllSessionWindowActivity).toHaveBeenCalledTimes(2);
@@ -107,7 +109,7 @@ describe("adaptive capture", () => {
     options = { lines: 40, pollIntervalMs: 1000 };
     await vi.advanceTimersByTimeAsync(1000);
     expect(adapter.capturePaneContent).toHaveBeenLastCalledWith("seat", 40, { joinWrappedLines: true });
-    expect(getTranscriptCaptureStats().activeIntervalMs).toBe(1000);
+    expect(rotator.getCaptureStats().activeIntervalMs).toBe(1000);
     let release!: (value: string) => void;
     adapter.capturePaneContent.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
     await vi.advanceTimersByTimeAsync(2000);
@@ -132,12 +134,12 @@ describe("adaptive capture", () => {
     });
     start(adapter, "seat", () => ({ lines: 1000, pollIntervalMs: 2000 }));
     await vi.advanceTimersByTimeAsync(8000);
-    expect(getTranscriptCaptureStats().idleSeats).toBe(1);
-    expect(getTranscriptCaptureStats().maxIdleIntervalMs).toBe(3000);
+    expect(rotator.getCaptureStats().idleSeats).toBe(1);
+    expect(rotator.getCaptureStats().maxIdleIntervalMs).toBe(3000);
     // Includes tick spacing, a slow hint and capture, after backoff reaches its ceiling.
     for (let n = 0; n < 250; n++) {
       await vi.advanceTimersByTimeAsync(100);
-      expect(Date.now() - must(getLastCaptureAt("seat"))).toBeLessThan(10_000);
+      expect(Date.now() - must(rotator.getLastCaptureAt("seat"))).toBeLessThan(10_000);
     }
   });
 
@@ -148,9 +150,9 @@ describe("adaptive capture", () => {
       await new Promise((resolve) => setTimeout(resolve, ++calls === 5 ? 4200 : 10));
       return "unchanged\n";
     });
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5FakeTimerMonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5FakeTimerMonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, rotator });
     const file = store.getTranscriptPath("rig", "seat");
-    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
+    rotator.startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
     await vi.advanceTimersByTimeAsync(8000);
     for (let n = 0; n < 300; n++) {
       await vi.advanceTimersByTimeAsync(100);
@@ -162,25 +164,25 @@ describe("adaptive capture", () => {
     const { adapter } = fixture();
     start(adapter, "seat", () => ({ lines: 1000, pollIntervalMs: 2000 }));
     await vi.advanceTimersByTimeAsync(0);
-    const first = getLastCaptureAt("seat");
+    const first = rotator.getLastCaptureAt("seat");
     let release!: (value: string) => void;
     adapter.capturePaneContent.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
     await vi.advanceTimersByTimeAsync(2000);
     const count = adapter.capturePaneContent.mock.calls.length;
     try {
       await vi.advanceTimersByTimeAsync(12_000);
-      expect(getLastCaptureAt("seat")).toBe(first);
+      expect(rotator.getLastCaptureAt("seat")).toBe(first);
       expect(adapter.capturePaneContent).toHaveBeenCalledTimes(count);
-      expect(getTranscriptCaptureStats().failures).toBe(1);
+      expect(rotator.getCaptureStats().failures).toBe(1);
     } finally {
       release("late output must not persist\n");
       await vi.advanceTimersByTimeAsync(0);
     }
     expect(fs.readFileSync(path.join(root, "seat"), "utf8")).toBe("first\n");
-    expect(getLastCaptureAt("seat")).toBe(first);
+    expect(rotator.getLastCaptureAt("seat")).toBe(first);
     await vi.advanceTimersByTimeAsync(1000);
     expect(adapter.capturePaneContent.mock.calls.length).toBeGreaterThan(count);
-    expect(getLastCaptureAt("seat")).toBeGreaterThan(must(first));
+    expect(rotator.getLastCaptureAt("seat")).toBeGreaterThan(must(first));
   });
 
   it("retains active tick cadence despite nonzero capture duration and a normal stop", async () => {
@@ -198,7 +200,7 @@ describe("adaptive capture", () => {
     await vi.advanceTimersByTimeAsync(3100);
     activity(2, "last output\n");
     await vi.advanceTimersByTimeAsync(1100);
-    clearAllTranscriptRotationsForTest();
+    rotator.stopAll();
     expect(starts).toEqual([0, 2000, 4000]);
     expect(fs.readFileSync(file, "utf8")).toBe("last output\n");
   });
@@ -206,10 +208,10 @@ describe("adaptive capture", () => {
   it("reports UTF8 byte cost and failures without manufacturing capture freshness", async () => {
     const { adapter, activity } = fixture(); activity(1, "α\n");
     start(adapter); await vi.advanceTimersByTimeAsync(0);
-    const first = getLastCaptureAt("seat");
+    const first = rotator.getLastCaptureAt("seat");
     adapter.capturePaneContent.mockResolvedValueOnce(null);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(getLastCaptureAt("seat")).toBe(first);
-    expect(getTranscriptCaptureStats()).toMatchObject({ captures: 2, failures: 1, capturedBytes: 3 });
+    expect(rotator.getLastCaptureAt("seat")).toBe(first);
+    expect(rotator.getCaptureStats()).toMatchObject({ captures: 2, failures: 1, capturedBytes: 3 });
   });
 });

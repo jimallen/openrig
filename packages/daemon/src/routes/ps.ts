@@ -2,7 +2,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { projectionLane } from "../domain/projection-lane.js";
 
 import { availableParallelism, loadavg, platform } from "node:os";
-import { getTranscriptCaptureStats } from "../domain/transcript-rotation.js";
+import { emptyTranscriptCaptureStats } from "../domain/transcript-rotation.js";
 import type { Hono } from "hono";
 
 export const psRoutes: Hono = createRouteApp();
@@ -19,7 +19,7 @@ psRoutes.get("/resources", (c) => {
       // Forced archival can hide a rig without stopping its seats. Host load
       // measurements must count those running processes as well.
       runningSeats: psService.getEntries({ includeArchived: true, archivedOnly: false }).reduce((n, entry) => n + entry.runningCount, 0),
-      capture: getTranscriptCaptureStats(),
+      capture: c.get("transcriptStore")?.rotator.getCaptureStats() ?? emptyTranscriptCaptureStats(),
     });
   });
 });

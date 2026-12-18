@@ -9,7 +9,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { startTranscriptRotation, clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { startTmuxTranscriptCapture } from "../src/domain/transcript-capture.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TranscriptFiles } from "../src/domain/transcript-files.js";
@@ -22,7 +23,8 @@ import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-yield-"));
-afterEach(() => { clearAllTranscriptRotationsForTest(); fs.rmSync(root, { recursive: true, force: true }); });
+const rotator = new TranscriptRotator({ timers: nodeTimerPort });
+afterEach(() => { rotator.stopAll(); fs.rmSync(root, { recursive: true, force: true }); });
 
 function captureFixture(names: readonly string[], argv: readonly string[]): string {
   const remaining = names.values();
@@ -50,7 +52,7 @@ it("writes one batched transcript per event-loop turn", async () => {
     return Promise.resolve(captureFixture(names, argv));
   });
   for (const n of names) {
-    startTranscriptRotation(
+    rotator.startTranscriptRotation(
       nodeTranscriptFiles(),
       adapter,
       n,
@@ -103,7 +105,7 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
     },
   });
 
-  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
+  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield, rotator });
   // Start all seats synchronously in the same microtask turn so captureSoon coalesces them into one batch.
   await Promise.all(names.map((n) => startTmuxTranscriptCapture(host, store, "rig", n)));
 

@@ -47,17 +47,6 @@ function formatHit(hit: NodeJsTypeHit): string {
   return `${hit.file}:${String(hit.line)} ${hit.symbol}`;
 }
 
-/**
- * Temporary 1-file exclusion owned by workspaces-43k2.74 (in flight in another worktree).
- * Exact lines and symbols are pinned so no new ambient NodeJS.* reference can land even here;
- * remove this exclusion when workspaces-43k2.74 lands.
- */
-const EXCLUDED_FILE_43K2_74 = "src/domain/transcript-rotation.ts";
-const PINNED_RESIDUAL_43K2_74: readonly string[] = [
-  "src/domain/transcript-rotation.ts:158 NodeJS.Timeout",
-  "src/domain/transcript-rotation.ts:306 NodeJS.Timeout",
-];
-
 const domainFiles = listDomainFiles();
 
 describe("43k2.75: domain ambient NodeJS.* type census", () => {
@@ -105,14 +94,10 @@ describe("43k2.75: domain ambient NodeJS.* type census", () => {
     expect(adapterHits.length).toBeGreaterThan(0);
   });
 
-  it("holds 0 ambient NodeJS.* references across src/domain (excluding only the pinned 2-line residual in transcript-rotation.ts for workspaces-43k2.74)", () => {
+  it("holds 0 ambient NodeJS.* references across all of src/domain (workspaces-h0tmy closed the last transcript-rotation.ts residual)", () => {
     const allHits = domainFiles.flatMap((file) =>
       scanNodeJsReferences(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8")));
 
-    const inScopeHits = allHits.filter((hit) => hit.file !== EXCLUDED_FILE_43K2_74);
-    const residualHits = allHits.filter((hit) => hit.file === EXCLUDED_FILE_43K2_74);
-
-    expect(inScopeHits.map(formatHit)).toEqual([]);
-    expect(residualHits.map(formatHit)).toEqual([...PINNED_RESIDUAL_43K2_74]);
+    expect(allHits.map(formatHit)).toEqual([]);
   });
 });

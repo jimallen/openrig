@@ -11,7 +11,8 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
-import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
@@ -63,12 +64,13 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
     const root = mkdtempSync(join(tmpdir(), "capture-hc-"));
     const client = new ReadWatchingClient(scratch.socketPath);
     const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
     const file = join(root, "seat.log");
     try {
       await catSeat("seat-a");
       await say("seat-a", "seed αβ");
       await wait(100);
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat-a", file, { lines: 1000, pollIntervalMs: 200 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat-a", file, { lines: 1000, pollIntervalMs: 200 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       // workspaces-cvt: the window scales with the measured load. The rotation never overlaps captures, so a read slower than the poll
       // (full-suite load) leaves fewer ticks in a fixed window: 9 of 10 was seen. Idle, it is the 2.4 s it names.
       const window = waitBound(2_400);
@@ -89,13 +91,13 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
         if (landedBound.expired()) throw waitTimedOut("timed out waiting for the new output to land twice in the transcript", landedBound);
         await wait(50);
       }
-      stopTranscriptRotation("seat-a");
+      rotator.stop("seat-a");
       const expected = await adapter.capturePaneContent("seat-a", 1000);
       expect(readFileSync(file, "utf8")).toBe(expected);
       expect(expected).toContain("new output γδ");
       expect(expected).toContain("seed αβ");
     } finally {
-      stopTranscriptRotation("seat-a");
+      rotator.stopAll();
       await adapter.killSession("seat-a");
       rmSync(root, { recursive: true, force: true });
     }
@@ -107,11 +109,12 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
     // Exercise a nonzero capture duration, retaining the actual bytes.
     client.hold = () => 100;
     const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
     const file = join(root, "seat.log");
     const transcriptHas = (text: string) => { try { return readFileSync(file, "utf8").includes(text); } catch { return false; } };
     try {
       await catSeat("seat-b");
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat-b", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat-b", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await until(() => client.starts.length > 0, "the first capture");
       await say("seat-b", "first activity");
       // Send the final output just after a capture has landed, so the next capture is a full cadence step away. A fixed schedule of
@@ -119,7 +122,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       await until(() => transcriptHas("first activity"), "a capture of the first activity");
       await say("seat-b", "final active output αβ");
       await until(() => transcriptHas("final active output αβ"), "the final output in the transcript");
-      stopTranscriptRotation("seat-b");
+      rotator.stop("seat-b");
       // The capture that landed it is the latest to have started. Starts are one 2000 ms cadence step apart, quantized to the 1000 ms
       // timer step; the capture's own latency must not stretch that. The allowance beyond the step is the slowest read this host took,
       // three times over.
@@ -127,7 +130,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       expect(landingStart - previousStart).toBeLessThanOrEqual(2000 + 1000 + 3 * (client.slowestMs + 100));
       expect(readFileSync(file, "utf8")).toContain("final active output αβ");
     } finally {
-      stopTranscriptRotation("seat-b");
+      rotator.stopAll();
       await adapter.killSession("seat-b");
       rmSync(root, { recursive: true, force: true });
     }
@@ -143,13 +146,14 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       return 4200;
     };
     const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, rotator });
     const file = store.getTranscriptPath("rig", "seat");
     try {
       await catSeat("seat");
       await say("seat", "idle seed αβ");
       await wait(100);
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       // The first capture runs a read and a write before the transcript exists (until then health reads capture_missing). Wait for that
       // condition, not a fixed time: a loaded runner can take well over 200 ms.
       const firstBy = waitBound(10_000);
@@ -166,10 +170,10 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
         await wait(100);
       }
       expect(slowCompleted).toBe(true);
-      stopTranscriptRotation("seat");
+      rotator.stop("seat");
       expect(readFileSync(file, "utf8")).toBe(await adapter.capturePaneContent("seat", 1000));
     } finally {
-      stopTranscriptRotation("seat");
+      rotator.stopAll();
       await adapter.killSession("seat");
       rmSync(root, { recursive: true, force: true });
     }
