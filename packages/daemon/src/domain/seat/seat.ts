@@ -289,7 +289,7 @@ export function planRestoreSessionRow(seat: Seat, sessionId: string, status: str
 
 /** OF-68 F8 narrow teardown compensation (workspaces-kf3p5, F261): restores a duplicate live row that `rig down`
  *  ended early for snapshot readability after its tmux kill failed. Still enforces seat-row ownership, valid status,
- *  and permits live-beside-live ONLY when every existing live row on the seat shares the same tmux session name. */
+ *  and permits live-beside-live ONLY when an existing live row on the seat already shares the target's tmux session name. */
 export function planRestoreDuplicateAfterFailedKill(seat: Seat, sessionId: string, status: string): SeatRestorePlan {
   const owned = planSessionRowWrite(seat, sessionId);
   if (owned.kind === "refused") return owned;
@@ -299,10 +299,10 @@ export function planRestoreDuplicateAfterFailedKill(seat: Seat, sessionId: strin
   if (isLiveSessionStatus(status)) {
     const target = seat.sessions.find((s) => s.sessionId === sessionId);
     const otherLive = liveSessions(seat).filter((s) => s.sessionId !== sessionId);
-    if (target && otherLive.some((s) => s.sessionName !== target.sessionName)) {
+    if (target && otherLive.length > 0 && !otherLive.some((s) => s.sessionName === target.sessionName)) {
       return {
         kind: "refused",
-        reason: `SEAT-INV-1: cannot restore duplicate session ${sessionId} (${target.sessionName}) to ${status} while seat ${seat.id.logicalId} holds live session of another name (${otherLive.map((s) => `${s.sessionId}:${s.sessionName}`).join(", ")})`,
+        reason: `SEAT-INV-1: cannot restore duplicate session ${sessionId} (${target.sessionName}) to ${status} while seat ${seat.id.logicalId} holds no live session of that name (${otherLive.map((s) => `${s.sessionId}:${s.sessionName}`).join(", ")})`,
       };
     }
   }

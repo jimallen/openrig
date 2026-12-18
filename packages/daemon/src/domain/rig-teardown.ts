@@ -16,6 +16,7 @@ import type { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle, TerminalServerState } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { SeatWriteOutcome } from "./seat/ports.js";
 
 
 export interface StoppedSeatCommit {
@@ -35,15 +36,15 @@ export interface RigTeardownStorage {
   // workspaces-3lrr: every session-row write below goes through the seat writer (SeatWriter, keyed by the row's seat), built by the adapter
   // over the `sessions` the orchestrator holds, so the rows are written exactly where and as they were. Teardown writes no row itself.
   /** Atomically mark the killed session intentionally stopped and clear its node binding. */
-  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void;
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): SeatWriteOutcome;
   /** Atomically mark an already-ended session intentionally stopped and clear its binding if neither changed during probe. */
   commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: SessionRecords): boolean;
   /** End an adopted (origin=claimed) session row (current or older) as detached without killing its live terminal. */
-  detachAdoptedSession(sessionId: string, sessions: SessionRecords): void;
+  detachAdoptedSession(sessionId: string, sessions: SessionRecords): SeatWriteOutcome;
   /** SEAT-INV-4: end one row of a seat on purpose (an older row, or a duplicate whose name the kept row's kill ends), no binding change. */
-  stopSessionRow(sessionId: string, sessions: SessionRecords): void;
+  stopSessionRow(sessionId: string, sessions: SessionRecords): SeatWriteOutcome;
   /** OF-68 F8 narrow compensation: put back a duplicate row ended early when the kill of its same tmux session name failed. */
-  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): void;
+  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): SeatWriteOutcome;
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): { id: string; nodeId: NodeId; sessionName: SessionName }[];
   otherActiveRigNodeCwds(rigId: RigId): { rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }[];
   distinctNodeCwdsOfRig(rigId: RigId): { runtime: string | null; cwd: string | null; sessionName: SessionName | null }[];
@@ -230,8 +231,13 @@ export class RigTeardownOrchestrator {
         if (duplicate.origin !== "claimed" && keptNames.get(duplicate.nodeId)?.has(duplicate.sessionName)) {
           // The seat's kept row carries this very tmux name, so there is no second session to kill: end the ROW only (the
           // kept row's kill, below, ends the session). A failed kill puts the row back.
-          this.deps.storage.stopSessionRow(duplicate.sessionId, this.sessionRecords);
-          c.rowsEndedEarly.push({ sessionId: duplicate.sessionId, sessionName: duplicate.sessionName, status: duplicate.status });
+          const stopOutcome = this.deps.storage.stopSessionRow(duplicate.sessionId, this.sessionRecords);
+          if (stopOutcome.kind === "refused") {
+            result.errors.push(`Failed to stop duplicate session '${duplicate.sessionId}' (${duplicate.sessionName}): ${stopOutcome.reason}`);
+            c.killFailures++;
+          } else {
+            c.rowsEndedEarly.push({ sessionId: duplicate.sessionId, sessionName: duplicate.sessionName, status: duplicate.status });
+          }
           continue;
         }
         await this.endSession(duplicate, true, c);
@@ -274,7 +280,13 @@ export class RigTeardownOrchestrator {
     // A name whose kill failed is still live, so a duplicate row that was ended early only to keep the snapshot readable
     // goes back to running: the failure leaves every row of that name live (OF-68 F8).
     for (const early of c.rowsEndedEarly) {
-      if (c.handledNames.get(early.sessionName) === "failed") this.deps.storage.restoreDuplicateAfterFailedKill(early.sessionId, early.status, this.sessionRecords);
+      if (c.handledNames.get(early.sessionName) === "failed") {
+        const restoreOutcome = this.deps.storage.restoreDuplicateAfterFailedKill(early.sessionId, early.status, this.sessionRecords);
+        if (restoreOutcome.kind === "refused") {
+          result.errors.push(`Failed to restore duplicate session '${early.sessionId}' (${early.sessionName}) after failed kill: ${restoreOutcome.reason}`);
+          c.killFailures++;
+        }
+      }
     }
     const killFailures = c.killFailures;
     // Stop live sessions before probing historical rows; bookkeeping must not fail down.
@@ -338,7 +350,12 @@ export class RigTeardownOrchestrator {
       // (nothing of ours stopped it), and leave its tmux session running. `detached`, not
       // `exited`, so the row still holds the name against another seat's kill. OF-155 (Jim, 2026-10-28): the seat's
       // LATEST adopted session is left running too, as rig seat stop leaves it.
-      this.deps.storage.detachAdoptedSession(session.sessionId, this.sessionRecords);
+      const detachOutcome = this.deps.storage.detachAdoptedSession(session.sessionId, this.sessionRecords);
+      if (detachOutcome.kind === "refused") {
+        result.errors.push(`Failed to detach adopted session '${session.sessionId}' (${session.sessionName}): ${detachOutcome.reason}`);
+        c.killFailures++;
+        return;
+      }
       (result.warnings ??= []).push(older
         ? `Session '${session.sessionName}' is an older row of this seat that was adopted (origin=claimed), not launched by OpenRig: its row was ended and its tmux session was left running.`
         : `Session '${session.sessionName}' was adopted (origin=claimed), not launched by OpenRig: rig down ended its row and left its tmux session running, as rig seat stop would. It is yours to stop: end it yourself if it is no longer wanted.${c.deleting ? " The rig is deleted, so nothing of OpenRig's holds it any more." : ""}`);
@@ -388,8 +405,14 @@ export class RigTeardownOrchestrator {
       }
       // Success or already gone — update DB atomically
       // An older row never owns the node's binding: the newest row's kill outcome decides that.
-      if (older) this.deps.storage.stopSessionRow(session.sessionId, this.sessionRecords);
-      else this.atomicNodeCleanup(session);
+      const writeOutcome = older
+        ? this.deps.storage.stopSessionRow(session.sessionId, this.sessionRecords)
+        : this.atomicNodeCleanup(session);
+      if (writeOutcome.kind === "refused") {
+        result.errors.push(`Failed to record stopped session '${session.sessionId}' (${session.sessionName}): ${writeOutcome.reason}`);
+        c.killFailures++;
+        return;
+      }
       this.cleanupManagedGuidanceFileForNode(c.rigId, session.runtime, session.cwd, c.currentLiveGuidanceTargets(), session.sessionName);
       if (killResult.ok) result.sessionsKilled++;
     } else {
@@ -401,8 +424,8 @@ export class RigTeardownOrchestrator {
   }
 
   /** Atomically record the supported stop and clear its binding. */
-  private atomicNodeCleanup(session: LatestNodeSession): void {
-    this.deps.storage.commitStoppedSeat(
+  private atomicNodeCleanup(session: LatestNodeSession): SeatWriteOutcome {
+    return this.deps.storage.commitStoppedSeat(
       { sessionId: session.sessionId, nodeId: session.nodeId },
       this.sessionRecords,
     );

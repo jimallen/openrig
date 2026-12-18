@@ -341,7 +341,7 @@ export class SqliteSessionRecords implements SessionRecords {
 
   /** U12c-6a + workspaces-kf3p5 (F261): the one BACKWARD write (a compensation), status only, clearing stop intent.
    *  Enforces SEAT-INV-1 (single live session per seat) unless the narrow OF-68 F8 failed-kill duplicate rollback opts in
-   *  and every existing live row on the node carries the exact same tmux session_name. */
+   *  and an existing live row on the node already carries the exact same tmux session_name. */
   restoreStatus(sessionId: string, status: string, opts?: { readonly allowDuplicateLiveSameName?: boolean }): StatusTransitionResult {
     if (!isSessionStatus(status)) return this.refuseStatusWrite(sessionId, `"${status}" is not a session status`);
     const target = this.db.prepare<[string], { node_id: string; session_name: string }>("SELECT node_id, session_name FROM sessions WHERE id = ?").get(sessionId);
@@ -352,7 +352,7 @@ export class SqliteSessionRecords implements SessionRecords {
       ).all(target.node_id, sessionId);
       if (otherLive.length > 0) {
         const permittedDuplicate = opts?.allowDuplicateLiveSameName === true
-          && otherLive.every((row) => row.session_name === target.session_name);
+          && otherLive.some((row) => row.session_name === target.session_name);
         if (!permittedDuplicate) {
           return this.refuseStatusWrite(
             sessionId,
