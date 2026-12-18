@@ -276,19 +276,45 @@ export function isSlowTestFile(relPath) {
 }
 
 /**
- * Single left-to-right lexical comment stripper that preserves quoted string and
- * template literals and strips `//` line comments and `/* ... *\/` block comments
- * in source order (preserving newlines). Prevents `// ... /*` doc comments from
- * opening a phantom block comment that swallows subsequent imports or spawn calls.
+ * Single left-to-right lexical comment stripper that preserves quoted string
+ * literals, template literals (descending into `${...}` expressions to strip
+ * nested comments), and exact character offsets (replacing comment characters
+ * other than `\n`/`\r` with spaces so offsets in `clean` match raw `source` 1:1).
  */
 function stripComments(source) {
   let out = "";
   let i = 0;
   const n = source.length;
+  const templateExprDepths = [];
+
+  const copyTemplateText = () => {
+    while (i < n) {
+      const c = source[i];
+      if (c === "\\" && i + 1 < n) {
+        out += c + source[i + 1];
+        i += 2;
+        continue;
+      }
+      if (c === "`") {
+        out += c;
+        i += 1;
+        return;
+      }
+      if (c === "$" && i + 1 < n && source[i + 1] === "{") {
+        out += "${";
+        i += 2;
+        templateExprDepths.push(0);
+        return;
+      }
+      out += c;
+      i += 1;
+    }
+  };
+
   while (i < n) {
     const ch = source[i];
     const next = i + 1 < n ? source[i + 1] : "";
-    if (ch === "'" || ch === '"' || ch === "`") {
+    if (ch === "'" || ch === '"') {
       const quote = ch;
       out += ch;
       i += 1;
@@ -301,25 +327,52 @@ function stripComments(source) {
           i += 1;
           continue;
         }
-        if (c === quote) break;
-        if (quote !== "`" && (c === "\n" || c === "\r")) break;
+        if (c === quote || c === "\n" || c === "\r") break;
+      }
+      continue;
+    }
+    if (ch === "`") {
+      out += ch;
+      i += 1;
+      copyTemplateText();
+      continue;
+    }
+    if (ch === "{" && templateExprDepths.length > 0) {
+      templateExprDepths[templateExprDepths.length - 1] += 1;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" && templateExprDepths.length > 0) {
+      out += ch;
+      i += 1;
+      if (templateExprDepths[templateExprDepths.length - 1] === 0) {
+        templateExprDepths.pop();
+        copyTemplateText();
+      } else {
+        templateExprDepths[templateExprDepths.length - 1] -= 1;
       }
       continue;
     }
     if (ch === "/" && next === "/") {
+      out += "  ";
       i += 2;
-      while (i < n && source[i] !== "\n") i += 1;
+      while (i < n && source[i] !== "\n" && source[i] !== "\r") {
+        out += " ";
+        i += 1;
+      }
       continue;
     }
     if (ch === "/" && next === "*") {
+      out += "  ";
       i += 2;
-      out += " ";
       while (i < n) {
         if (source[i] === "*" && i + 1 < n && source[i + 1] === "/") {
+          out += "  ";
           i += 2;
           break;
         }
-        if (source[i] === "\n") out += "\n";
+        out += source[i] === "\n" || source[i] === "\r" ? source[i] : " ";
         i += 1;
       }
       continue;
@@ -347,8 +400,66 @@ function skipWs(src, pos) {
   return i;
 }
 
+function skipTemplateLiteral(src, pos) {
+  let i = pos + 1;
+  const n = src.length;
+  const exprDepths = [];
+
+  const scanText = () => {
+    while (i < n) {
+      const c = src[i];
+      if (c === "\\" && i + 1 < n) {
+        i += 2;
+        continue;
+      }
+      if (c === "`") {
+        i += 1;
+        return;
+      }
+      if (c === "$" && i + 1 < n && src[i + 1] === "{") {
+        i += 2;
+        exprDepths.push(0);
+        return;
+      }
+      i += 1;
+    }
+  };
+
+  scanText();
+  while (i < n && exprDepths.length > 0) {
+    const c = src[i];
+    if (c === "'" || c === '"') {
+      i = skipQuotedLiteral(src, i);
+      continue;
+    }
+    if (c === "`") {
+      i += 1;
+      scanText();
+      continue;
+    }
+    if (c === "{") {
+      exprDepths[exprDepths.length - 1] += 1;
+      i += 1;
+      continue;
+    }
+    if (c === "}") {
+      i += 1;
+      if (exprDepths[exprDepths.length - 1] === 0) {
+        exprDepths.pop();
+        scanText();
+      } else {
+        exprDepths[exprDepths.length - 1] -= 1;
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return i;
+}
+
 function skipQuotedLiteral(src, pos) {
   const quote = src[pos];
+  if (quote === "`") return skipTemplateLiteral(src, pos);
   let i = pos + 1;
   while (i < src.length) {
     const c = src[i];
@@ -357,8 +468,7 @@ function skipQuotedLiteral(src, pos) {
       i += 1;
       continue;
     }
-    if (c === quote) return i;
-    if (quote !== "`" && (c === "\n" || c === "\r")) return i;
+    if (c === quote || c === "\n" || c === "\r") return i;
   }
   return i;
 }
@@ -448,6 +558,16 @@ function collectVitestBindings(clean) {
   const nsAliases = new Set();
   const loaderAliases = new Set();
   const loaderDeclRanges = [];
+  const loaderDeclOffsets = new Map();
+
+  const recordDeclOffset = (aliasName, offset) => {
+    const arr = loaderDeclOffsets.get(aliasName);
+    if (arr) {
+      if (!arr.includes(offset)) arr.push(offset);
+    } else {
+      loaderDeclOffsets.set(aliasName, [offset]);
+    }
+  };
 
   // 1. Named / namespace / dynamic / require imports from "vitest"
   const namedImportRe =
@@ -515,14 +635,18 @@ function collectVitestBindings(clean) {
         }
       } else if (isViExpr(rhs)) {
         let addedAny = false;
+        let partCursor = bodyStart + 1;
         for (const part of m[1].split(",")) {
-          const lm = /^(importActual|importMock|mock|doMock)(?:\s*:\s*([A-Za-z_$][\w$]*))?(?:\s*=.*)?$/.exec(
-            part.trim(),
-          );
+          const leadWs = part.length - part.trimStart().length;
+          const trimmed = part.trim();
+          const lm = /^(importActual|importMock|mock|doMock)(?:\s*:\s*([A-Za-z_$][\w$]*))?(?:\s*=.*)?$/.exec(trimmed);
           if (lm) {
-            loaderAliases.add(lm[2] ?? lm[1]);
+            const aliasName = lm[2] ?? lm[1];
+            loaderAliases.add(aliasName);
+            recordDeclOffset(aliasName, partCursor + leadWs);
             addedAny = true;
           }
+          partCursor += part.length + 1;
         }
         if (addedAny) loaderDeclRanges.push([bodyStart, bodyEnd]);
       }
@@ -531,7 +655,7 @@ function collectVitestBindings(clean) {
     if (viAliases.size + loaderAliases.size === before) break;
   }
 
-  return { viAliases, nsAliases, loaderAliases, loaderDeclRanges };
+  return { viAliases, nsAliases, loaderAliases, loaderDeclRanges, loaderDeclOffsets };
 }
 
 function insideAnyRange(pos, ranges) {
@@ -541,22 +665,31 @@ function insideAnyRange(pos, ranges) {
   return false;
 }
 
+function readIdentEndingAt(src, endExclusive) {
+  let start = endExclusive;
+  while (start > 0 && isIdentPart(src[start - 1])) start -= 1;
+  return src.slice(start, endExclusive);
+}
+
 /**
  * Pure scanner for Vitest runner module-loading calls (`vi.importActual`, `vi.importMock`,
- * `vi.mock`, `vi.doMock`, directly or via any alias / namespace / destructuring of `vi`)
- * (workspaces-w0jx7 R173). String-literal first arguments are returned as import edges
- * in `literalSpecifiers`; any non-literal target, bracket indexing on `vi`, or escaped
- * loader-method reference sets `hasDynamicTarget = true`.
+ * `vi.mock`, `vi.doMock`, directly or via any alias / namespace / destructuring of `vi`
+ * including inside template-literal `${...}` expressions) (workspaces-w0jx7 R173/R180).
+ * String-literal first arguments are returned as import edges in `literalSpecifiers`;
+ * fail-closed accounting ensures any raw-text `vi` loader token not resolved to a literal
+ * target forces `hasDynamicTarget = true` so the test RUNS.
  */
 export function extractVitestLoaderCalls(source) {
   if (!source) return { literalSpecifiers: [], hasDynamicTarget: false };
   const clean = stripComments(source);
-  const { viAliases, nsAliases, loaderAliases, loaderDeclRanges } = collectVitestBindings(clean);
+  const { viAliases, nsAliases, loaderAliases, loaderDeclRanges, loaderDeclOffsets } = collectVitestBindings(clean);
   const literalSpecifiers = [];
   const seen = new Set();
+  const accountedOffsets = new Set();
+  const resolvedAliasUses = new Set();
   let hasDynamicTarget = false;
 
-  const inspectCallSite = (afterIdentPos) => {
+  const inspectCallSite = (afterIdentPos, tokenOffset, aliasName = null) => {
     let cur = skipWs(clean, afterIdentPos);
     if (clean[cur] === "<") {
       const afterGeneric = skipBalancedGeneric(clean, cur);
@@ -574,6 +707,8 @@ export function extractVitestLoaderCalls(source) {
           seen.add(spec);
           literalSpecifiers.push(spec);
         }
+        accountedOffsets.add(tokenOffset);
+        if (aliasName !== null) resolvedAliasUses.add(aliasName);
       } else {
         hasDynamicTarget = true;
       }
@@ -584,10 +719,52 @@ export function extractVitestLoaderCalls(source) {
 
   let i = 0;
   const n = clean.length;
+  const templateExprDepths = [];
+
+  const skipTemplateText = () => {
+    while (i < n) {
+      const c = clean[i];
+      if (c === "\\" && i + 1 < n) {
+        i += 2;
+        continue;
+      }
+      if (c === "`") {
+        i += 1;
+        return;
+      }
+      if (c === "$" && i + 1 < n && clean[i + 1] === "{") {
+        i += 2;
+        templateExprDepths.push(0);
+        return;
+      }
+      i += 1;
+    }
+  };
+
   while (i < n) {
     const ch = clean[i];
-    if (ch === "'" || ch === '"' || ch === "`") {
+    if (ch === "'" || ch === '"') {
       i = skipQuotedLiteral(clean, i);
+      continue;
+    }
+    if (ch === "`") {
+      i += 1;
+      skipTemplateText();
+      continue;
+    }
+    if (ch === "{" && templateExprDepths.length > 0) {
+      templateExprDepths[templateExprDepths.length - 1] += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" && templateExprDepths.length > 0) {
+      i += 1;
+      if (templateExprDepths[templateExprDepths.length - 1] === 0) {
+        templateExprDepths.pop();
+        skipTemplateText();
+      } else {
+        templateExprDepths[templateExprDepths.length - 1] -= 1;
+      }
       continue;
     }
     if (!isIdentStart(ch)) {
@@ -605,7 +782,7 @@ export function extractVitestLoaderCalls(source) {
 
     // 1. Property access of uniquely-Vitest loader methods on any receiver (`x.importActual`, `x.importMock`, `x.doMock`)
     if (precededByDot && VI_UNIQUE_LOADER_METHOD_SET.has(ident)) {
-      inspectCallSite(i);
+      inspectCallSite(i, start);
       continue;
     }
 
@@ -643,7 +820,7 @@ export function extractVitestLoaderCalls(source) {
           while (cur < n && isIdentPart(clean[cur])) cur += 1;
           const prop = clean.slice(propStart, cur);
           if (VI_LOADER_METHOD_SET.has(prop)) {
-            inspectCallSite(cur);
+            inspectCallSite(cur, propStart);
             i = cur;
             continue;
           }
@@ -653,7 +830,86 @@ export function extractVitestLoaderCalls(source) {
 
     // 3. Destructured loader alias (`const { importActual: load } = vi; load(...)`)
     if (!precededByDot && loaderAliases.has(ident) && !insideAnyRange(start, loaderDeclRanges)) {
-      inspectCallSite(i);
+      inspectCallSite(i, start, ident);
+    }
+  }
+
+  // Mark destructuring declarations accounted only if their bound alias resolved cleanly at least once;
+  // any destructured loader binding never resolved to a literal fails closed.
+  if (!hasDynamicTarget) {
+    for (const [aliasName, offsets] of loaderDeclOffsets.entries()) {
+      if (resolvedAliasUses.has(aliasName)) {
+        for (const offset of offsets) accountedOffsets.add(offset);
+      } else {
+        hasDynamicTarget = true;
+        break;
+      }
+    }
+  }
+
+  // Fail-closed raw-source accounting (workspaces-w0jx7 R180):
+  // Any raw-text vi loader token not accounted for as a resolved literal target forces RUN.
+  if (!hasDynamicTarget) {
+    const uniqueRawRe = /\b(?:importActual|importMock|doMock)\b/g;
+    let rm;
+    while ((rm = uniqueRawRe.exec(source)) !== null) {
+      if (!accountedOffsets.has(rm.index)) {
+        hasDynamicTarget = true;
+        break;
+      }
+    }
+  }
+  if (!hasDynamicTarget) {
+    const hasCallAfter = (text, pos) => {
+      let after = skipWs(text, pos);
+      if (text[after] === "<") {
+        const afterGeneric = skipBalancedGeneric(text, after);
+        if (afterGeneric === -1) return true;
+        after = skipWs(text, afterGeneric);
+      }
+      return (
+        text[after] === "(" ||
+        (text[after] === "?" && text[after + 1] === "." && text[after + 2] === "(")
+      );
+    };
+    const mockRawRe = /\bmock\b/g;
+    let rm;
+    while ((rm = mockRawRe.exec(source)) !== null) {
+      if (accountedOffsets.has(rm.index)) continue;
+      const start = rm.index;
+      const end = start + 4;
+      if (hasCallAfter(source, end) || hasCallAfter(clean, end)) {
+        hasDynamicTarget = true;
+        break;
+      }
+      let prev = start - 1;
+      while (prev >= 0 && /\s/.test(source[prev])) prev -= 1;
+      if (prev >= 0 && source[prev] === ".") {
+        let dotPrev = prev - 1;
+        if (dotPrev >= 0 && source[dotPrev] === "?") dotPrev -= 1;
+        while (dotPrev >= 0 && /\s/.test(source[dotPrev])) dotPrev -= 1;
+        const recv = readIdentEndingAt(source, dotPrev + 1);
+        if (viAliases.has(recv) || recv === "vi" || recv === "vitest") {
+          hasDynamicTarget = true;
+          break;
+        }
+      } else if (prev >= 0 && (source[prev] === '"' || source[prev] === "'" || source[prev] === "`")) {
+        let qPrev = prev - 1;
+        while (qPrev >= 0 && /\s/.test(source[qPrev])) qPrev -= 1;
+        if (qPrev >= 0 && source[qPrev] === "[") {
+          let bPrev = qPrev - 1;
+          while (bPrev >= 0 && /\s/.test(source[bPrev])) bPrev -= 1;
+          if (bPrev >= 1 && source[bPrev] === "." && source[bPrev - 1] === "?") {
+            bPrev -= 2;
+            while (bPrev >= 0 && /\s/.test(source[bPrev])) bPrev -= 1;
+          }
+          const recv = readIdentEndingAt(source, bPrev + 1);
+          if (viAliases.has(recv) || nsAliases.has(recv) || recv === "vi" || recv === "vitest") {
+            hasDynamicTarget = true;
+            break;
+          }
+        }
+      }
     }
   }
 
