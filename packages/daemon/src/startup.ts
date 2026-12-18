@@ -647,7 +647,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
   const rigRecords = new SqliteRigRecords(db, composedRigRepo);
-  const streamStore = new StreamStore(new SqliteStreamItems(db, eventBus), eventBus);
+  const streamStore = new StreamStore(new SqliteStreamItems(db, eventBus, nodeMonotonicClock), eventBus);
   // Explicit source opt-in only. No sink I/O until a separate drain request.
   const shadow = configureShadowCapture(process.env["OPENRIG_SHADOW_CAPTURE"], openPrivateShadowWriter);
   const slowOpLogPath = opts?.slowOpLogPath ?? nodePath.join(OPENRIG_HOME, "logs", "slow-operations.jsonl");
@@ -701,6 +701,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = composeQueueRepositoryFromPorts(db, eventBus, queuePorts, {
     clock: systemClock,
+    monotonicClock: nodeMonotonicClock,
     settings: daemonSettings,
     loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],

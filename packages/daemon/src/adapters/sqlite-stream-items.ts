@@ -5,6 +5,8 @@ import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { StreamEmitInput, StreamListQuery, StreamItems, StoredStreamItem } from "../domain/stream-store.js";
 import { readStoredJsonStrings } from "../domain/stored-json.js";
 import { namedRows, nameRowsThrottled } from "../domain/named-rows.js";
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
+import type { MonotonicClock } from "../domain/monotonic-clock.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 
@@ -38,7 +40,11 @@ export class SqliteStreamItems implements StreamItems {
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
   private readonly hasIdentityProvenanceColumn: boolean;
 
-  constructor(db: Database.Database, eventBus: StreamEventConnection) {
+  /** Elapsed time for the damaged-row naming throttle (the adapter wires the real monotonic clock unless a caller injects one). */
+  private readonly monotonicClock: MonotonicClock;
+
+  constructor(db: Database.Database, eventBus: StreamEventConnection, monotonicClock: MonotonicClock = nodeMonotonicClock) {
+    this.monotonicClock = monotonicClock;
     if (!sqliteConnectionForEventBus(eventBus).sharesConnectionWith(db)) throw new Error("SqliteStreamItems: event bus must use the same database connection");
     this.db = db;
     this.hasIdentityProvenanceColumn = this.db
@@ -176,7 +182,7 @@ export class SqliteStreamItems implements StreamItems {
       const tag = opts.hintTag;
       nameRowsThrottled(`stream-list:${tag}`, unreadable, (due, total) => {
         console.error(`[stream] list hintTag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved hint_tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
-      }, Date.now());
+      }, this.monotonicClock);
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";

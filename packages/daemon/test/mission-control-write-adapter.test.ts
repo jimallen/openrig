@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-pocg.18: the mission-control write contract holds no Database and no transaction. Its RULES are pure decisions over facts
 // (mission-control-write-decisions.ts, driven here over plain facts, no database); the owning adapter (SqliteMissionControlWriteStore) applies a
@@ -45,7 +46,7 @@ class StagingSpyQueue extends QueueRepository {
   private readonly backingDb: Database.Database;
   readonly staged: Parameters<QueueRepository["stageWakeIntent"]>[] = [];
   constructor(backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
-    super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), { ...opts, clock: opts?.clock ?? queueClock(() => Date.now()) });
+    super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), { ...opts, clock: opts?.clock ?? queueClock(() => Date.now()), monotonicClock: opts?.monotonicClock ?? nodeMonotonicClock });
     this.backingDb = backingDb;
   }
   sharesConnectionWith(handle: unknown): boolean {

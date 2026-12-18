@@ -11,6 +11,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
+import { StreamStore } from "../src/domain/stream-store.js";
 import { createWakeLadderStatus } from "../src/domain/queue-wake-ladder.js";
 import { createStuckSweepStatus } from "../src/domain/queue/queue-stuck-sweep.js";
 import { armQueueWait } from "../src/domain/queue/queue-wait-backoff.js";
@@ -95,5 +97,59 @@ describe("the queue stamps the injected clock's moment at every no-seam site", (
     armQueueWait({ lastMeaningfulOf: () => null }, jobs, { previousJobId: "job", qitemId: qitemId("qitem-one"), blocker: "new", initialSeconds: 30, maxSeconds: 300,
       message: "wait", owner: "owner@rig", actor: "ops@rig", at: parseInstant(FIXED) });
     expect(updateSchedule.mock.calls[0]?.[3]).toBe(FIXED);
+  });
+});
+
+describe("the damaged-row naming throttle reads elapsed time, not the wall clock (R111)", () => {
+  function damagedTagRepo(wall: { at: string }, mono: { ms: number }) {
+    const db = createDb(); migrate(db, ALL_MIGRATIONS);
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      clock: { now: () => parseInstant(wall.at) }, monotonicClock: { nowMs: () => mono.ms }, validateRig: () => true,
+    });
+    return { db, repo };
+  }
+  async function namings(wallSteps: string[], monoSteps: number[], tag: string): Promise<number> {
+    const wall = { at: wallSteps[0] ?? FIXED }, mono = { ms: monoSteps[0] ?? 0 };
+    const { db, repo } = damagedTagRepo(wall, mono);
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
+    try {
+      const row = await repo.create({ sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x", tags: [tag], nudge: false });
+      db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run('["' + tag + '"', row.qitemId);
+      for (let i = 0; i < wallSteps.length; i++) {
+        wall.at = wallSteps[i] ?? wall.at; mono.ms = monoSteps[i] ?? mono.ms;
+        repo.list({ tag });
+      }
+      return lines.filter((l) => l.includes(tag) && l.includes("not listed")).length;
+    } finally { spy.mockRestore(); db.close(); }
+  }
+
+  it("a backward wall step does not prolong the suppression: 10 elapsed minutes name the row again", async () => {
+    expect(await namings(["2031-01-02T03:04:05.000Z", "2031-01-02T02:00:00.000Z"], [0, 600_000], "r111-back")).toBe(2);
+  });
+
+  it("a forward wall step does not end the suppression early: 1 elapsed second keeps it named once", async () => {
+    expect(await namings(["2031-01-02T03:04:05.000Z", "2031-01-02T05:00:00.000Z"], [0, 1_000], "r111-fwd")).toBe(1);
+  });
+});
+
+describe("the stream list's damaged-row naming throttle reads elapsed time, not the wall clock (R111)", () => {
+  it("a backward wall step does not prolong the stream suppression", () => {
+    const db = createDb(); migrate(db, ALL_MIGRATIONS);
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const mono = { ms: 0 };
+    const stream = new StreamStore(new SqliteStreamItems(db, bus, { nowMs: () => mono.ms }), bus);
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2031-01-02T03:04:05.000Z"));
+      const item = stream.emit({ sourceSession: "a@r", body: "x", hintTags: ["r111-stream"] });
+      db.prepare("UPDATE stream_items SET hint_tags = ? WHERE stream_item_id = ?").run('["r111-stream"', item.streamItemId);
+      stream.list({ hintTag: "r111-stream" });
+      vi.setSystemTime(new Date("2031-01-02T02:00:00.000Z")); mono.ms = 600_000;
+      stream.list({ hintTag: "r111-stream" });
+      expect(lines.filter((l) => l.includes("r111-stream") && l.includes("not listed"))).toHaveLength(2);
+    } finally { vi.useRealTimers(); spy.mockRestore(); db.close(); }
   });
 });

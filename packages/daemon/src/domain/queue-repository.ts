@@ -31,6 +31,7 @@ import { isHumanSeatSession, validateHumanPark, validateHumanRoute } from "./hum
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import { parseHumanQuestions, decodeStoredHumanQuestions, decodeHumanAnswers, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
 import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
@@ -701,6 +702,8 @@ function destinationValidationError(
 
 export interface QueueRepositoryOptions {
   clock?: Clock;
+  /** Elapsed-only intervals (the damaged-row naming throttle). */
+  monotonicClock?: MonotonicClock;
   validateRig?: (sessionRef: string) => boolean;
   destinationAdvisory?: ((sessionRef: string) => UnmatchedDestinationSeat | null) | undefined;
   /**
@@ -742,6 +745,7 @@ export interface QueueRepositoryOptions {
 /** Domain construction requires a clock; composition may supply its real-clock default. */
 export interface QueueRepositoryDomainOptions extends QueueRepositoryOptions {
   clock: Clock;
+  monotonicClock: MonotonicClock;
   settings?: SettingsReader;
 }
 
@@ -798,6 +802,7 @@ export class QueueRepository {
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
   private readonly clock: Clock;
+  private readonly monotonicClock: MonotonicClock;
   private readonly wakeSuspendOverride: string | undefined;
   readonly waitingRecoveryOwner: QueuePorts["recoveryOwner"];
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
@@ -814,6 +819,7 @@ export class QueueRepository {
   ) {
     this.queuePorts = queuePorts;
     this.clock = opts.clock;
+    this.monotonicClock = opts.monotonicClock;
     this.events = events;
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.waitingRecoveryOwner = queuePorts.recoveryOwner;
@@ -1384,7 +1390,7 @@ export class QueueRepository {
         // not coalesced into this group (it is delivered on its own later). It is named, not silently left out of the grouping.
         nameRowsThrottled(`wake-peers:${correlation}`, skippedPeers, (due, total) => {
           console.error(`[queue] wake group ${JSON.stringify(correlation)}: ${namedRows(due, total)} not grouped with ${first.outboxId}: saved tags are not readable JSON (each is delivered on its own; repair or remove the row)`);
-        }, Date.parse(this.clock.now()));
+        }, this.monotonicClock);
         for (const peer of peers) {
           if (peer === outboxId) continue;
           const entry = outbox.getById(peer);
@@ -3744,7 +3750,7 @@ export class QueueRepository {
       const tag = opts.tag;
       nameRowsThrottled(`queue-list:${tag}`, unreadable, (due, total) => {
         console.error(`[queue] list --tag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
-      }, Date.parse(this.clock.now()));
+      }, this.monotonicClock);
     }
     const rows = this.items.createdItems({
       states: opts?.state ? (Array.isArray(opts.state) ? opts.state : [opts.state]) : undefined,

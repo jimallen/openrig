@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import { systemClock } from "./system-clock.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
@@ -151,7 +152,7 @@ export function composeQueueRepositoryFromPorts(
   opts?: QueueRepositoryOptions,
 ): ComposedQueueRepository {
   assertSqliteQueuePortsShare(db, queuePorts);
-  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, { ...opts, clock: opts?.clock ?? systemClock });
+  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, { ...opts, clock: opts?.clock ?? systemClock, monotonicClock: opts?.monotonicClock ?? nodeMonotonicClock });
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
   const baseAttachReplacementReturns = repo.attachReplacementReturns.bind(repo);

@@ -145,11 +145,13 @@ describe("audit browse scope filters", () => {
 describe("queue list --tag", () => {
   let db: Database.Database;
   let repo: ComposedQueueRepository;
+  let elapsedMs = 0;
   let lines: string[];
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    elapsedMs = 0;
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, monotonicClock: { nowMs: () => elapsedMs } });
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -200,7 +202,7 @@ describe("queue list --tag", () => {
 
     repo.list({ tag: "health-diagnosis" });
     repo.list({ tag: "health-diagnosis" });
-    vi.setSystemTime(new Date("2031-01-01T00:09:59.000Z"));
+    vi.setSystemTime(new Date("2031-01-01T00:09:59.000Z")); elapsedMs = 599_000;
     repo.list({ tag: "health-diagnosis" });
     expect(named(), "one line for the first row however often it is listed").toHaveLength(1);
 
@@ -211,7 +213,7 @@ describe("queue list --tag", () => {
     expect(named()[1]).toContain(second.qitemId);
     expect(named()[1], "only the row that is due").not.toContain(first.qitemId);
 
-    vi.setSystemTime(new Date("2031-01-01T00:10:01.000Z"));
+    vi.setSystemTime(new Date("2031-01-01T00:10:01.000Z")); elapsedMs = 601_000;
     repo.list({ tag: "health-diagnosis" });
     expect(named()).toHaveLength(3);
     expect(named()[2]).toContain(first.qitemId);
@@ -249,12 +251,14 @@ describe("queue list --tag", () => {
 describe("stream list hintTag", () => {
   let db: Database.Database;
   let stream: StreamStore;
+  let streamElapsedMs = 0;
   let lines: string[];
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const streamBus = new EventBus(new SqliteRigEventLog(db));
-    stream = new StreamStore(new SqliteStreamItems(db, streamBus), streamBus);
+    streamElapsedMs = 0;
+    stream = new StreamStore(new SqliteStreamItems(db, streamBus, { nowMs: () => streamElapsedMs }), streamBus);
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -305,7 +309,7 @@ describe("stream list hintTag", () => {
     stream.list({ hintTag: "t" });
     expect(named()).toHaveLength(1);
 
-    vi.setSystemTime(new Date("2031-01-01T00:10:01.000Z"));
+    vi.setSystemTime(new Date("2031-01-01T00:10:01.000Z")); streamElapsedMs = 601_000;
     stream.list({ hintTag: "t" });
     expect(named()).toHaveLength(2);
   });
@@ -355,11 +359,11 @@ describe("named-rows helper", () => {
   it("nameRowsThrottled emits the ids that are due, and nothing when none is; scopes are independent", () => {
     const seen: string[][] = [];
     const emit = (due: string[]) => { seen.push(due); };
-    nameRowsThrottled("s1", ["a", "b"], emit, 1_000);
-    nameRowsThrottled("s1", ["a", "b"], emit, 1_000 + 599_999);
-    nameRowsThrottled("s1", ["a", "c"], emit, 1_000 + 599_999);
-    nameRowsThrottled("s2", ["a"], emit, 1_000 + 599_999);
-    nameRowsThrottled("s1", ["a"], emit, 1_000 + 600_000);
+    nameRowsThrottled("s1", ["a", "b"], emit, { nowMs: () => 1_000 });
+    nameRowsThrottled("s1", ["a", "b"], emit, { nowMs: () => 1_000 + 599_999 });
+    nameRowsThrottled("s1", ["a", "c"], emit, { nowMs: () => 1_000 + 599_999 });
+    nameRowsThrottled("s2", ["a"], emit, { nowMs: () => 1_000 + 599_999 });
+    nameRowsThrottled("s1", ["a"], emit, { nowMs: () => 1_000 + 600_000 });
 
     expect(seen).toEqual([["a", "b"], ["c"], ["a"], ["a"]]);
   });
