@@ -108,9 +108,9 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
     sessions.markIntentionallyStopped(sessionId);
   }
 
-  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void {
+  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): void {
     this.restoredRows.push({ sessionId, status });
-    sessions.restoreStatus(sessionId, status);
+    sessions.restoreStatus(sessionId, status, { allowDuplicateLiveSameName: true });
   }
 
   unstoppedLatestEndedSessionsOfRig(): { id: string; nodeId: NodeId; sessionName: SessionName }[] {

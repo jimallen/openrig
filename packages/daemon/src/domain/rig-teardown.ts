@@ -42,8 +42,8 @@ export interface RigTeardownStorage {
   detachAdoptedSession(sessionId: string, sessions: SessionRecords): void;
   /** SEAT-INV-4: end one row of a seat on purpose (an older row, or a duplicate whose name the kept row's kill ends), no binding change. */
   stopSessionRow(sessionId: string, sessions: SessionRecords): void;
-  /** SEAT-INV-4's compensation: put back a row ended early when the kill of its name failed. */
-  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void;
+  /** OF-68 F8 narrow compensation: put back a duplicate row ended early when the kill of its same tmux session name failed. */
+  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): void;
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): { id: string; nodeId: NodeId; sessionName: SessionName }[];
   otherActiveRigNodeCwds(rigId: RigId): { rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }[];
   distinctNodeCwdsOfRig(rigId: RigId): { runtime: string | null; cwd: string | null; sessionName: SessionName | null }[];
@@ -274,7 +274,7 @@ export class RigTeardownOrchestrator {
     // A name whose kill failed is still live, so a duplicate row that was ended early only to keep the snapshot readable
     // goes back to running: the failure leaves every row of that name live (OF-68 F8).
     for (const early of c.rowsEndedEarly) {
-      if (c.handledNames.get(early.sessionName) === "failed") this.deps.storage.restoreSessionRow(early.sessionId, early.status, this.sessionRecords);
+      if (c.handledNames.get(early.sessionName) === "failed") this.deps.storage.restoreDuplicateAfterFailedKill(early.sessionId, early.status, this.sessionRecords);
     }
     const killFailures = c.killFailures;
     // Stop live sessions before probing historical rows; bookkeeping must not fail down.
