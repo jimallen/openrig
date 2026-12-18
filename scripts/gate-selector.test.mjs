@@ -15,6 +15,7 @@ import {
   extractChangedIdentifiers,
   extractImportSpecifiers,
   extractPackageBinSources,
+  extractVitestLoaderCalls,
   formatSelectionReport,
   isAllowedExternalImport,
   isCensusTestFile,
@@ -691,4 +692,15 @@ test("SAFE_STATIC_EXTERNAL_IMPORTS allowlist and detectDynamicReachIndicator rej
   ].join("\n");
   assert.deepEqual(extractImportSpecifiers(globCommentSrc), ["shelljs"]);
   assert.equal(detectDynamicReachIndicator(globCommentSrc), "process-spawn-call");
+  // Vitest vi loader calls: string literals become import edges; non-literals & bracket access flag vi-loader-dynamic
+  assert.deepEqual(
+    extractVitestLoaderCalls('import { vi as v } from "vitest"; v.importActual<Record<string, () => void>>("../src/a.js"); v.mock("../src/b.js", () => ({}));'),
+    { literalSpecifiers: ["../src/a.js", "../src/b.js"], hasDynamicTarget: false },
+  );
+  assert.equal(extractVitestLoaderCalls('import { vi } from "vitest"; vi.importActual(target);').hasDynamicTarget, true);
+  assert.equal(extractVitestLoaderCalls('import { vi } from "vitest"; vi["mock"]("../src/a.js");').hasDynamicTarget, true);
+  assert.deepEqual(
+    extractVitestLoaderCalls('import { vi } from "vitest"; const spy = vi.fn(); spy.mock.calls.length;'),
+    { literalSpecifiers: [], hasDynamicTarget: false },
+  );
 });
