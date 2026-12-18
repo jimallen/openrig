@@ -433,10 +433,13 @@ function escapeRegExp(s) {
 }
 
 /**
- * Short, explicit allowlist of external (bare-specifier) imports known NOT to spawn
- * processes, start workers, or dynamically load external code (workspaces-w0jx7 R161).
- * Any bare-specifier import outside this allowlist anywhere in a slow test's transitive
- * import closure marks the test uncertain and keeps it SELECTED (never NOT RUN).
+ * Short, explicit allowlist of external (bare-specifier) imports known NOT to perform
+ * filesystem/network/process I/O, start workers, or dynamically load external code
+ * (workspaces-w0jx7 R161 + R169). Keeps ONLY vitest, node:test, node:assert*, and pure
+ * no-I/O Node built-ins; excludes node:fs*, os, net, http*, https, dgram, tls, dns,
+ * child_process, worker_threads, vm, module, inspector, process, and all third-party
+ * packages. Any bare-specifier import outside this allowlist anywhere in a slow test's
+ * transitive import closure marks the test uncertain and keeps it SELECTED (never NOT RUN).
  */
 export const SAFE_STATIC_EXTERNAL_IMPORTS = Object.freeze([
   // Test runners & assertions
@@ -446,19 +449,13 @@ export const SAFE_STATIC_EXTERNAL_IMPORTS = Object.freeze([
   "node:assert/strict",
   "assert",
   "assert/strict",
-  // Pure Node built-ins (no child_process, worker_threads, vm, module, or network IPC)
+  // Pure no-I/O Node built-ins ONLY
   "node:buffer",
   "buffer",
   "node:crypto",
   "crypto",
   "node:events",
   "events",
-  "node:fs",
-  "fs",
-  "node:fs/promises",
-  "fs/promises",
-  "node:os",
-  "os",
   "node:path",
   "path",
   "node:path/posix",
@@ -485,17 +482,6 @@ export const SAFE_STATIC_EXTERNAL_IMPORTS = Object.freeze([
   "util",
   "node:zlib",
   "zlib",
-  // Pure in-process data, schema, and HTTP-routing fixture libraries
-  "better-sqlite3",
-  "hono",
-  "hono/http-exception",
-  "hono/streaming",
-  "hono/testing",
-  "js-yaml",
-  "smol-toml",
-  "ulid",
-  "yaml",
-  "zod",
 ]);
 
 const SAFE_STATIC_EXTERNAL_IMPORT_SET = new Set(SAFE_STATIC_EXTERNAL_IMPORTS);
@@ -517,7 +503,7 @@ const DYNAMIC_REACH_RULES = Object.freeze([
   Object.freeze({
     kind: "node-or-tsx-exec",
     patterns: Object.freeze([
-      /\bprocess\.execPath\b/,
+      /\bprocess\.(?:execPath|getBuiltinModule|dlopen|binding)\b/,
       /["'`]\s*(?:[^"'`\n]*\/)?(?:tsx|ts-node)\b/,
     ]),
   }),
@@ -532,7 +518,11 @@ const DYNAMIC_REACH_RULES = Object.freeze([
   Object.freeze({
     kind: "dynamic-eval",
     patterns: Object.freeze([
-      /\bnew\s+Function\s*\(/,
+      /(?<![.\w$])eval\b/,
+      /(?:\.\s*eval\b|\[\s*["'`]eval["'`]\s*\])/,
+      /(?<![.\w$])Function\s*\(/,
+      /(?:\.\s*Function\b|\[\s*["'`]Function["'`]\s*\])/,
+      /\.constructor\s*\(/,
     ]),
   }),
 ]);

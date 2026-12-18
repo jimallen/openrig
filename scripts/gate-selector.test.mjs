@@ -643,22 +643,35 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
   }
 });
 
-test("SAFE_STATIC_EXTERNAL_IMPORTS allowlist and detectDynamicReachIndicator reject unknown/process-capable externals and runtime runners while keeping pure helpers clean (w0jx7 R161)", () => {
+test("SAFE_STATIC_EXTERNAL_IMPORTS allowlist and detectDynamicReachIndicator reject I/O, process-capable, and unknown externals plus eval/Function/runners while keeping pure no-I/O helpers clean (w0jx7 R161 + R169)", () => {
   assert.ok(Array.isArray(SAFE_STATIC_EXTERNAL_IMPORTS) && SAFE_STATIC_EXTERNAL_IMPORTS.length > 0);
-  for (const allowed of ["vitest", "node:assert", "node:assert/strict", "node:path", "node:url", "node:fs", "better-sqlite3", "yaml"]) {
+  for (const allowed of ["vitest", "node:test", "node:assert", "node:assert/strict", "node:path", "node:url", "node:crypto", "node:util"]) {
     assert.equal(isAllowedExternalImport(allowed), true, `expected allowlisted: ${allowed}`);
   }
-  for (const rejected of ["node:child_process", "child_process", "node:worker_threads", "node:vm", "node:module", "shelljs", "execa", "zx", "unknown-runner-pkg"]) {
+  for (const rejected of [
+    "node:fs", "fs", "node:fs/promises", "fs/promises", "node:os", "os",
+    "node:net", "net", "node:http", "http", "node:http2", "node:https", "https", "node:dgram", "dgram",
+    "node:child_process", "child_process", "node:worker_threads", "worker_threads",
+    "node:vm", "vm", "node:module", "module", "node:inspector", "inspector", "node:process", "process",
+    "shelljs", "execa", "zx", "better-sqlite3", "unknown-runner-pkg",
+  ]) {
     assert.equal(isAllowedExternalImport(rejected), false, `expected rejected by allowlist: ${rejected}`);
   }
-  assert.equal(detectDynamicReachIndicator('const m = /foo/.exec("foo"); db.exec("SELECT 1");'), null);
+  assert.equal(detectDynamicReachIndicator('const m = /foo/.exec("foo"); const evaluate = (x) => x + 1; db.exec("SELECT 1");'), null);
   assert.equal(detectDynamicReachIndicator("const r = process.execPath;"), "node-or-tsx-exec");
+  assert.equal(detectDynamicReachIndicator('const m = process.getBuiltinModule("node:fs");'), "node-or-tsx-exec");
   assert.equal(detectDynamicReachIndicator('const cmd = "tsx";'), "node-or-tsx-exec");
   assert.equal(detectDynamicReachIndicator('const cli = join(root, "dist", "index.js");'), "built-dist-or-cli");
   assert.equal(detectDynamicReachIndicator('const cli = "bin/rig";'), "built-dist-or-cli");
   assert.equal(detectDynamicReachIndicator("async function f(p) { return import(p); }"), "dynamic-import");
   assert.equal(detectDynamicReachIndicator("function f(p) { return require(p); }"), "dynamic-require");
   assert.equal(detectDynamicReachIndicator('const fn = new Function("return 1");'), "dynamic-eval");
+  assert.equal(detectDynamicReachIndicator('const fn = Function("return 1");'), "dynamic-eval");
+  assert.equal(detectDynamicReachIndicator('const x = eval("1");'), "dynamic-eval");
+  assert.equal(detectDynamicReachIndicator('const x = (0, eval)("1");'), "dynamic-eval");
+  assert.equal(detectDynamicReachIndicator('const x = globalThis.eval("1");'), "dynamic-eval");
+  assert.equal(detectDynamicReachIndicator('const x = globalThis["eval"]("1");'), "dynamic-eval");
+  assert.equal(detectDynamicReachIndicator('const fn = (() => {}).constructor("return 1");'), "dynamic-eval");
   // Multiline static imports are extracted while non-import string literals containing "from '...'" are ignored
   assert.deepEqual(
     extractImportSpecifiers([

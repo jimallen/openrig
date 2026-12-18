@@ -269,11 +269,11 @@ test("r161-pin-3: selectGatePlan allowlist selects any unknown external import (
       [
         'import { describe, it, expect } from "vitest";',
         'import assert from "node:assert/strict";',
-        'import { readFileSync } from "node:fs";',
+        'import { fileURLToPath } from "node:url";',
         'import { pureJoin } from "../src/domain/pure.js";',
         'const m = /a/.exec("a");',
         'expect(pureJoin("a", "b")).toBe("a/b");',
-        'assert.ok(m && readFileSync);',
+        'assert.ok(m && fileURLToPath);',
       ].join("\n"),
     ],
   ]);
