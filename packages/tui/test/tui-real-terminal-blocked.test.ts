@@ -11,6 +11,25 @@ import { BLOCKED_ROW_MS, command, content, HAS_PROC, prose, SCREEN_MS, STOP_AFTE
 
 const REFUSED_PAGE = /┃[^\n]*agent dev\.refused[^\n]*✕ blocked/;
 const HELD_PAGE = /┃[^\n]*agent dev\.held[^\n]*✕ blocked/;
+const REFUSED_TERMINAL_ENDED_PAGE = /┃[^\n]*agent dev\.refused[^\n]*✕ blocked[\s\S]*The seat's terminal has[\s\S]*?ended/;
+const refusedSeatPage = async (h: Pick<TuiHarness, "waitForScreen">): Promise<string> => {
+  return h.waitForScreen(REFUSED_TERMINAL_ENDED_PAGE, SCREEN_MS, "the refused seat's terminal-ended page");
+};
+
+it("waits for the daemon terminal-ended explanation after an initial blocked page", async () => {
+  const first = "┃ agent dev.refused ✕ blocked\nAfter resolving it, run: rig seat continue";
+  const ended = "┃ agent dev.refused ✕ blocked\nThe seat's terminal has ended, so it cannot be continued";
+  let release!: () => void;
+  const delay: Promise<void> = new Promise((resolve) => { release = resolve; });
+  const screen = { waitForScreen: async (match: RegExp): Promise<string> => {
+    if (match.test(first)) return first;
+    await delay;
+    return ended;
+  } };
+  const result = refusedSeatPage(screen);
+  release();
+  expect(await result).toContain("The seat's terminal has ended, so it cannot be continued");
+});
 
 const BLOCKED: StartTuiHarnessOptions = {
   cols: 0, rows: 0, topology: "topo-tui-blocked", stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold" },
@@ -70,7 +89,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
       }
 
       command(h, "agent dev.refused");
-      const refused = await h.waitForScreen(REFUSED_PAGE, SCREEN_MS, "the refused seat's page");
+      const refused = await refusedSeatPage(h);
       expect(content(refused).find((l) => l.includes('agent dev.refused')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(refused), "the daemon's reason").toContain("stub launch failed: the runner exited (code 1)");
       expect(prose(refused), "the bounded failure classification").toContain("[check=runner_exited]");
