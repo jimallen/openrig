@@ -104,9 +104,12 @@ function isGlobalHost(expr: ts.Expression): boolean {
   return ts.isIdentifier(inner) && (inner.text === "globalThis" || inner.text === "global");
 }
 
-function isDateIdent(expr: ts.Expression, shadowed: ReadonlySet<string>): boolean {
+function isDateIdent(expr: ts.Expression, dateAliases: ReadonlySet<string>, shadowed: ReadonlySet<string>): boolean {
   const inner = unwrapExpr(expr);
-  if (ts.isIdentifier(inner) && inner.text === "Date" && !shadowed.has("Date")) return true;
+  if (ts.isIdentifier(inner)) {
+    if (inner.text === "Date" && !shadowed.has("Date")) return true;
+    if (dateAliases.has(inner.text) && !shadowed.has(inner.text)) return true;
+  }
   if (ts.isPropertyAccessExpression(inner) && inner.name.text === "Date" && isGlobalHost(inner.expression)) return true;
   if (ts.isElementAccessExpression(inner) && isStringKey(inner.argumentExpression, "Date") && isGlobalHost(inner.expression)) return true;
   return false;
@@ -288,11 +291,6 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
             if (key === "now") record(el, "ambient_performance_now");
           }
         }
-      } else if (isDateIdent(init, EMPTY_SHADOWED) && ts.isObjectBindingPattern(node.name)) {
-        for (const el of node.name.elements) {
-          const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-          if (key === "now") record(el, "ambient_date_now_ref");
-        }
       }
     }
     ts.forEachChild(node, collectAliases);
@@ -301,69 +299,134 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
 
   const GLOBAL_NAMES = new Set(["process", "performance", "Date"]);
 
-  const collectScopeShadowed = (
+  const enterScope = (
     container: ts.Node,
     parentShadowed: ReadonlySet<string>,
-  ): ReadonlySet<string> => {
-    const added: string[] = [];
+    parentDateAliases: ReadonlySet<string>,
+  ): { shadowed: ReadonlySet<string>; dateAliases: ReadonlySet<string> } => {
+    const nextShadowed = new Set(parentShadowed);
+    const nextDateAliases = new Set(parentDateAliases);
+    let changed = false;
+
     const shadow = (name: string): void => {
-      if (!GLOBAL_NAMES.has(name)) return;
-      added.push(name);
+      if (GLOBAL_NAMES.has(name) || nextDateAliases.has(name)) {
+        nextShadowed.add(name);
+        nextDateAliases.delete(name);
+        changed = true;
+      }
     };
-    const addBinding = (nameNode: ts.BindingName): void => {
+    const addShadowBinding = (nameNode: ts.BindingName): void => {
       if (ts.isIdentifier(nameNode)) {
         shadow(nameNode.text);
       } else {
         for (const el of nameNode.elements) {
-          if (ts.isBindingElement(el)) addBinding(el.name);
+          if (ts.isBindingElement(el)) addShadowBinding(el.name);
         }
       }
     };
+
     if (ts.isFunctionLike(container)) {
-      for (const param of container.parameters) addBinding(param.name);
+      for (const param of container.parameters) addShadowBinding(param.name);
     }
-    if (ts.isBlock(container)) {
-      for (const stmt of container.statements) {
+
+    const statements: readonly ts.Statement[] | undefined =
+      ts.isSourceFile(container) || ts.isBlock(container) || ts.isModuleBlock(container)
+      || ts.isCaseClause(container) || ts.isDefaultClause(container)
+        ? container.statements
+        : undefined;
+
+    if (statements) {
+      for (const stmt of statements) {
         if (!ts.isVariableStatement(stmt)) continue;
         for (const decl of stmt.declarationList.declarations) {
           const init = decl.initializer ? unwrapExpr(decl.initializer) : undefined;
-          const isRealGlobalAlias =
+          if (init !== undefined && isDateIdent(init, nextDateAliases, nextShadowed)) {
+            if (ts.isIdentifier(decl.name)) {
+              nextDateAliases.add(decl.name.text);
+              nextShadowed.delete(decl.name.text);
+              changed = true;
+            }
+            continue;
+          }
+          if (init !== undefined && isGlobalHost(init) && ts.isObjectBindingPattern(decl.name)) {
+            let boundDateAlias = false;
+            for (const el of decl.name.elements) {
+              const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+              if (key === "Date" && ts.isIdentifier(el.name)) {
+                nextDateAliases.add(el.name.text);
+                nextShadowed.delete(el.name.text);
+                boundDateAlias = true;
+                changed = true;
+              } else {
+                addShadowBinding(el.name);
+              }
+            }
+            if (boundDateAlias) continue;
+          }
+          const isOtherGlobalAlias =
             init !== undefined
-            && (isProcessExpr(init, processAliases, parentShadowed)
-              || isPerformanceExpr(init, perfAliases, parentShadowed)
-              || isDateIdent(init, parentShadowed));
-          if (!isRealGlobalAlias) addBinding(decl.name);
+            && (isProcessExpr(init, processAliases, nextShadowed)
+              || isPerformanceExpr(init, perfAliases, nextShadowed));
+          if (!isOtherGlobalAlias) addShadowBinding(decl.name);
         }
       }
     }
-    return added.length > 0 ? new Set([...parentShadowed, ...added]) : parentShadowed;
+
+    return changed
+      ? { shadowed: nextShadowed, dateAliases: nextDateAliases }
+      : { shadowed: parentShadowed, dateAliases: parentDateAliases };
   };
 
   // Pass 2: walk AST for all forbidden forms.
-  const visit = (node: ts.Node, inType: boolean, shadowed: ReadonlySet<string>): void => {
+  const EMPTY_DATE_ALIASES: ReadonlySet<string> = new Set();
+  const visit = (
+    node: ts.Node,
+    inType: boolean,
+    shadowed: ReadonlySet<string>,
+    dateAliases: ReadonlySet<string>,
+  ): void => {
     const nextInType = inType || ts.isTypeNode(node);
-    const nextShadowed = (ts.isFunctionLike(node) || ts.isBlock(node))
-      ? collectScopeShadowed(node, shadowed)
-      : shadowed;
+    const isScopeNode =
+      ts.isSourceFile(node) || ts.isFunctionLike(node) || ts.isBlock(node)
+      || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node);
+    const scope = isScopeNode
+      ? enterScope(node, shadowed, dateAliases)
+      : { shadowed, dateAliases };
+    const nextShadowed = scope.shadowed;
+    const nextDateAliases = scope.dateAliases;
 
-    // 1. new Date() (0-arg)
-    if (!nextInType && ts.isNewExpression(node) && isDateIdent(node.expression, nextShadowed)) {
+    // 0. Destructured `{ now } = Date` or `{ now } = D` (scope-aware so shadowed local Date is ignored)
+    if (
+      !nextInType
+      && ts.isVariableDeclaration(node)
+      && node.initializer
+      && ts.isObjectBindingPattern(node.name)
+      && isDateIdent(node.initializer, nextDateAliases, nextShadowed)
+    ) {
+      for (const el of node.name.elements) {
+        const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+        if (key === "now") record(el, "ambient_date_now_ref");
+      }
+    }
+
+    // 1. new Date() (0-arg) — including aliased Date (`const D = Date; new D()`)
+    if (!nextInType && ts.isNewExpression(node) && isDateIdent(node.expression, nextDateAliases, nextShadowed)) {
       const argCount = node.arguments ? node.arguments.length : 0;
       if (argCount === 0) {
         record(node, "ambient_new_date");
       }
     }
 
-    // 2. Date() (0-arg call)
-    if (!nextInType && ts.isCallExpression(node) && isDateIdent(node.expression, nextShadowed) && node.arguments.length === 0) {
+    // 2. Date() (0-arg call) — including aliased Date (`const D = Date; D()`)
+    if (!nextInType && ts.isCallExpression(node) && isDateIdent(node.expression, nextDateAliases, nextShadowed) && node.arguments.length === 0) {
       record(node, "ambient_date_call");
     }
 
-    // 3. Date.now() call AND bare uncalled Date.now reference (`?? Date.now`, `= Date.now`, etc.)
+    // 3. Date.now() call AND bare uncalled Date.now reference (`?? Date.now`, `= Date.now`, `D.now()`, etc.)
     if (
       !nextInType
       && isPropertyNamed(node, "now")
-      && isDateIdent(node.expression, nextShadowed)
+      && isDateIdent(node.expression, nextDateAliases, nextShadowed)
     ) {
       if (ts.isCallExpression(node.parent) && node.parent.expression === node) {
         record(node.parent, "ambient_date_now_call");
@@ -461,9 +524,9 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
       }
     }
 
-    ts.forEachChild(node, (child) => { visit(child, nextInType, nextShadowed); });
+    ts.forEachChild(node, (child) => { visit(child, nextInType, nextShadowed, nextDateAliases); });
   };
-  visit(sf, false, EMPTY_SHADOWED);
+  visit(sf, false, EMPTY_SHADOWED, EMPTY_DATE_ALIASES);
 
   return violations;
 }
@@ -550,6 +613,45 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
     expect(scanDomainClockSource("export interface MonotonicClock { nowMs(): number; }", CANONICAL_MONOTONIC_CLOCK_FILE)).toEqual([]);
     // Inline structural `{ pid: number; now: () => number }` outside time-values.ts is caught as raw_clock_callback
     expect(scanDomainClockSource("export interface BadIdentity { identity: { pid: number; now: () => number }; }", "bad-identity.ts").some((v) => v.kind === "raw_clock_callback")).toBe(true);
+
+    // R134 F1 positive controls: Date alias forms (`const D = Date`, `globalThis.Date`, `global.Date`,
+    // `globalThis["Date"]`, destructured `{ Date: D } = globalThis`, transitive `const D2 = D`, `{ now } = D`).
+    const aliasedDateBad = `
+      export function aliasDirect(): number { const D = Date; return D.now(); }
+      export function aliasTransitive(): number { const D = Date; const D2 = D; return D2.now(); }
+      export function aliasNewAndCall() { const D = Date; return [new D(), D()]; }
+      export function aliasGlobalThis(): number { const D = globalThis.Date; return D.now(); }
+      export function aliasGlobal(): number { const D = global.Date; return D.now(); }
+      export function aliasBracket(): number { const D = globalThis["Date"]; return D.now(); }
+      export function aliasDestructuredGlobal(): number { const { Date: D } = globalThis; return D.now(); }
+      export function aliasDestructuredNow(): () => number { const D = Date; const { now } = D; return now; }
+    `;
+    const aliasViolations = scanDomainClockSource(aliasedDateBad, "aliased-date-bad.ts");
+    expect(aliasViolations.filter((v) => v.kind === "ambient_date_now_call")).toHaveLength(6);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_new_date")).toHaveLength(1);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_date_call")).toHaveLength(1);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_date_now_ref")).toHaveLength(1);
+
+    // R134 F1 negative controls: locally shadowed unrelated `Date` (parameter or local binding) is not an ambient read.
+    const shadowedDateGood = `
+      import type { ProcessIdentity } from "./time-values.js";
+      export function shadowedParam(Date: ProcessIdentity): number {
+        const D = Date;
+        return D.now();
+      }
+      export function shadowedLocal(): number {
+        const Date = { now: () => 42 };
+        const D = Date;
+        const { now } = D;
+        return D.now() + now();
+      }
+      export function shadowedInnerAlias(fake: ProcessIdentity): number {
+        const D = Date;
+        const inner = (D: ProcessIdentity) => D.now();
+        return inner(fake) + D.parse("2026-01-01T00:00:00.000Z");
+      }
+    `;
+    expect(scanDomainClockSource(shadowedDateGood, "shadowed-date-good.ts")).toEqual([]);
   });
 
   it("residual 7-file canonical port proofs: ContextUsageStore (Clock), connectionsProjection (ProcessIdentity), and startup.ts wiring", () => {
