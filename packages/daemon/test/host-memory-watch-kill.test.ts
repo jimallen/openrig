@@ -1173,6 +1173,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       swapUsedPct: 93.8,
       swapUsedBytes: 5.6 * GiB,
       swapTotalBytes: 6 * GiB,
+      memoryPressureLevel: "warn",
     };
 
     const runSweepWithPs = async (psRaw: string) => {

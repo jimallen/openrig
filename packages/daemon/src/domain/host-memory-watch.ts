@@ -20,6 +20,13 @@ export const RUNAWAY_HELPER_MIN_BYTES: number = 16 * 1024 * 1024 * 1024;
 export const ALERT_REMINDER_INTERVAL_MS: number = 6 * 60 * 60_000;
 export const SWAP_WORSEN_DELTA_PCT = 10;
 export const FREE_WORSEN_DELTA_PCT = 5;
+/** workspaces-alskr: swap use alone is not memory pressure (a host parks cold pages in swap with RAM to spare). Swap over
+ *  SWAP_ALERT_THRESHOLD_PCT alerts only when one of these corroborates it: available RAM at or below this share of total, */
+export const SWAP_PRESSURE_AVAILABLE_PCT = 25;
+/** ... or Linux PSI `some avg60` (share of time some task stalled on memory) at or above this, ... */
+export const SWAP_PRESSURE_PSI_SOME_AVG60 = 10;
+/** ... or a macOS kernel memory pressure level in this set. */
+export const SWAP_PRESSURE_DARWIN_LEVELS: ReadonlySet<string> = new Set(["warn", "critical"]);
 
 /** Rule (a) executables (Jim's spec): strictly ppid === 1 and older than 10 min. */
 export const ORPHAN_WATCH_EXECUTABLES: ReadonlySet<string> = new Set([
@@ -874,9 +881,14 @@ export function planHostMemoryAlerts(input: PlanHostMemoryAlertsInput): PlanHost
     nextProbeState = { active: false, lastAlertAtMs: null };
   }
 
-  // 2. Swap > 80% alert.
+  // 2. Swap > 80% alert, only under corroborated memory pressure (workspaces-alskr).
   let nextSwapState: HostMemoryAlertConditionState;
-  if (input.memory.ok && input.memory.swapConfigured && input.memory.swapUsedPct > SWAP_ALERT_THRESHOLD_PCT) {
+  const swapPressure = input.memory.ok ? swapPressureEvidence(input.memory) : null;
+  if (input.memory.ok && input.memory.swapConfigured && input.memory.swapUsedPct > SWAP_ALERT_THRESHOLD_PCT && swapPressure !== null && !swapPressure.corroborated) {
+    // Swap is full but RAM is not under pressure: no alert, and the standing condition keeps its state so a
+    // corroboration flap while swap stays high never re-files it.
+    nextSwapState = input.previousState.swapHigh;
+  } else if (input.memory.ok && input.memory.swapConfigured && input.memory.swapUsedPct > SWAP_ALERT_THRESHOLD_PCT) {
     const prev = input.previousState.swapHigh;
     const worsened = prev.lastReportedPct !== undefined && (input.memory.swapUsedPct - prev.lastReportedPct) >= SWAP_WORSEN_DELTA_PCT;
     const reminderDue = prev.lastAlertAtMs === null || (input.nowMs - prev.lastAlertAtMs) >= ALERT_REMINDER_INTERVAL_MS;
@@ -887,7 +899,7 @@ export function planHostMemoryAlerts(input: PlanHostMemoryAlertsInput): PlanHost
         recipients: routing.recipients,
         routingNote: routing.routingNote,
         summary: `host-memory-watch (${input.host}): swap ${input.memory.swapUsedPct.toFixed(1)}% (> ${String(SWAP_ALERT_THRESHOLD_PCT)}%)`,
-        body: renderPressureAlertBody(input, "swap_high", routing.routingNote),
+        body: renderPressureAlertBody(input, "swap_high", routing.routingNote, swapPressure?.basis ?? null),
       });
       nextSwapState = { active: true, lastAlertAtMs: input.nowMs, lastReportedPct: input.memory.swapUsedPct };
     } else {
@@ -913,7 +925,7 @@ export function planHostMemoryAlerts(input: PlanHostMemoryAlertsInput): PlanHost
         recipients: routing.recipients,
         routingNote: routing.routingNote,
         summary: `host-memory-watch (${input.host}): free memory ${input.memory.freePct.toFixed(1)}% (< ${String(FREE_MEMORY_ALERT_THRESHOLD_PCT)}%)`,
-        body: renderPressureAlertBody(input, "free_low", routing.routingNote),
+        body: renderPressureAlertBody(input, "free_low", routing.routingNote, null),
       });
       nextFreeState = { active: true, lastAlertAtMs: input.nowMs, lastReportedPct: input.memory.freePct };
     } else {
@@ -935,41 +947,54 @@ export function planHostMemoryAlerts(input: PlanHostMemoryAlertsInput): PlanHost
   };
 }
 
-/** Resolve alert recipients for host memory pressure:
- *  owning rig's CoS AND owning seat for OpenRig-owned consumers in Top 5 RSS; fallback to human@kernel. */
+/** workspaces-alskr: what corroborates swap use as memory pressure, in the order checked. */
+export interface SwapPressureEvidence {
+  readonly corroborated: boolean;
+  readonly basis: string;
+}
+
+/** Judge swap use by the memory pressure behind it: available RAM, Linux PSI, or the macOS pressure level. */
+export function swapPressureEvidence(memory: HostMemoryObservationOk): SwapPressureEvidence {
+  const available = `available RAM ${memory.freePct.toFixed(1)}%`;
+  if (memory.freePct <= SWAP_PRESSURE_AVAILABLE_PCT) {
+    return { corroborated: true, basis: `${available} <= ${String(SWAP_PRESSURE_AVAILABLE_PCT)}%` };
+  }
+  const psiSomeAvg60 = memory.linuxPsi?.some.avg60;
+  if (psiSomeAvg60 !== undefined && psiSomeAvg60 >= SWAP_PRESSURE_PSI_SOME_AVG60) {
+    return { corroborated: true, basis: `PSI some avg60 ${String(psiSomeAvg60)} >= ${String(SWAP_PRESSURE_PSI_SOME_AVG60)}` };
+  }
+  if (memory.memoryPressureLevel !== null && SWAP_PRESSURE_DARWIN_LEVELS.has(memory.memoryPressureLevel)) {
+    return { corroborated: true, basis: `memory_pressure ${memory.memoryPressureLevel}` };
+  }
+  return { corroborated: false, basis: `${available}; no memory stall or pressure level` };
+}
+
+/** Resolve the ONE recipient of a host memory pressure condition (workspaces-alskr): the coordinator of the rig that owns
+ *  the largest attributed consumer in Top 5 RSS (sorted by RSS), or human@kernel when that rig has no coordinator or no
+ *  consumer is attributed. Seats in Top 5 are named in the body, never sent a copy: the condition is host-wide. */
 export function resolvePressureAlertRecipients(
   top5Rss: readonly ObservedProcessSummary[],
   chiefOfStaff: (rigId: RigId) => RigChiefOfStaffResult,
 ): { readonly recipients: readonly string[]; readonly routingNote: string } {
-  const recipients: Set<string> = new Set();
-  const notes: string[] = [];
-  const seenRigs: Set<RigId> = new Set();
-
-  for (const proc of top5Rss) {
-    if (!proc.owner.rigId) continue;
-    if (proc.owner.seat) recipients.add(proc.owner.seat);
-    if (!seenRigs.has(proc.owner.rigId)) {
-      seenRigs.add(proc.owner.rigId);
-      const cos = chiefOfStaff(proc.owner.rigId);
-      if (cos.ok) {
-        recipients.add(cos.session);
-        notes.push(`${proc.owner.rigName ?? proc.owner.rigId} -> ${cos.session} (${cos.basis})`);
-      } else {
-        recipients.add(HOST_MEMORY_WATCH_HUMAN);
-        notes.push(`${proc.owner.rigName ?? proc.owner.rigId} -> ${HOST_MEMORY_WATCH_HUMAN} (${cos.reason})`);
-      }
-    }
-  }
-
-  if (recipients.size === 0) {
+  const largest = top5Rss.find((proc) => proc.owner.rigId !== null);
+  if (!largest?.owner.rigId) {
     return {
       recipients: [HOST_MEMORY_WATCH_HUMAN],
       routingNote: `Sent to ${HOST_MEMORY_WATCH_HUMAN}: no owning OpenRig rig attributed in Top 5 RSS`,
     };
   }
+  const rigLabel = largest.owner.rigName ?? largest.owner.rigId;
+  const consumer = `largest attributed consumer pid=${String(largest.pid)} (${largest.owner.seat ?? `rig:${rigLabel}`}, ${largest.owner.basis})`;
+  const coordinator = chiefOfStaff(largest.owner.rigId);
+  if (coordinator.ok) {
+    return {
+      recipients: [coordinator.session],
+      routingNote: `${rigLabel} -> ${coordinator.session} (${coordinator.basis}); ${consumer}`,
+    };
+  }
   return {
-    recipients: [...recipients],
-    routingNote: notes.join("; "),
+    recipients: [HOST_MEMORY_WATCH_HUMAN],
+    routingNote: `${rigLabel} -> ${HOST_MEMORY_WATCH_HUMAN} (${coordinator.reason}); ${consumer}`,
   };
 }
 
@@ -977,6 +1002,7 @@ function renderPressureAlertBody(
   input: PlanHostMemoryAlertsInput,
   kind: "swap_high" | "free_low",
   routingNote: string,
+  pressureBasis: string | null,
 ): string {
   const mem = input.memory;
   const header = kind === "swap_high"
@@ -991,6 +1017,7 @@ function renderPressureAlertBody(
       + (mem.memoryPressureFreePct !== null ? ` (${mem.memoryPressureFreePct.toFixed(1)}% free)` : ""),
     );
   }
+  if (pressureBasis !== null) lines.push(`Memory pressure: ${pressureBasis}`);
   if (input.top5Rss.length > 0) {
     lines.push("Top 5 RSS:");
     for (const proc of input.top5Rss) {

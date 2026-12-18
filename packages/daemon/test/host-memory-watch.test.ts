@@ -561,7 +561,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[66905, "/opt/homebrew/bin/krunkit"]])),
       },
-      memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 86, freePct: 50 }) },
+      memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 86, freePct: 50, memoryPressureLevel: "warn" }) },
       memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
       processCwds: () => Promise.resolve({
         ok: true,
@@ -720,7 +720,8 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
     });
     expect(breached.alerts.map((a) => a.kind)).toEqual(["swap_high", "free_low"]);
-    expect(must(breached.alerts[0]).recipients).toEqual(["build-impl2@eztrack", "exec-cos@eztrack"]);
+    // workspaces-alskr: one row per condition, to the owning rig coordinator only (the seat is named in the body).
+    expect(must(breached.alerts[0]).recipients).toEqual(["exec-cos@eztrack"]);
     expect(must(breached.alerts[0]).body).toContain("158.00 GiB(phys_footprint)");
 
     // Steady pressure 1 hour later: deduplicated (no spam)
@@ -760,7 +761,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       nowMs: NOW_MS,
       host: "stu",
       trigger: "load",
-      memory: { ...HEALTHY_MEM, swapUsedPct: 91, freePct: 50 },
+      memory: { ...HEALTHY_MEM, swapUsedPct: 91, freePct: 50, memoryPressureLevel: "warn" },
       processTableOk: true,
       processTableReason: null,
       top5Rss: [{ ...topProc, owner: { rigId: null, rigName: null, seat: null, basis: "unowned" } }],
@@ -902,7 +903,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
           codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map([[901, "/usr/bin/swiftpm-testing-helper"]])),
         },
-        memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 85, freePct: 50 }) },
+        memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 85, freePct: 50, memoryPressureLevel: "warn" }) },
         memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
         processCwds: () => Promise.resolve({
           ok: true,
@@ -993,7 +994,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     const retryFiled: HostMemoryNotice[] = [];
     let retryState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     let rejectAll = true;
-    const highSwapMem: HostMemoryObservation = { ...HEALTHY_MEM, swapUsedPct: 86, swapUsedBytes: 5.16 * GiB };
+    const highSwapMem: HostMemoryObservation = { ...HEALTHY_MEM, swapUsedPct: 86, swapUsedBytes: 5.16 * GiB, memoryPressureLevel: "warn" };
     const retryService = new HostMemoryWatchService({
       hostname: "stu",
       platform: "darwin",
