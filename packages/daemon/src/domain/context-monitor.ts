@@ -11,7 +11,7 @@ import { readFreshStartupPending } from "./startup-orchestrator.js";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SeatWriter } from "./seat/ports.js";
 import { seatId } from "./seat/ports.js";
-import type { EligibleSession, SeatStartupFacts } from "./seat-startup-facts.js";
+import type { EligibleSession, LatestSeatSessionSnapshot, SeatStartupFacts } from "./seat-startup-facts.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
@@ -19,6 +19,57 @@ import { timeTextOf, type Clock } from "./time-values.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
+
+/**
+ * Pure domain eligibility policy for context-monitor polling (workspaces-43k2.88 / F211):
+ * - claude-code and stub seats are polled while running
+ * - codex seats are polled when they hold a resume token or need startup-status recovery (failed / attention_required)
+ * - archived rigs are skipped unless the latest session is still running
+ * - attachments must be tmux or hc (a missing binding row defaults to tmux)
+ * - a concrete session name must exist
+ */
+export function selectEligibleContextSessions(
+  snapshots: readonly LatestSeatSessionSnapshot[],
+): EligibleSession[] {
+  const eligible: EligibleSession[] = [];
+  for (const snapshot of snapshots) {
+    const runtimeEligible =
+      (snapshot.runtime === "claude-code" && snapshot.status === "running") ||
+      (snapshot.runtime === "stub" && snapshot.status === "running") ||
+      (snapshot.runtime === "codex" &&
+        (snapshot.resumeToken !== null ||
+          snapshot.startupStatus === "failed" ||
+          snapshot.startupStatus === "attention_required"));
+    if (!runtimeEligible) continue;
+    if (snapshot.rigArchived && snapshot.status !== "running") continue;
+    const effectiveAttachment = snapshot.bindingAttachmentType ?? "tmux";
+    if (effectiveAttachment !== "tmux" && effectiveAttachment !== "hc") continue;
+    if ((snapshot.bindingSession ?? snapshot.sessionName) === null) continue;
+    if (snapshot.sessionName === null) continue;
+    eligible.push({
+      nodeId: snapshot.nodeId,
+      rigId: snapshot.rigId,
+      logicalId: snapshot.logicalId,
+      sessionId: snapshot.sessionId,
+      sessionName: snapshot.sessionName,
+      runtime: snapshot.runtime,
+      resumeToken: snapshot.resumeToken,
+      cwd: snapshot.cwd,
+      startupStatus: snapshot.startupStatus,
+      status: snapshot.status,
+      startupCompletedAt: snapshot.startupCompletedAt,
+      bindingId: snapshot.bindingId,
+      bindingAttachmentType: effectiveAttachment,
+      bindingSession: snapshot.bindingSession,
+      bindingPane: snapshot.bindingPane,
+      bindingWindow: snapshot.bindingWindow,
+      bindingUpdatedAt: snapshot.bindingUpdatedAt,
+      generationUuid: snapshot.generationUuid,
+      startupEventSeq: snapshot.startupEventSeq,
+    });
+  }
+  return eligible;
+}
 
 export interface ClaudeContextProvisioner {
   ensureContextCollector(binding: { cwd?: string | null | undefined; tmuxSession?: SessionName | null }): void;
@@ -221,7 +272,7 @@ export class ContextMonitor {
 
   /** Query for managed runtime sessions with readable context sources. */
   private getEligibleSessions(nodeId?: NodeId): EligibleSession[] {
-    return this.startupFacts.contextPollingCandidates(nodeId);
+    return selectEligibleContextSessions(this.startupFacts.latestSeatSessions(nodeId));
   }
 
   private readContextUsage(session: EligibleSession) {

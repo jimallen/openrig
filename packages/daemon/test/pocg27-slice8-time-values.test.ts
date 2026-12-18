@@ -140,7 +140,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run("2026-10-14 04:30:00", node.id);
 
     const facts = new SqliteSeatStartupFacts(db);
-    const candidates = facts.contextPollingCandidates(node.id);
+    const candidates = facts.latestSeatSessions(node.id);
     expect(candidates).toHaveLength(1);
     expect(candidates[0]?.startupCompletedAt).toBe("damaged-startup-ts");
     expect(candidates[0]?.bindingUpdatedAt).toBe("2026-10-14 04:30:00");
