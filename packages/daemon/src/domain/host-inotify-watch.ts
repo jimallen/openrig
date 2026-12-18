@@ -189,34 +189,24 @@ export function planInotifyAlert(input: PlanInotifyAlertInput): { readonly alert
   };
 }
 
-/** The seats holding the most watches and each owning rig's Chief of Staff; human@kernel when none is attributed. */
+/** ONE recipient per inotify condition (workspaces-g7bo1, as workspaces-alskr for memory pressure): the coordinator of the
+ *  rig owning the largest attributed holder (holders are sorted by watches), or human@kernel when that rig has no coordinator
+ *  or no holder is attributed. Holding seats are named in the body with the restart remedy, never sent a copy. */
 export function resolveInotifyAlertRecipients(
   holders: readonly AttributedInotifyHolder[],
   chiefOfStaff: (rigId: RigId) => RigChiefOfStaffResult,
 ): { readonly recipients: readonly string[]; readonly routingNote: string } {
-  const recipients: Set<string> = new Set();
-  const notes: string[] = [];
-  const seenRigs: Set<RigId> = new Set();
-  for (const holder of holders) {
-    const rigId = holder.owner.rigId;
-    if (!rigId) continue;
-    if (holder.owner.seat) recipients.add(holder.owner.seat);
-    if (seenRigs.has(rigId)) continue;
-    seenRigs.add(rigId);
-    const cos = chiefOfStaff(rigId);
-    const name = holder.owner.rigName ?? String(rigId);
-    if (cos.ok) {
-      recipients.add(cos.session);
-      notes.push(`${name} -> ${cos.session} (${cos.basis})`);
-    } else {
-      recipients.add(HOST_MEMORY_WATCH_HUMAN);
-      notes.push(`${name} -> ${HOST_MEMORY_WATCH_HUMAN} (${cos.reason})`);
-    }
-  }
-  if (recipients.size === 0) {
+  const largest = holders.find((holder) => holder.owner.rigId !== null);
+  if (!largest?.owner.rigId) {
     return { recipients: [HOST_MEMORY_WATCH_HUMAN], routingNote: `Sent to ${HOST_MEMORY_WATCH_HUMAN}: no top holder is attributed to an OpenRig rig` };
   }
-  return { recipients: [...recipients], routingNote: notes.join("; ") };
+  const name = largest.owner.rigName ?? String(largest.owner.rigId);
+  const holderNote = `largest attributed holder pid=${String(largest.pid)} (${largest.owner.seat ?? `rig:${name}`}, ${largest.owner.basis})`;
+  const coordinator = chiefOfStaff(largest.owner.rigId);
+  if (coordinator.ok) {
+    return { recipients: [coordinator.session], routingNote: `${name} -> ${coordinator.session} (${coordinator.basis}); ${holderNote}` };
+  }
+  return { recipients: [HOST_MEMORY_WATCH_HUMAN], routingNote: `${name} -> ${HOST_MEMORY_WATCH_HUMAN} (${coordinator.reason}); ${holderNote}` };
 }
 
 function renderInotifyAlertBody(input: PlanInotifyAlertInput, routingNote: string): string {

@@ -103,12 +103,13 @@ describe("planInotifyAlert", () => {
     expect(plan(report(100), { level: "critical", lastAlertAtMs: 5 })).toEqual({ alert: null, next: EMPTY_INOTIFY_ALERT_STATE });
   });
 
-  it("routes to the holding seat and its rig's Chief of Staff, and to human@kernel when no holder is attributed", () => {
+  it("routes one row to the holding rig's Chief of Staff (the seat is named in the body), and to human@kernel when no holder is attributed", () => {
     const attributed = planInotifyAlert({
       report: evaluateInotifyWatch(ok(1000, [[7, 900]]), SEAT_TREE), previous: EMPTY_INOTIFY_ALERT_STATE, nowMs: 1, host: "sparky",
       chiefOfStaff: () => ({ ok: true, session: "exec-cos@openrig", basis: "declared" }),
     });
-    expect(attributed.alert?.recipients).toEqual(["verify-sec@openrig", "exec-cos@openrig"]);
+    // workspaces-g7bo1: one row per condition, to the rig coordinator only.
+    expect(attributed.alert?.recipients).toEqual(["exec-cos@openrig"]);
     expect(attributed.alert?.body).toContain("pid 7 node: 900 watches; seat verify-sec@openrig (pane_lineage)");
     expect(plan(report(900), EMPTY_INOTIFY_ALERT_STATE).alert?.recipients).toEqual(["human@kernel"]);
   });
