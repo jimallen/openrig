@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // What hc-health.test.ts can only assume about a core, measured on a private one: its own HOME, HC_SESSION and XDG
 // paths, never the machine's core. Skipped where hc is absent.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

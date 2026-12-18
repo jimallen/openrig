@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/index.ts, packages/daemon/test/fixtures/private-core-owner-kill-worker.mts
 // workspaces-o9o.163: the two private-core helpers (test/hc-private-core.ts and test/helpers/hc-private-core.ts) start a
 // private hc core and stopped it only through stop() in an afterAll. A test worker that died abruptly (SIGKILL, a stopped run)
 // left the core and its terminal programs running for good: verify-qa's census found 36 such processes on Sparky, and its

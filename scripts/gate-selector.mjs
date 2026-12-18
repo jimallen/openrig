@@ -159,8 +159,8 @@ export function makeRepoImportResolver(worktree, workspaceExports) {
       const target = workspaceExports.get(spec);
       return tryResolveFile(resolve(worktree, target), worktree);
     }
-    // Exact repo-relative file path (used by `@gate-subprocess-targets` declarations).
-    if (!spec.startsWith("@") && /\.[cm]?[jt]sx?$/.test(spec) && !spec.includes("..")) {
+    // Exact repo-relative file path (used by `@gate-subprocess-targets` declarations and static spawn derivation).
+    if (!spec.startsWith("@") && /\.(?:[cm]?[jt]sx?|py|sh)$/.test(spec) && !spec.includes("..")) {
       const abs = resolve(worktree, spec);
       try {
         if (statSync(abs).isFile()) {

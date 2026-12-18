@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/fixtures/runner-interrupt/core-hang.fixture.ts
 // workspaces-21r: a daemon gate run left 15 processes behind on Sparky (2 herdr-core serve, 2 hold, 9 stub.py, 2
 // pi-runner), from hc-delivery.real.test.ts and delivery-review.real.test.ts, reparented to systemd --user. Both files start a
 // private core through test/hc-private-core.ts in beforeAll and stop it in afterAll. o9o.163 covers a test WORKER killed

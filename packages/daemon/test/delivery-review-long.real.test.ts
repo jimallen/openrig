@@ -1,4 +1,4 @@
-// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/delivery-daemon.ts
+// @gate-subprocess-targets: packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/delivery-daemon.ts, packages/daemon/test/helpers/delivery-relay-delay.cjs, packages/daemon/test/helpers/delivery-relay-pause.cjs, packages/daemon/test/helpers/delivery_seat.py
 // Combined delivery-review split: long-message hook/spool, OF-229/OF-243 body confirmation, and multi-part suites.
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";

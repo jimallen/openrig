@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // workspaces-sgoa: a fresh seat launch typed its line into a zsh whose startup was still reading the terminal (oh-my-zsh's
 // "update? [Y/n]" reads one key). The key read ate the `.` of `. <script>`, zsh ran the bare 0600 path ("permission denied:
 // /tmp/openrig-tmux-send-….txt"), nothing launched, and readiness timed out after 30 s. These rows drive the REAL TmuxAdapter

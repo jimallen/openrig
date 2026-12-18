@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 /**
  * workspaces-90d91 (EDG U7h): Real private `hc` core proof for `RigPairedArmDriver`.
  *

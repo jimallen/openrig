@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // hc cutover (W42, 2026-11-01): the cutover warning. 0.1.16 on PATH, a running holderless 0.1.15 core, then `rig up --existing`: every
 // seat read `hc refused <seat>: unavailable`. Measured cause (private cores, Linux aarch64, releases 0.1.15 and 0.1.16, each unpacked
 // from its published archive with the sha256 of releases.herdr.dev/core/<version>/manifest.json checked): the core starts its holder

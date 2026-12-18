@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // workspaces-o9o.28 review (1) + workspaces-7eyg (req 3), on a real tmux server (a private socket directory, never the
