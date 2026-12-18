@@ -16,6 +16,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { must } from "./helpers/must.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 describe("TranscriptStore", () => {
   let tmpDir: string;
@@ -59,7 +60,7 @@ describe("TranscriptStore", () => {
   describe("writeBoundaryMarker", () => {
     it("appends marker with ISO timestamp to file and returns true", () => {
       const observedAt = "2001-02-03T04:05:06.000Z";
-      const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
+      const store = new TranscriptStore({ clock: { now: () => instantOf(new Date(observedAt)) }, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
       store.ensureTranscriptDir("my-rig");
       // Create an existing transcript file with prior content
       const filePath = store.getTranscriptPath("my-rig", "dev-impl@my-rig");

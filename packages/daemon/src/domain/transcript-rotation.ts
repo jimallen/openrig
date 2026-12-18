@@ -295,6 +295,7 @@ export function startTranscriptRotation(
   let lastCaptureStartedAt = 0;
   let previousHint: number | undefined;
   let idleIntervalMs = opts.pollIntervalMs;
+
   const tick = async (): Promise<void> => {
     if (!isCurrent() || capturingSessions.has(sessionName)) return;
     const tickStartedAt = identity.now();
