@@ -332,6 +332,45 @@ describe("daemon startServer", () => {
     }
   });
 
+  it.each([
+    ["home", 0], ["home", 1], ["home", 2],
+    ["transcripts", 0], ["transcripts", 1], ["transcripts", 2],
+    ["database", 0], ["database", 1], ["database", 2],
+  ] as const)("reports privacy warning for the %s root with %i failures", async (kind, failureCount) => {
+    const path = await import("node:path");
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
+    const initialization = await import("../src/domain/instance-initialization.js");
+    const privacy = await import("../src/domain/instance-privacy.js");
+    const root = kind === "home" ? OPENRIG_HOME : kind === "transcripts" ? path.join(OPENRIG_HOME, "external-transcripts") : path.join(OPENRIG_HOME, "external-db");
+    const failures = [{ path: path.join(root, "one"), error: "EPERM: first" }, { path: path.join(root, "two"), error: "EPERM: second" }].slice(0, failureCount);
+    const log = vi.spyOn(console, "error").mockImplementation(() => { return; });
+    const realInitialize = initialization.ensureOpenRigInstance;
+    const realSecureRoot = privacy.securePrivateRoot;
+    const init = vi.spyOn(initialization, "ensureOpenRigInstance").mockImplementation((opts) => {
+      const result = realInitialize(opts);
+      return kind === "home" && result.privacy ? { ...result, privacy: { ...result.privacy, failures } } : result;
+    });
+    const secureRoot = vi.spyOn(privacy, "securePrivateRoot").mockImplementation((p, port) => kind === "transcripts" && p === root
+      ? { status: "secured", tightened: 0, failures } : realSecureRoot(p, port));
+    const outside = vi.spyOn(privacy, "dbOutsideHome").mockImplementation(() => kind === "database");
+    const secureDb = vi.spyOn(privacy, "securePrivateDb").mockReturnValue({ status: "secured", folder: "secured", dir: root, tightened: 0, failures, symlinks: [] });
+    if (kind === "transcripts") vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", root);
+    try {
+      const { startServer } = await import("../src/index.js");
+      await startServer(7441);
+      const warnings = log.mock.calls.map(([message]) => String(message)).filter((message) => message.startsWith("[instance-privacy] could not remove group/other access"));
+      const firstPath = path.join(root, "one");
+      const expected = failureCount === 0 ? [] : failureCount === 1
+        ? [`[instance-privacy] could not remove group/other access from ${firstPath}: EPERM: first`]
+        : [`[instance-privacy] could not remove group/other access from ${root}: 2 entries failed; first ${firstPath}: EPERM: first`];
+      expect(warnings).toEqual(expected);
+      expect(failures).toHaveLength(failureCount);
+    } finally {
+      init.mockRestore(); secureRoot.mockRestore(); outside.mockRestore(); secureDb.mockRestore(); log.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reports a refused transcripts root using the configured path", async () => {
     const privacy = await import("../src/domain/instance-privacy.js");
     const root = "/fixture-transcripts-refused";

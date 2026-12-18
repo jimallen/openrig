@@ -65,6 +65,17 @@ import {
   formatInstanceInitializationConflicts,
 } from "./domain/instance-initialization.js";
 
+/** Report failures without flooding the startup log; the complete failure list remains on the privacy result. */
+function reportPrivacyFailures(root: string, failures: readonly { path: string; error: string }[]): void {
+  const first = failures[0];
+  if (!first) return;
+  if (failures.length === 1) {
+    console.error(`[instance-privacy] could not remove group/other access from ${first.path}: ${first.error}`);
+    return;
+  }
+  console.error(`[instance-privacy] could not remove group/other access from ${root}: ${String(failures.length)} entries failed; first ${first.path}: ${first.error}`);
+}
+
 /** OPR.0.4.3.21 (51elv2) — bound the graceful-shutdown recorder drain. */
 export const SLOW_OP_SHUTDOWN_DRAIN_TIMEOUT_MS = 5_000;
 /** P7 — lifecycle heartbeat cadence; last-seen granularity = this interval. */
@@ -358,9 +369,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       console.error(`[instance-privacy] transcripts path ${transcriptsRoot} is the user's home or above it; its modes were left alone`);
     }
   }
-  for (const failure of [...(initialization.privacy?.failures ?? []), ...(transcriptsPrivacy?.failures ?? [])]) {
-    console.error(`[instance-privacy] could not remove group/other access from ${failure.path}: ${failure.error}`);
-  }
+  reportPrivacyFailures(OPENRIG_HOME, initialization.privacy?.failures ?? []);
+  if (transcriptsRoot) reportPrivacyFailures(transcriptsRoot, transcriptsPrivacy?.failures ?? []);
 
   // OPR.0.5.5.20 — bind intent rides ONLY the dedicated OPENRIG_BIND_HOST surface. The overloaded routing env (OPENRIG_HOST/RIGGED_HOST)
   // is observed for the provenance line below and NEVER selects the bind branch: a managed environment's injected endpoint is
@@ -421,7 +431,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     for (const link of dbPrivacy.symlinks) {
       console.error(`[instance-privacy] ${link} is a symlink; its target was not secured; point OPENRIG_DB at a real file`);
     }
-    for (const failure of dbPrivacy.failures) console.error(`[instance-privacy] could not remove group/other access from ${failure.path}: ${failure.error}`);
+    reportPrivacyFailures(dbFolder, dbPrivacy.failures);
   }
 
   // OF-208 — real `xcrun simctl` is off unless this is the production entrypoint (direct run) AND the daemon of the user's own
