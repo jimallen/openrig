@@ -18,6 +18,7 @@ import { forceSessionStatus } from "../../daemon/test/helpers/force-session-stat
 import { seedSeatBinding } from "../../daemon/test/helpers/test-seat-binding.js";
 import { gcWorktrees } from "../src/worktree-gc.js";
 import { sweepWorktrees } from "../src/worktree-sweep.js";
+import type { SweepRow } from "../../daemon/src/domain/worktree-sweep.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -36,6 +37,60 @@ beforeAll(() => {
     savedEnv[k] = process.env[k];
     process.env[k] = v;
   }
+});
+
+describe("workspaces-i56ym: the sweep's advice agrees with gc for a stopped owner that still exists", () => {
+  it("names --self (gc keeps it owner-present) while the seat exists, and --owner-gone (gc removes it) once it is removed", async () => {
+    const f = makeFixture();
+    const home = path.join(f.root, "private-openrig-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
+    const daemon = await createDaemon({ dbPath: ":memory:" });
+    try {
+      const rig = daemon.deps.rigRepo.createRig("i56ym-private");
+      const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("build.stopped"), { cwd: f.repo });
+      const tree = f.add("stopped-owner", { detach: true });
+      const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+      fs.writeFileSync(path.join(dir, "openrig-owner"), `node=${node.id}\nsession=build-stopped@i56ym-private\n`);
+      f.age(tree);
+      const seatInventory: WorktreeSeatInventory = { read: async () => {
+        const response = await daemon.app.request("/api/worktree/seat-inventory");
+        if (response.status !== 200) return { ok: false, error: `HTTP ${String(response.status)}` };
+        return { ok: true, value: await response.json() as { sessions: string[]; nodeIds: string[] } };
+      } };
+      const cwdProbe = (): Promise<{ cwds: string[]; unreadable: number }> => Promise.resolve({ cwds: [], unreadable: 0 });
+      const sweep = must(daemon.deps.worktreeSweep);
+      const rowOf = async (): Promise<SweepRow | undefined> =>
+        (await sweep.report({ rigId: rig.id, rigName: rig.name, seatCwds: [f.repo] })).repos.flatMap((r) => r.rows).find((r) => r.path === tree);
+
+      // The seat is stopped but still in the node inventory: gc keeps the tree as owner-present, and the sweep must say so rather than
+      // advise a gc dry run that would keep it again.
+      const stopped = must(await rowOf());
+      const kept = (await gcWorktrees({ repos: [f.repo], seatInventory, olderThanMs: 86_400_000, apply: false, cwdProbe }))
+        .repos.flatMap((r) => r.worktrees).find((r) => r.path === tree);
+      expect(stopped.cls).toBe("OWNER_STOPPED");
+      expect(kept?.outcome).not.toBe("would-remove");
+      expect((kept?.reasons ?? []).map((r) => r.code)).toContain("owner-present");
+      expect(stopped.why).toContain("owner-present");
+      expect(stopped.command.startsWith("rig worktree gc")).toBe(false);
+      expect(stopped.command).toContain(" --self ");
+
+      // Control: the seat removed, the sweep advises --owner-gone, and gc run that way would remove the tree.
+      expect((await must(daemon.deps.rigLifecycleService).removeNode(rig.id, node.id)).ok).toBe(true);
+      const gone = must(await rowOf());
+      const removed = (await gcWorktrees({ repos: [f.repo], seatInventory, olderThanMs: 86_400_000, apply: false, ownerGone: true, cwdProbe }))
+        .repos.flatMap((r) => r.worktrees).find((r) => r.path === tree);
+      expect(gone.cls).toBe("SAFE_TO_REMOVE");
+      expect(gone.command).toContain(" --owner-gone ");
+      expect(removed?.outcome).toBe("would-remove");
+      expect(fs.existsSync(tree)).toBe(true);
+    } finally {
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
 });
 afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 

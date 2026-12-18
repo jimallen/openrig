@@ -21,7 +21,9 @@
 //   UNREADABLE     a fact this report needs could not be read (status, the process table, the live seats): never called idle on a missing fact
 //   DIRTY          tracked changes or untracked files
 //   UNKNOWN_OWNER  no owner marker (made before U1, or by a shell the shim does not wrap)
-//   OWNER_STOPPED  none of the above: clean, and its owner seat is not running and no process is inside
+//   OWNER_STOPPED  none of the above: clean, and its owner seat is not running and no process is inside. While that seat is still known to
+//                  the daemon (any rig, archived included) gc keeps the tree as owner-present, so the row names --self from the owner or
+//                  removing the seat instead of a gc dry run (workspaces-i56ym)
 //   SAFE_TO_REMOVE owner absent from all known rigs and removal checks passed at sweep time; gc must recheck
 // plus STRAY: an entry under <repo>/.rig-worktrees that git does not know as a worktree (z3 lists worktrees only, so its command is `ls -la`).
 //
@@ -241,7 +243,23 @@ export function shellQuote(value: string): string {
  *  Exported for a seat's removal (workspaces-2kk9 U1), which names the same next command for each tree it leaves behind. */
 export function nextCommand(cls: SweepClass, repo: SweepRepo, treePath: string): string {
   if (cls === "STRAY") return `ls -la ${shellQuote(treePath)}`;
-  const gc = `rig worktree gc --repo ${shellQuote(repo.mainWorktree)} --merged --older-than ${SWEEP_GC_OLDER_THAN}${cls === "SAFE_TO_REMOVE" ? " --owner-gone" : ""}`;
+  return gcDryRun(repo, cls === "SAFE_TO_REMOVE" ? " --owner-gone" : "");
+}
+
+/** workspaces-i56ym: the advice for a clean tree whose owner seat is stopped but still known to the daemon (any rig, archived included).
+ *  gc keeps such a tree as `owner-present` (docs/reference/worktree-sweep.md, the gc guard this report must agree with), so a plain gc dry
+ *  run is not the next command: only the owner itself (`--self`, which needs that seat running with its credential) or removing the seat
+ *  (after which the sweep can call the tree SAFE_TO_REMOVE for `--owner-gone`) collects it. */
+export function ownerPresentAdvice(repo: SweepRepo): { why: string; command: string } {
+  return {
+    why: "clean; its owner seat is stopped but still known to the daemon, so gc keeps it (owner-present): its owner collects it with --self once running, or remove the seat and sweep again",
+    command: `start the owner seat, then run there: ${gcDryRun(repo, " --self")}`,
+  };
+}
+
+/** gc's dry run with `flag`, --into the resolved merge target, or a line saying none can be named. */
+function gcDryRun(repo: SweepRepo, flag: string): string {
+  const gc = `rig worktree gc --repo ${shellQuote(repo.mainWorktree)} --merged --older-than ${SWEEP_GC_OLDER_THAN}${flag}`;
   if (repo.mergeTargetError) return `none runnable: ${escapeSweepField(repo.mergeTargetError)}; add --into <branch> to "${gc} --dry-run"`;
   if (repo.mergeTarget === null) {
     return `none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; `

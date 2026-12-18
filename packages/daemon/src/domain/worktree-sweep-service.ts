@@ -9,7 +9,7 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  escapeSweepField, extractSweepNoticeKey, nextCommand, normalizeSweepFingerprint, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
+  escapeSweepField, extractSweepNoticeKey, nextCommand, normalizeSweepFingerprint, ownerPresentAdvice, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 import type { Clock } from "./time-values.js";
@@ -228,8 +228,13 @@ export class WorktreeSweepService {
           const tree = listing.trees.find((candidate) => candidate.path === row.path);
           if (!tree) throw new Error(`Missing worktree listing entry for ${row.path}`);
           const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
-          if (!owner || (owner.node !== null && existing.nodeIds.has(owner.node)) || (owner.session !== null && existing.sessions.has(owner.session))) {
+          if (!owner) {
             rows.push(row);
+            continue;
+          }
+          // workspaces-i56ym: gc keeps a tree whose owner is still known (owner-present), so its row must not advise a gc dry run.
+          if ((owner.node !== null && existing.nodeIds.has(owner.node)) || (owner.session !== null && existing.sessions.has(owner.session))) {
+            rows.push({ ...row, ...ownerPresentAdvice(repo) });
             continue;
           }
           if (repo.mergeTarget === null) {
