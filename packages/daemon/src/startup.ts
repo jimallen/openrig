@@ -2077,6 +2077,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     existingSeats: () => {
       const sessions: Set<string> = new Set();
       const nodeIds: Set<string> = new Set();
+      // workspaces-cbpmh: the names a seat of a non-archived rig answers; listRigs() with no filter leaves archived rigs out.
+      const activeRigSessions: Set<string> = new Set();
+      const activeRigIds = new Set(rigRepo.listRigs().map((rig) => String(rig.id)));
       for (const rig of rigRepo.listRigs({ includeArchived: true })) {
         const detail = rigRepo.getRig(rig.id);
         if (!detail) throw new Error(`rig ${rig.id} disappeared while listing seats`);
@@ -2085,9 +2088,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           const names = enumerateSeatNameCandidates({ logicalId: node.logicalId, rigName: rig.name,
             bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.sessionName)) });
           for (const name of names.protecting) sessions.add(name);
+          if (activeRigIds.has(String(rig.id))) for (const name of names.protecting) activeRigSessions.add(name);
         }
       }
-      return { sessions, nodeIds };
+      return { sessions, nodeIds, activeRigSessions };
     },
     inventory: nodeWorktreeInventory(),
     processCwds: hostProcessCwds(undefined, { openrigRootPids: openrigSeatRootPids }),

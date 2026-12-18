@@ -64,4 +64,14 @@ describe("GC seat inventory adapter", () => {
       expect((await bad.inventory.read()).ok).toBe(false);
     }
   });
+  it("workspaces-cbpmh: passes activeRigSessions through when sent, omits it when not, and fails closed when it is malformed", async () => {
+    const sent = fixture({ request: () => Promise.resolve({ status: 200, data: { sessions: ["a@rig", "b@rig"], nodeIds: [], activeRigSessions: ["b@rig"] } }) });
+    expect(await sent.inventory.read()).toEqual({ ok: true, value: { sessions: ["a@rig", "b@rig"], nodeIds: [], activeRigSessions: ["b@rig"] } });
+    const older = fixture({ request: () => Promise.resolve({ status: 200, data: { sessions: ["a@rig"], nodeIds: [] } }) });
+    expect(await older.inventory.read()).toEqual({ ok: true, value: { sessions: ["a@rig"], nodeIds: [] } });
+    for (const bad of [null, "b@rig", [1], {}]) {
+      const malformed = fixture({ request: () => Promise.resolve({ status: 200, data: { sessions: [], nodeIds: [], activeRigSessions: bad } }) });
+      expect(await malformed.inventory.read()).toEqual({ ok: false, error: "seat inventory response is malformed" });
+    }
+  });
 });

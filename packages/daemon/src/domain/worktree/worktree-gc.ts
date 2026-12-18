@@ -80,6 +80,9 @@ export interface SelfSeatIdentity {
 export interface DaemonSeatInventorySnapshot {
   readonly sessions: readonly string[];
   readonly nodeIds: readonly string[];
+  /** workspaces-cbpmh: the names answered by a seat of a non-archived rig (a subset of `sessions`). Absent from an older daemon, which then
+   *  keeps the full name rule (ownerNamedBySeats). */
+  readonly activeRigSessions?: readonly string[];
   readonly caller?:
     | { readonly verified: true; readonly session: string; readonly nodeId: string }
     | { readonly verified: false; readonly reason: string };
@@ -145,9 +148,38 @@ export function ownerScopeOfSelf(marker: Read<string | null> | undefined, self: 
   return ownership.owned ? { scope: "judge" } : { scope: "out" };
 }
 
+/** The owner a marker names (its session name and node id; either may be absent). */
+export interface MarkedOwner {
+  readonly session: string | null;
+  readonly node: string | null;
+}
+
+/** Every seat the daemon knows, as names and node ids; `activeRigSessions` are the names a seat of a non-archived rig answers. */
+export interface KnownSeatNames {
+  readonly sessions: ReadonlySet<string>;
+  readonly nodeIds: ReadonlySet<string>;
+  readonly activeRigSessions?: ReadonlySet<string> | undefined;
+}
+
+/**
+ * workspaces-cbpmh: whether the daemon's seats still answer for the owner a marker names, by node id and by session name. The one owner
+ * liveness rule for gc (evaluateOwnerPresence) and the sweep (WorktreeSweepService).
+ *  - A node id answers by itself, in any rig, archived included: an archived rig keeps its nodes and their ids.
+ *  - A marker with no node id: its session name answers from every rig (the name is the only identity it carries).
+ *  - A marker whose node id the daemon no longer holds: its session name answers only from a non-archived rig. An archived rig of the same
+ *    name derives the same session name for a different seat (archived openrig's verify.sec answered verify-sec@openrig for a removed seat
+ *    of the live openrig, so that seat's trees were kept forever).
+ *  - `activeRigSessions` absent (an older daemon): every name answers, as before. A missing fact never makes an owner absent.
+ */
+export function ownerNamedBySeats(owner: MarkedOwner, seats: KnownSeatNames): { sessionPresent: boolean; nodePresent: boolean } {
+  const nodePresent = owner.node !== null && seats.nodeIds.has(owner.node);
+  const names = owner.node === null || nodePresent ? seats.sessions : seats.activeRigSessions ?? seats.sessions;
+  return { sessionPresent: owner.session !== null && names.has(owner.session), nodePresent };
+}
+
 /**
  * workspaces-re00: pure domain judgement of whether a worktree's owner is present and blocks removal.
- * Without `self`: any live session or node named on the marker returns `present: true` (unchanged).
+ * Without `self`: the owner is present when ownerNamedBySeats finds its node id or its session name (workspaces-cbpmh rule).
  * With `self` (`--self`):
  *  - The daemon seat inventory MUST still be readable (any failure returns `{ ok: false }` -> `owner-unreadable`).
  *  - The daemon MUST certify a verified seat credential (`seats.value.caller?.verified === true`) that agrees
@@ -167,8 +199,11 @@ export function evaluateOwnerPresence(
   if (!owner) return { ok: false, error: "owner marker names no owner" };
   if (!seats.ok) return seats;
 
-  const sessionPresent = owner.session !== null && seats.value.sessions.includes(owner.session);
-  const nodePresent = owner.node !== null && seats.value.nodeIds.includes(owner.node);
+  const { sessionPresent, nodePresent } = ownerNamedBySeats(owner, {
+    sessions: new Set(seats.value.sessions),
+    nodeIds: new Set(seats.value.nodeIds),
+    activeRigSessions: seats.value.activeRigSessions === undefined ? undefined : new Set(seats.value.activeRigSessions),
+  });
   if (!self) {
     return { ok: true, present: sessionPresent || nodePresent };
   }

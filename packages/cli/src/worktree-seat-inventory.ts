@@ -27,6 +27,10 @@ function parseCallerField(raw: unknown): { ok: true; value: DaemonSeatInventoryS
   return { ok: true, value: { verified: false, reason: rec["reason"] } };
 }
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((x: unknown) => typeof x === "string");
+}
+
 /** Read only this home's recorded local daemon; an unavailable or unrecognised answer proves nothing. */
 export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): WorktreeSeatInventory {
   let lastRefusalBody: Record<string, unknown> | null = null;
@@ -57,6 +61,11 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
           || !Array.isArray(dataRecord["nodeIds"]) || !dataRecord["nodeIds"].every((x: unknown) => typeof x === "string")) {
           return { ok: false, error: "seat inventory response is malformed" };
         }
+        // workspaces-cbpmh: optional (an older daemon sends none, and every name then answers); when sent it must be a string array.
+        const active: unknown = dataRecord["activeRigSessions"];
+        if (active !== undefined && !isStringArray(active)) {
+          return { ok: false, error: "seat inventory response is malformed" };
+        }
         const parsedCaller = parseCallerField(dataRecord["caller"]);
         if (!parsedCaller.ok) {
           return { ok: false, error: "seat inventory response is malformed" };
@@ -66,6 +75,7 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
           value: {
             sessions: dataRecord["sessions"],
             nodeIds: dataRecord["nodeIds"],
+            ...(isStringArray(active) ? { activeRigSessions: active } : {}),
             ...(parsedCaller.value !== undefined ? { caller: parsedCaller.value } : {}),
           },
         };

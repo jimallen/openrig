@@ -92,6 +92,65 @@ describe("workspaces-i56ym: the sweep's advice agrees with gc for a stopped owne
     }
   }, 60_000);
 });
+
+describe("workspaces-cbpmh: a same-named archived rig does not answer for a removed seat with a node marker", () => {
+  type Case = "removed-owner" | "archived-node" | "name-only" | "live-name";
+  async function judge(kase: Case): Promise<{ sweep: string | undefined; gc: string | undefined; reasons: string[] }> {
+    const f = makeFixture();
+    const home = path.join(f.root, "private-openrig-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
+    const daemon = await createDaemon({ dbPath: ":memory:" });
+    try {
+      const archived = daemon.deps.rigRepo.createRig("dup");
+      const archivedNode = daemon.deps.rigRepo.addNode(archived.id, logicalId("verify.sec"), { cwd: f.repo });
+      expect(daemon.deps.rigRepo.archiveRig(archived.id)).toBe(true);
+      const rig = daemon.deps.rigRepo.createRig(kase === "live-name" ? "other" : "dup");
+      const owner = daemon.deps.rigRepo.addNode(rig.id, logicalId("verify.sec"), { cwd: f.repo });
+      if (kase === "live-name") {
+        const live = daemon.deps.rigRepo.createRig("live");
+        daemon.deps.rigRepo.addNode(live.id, logicalId("build.impl"), { cwd: f.repo });
+      }
+      const tree = f.add("owned", { detach: true });
+      const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+      const marker = {
+        "removed-owner": `node=${owner.id}\nsession=verify-sec@dup\n`,
+        "archived-node": `node=${archivedNode.id}\nsession=verify-sec@dup\n`,
+        "name-only": "session=verify-sec@dup\n",
+        "live-name": `node=${owner.id}\nsession=build-impl@live\n`,
+      }[kase];
+      fs.writeFileSync(path.join(dir, "openrig-owner"), marker);
+      f.age(tree);
+      expect((await must(daemon.deps.rigLifecycleService).removeNode(rig.id, owner.id)).ok).toBe(true);
+      const seatInventory: WorktreeSeatInventory = { read: async () => {
+        const response = await daemon.app.request("/api/worktree/seat-inventory");
+        if (response.status !== 200) return { ok: false, error: `HTTP ${String(response.status)}` };
+        return { ok: true, value: await response.json() as { sessions: string[]; nodeIds: string[]; activeRigSessions?: string[] } };
+      } };
+      const row = (await must(daemon.deps.worktreeSweep).report({ rigId: rig.id, rigName: rig.name, seatCwds: [f.repo] }))
+        .repos.flatMap((r) => r.rows).find((r) => r.path === tree);
+      const verdict = (await gcWorktrees({ repos: [f.repo], seatInventory, olderThanMs: 86_400_000, apply: false, ownerGone: true,
+        cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }) })).repos.flatMap((r) => r.worktrees).find((r) => r.path === tree);
+      expect(fs.existsSync(tree)).toBe(true);
+      return { sweep: row?.cls, gc: verdict?.outcome, reasons: (verdict?.reasons ?? []).map((r) => r.code) };
+    } finally {
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }
+
+  it("RED: the removed seat's tree is SAFE_TO_REMOVE and gc --owner-gone would remove it", async () => {
+    expect(await judge("removed-owner")).toEqual({ sweep: "SAFE_TO_REMOVE", gc: "would-remove", reasons: [] });
+  }, 60_000);
+  it.each<Case>(["archived-node", "name-only", "live-name"])("control %s: the owner is still known, so the tree stays kept", async (kase) => {
+    const judged = await judge(kase);
+    expect(judged.sweep).not.toBe("SAFE_TO_REMOVE");
+    expect(judged.gc).toBe("kept");
+    expect(judged.reasons).toContain("owner-present");
+  }, 60_000);
+});
 afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {

@@ -355,3 +355,28 @@ describe("workspaces-re00: --self domain rules (evaluateOwnerPresence, seatMatch
     expect(calls.remove).toEqual([]);
   });
 });
+
+describe("workspaces-cbpmh: a removed seat's session name answered only by a same-named archived rig", () => {
+  const ARCHIVED = "01M89ZMRB3VVPHT4XEC5TVJDJH"; // the archived rig's verify.sec
+  const REMOVED = "01M9WDEK13B35YM5RCB02VQGAH"; // the live rig's verify.sec, removed
+  const LIVE = "01MA48E8MFT05N7TP6VFEKSJVC";
+  const SEATS: DaemonSeatInventorySnapshot = {
+    sessions: ["verify-sec@openrig", "build-impl@openrig"], nodeIds: [ARCHIVED, LIVE], activeRigSessions: ["build-impl@openrig"],
+  };
+  const marker = (...lines: string[]): { ok: true; value: string } => ({ ok: true, value: lines.join("\n") + "\n" });
+  it.each([
+    { row: "removed node, name only in an archived rig: absent", m: ["session=verify-sec@openrig", `node=${REMOVED}`], present: false },
+    { row: "the archived seat's own node: present", m: ["session=verify-sec@openrig", `node=${ARCHIVED}`], present: true },
+    { row: "a name-only marker keeps the name rule: present", m: ["session=verify-sec@openrig"], present: true },
+    { row: "removed node, name answered by a live rig: present", m: ["session=build-impl@openrig", `node=${REMOVED}`], present: true },
+    { row: "a node-only marker of a removed node: absent", m: [`node=${REMOVED}`], present: false },
+    { row: "a node-only marker of an archived node: present", m: [`node=${ARCHIVED}`], present: true },
+  ])("$row", ({ m, present }) => {
+    expect(evaluateOwnerPresence(marker(...m), { ok: true, value: SEATS })).toEqual({ ok: true, present });
+  });
+  it("an inventory without activeRigSessions (an older daemon) keeps every name answering", () => {
+    const older: DaemonSeatInventorySnapshot = { sessions: SEATS.sessions, nodeIds: SEATS.nodeIds };
+    expect(evaluateOwnerPresence(marker("session=verify-sec@openrig", `node=${REMOVED}`), { ok: true, value: older }))
+      .toEqual({ ok: true, present: true });
+  });
+});

@@ -14,6 +14,7 @@ import {
 import type { RigId } from "./rig-id.js";
 import type { Clock } from "./time-values.js";
 import type { KeepReason } from "./worktree/ports.js";
+import { ownerNamedBySeats } from "./worktree/worktree-gc.js";
 
 export const WORKTREE_SWEEP_SOURCE = "daemon@kernel";
 export const WORKTREE_SWEEP_HUMAN = "human@kernel";
@@ -69,12 +70,18 @@ export interface SweepTriggerEvent {
   cwd?: string;
 }
 
+/** workspaces-cbpmh: every known seat (LiveSeats over all rigs, archived included), plus the names a seat of a non-archived rig answers.
+ *  Without `activeRigSessions` every name answers (ownerNamedBySeats): a missing fact never makes an owner absent. */
+export interface ExistingSeats extends LiveSeats {
+  readonly activeRigSessions?: ReadonlySet<string> | undefined;
+}
+
 export interface WorktreeSweepPorts {
   rigs(): readonly SweepRig[];
   rig(rigId: RigId): SweepRig | null;
   liveSeats(): LiveSeats;
   /** All seats in every rig, including stopped and archived seats. A failure is never absence. */
-  existingSeats(): LiveSeats;
+  existingSeats(): ExistingSeats;
   inventory: WorktreeInventory;
   processCwds(): Promise<ProcessCwds>;
   /** Apply the shared removal rule to a candidate; no empty result unless every fact was read. */
@@ -116,10 +123,13 @@ export class WorktreeSweepService {
     this.ports = ports;
   }
 
-  /** A fresh snapshot of every known seat, including stopped and archived rigs. */
-  existingSeatInventory(): { sessions: string[]; nodeIds: string[] } {
+  /** A fresh snapshot of every known seat, including stopped and archived rigs, and the names a non-archived rig answers (workspaces-cbpmh). */
+  existingSeatInventory(): { sessions: string[]; nodeIds: string[]; activeRigSessions?: string[] } {
     const seats = this.ports.existingSeats();
-    return { sessions: [...seats.sessions], nodeIds: [...seats.nodeIds] };
+    return {
+      sessions: [...seats.sessions], nodeIds: [...seats.nodeIds],
+      ...(seats.activeRigSessions === undefined ? {} : { activeRigSessions: [...seats.activeRigSessions] }),
+    };
   }
 
   /** Subscribe to the trigger events and schedule a daemon-start sweep for every rig. Returns at once. */
@@ -206,7 +216,7 @@ export class WorktreeSweepService {
       errors.push(`the live seats could not be read: ${message(err)}`);
       live = { ok: false, reason: message(err) };
     }
-    let existing: LiveSeatsRead;
+    let existing: ExistingSeats | { ok: false; reason: string };
     try { existing = this.ports.existingSeats(); } catch (err) {
       errors.push(`the existing seats could not be read: ${message(err)}`);
       existing = { ok: false, reason: message(err) };
@@ -233,7 +243,9 @@ export class WorktreeSweepService {
             continue;
           }
           // workspaces-i56ym: gc keeps a tree whose owner is still known (owner-present), so its row must not advise a gc dry run.
-          if ((owner.node !== null && existing.nodeIds.has(owner.node)) || (owner.session !== null && existing.sessions.has(owner.session))) {
+          // workspaces-cbpmh: "still known" is gc's own rule (ownerNamedBySeats), so the sweep and gc cannot disagree.
+          const named = ownerNamedBySeats(owner, existing);
+          if (named.nodePresent || named.sessionPresent) {
             rows.push({ ...row, ...ownerPresentAdvice(repo) });
             continue;
           }
