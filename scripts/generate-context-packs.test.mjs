@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, lstatSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, lstatSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -20,6 +20,7 @@ const { ContextPackLibraryService } = await import(distUrl("context-pack-library
 const { assembleBundle } = await import(distUrl("bundle-assembler.js"));
 const { createNodeContextPackShelf } = await import(pathToFileURL(join(REPO, "packages/daemon/dist/adapters/node-context-pack-shelf.js")).href);
 const nodeShelf = createNodeContextPackShelf();
+const { systemClock } = await import(pathToFileURL(join(REPO, "packages/daemon/dist/adapters/system-clock.js")).href);
 const nodeReadFile = (p) => nodeShelf.readFileText(p);
 const { EXCLUDES } = await import(pathToFileURL(join(HERE, "mirror-skills.mjs")).href);
 const REAL_SKILLS = join(REPO, "packages/daemon/specs/agents/shared/skills");
@@ -218,7 +219,7 @@ test("REAL CANON: referenced helpers are DELIVERED in the served bundle (packed-
   const out = mkdtempSync(join(tmpdir(), "s07-serve-"));
   try {
     run(REAL_SKILLS, out);
-    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }], clock: systemClock });
     lib.scan();
     const entry = lib.getByRef("skills/process/systematic-debugging");
     assert.ok(entry, "systematic-debugging must be served from the builtin root");
@@ -251,7 +252,7 @@ test("PRODUCTION PUBLIC PLUGIN-ONLY: mission-slice-sop catalogs once and helper 
     assert.equal(manifest.files[0].path, "SKILL.md");
     assert.equal(manifest.files[0].role, "instruction");
 
-    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }], clock: systemClock });
     const scan = lib.scan();
     assert.deepEqual(scan.errors, []);
     assert.equal(lib.list().filter((entry) => entry.relativePath === ref).length, 1, "the public skill ref must be unique");
@@ -584,7 +585,7 @@ async function addressRouteOver(packsRoot) {
   const { ContextPackLibraryService } = await import(
     pathToFileURL(join(DIST, "domain/context-packs/context-pack-library-service.js")).href
   );
-  const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: packsRoot, sourceType: "builtin" }] });
+  const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: packsRoot, sourceType: "builtin" }], clock: systemClock });
   lib.scan();
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -799,5 +800,28 @@ test("DEFAULT OUTPUT: written with the marker when absent, then replaced as its 
     assert.equal(existsSync(join(out, "stale.txt")), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// G187/R116: a pack whose files carry no usable mtime takes its updatedAt from the injected wall clock.
+test("ZERO MTIME: a pack with no usable mtime is dated by the injected clock, not left to throw", () => {
+  const src = mkdtempSync(join(tmpdir(), "zero-mtime-src-"));
+  const out = mkdtempSync(join(tmpdir(), "zero-mtime-out-"));
+  try {
+    skill(src, "zero-mtime", { name: "zero-mtime", description: "a pack whose files have mtime 0" });
+    run(src, out);
+    for (const entry of readdirSync(out, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) utimesSync(join(entry.parentPath, entry.name), 0, 0);
+    }
+    const fixedInstant = "2001-02-03T04:05:06.000Z";
+    const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }], clock: { now: () => fixedInstant } });
+    const scan = lib.scan();
+    assert.deepEqual(scan.errors, []);
+    const entry = lib.list().find((candidate) => candidate.relativePath.endsWith("zero-mtime"));
+    assert.ok(entry, "the zero-mtime pack must be catalogued");
+    assert.equal(entry.updatedAt, fixedInstant);
+  } finally {
+    rmSync(src, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
   }
 });
