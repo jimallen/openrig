@@ -512,12 +512,12 @@ export class RigRepository {
     return this.records.unarchiveRig(rigId);
   }
 
-  deleteRig(rigId: RigId): void {
-    this.records.deleteRig(rigId);
+  deleteRig(rigId: RigId): boolean {
+    return this.records.deleteRig(rigId);
   }
 
-  deleteNode(nodeId: NodeId): void {
-    this.records.deleteNode(nodeId);
+  deleteNode(nodeId: NodeId): boolean {
+    return this.records.deleteNode(nodeId);
   }
 
   setServicesRecord(rigId: RigId, record: RigServicesRecordInput): RigServicesRecord {

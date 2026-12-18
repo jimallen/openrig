@@ -240,8 +240,10 @@ export interface RigRepositoryRecords {
   archiveRig(rigId: RigId): boolean;
   /** OPR.0.3.3.19 - reverse archive: clears `archived_at`. Returns false if not archived. */
   unarchiveRig(rigId: RigId): boolean;
-  deleteRig(rigId: RigId): void;
-  deleteNode(nodeId: NodeId): void;
+  /** Delete a rig row. Returns true only when a row was deleted (`changes > 0`). */
+  deleteRig(rigId: RigId): boolean;
+  /** Delete a node row. Returns true only when a row was deleted (`changes > 0`). */
+  deleteNode(nodeId: NodeId): boolean;
   /** workspaces-43k2.4.4: the facts a services teardown decides on (services-project-successor.ts): the rig being torn down and every other
    *  rig whose services record names `projectName`, each with its name, archive state and creation order; "unreadable" when they cannot
    *  be read, never a guess. */

@@ -121,13 +121,19 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       watch(rig.id);
       const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       setup.tmuxAdapter.deliveryGuard = guard;
+      let added = false;
       vi.spyOn(guard, "lifecycle").mockImplementation((_ids, fn) => {
         order.push("guard-entered");
-        setup.rigRepo.addNode(rig.id, mintLogicalId("dev.added-during-the-wait"), { runtime: "codex" });
+        if (!added) {
+          added = true;
+          setup.rigRepo.addNode(rig.id, mintLogicalId("dev.added-during-the-wait"), { runtime: "codex" });
+        }
         return fn();
       });
       expect((await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" })).status).toBe(204);
-      expect(order.filter((step) => !step.startsWith("notify:"))).toEqual(["seats-read:rig-present", "guard-entered", "erase:rig_deleted:2"]);
+      // workspaces-jjsga F265: DELETE re-reads nodes after the guard wait and acquires the newly added seat too,
+      // while OF-208 still erases only the 2 seats read before the wait.
+      expect(order.filter((step) => !step.startsWith("notify:"))).toEqual(["seats-read:rig-present", "guard-entered", "guard-entered", "erase:rig_deleted:2"]);
     });
     // verify-qa F2: a failed seat read is outside the route's try at the base, so it is the app's own 500, not the route's JSON.
     it.each([["with a seat delivery guard", true], ["without one", false]])("a failed read of the seats is the app's own plain 500, not 'delete failed' (%s)", async (_label, withGuard) => {

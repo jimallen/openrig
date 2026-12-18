@@ -46,18 +46,29 @@ export interface RigRecords {
   archiveRig(rigId: RigId): Committed;
   /** Unarchive the rig and record the event in the same commit. */
   unarchiveRig(rigId: RigId): UnarchiveCommitted;
-  /** Delete the rig record: the `rig.deleted` event is stored FIRST, then the record goes, in one commit (the event is the proof of the delete, kept in that order). */
-  deleteRig(rigId: RigId): PersistedEvent;
+  /**
+   * INV-RIG-RECORDS-HONEST-DELETE (workspaces-jjsga, F272): delete the rig record and store `rig.deleted`
+   * in one commit ONLY when a row was actually deleted (`changes > 0`). When the rig is already absent,
+   * returns `{ changed: false, event: null }` and appends zero events.
+   */
+  deleteRig(rigId: RigId): Committed;
   /** Record `to` as the rig's spec source; the `rig.spec_source_changed` event is stored only if it differs from what was recorded. */
   setSpecSource(rigId: RigId, to: string, audit: SpecSourceAudit): SpecSourceCommitted;
   /** Add one edge; the `rig.edge_added` event is stored with it, or neither is. The caller has already checked the seats, the kind and the launch order. */
   addEdge(rigId: RigId, edge: EdgeToAdd): EdgeCommitted;
-  /** Remove one seat's record: a `session.detached` event for each name in `detachedSessionNames` (in that order), then `node.removed`, then the
-   *  node row goes, then `topology.roster_recorded` names the seats that remain, all in one commit. The events come back in storage order,
-   *  for the caller to tell its subscribers after the commit. Killing the sessions and rerouting work is the caller's, before this. */
+  /**
+   * INV-RIG-RECORDS-HONEST-DELETE (workspaces-jjsga, F272): remove one seat's record and store its
+   * `session.detached` events, `node.removed`, and `topology.roster_recorded` in one commit ONLY when
+   * the node row was actually deleted (`changes > 0`). When the node is already absent, returns `[]`
+   * and appends zero events.
+   */
   removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[];
-  /** Delete one pod's record: the `pod.deleted` event is stored first, then the pod goes, in one commit (its seats keep their rows, unpodded). */
-  deletePod(rigId: RigId, podId: string): PersistedEvent;
+  /**
+   * INV-RIG-RECORDS-HONEST-DELETE (workspaces-jjsga, F272): delete one pod's record and store `pod.deleted`
+   * in one commit ONLY when a row was actually deleted (`changes > 0`). When the pod is already absent,
+   * returns `{ changed: false, event: null }` and appends zero events.
+   */
+  deletePod(rigId: RigId, podId: string): Committed;
   /** A rig up's import (workspaces-43k2.34): `topology.roster_recorded` naming the seats it materialized, then `rig.imported` for the spec,
    *  in one commit: both are stored or neither is. They come back in storage order for the caller to tell its subscribers after the commit. */
   recordImported(rigId: RigId, roster: readonly NodeId[], spec: ImportedSpec): PersistedEvent[];

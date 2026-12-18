@@ -119,14 +119,17 @@ describe("RigRecords over SQLite: the change and its event are one commit", () =
 });
 
 describe("RigRecords over SQLite: deleteRig", () => {
-  it("stores rig.deleted FIRST, then removes the rig, and returns the stored event", () => {
+  it("removes the rig and stores rig.deleted when changes > 0, and returns the stored event", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("j-rig");
-    const event = records.deleteRig(rig.id);
-    expect(event).toMatchObject({ type: "rig.deleted", rigId: rig.id });
+    const committed = records.deleteRig(rig.id);
+    expect(committed.changed).toBe(true);
+    expect(committed.event).toMatchObject({ type: "rig.deleted", rigId: rig.id });
     expect(rigRepo.getRig(rig.id)).toBeNull();
     const stored = db.prepare("SELECT seq, type FROM events WHERE type = 'rig.deleted'").all() as { seq: number; type: string }[];
-    expect(stored.map((row) => row.seq)).toEqual([event.seq]);
+    expect(stored.map((row) => row.seq)).toEqual([committed.event?.seq]);
+    expect(records.deleteRig(rig.id)).toEqual({ changed: false, event: null });
+    expect(eventsOf(db, "rig.deleted")).toHaveLength(1);
   });
 
   it("an event that cannot be written leaves the rig in place", () => {
@@ -243,16 +246,19 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
 });
 
 describe("RigRecords over SQLite: deletePod (U12a-2)", () => {
-  it("stores pod.deleted FIRST, then removes the pod, and its seat keeps its row unpodded", () => {
+  it("removes the pod and stores pod.deleted when changes > 0, and its seat keeps its row unpodded", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("p1-rig");
     const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
     const member = seat(rigRepo, rig.id, "dev.impl", pod.id);
-    const event = records.deletePod(rig.id, pod.id);
-    expect(event).toMatchObject({ type: "pod.deleted", rigId: rig.id, podId: pod.id });
+    const committed = records.deletePod(rig.id, pod.id);
+    expect(committed.changed).toBe(true);
+    expect(committed.event).toMatchObject({ type: "pod.deleted", rigId: rig.id, podId: pod.id });
     expect(new SqlitePodRepository(db).getPodsForRig(rig.id)).toEqual([]);
     expect(must(rigRepo.getRig(rig.id)).nodes.map((node) => [node.id, node.podId])).toEqual([[member.id, null]]);
     expect(orderOf(db)).toEqual(["pod.deleted"]);
+    expect(records.deletePod(rig.id, pod.id)).toEqual({ changed: false, event: null });
+    expect(eventsOf(db, "pod.deleted")).toHaveLength(1);
   });
 
   it("an event that cannot be written leaves the pod in place", () => {

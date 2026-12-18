@@ -22,7 +22,7 @@ import {
 } from "../domain/node-inventory.js";
 import { projectionLane } from "../domain/projection-lane.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
-import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
+import { archiveRigRecord, broadcastOver, deleteRigRecordWithLease, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import { deriveRigAgentPresence, deriveRigLifecycleState, deriveRigLifecycleFromInventory } from "../domain/ps-projection.js";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
@@ -537,7 +537,12 @@ rigsRoutes.get("/:id/graph", async (c) => {
 function recordPorts(c: Context) {
   const repo = getRepo(c);
   const eventBus = c.get("eventBus");
-  const rigs: RigDirectory = { find: (id) => { const rig = repo.getRig(id); return rig ? { name: rig.rig.name } : null; } };
+  const rigs: RigDirectory = {
+    find: (id) => {
+      const rig = repo.getRig(id);
+      return rig ? { name: rig.rig.name, nodeIds: rig.nodes.map((node) => node.id) } : null;
+    },
+  };
   const states: RigStates = { seats: (id) => seatInventoryOf(c).ofRig(id) };
   // Archive, unarchive and delete are the RigRecords port's. Where the daemon did not wire it they answer 503 (see the two routes), never a silent no-op.
   const rigRecords = c.get("rigRecords");
@@ -546,7 +551,8 @@ function recordPorts(c: Context) {
   const simulators = c.get("simulatorLifecycle");
   // pocg.9.20: the reconciler is the composition root's (AppDeps.archivedRigReconciler), never built here from a db handle.
   const reconciler = c.get("archivedRigReconciler");
-  return { rigs, states, transitions, broadcast, simulators, reconciler };
+  const lifecycleGuard = maybeDep(c.get("tmuxAdapter"))?.deliveryGuard;
+  return { rigs, states, transitions, broadcast, simulators, reconciler, lifecycleGuard };
 }
 
 rigsRoutes.delete("/:id", async (c) => {
@@ -562,12 +568,8 @@ rigsRoutes.delete("/:id", async (c) => {
   if (!transitions) return c.json({ error: "rig records unavailable" }, 503);
   const removedSeats = seatsRemovedWith(ports.simulators, rigId);
   try {
-    const remove = () => {
-      deleteRigRecord({ ...ports, transitions }, rigId, removedSeats);
-      return Promise.resolve(c.body(null, 204));
-    };
-    const guard = maybeDep(c.get("tmuxAdapter"))?.deliveryGuard;
-    return guard ? await guard.lifecycle(rig.nodes.map(node => node.id), remove) : await remove();
+    await deleteRigRecordWithLease({ ...ports, transitions }, rigId, removedSeats);
+    return c.body(null, 204);
   } catch (err) {
     if (err instanceof DeliveryGuardError) throw err;
     return c.json({ error: "delete failed" }, 500);

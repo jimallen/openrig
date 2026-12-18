@@ -20,6 +20,62 @@ import type { PersistedEvent } from "./rig-event-types.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import { DeliveryGuardError } from "./seat-delivery-guard.js";
+
+/** Outbound lifecycle lease boundary (SeatDeliveryGuard subset) for whole-rig transitions. */
+export interface RigLifecycleLease {
+  ownsLifecycle(nodeId: NodeId): boolean;
+  lifecycle<T>(nodeIds: NodeId[], fn: () => Promise<T>): Promise<T>;
+}
+
+type RigLifecycleLeaseStep<T> =
+  | { readonly done: true; readonly value: T }
+  | { readonly done: false };
+
+/**
+ * INV-RIG-LIFECYCLE-LEASE (workspaces-jjsga, F263/F264/F265): whole-rig destructive or state-changing
+ * transitions acquire a lifecycle lease over every current node of the rig, re-checking after the wait
+ * in case seats were added or removed concurrently, and invoke `fn` only once every surviving node of
+ * the rig is leased (or the rig has no remaining nodes / no longer exists). When a seat is added while
+ * waiting, the current lease is released before re-acquiring the expanded sorted node set so concurrent
+ * rig-wide operations never deadlock on out-of-order lock acquisition.
+ */
+export async function withRigLifecycleLease<T>(
+  guard: RigLifecycleLease | undefined,
+  readNodeIds: () => readonly NodeId[] | null,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!guard) return fn();
+  for (;;) {
+    const ids = readNodeIds();
+    if (!ids || ids.length === 0) return fn();
+    const unheld = ids.filter((id) => !guard.ownsLifecycle(id));
+    if (unheld.length === 0) return fn();
+    const leased = new Set(ids);
+    try {
+      const step = await guard.lifecycle<RigLifecycleLeaseStep<T>>([...ids], async () => {
+        const current = readNodeIds();
+        if (current?.some((id) => !leased.has(id) && !guard.ownsLifecycle(id))) {
+          return { done: false };
+        }
+        return { done: true, value: await fn() };
+      });
+      if (step.done) return step.value;
+    } catch (err) {
+      // If a concurrent DELETE or seat removal deleted a node while we queued on its lease,
+      // re-read the rig's current node set: either the rig is gone (run fn so caller sees not_found)
+      // or retry on the surviving nodes.
+      if (err instanceof DeliveryGuardError && err.code === "guard_target_unknown") {
+        const after = readNodeIds();
+        if (!after || after.length === 0) return fn();
+        if (after.length !== ids.length || after.some((id, idx) => id !== ids[idx])) {
+          continue;
+        }
+      }
+      throw err;
+    }
+  }
+}
 
 // ---- the precondition ---------------------------------------------------------------------------------------------------------------
 
@@ -45,8 +101,8 @@ export function archivePrecondition(lifecycleState: RigLifecycleState, force: bo
 
 // ---- ports --------------------------------------------------------------------------------------------------------------------------
 
-/** The rig records. */
-export interface RigDirectory { find(rigId: RigId): { name: string } | null }
+/** The rig records. `nodeIds`, when supplied, enables INV-RIG-LIFECYCLE-LEASE serialization. */
+export interface RigDirectory { find(rigId: RigId): { name: string; nodeIds?: readonly NodeId[] | undefined } | null }
 /** What the rig's seats say, read when the archive rule needs it. */
 export interface RigStates { seats(rigId: RigId): RigSeatState[] }
 
@@ -55,7 +111,7 @@ export type { Committed } from "./rig-records.js";
 export interface RigRecordTransitions {
   archive(rigId: RigId): Committed;
   unarchive(rigId: RigId): UnarchiveCommitted;
-  delete(rigId: RigId): PersistedEvent;
+  delete(rigId: RigId): Committed;
   /** A rig up's roster and `rig.imported`, one commit (workspaces-43k2.34). */
   imported(rigId: RigId, roster: readonly NodeId[], spec: ImportedSpec): PersistedEvent[];
 }
@@ -79,15 +135,30 @@ export type ArchiveOutcome =
   | { kind: "notify_failed" };
 
 export async function archiveRigRecord(
-  ports: { rigs: RigDirectory; states: RigStates; transitions: RigRecordTransitions; broadcast: LifecycleBroadcast; reconciler?: ArchivedRigReconciler },
+  ports: {
+    rigs: RigDirectory;
+    states: RigStates;
+    transitions: RigRecordTransitions;
+    broadcast: LifecycleBroadcast;
+    reconciler?: ArchivedRigReconciler;
+    lifecycleGuard?: RigLifecycleLease | undefined;
+  },
   rigId: RigId, request: { force: boolean },
 ): Promise<ArchiveOutcome> {
-  const rig = ports.rigs.find(rigId);
-  if (!rig) return { kind: "not_found" };
-  const precondition = archivePrecondition(rigStateForArchive(ports.states.seats(rigId)), request.force);
-  if (precondition.kind === "live_rig") return { kind: "live_rig", rigName: rig.name, lifecycleState: precondition.lifecycleState };
-  const committed = ports.transitions.archive(rigId);
-  return await afterArchiveCommitted(ports, rigId, committed) === "told" ? { kind: "archived", changed: committed.changed } : { kind: "notify_failed" };
+  // INV-RIG-LIFECYCLE-LEASE (workspaces-jjsga, F263): serialize archive against in-flight seat launches
+  // and re-read rig existence + live seat state once every current node's lifecycle lease is held.
+  return withRigLifecycleLease(
+    ports.lifecycleGuard,
+    () => ports.rigs.find(rigId)?.nodeIds ?? null,
+    async () => {
+      const rig = ports.rigs.find(rigId);
+      if (!rig) return { kind: "not_found" };
+      const precondition = archivePrecondition(rigStateForArchive(ports.states.seats(rigId)), request.force);
+      if (precondition.kind === "live_rig") return { kind: "live_rig", rigName: rig.name, lifecycleState: precondition.lifecycleState };
+      const committed = ports.transitions.archive(rigId);
+      return await afterArchiveCommitted(ports, rigId, committed) === "told" ? { kind: "archived", changed: committed.changed } : { kind: "notify_failed" };
+    },
+  );
 }
 
 /**
@@ -132,18 +203,49 @@ export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: 
 }
 
 /**
- * Delete a rig record that the caller knows exists. The seats are read first (their simulators go after the record does), the event and the
- * delete are one transaction, the subscribers are told, and the removed seats' simulators are erased last (not awaited: it never throws).
- * A caller that must fix the set EARLIER than this call (the DELETE route reads it before it waits for the seat lifecycle guard, so a seat added
- * during the wait is not erased) passes what it read; the other two sites read at the call, as they always did.
+ * INV-RIG-DELETE-HONEST (workspaces-jjsga, F272): delete a rig record atomically, telling subscribers
+ * and erasing simulators ONLY when a row was actually deleted (`changed === true`).
  */
 export function deleteRigRecord(
   ports: { transitions: Pick<RigRecordTransitions, "delete">; broadcast: LifecycleBroadcast; simulators?: SeatSimulators | undefined },
   rigId: RigId,
   removedSeats: RemovedSeat[] = seatsRemovedWith(ports.simulators, rigId),
-): void {
-  ports.broadcast.notify(ports.transitions.delete(rigId));
-  void ports.simulators?.eraseForRemovedSeats(removedSeats, "rig_deleted");
+): Committed {
+  const committed = ports.transitions.delete(rigId);
+  if (committed.event) ports.broadcast.notify(committed.event);
+  if (committed.changed) void ports.simulators?.eraseForRemovedSeats(removedSeats, "rig_deleted");
+  return committed;
+}
+
+export type DeleteRigOutcome = { kind: "not_found" } | { kind: "deleted"; changed: boolean };
+
+/**
+ * INV-RIG-LIFECYCLE-LEASE & INV-RIG-DELETE-HONEST (workspaces-jjsga, F265/F272): acquire a rig-wide
+ * recursive lifecycle lease over every current node of the rig, re-read rig existence after the wait,
+ * and delete atomically (emitting `rig.deleted` at most once when `changes > 0`).
+ */
+export async function deleteRigRecordWithLease(
+  ports: {
+    rigs: RigDirectory;
+    transitions: Pick<RigRecordTransitions, "delete">;
+    broadcast: LifecycleBroadcast;
+    simulators?: SeatSimulators | undefined;
+    lifecycleGuard?: RigLifecycleLease | undefined;
+  },
+  rigId: RigId,
+  preReadRemovedSeats?: RemovedSeat[],
+): Promise<DeleteRigOutcome> {
+  if (!ports.rigs.find(rigId)) return { kind: "not_found" };
+  return withRigLifecycleLease(
+    ports.lifecycleGuard,
+    () => ports.rigs.find(rigId)?.nodeIds ?? null,
+    () => {
+      if (!ports.rigs.find(rigId)) return Promise.resolve<DeleteRigOutcome>({ kind: "not_found" });
+      const removedSeats = preReadRemovedSeats ?? seatsRemovedWith(ports.simulators, rigId);
+      const committed = deleteRigRecord(ports, rigId, removedSeats);
+      return Promise.resolve<DeleteRigOutcome>(committed.changed ? { kind: "deleted", changed: true } : { kind: "not_found" });
+    },
+  );
 }
 
 // ---- the transitions over the RigRecords port --------------------------------------------------------------------------

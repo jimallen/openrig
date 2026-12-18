@@ -41,6 +41,7 @@ export interface TopologyMaterialization {
 }
 
 export type MaterializeConflict =
+  | { kind: "rig_archived"; rigId: RigId; rig: string; message: string }
   | { kind: "pod_exists"; pod: string; rig: string }
   | { kind: "logical_id_exists"; logicalId: LogicalId; rig: string }
   | { kind: "existing_pod_missing"; pod: string; rig: string }
