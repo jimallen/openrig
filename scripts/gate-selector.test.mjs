@@ -7,13 +7,16 @@ import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 import {
   MAX_NIGHTLY_AGE_MS,
+  SAFE_STATIC_EXTERNAL_IMPORTS,
   SHARED_ARTERIES,
   buildVitestArgs,
+  detectDynamicReachIndicator,
   evaluateNightlyReports,
   extractChangedIdentifiers,
   extractImportSpecifiers,
   extractPackageBinSources,
   formatSelectionReport,
+  isAllowedExternalImport,
   isCensusTestFile,
   isSlowTestFile,
   matchSharedArteries,
@@ -638,4 +641,41 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("SAFE_STATIC_EXTERNAL_IMPORTS allowlist and detectDynamicReachIndicator reject unknown/process-capable externals and runtime runners while keeping pure helpers clean (w0jx7 R161)", () => {
+  assert.ok(Array.isArray(SAFE_STATIC_EXTERNAL_IMPORTS) && SAFE_STATIC_EXTERNAL_IMPORTS.length > 0);
+  for (const allowed of ["vitest", "node:assert", "node:assert/strict", "node:path", "node:url", "node:fs", "better-sqlite3", "yaml"]) {
+    assert.equal(isAllowedExternalImport(allowed), true, `expected allowlisted: ${allowed}`);
+  }
+  for (const rejected of ["node:child_process", "child_process", "node:worker_threads", "node:vm", "node:module", "shelljs", "execa", "zx", "unknown-runner-pkg"]) {
+    assert.equal(isAllowedExternalImport(rejected), false, `expected rejected by allowlist: ${rejected}`);
+  }
+  assert.equal(detectDynamicReachIndicator('const m = /foo/.exec("foo"); db.exec("SELECT 1");'), null);
+  assert.equal(detectDynamicReachIndicator("const r = process.execPath;"), "node-or-tsx-exec");
+  assert.equal(detectDynamicReachIndicator('const cmd = "tsx";'), "node-or-tsx-exec");
+  assert.equal(detectDynamicReachIndicator('const cli = join(root, "dist", "index.js");'), "built-dist-or-cli");
+  assert.equal(detectDynamicReachIndicator('const cli = "bin/rig";'), "built-dist-or-cli");
+  assert.equal(detectDynamicReachIndicator("async function f(p) { return import(p); }"), "dynamic-import");
+  assert.equal(detectDynamicReachIndicator("function f(p) { return require(p); }"), "dynamic-require");
+  assert.equal(detectDynamicReachIndicator('const fn = new Function("return 1");'), "dynamic-eval");
+  // Multiline static imports are extracted while non-import string literals containing "from '...'" are ignored
+  assert.deepEqual(
+    extractImportSpecifiers([
+      'import {\n  a,\n  b as c,\n} from "../src/domain/changed.js";',
+      'import def, {\n  x,\n} from "shelljs";',
+      'export const msg = "copied from \'not-an-import\'";',
+    ].join("\n")),
+    ["../src/domain/changed.js", "shelljs"],
+  );
+  // Single-line comment containing `/*` (e.g. glob/route docs) MUST NOT swallow subsequent imports or spawn calls
+  const globCommentSrc = [
+    "// Tests /api/files/* endpoints",
+    'import shell from "shelljs";',
+    'const r = spawnSync(process.execPath, ["runner.mjs"]);',
+    "/** helper doc */",
+    "console.log(shell, r);",
+  ].join("\n");
+  assert.deepEqual(extractImportSpecifiers(globCommentSrc), ["shelljs"]);
+  assert.equal(detectDynamicReachIndicator(globCommentSrc), "process-spawn-call");
 });

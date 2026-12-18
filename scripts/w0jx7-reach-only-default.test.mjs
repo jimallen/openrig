@@ -10,7 +10,6 @@ import test from "node:test";
 import { PARTS, buildGateGraph } from "./merge-gate-graph-core.mjs";
 import {
   appendExcludedFlagsToCommand,
-  detectDynamicReachIndicator,
   makeFullSelectionPlan,
   resolveGateMode,
   selectGatePlan,
@@ -712,16 +711,6 @@ test("w0jx7-7: R156 F1 keeps subprocess/runtime-invoked slow tests selected whil
     assert.deepEqual(stageInv, [
       { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2", "--shard=1/2", "--exclude", "test/pure-unrelated.real.test.ts"] },
     ]);
-
-    // 1c. detectDynamicReachIndicator unit checks (including negative control for RegExp/SQLite .exec())
-    assert.equal(detectDynamicReachIndicator('const m = /foo/.exec("foo"); db.exec("SELECT 1");'), null);
-    assert.equal(detectDynamicReachIndicator('import { spawn } from "node:child_process";'), "child-process");
-    assert.equal(detectDynamicReachIndicator('const runner = process.execPath;'), "node-or-tsx-exec");
-    assert.equal(detectDynamicReachIndicator('const cmd = "tsx";'), "node-or-tsx-exec");
-    assert.equal(detectDynamicReachIndicator('const cli = join(root, "dist", "index.js");'), "built-dist-or-cli");
-    assert.equal(detectDynamicReachIndicator('const cli = "bin/rig";'), "built-dist-or-cli");
-    assert.equal(detectDynamicReachIndicator('async function f(p) { return import(p); }'), "dynamic-import");
-    assert.equal(detectDynamicReachIndicator('function f(p) { return require(p); }'), "dynamic-require");
 
     // 2. Pure selectGatePlan checks for transitive helper spawn, dist/ CLI invocation, non-literal dynamic import, unresolved import, and pure NOT RUN control
     const nightly = [{ filename: "2026-12-18.md", content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n` }];

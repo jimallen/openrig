@@ -275,10 +275,59 @@ export function isSlowTestFile(relPath) {
   return /\.(?:real|integration)\.test\.ts$/.test(norm);
 }
 
+/**
+ * Single left-to-right lexical comment stripper that preserves quoted string and
+ * template literals and strips `//` line comments and `/* ... *\/` block comments
+ * in source order (preserving newlines). Prevents `// ... /*` doc comments from
+ * opening a phantom block comment that swallows subsequent imports or spawn calls.
+ */
 function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1 ");
+  let out = "";
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+    const next = i + 1 < n ? source[i + 1] : "";
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < n) {
+        const c = source[i];
+        out += c;
+        i += 1;
+        if (c === "\\" && i < n) {
+          out += source[i];
+          i += 1;
+          continue;
+        }
+        if (c === quote) break;
+        if (quote !== "`" && (c === "\n" || c === "\r")) break;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < n && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      out += " ";
+      while (i < n) {
+        if (source[i] === "*" && i + 1 < n && source[i + 1] === "/") {
+          i += 2;
+          break;
+        }
+        if (source[i] === "\n") out += "\n";
+        i += 1;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
 }
 
 /** Extract static ESM imports/re-exports, dynamic `import(...)`, and `require(...)` literal specifiers. */
@@ -287,9 +336,9 @@ export function extractImportSpecifiers(source) {
   const specs = [];
   const seen = new Set();
   const patterns = [
-    /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/gm,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}"';]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}"';]*\}))?)\s+from\s+)?["']([^"'\n\r]+)["']/gm,
+    /\bimport\s*\(\s*["']([^"'\n\r]+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"'\n\r]+)["']\s*\)/g,
   ];
   for (const re of patterns) {
     let m;
@@ -383,13 +432,84 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * Short, explicit allowlist of external (bare-specifier) imports known NOT to spawn
+ * processes, start workers, or dynamically load external code (workspaces-w0jx7 R161).
+ * Any bare-specifier import outside this allowlist anywhere in a slow test's transitive
+ * import closure marks the test uncertain and keeps it SELECTED (never NOT RUN).
+ */
+export const SAFE_STATIC_EXTERNAL_IMPORTS = Object.freeze([
+  // Test runners & assertions
+  "vitest",
+  "node:test",
+  "node:assert",
+  "node:assert/strict",
+  "assert",
+  "assert/strict",
+  // Pure Node built-ins (no child_process, worker_threads, vm, module, or network IPC)
+  "node:buffer",
+  "buffer",
+  "node:crypto",
+  "crypto",
+  "node:events",
+  "events",
+  "node:fs",
+  "fs",
+  "node:fs/promises",
+  "fs/promises",
+  "node:os",
+  "os",
+  "node:path",
+  "path",
+  "node:path/posix",
+  "path/posix",
+  "node:path/win32",
+  "path/win32",
+  "node:perf_hooks",
+  "perf_hooks",
+  "node:querystring",
+  "querystring",
+  "node:stream",
+  "stream",
+  "node:stream/promises",
+  "stream/promises",
+  "node:string_decoder",
+  "string_decoder",
+  "node:timers",
+  "timers",
+  "node:timers/promises",
+  "timers/promises",
+  "node:url",
+  "url",
+  "node:util",
+  "util",
+  "node:zlib",
+  "zlib",
+  // Pure in-process data, schema, and HTTP-routing fixture libraries
+  "better-sqlite3",
+  "hono",
+  "hono/http-exception",
+  "hono/streaming",
+  "hono/testing",
+  "js-yaml",
+  "smol-toml",
+  "ulid",
+  "yaml",
+  "zod",
+]);
+
+const SAFE_STATIC_EXTERNAL_IMPORT_SET = new Set(SAFE_STATIC_EXTERNAL_IMPORTS);
+
+/** Return true only when a bare external specifier is on the explicit static-safe allowlist. */
+export function isAllowedExternalImport(spec) {
+  return typeof spec === "string" && SAFE_STATIC_EXTERNAL_IMPORT_SET.has(spec);
+}
+
 const DYNAMIC_REACH_RULES = Object.freeze([
   Object.freeze({
-    kind: "child-process",
+    kind: "process-spawn-call",
     patterns: Object.freeze([
-      /["'](?:node:)?(?:child_process|worker_threads)["']/,
-      /["']execa["']/,
-      /\b(?:spawn|spawnSync|execSync|execFile|execFileSync|fork|execa)\s*\(/,
+      /\b(?:spawn|spawnSync|execSync|execFile|execFileSync|fork)\s*\(/,
       /(?<![.\w$])exec\s*\(/,
       /\bnew\s+Worker\s*\(/,
     ]),
@@ -412,16 +532,16 @@ const DYNAMIC_REACH_RULES = Object.freeze([
   Object.freeze({
     kind: "dynamic-eval",
     patterns: Object.freeze([
-      /["'](?:node:)?vm["']/,
       /\bnew\s+Function\s*\(/,
     ]),
   }),
 ]);
 
 /**
- * Pure detector for subprocess, runtime-runner, built-dist/CLI, or dynamic module
- * constructs whose runtime reach cannot be proven statically (workspaces-w0jx7 R156 F1).
- * Returns the first indicator kind found, or null when statically clean.
+ * Pure detector for syntax/runtime-level subprocess, runner, built-dist/CLI, or
+ * dynamic module-loading constructs whose reach cannot be proven statically
+ * (workspaces-w0jx7 R156/R161). External package safety is enforced separately
+ * by the explicit SAFE_STATIC_EXTERNAL_IMPORTS allowlist in makeReachAnalyzer.
  */
 export function detectDynamicReachIndicator(source) {
   if (!source) return null;
@@ -452,12 +572,13 @@ function isLocalOrWorkspaceSpec(spec) {
 }
 
 function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
-  // Memoize per-file local edges, unresolved local/workspace imports, and dynamic-reach
-  // indicators once so 100+ slow tests share a single parse per file.
+  // Memoize per-file local edges, unresolved local/workspace imports, unallowed external
+  // imports, and syntax-level dynamic-reach indicators once so 100+ slow tests share a
+  // single parse per file.
   const nodeCache = new Map();
   const resolveCache = new Map();
-  // Set of files proven to belong to a closed static component with zero changed files
-  // and zero dynamic/unresolved reach indicators.
+  // Set of files proven to belong to a closed static component with zero changed files,
+  // zero unresolved/unallowed imports, and zero dynamic-reach indicators.
   const cleanMemo = new Set();
 
   const inspectFile = (file) => {
@@ -465,6 +586,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
     const src = fileSources.get(file);
     const targets = [];
     let unresolvedLocalSpec = null;
+    let unallowedExternalSpec = null;
     const dynamicIndicator = src ? detectDynamicReachIndicator(src) : null;
     if (src) {
       for (const spec of extractImportSpecifiers(src)) {
@@ -479,12 +601,14 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
         }
         if (target) {
           targets.push(target);
-        } else if (unresolvedLocalSpec === null && isLocalOrWorkspaceSpec(spec)) {
-          unresolvedLocalSpec = spec;
+        } else if (isLocalOrWorkspaceSpec(spec)) {
+          if (unresolvedLocalSpec === null) unresolvedLocalSpec = spec;
+        } else if (!isAllowedExternalImport(spec)) {
+          if (unallowedExternalSpec === null) unallowedExternalSpec = spec;
         }
       }
     }
-    const info = { targets, unresolvedLocalSpec, dynamicIndicator };
+    const info = { targets, unresolvedLocalSpec, unallowedExternalSpec, dynamicIndicator };
     nodeCache.set(file, info);
     return info;
   };
@@ -503,6 +627,8 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
           uncertain = `${info.dynamicIndicator}:${current}`;
         } else if (info.unresolvedLocalSpec) {
           uncertain = `unresolved-import:${current}:${info.unresolvedLocalSpec}`;
+        } else if (info.unallowedExternalSpec) {
+          uncertain = `unallowed-external-import:${current}:${info.unallowedExternalSpec}`;
         }
       }
       for (const target of info.targets) {
@@ -518,8 +644,9 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
     if (uncertain !== null) {
       return { kind: "uncertain-dynamic-reach", detail: uncertain };
     }
-    // Every node reached in this closed static component has no path to changedSet
-    // and zero dynamic/unresolved indicators.
+    // Every node reached in this closed static component has no path to changedSet,
+    // zero unresolved local/workspace imports, only allowlisted external imports, and
+    // zero dynamic-reach indicators.
     for (const node of visited) cleanMemo.add(node);
     return null;
   };
