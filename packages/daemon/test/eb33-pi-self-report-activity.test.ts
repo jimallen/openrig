@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import type Database from "better-sqlite3";
 import nodePath from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -91,7 +92,7 @@ function buildHarness(db: Database.Database, opts: HarnessOptions) {
   const activityStore = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus,
-    now: () => new Date(nowMs),
+    clock: c5ClockFromDate(() => new Date(nowMs)),
     ...(opts.resolveGeneration ? {
       resolveOccupantGeneration: (nid) => must(opts.resolveGeneration)(nid),
       isRegisteredOccupantGeneration: (_nid, gen) => opts.registeredGenerations?.has(gen) ?? true,

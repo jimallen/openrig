@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // V1 pre-release CLI/daemon Item 1 — transcript rotation contract.
 //
 // Covers the new capture-pane periodic-overwrite mechanism that replaced
@@ -13,6 +14,7 @@ import {
   stopTranscriptRotation,
   getActiveRotationCount,
   getLastCaptureAt,
+  getTranscriptCaptureStats,
   getTranscriptRotationOptionsFromEnv,
   clearAllTranscriptRotationsForTest,
   DEFAULT_TRANSCRIPT_LINES,
@@ -45,23 +47,43 @@ afterEach(() => {
 });
 
 describe("startTranscriptRotation — capture-pane invocation contract", () => {
+  it("measures capture duration through the supplied monotonic clock", async () => {
+    let elapsedMs = 100;
+    const adapter: TranscriptHost = {
+      capturePaneContent: vi.fn(() => {
+        elapsedMs = 140;
+        return Promise.resolve("captured");
+      }),
+    };
+    startTranscriptRotation(nodeTranscriptFiles(), adapter, "timed@rig", path.join(tmpDir, "timed.log"),
+      { lines: 1000, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined,
+      { pid: 4321, now: () => 1_000 }, { nowMs: () => elapsedMs });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(getTranscriptCaptureStats().captureDurationMs).toBe(40);
+  });
+
   it("uses the supplied time for capture cadence and unchanged-content freshness", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     let clock = 1_000;
-    const adapter = { ...makeFakeAdapter("unchanged"), readAllSessionWindowActivity: () => Promise.resolve(new Map([["fixed@rig", 7]])) };
+    let elapsedMs = 0;
+    const readAllSessionWindowActivity = vi.fn(() => Promise.resolve(new Map([["fixed@rig", 7]])));
+    const adapter = { ...makeFakeAdapter("unchanged"), readAllSessionWindowActivity };
     const output = path.join(tmpDir, "rig", "cadence.log");
     startTranscriptRotation(nodeTranscriptFiles(), adapter, "fixed@rig", output,
-      { lines: 1000, pollIntervalMs: 100 }, nodeLoopYield, transcriptTestClock, undefined, { pid: 4321, now: () => clock });
+      { lines: 1000, pollIntervalMs: 100 }, nodeLoopYield, transcriptTestClock, undefined, { pid: 4321, now: () => clock }, { nowMs: () => elapsedMs });
     await new Promise((resolve) => setImmediate(resolve));
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(1);
     expect(getLastCaptureAt("fixed@rig")).toBe(1_000);
 
     await vi.advanceTimersByTimeAsync(100);
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(1);
+    expect(readAllSessionWindowActivity).toHaveBeenCalledTimes(1);
+    elapsedMs = 100;
     clock = 1_100;
     await vi.advanceTimersByTimeAsync(100);
     expect(adapter.capturePaneContent).toHaveBeenCalledTimes(2);
+    expect(readAllSessionWindowActivity).toHaveBeenCalledTimes(2);
     expect(getLastCaptureAt("fixed@rig")).toBe(1_100);
     clock = 1_200;
     await vi.advanceTimersByTimeAsync(100);
@@ -77,7 +99,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
     const write = vi.spyOn(files, "write");
     const output = path.join(tmpDir, "rig", "session.log");
     startTranscriptRotation(files, makeFakeAdapter("capture"), "fixed@rig", output,
-      { lines: 1000, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined, { pid: 4321, now: () => 1000 });
+      { lines: 1000, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined, { pid: 4321, now: () => 1000 }, c5MonotonicClock);
     await new Promise((resolve) => setImmediate(resolve));
     expect(write).toHaveBeenCalledWith(`${output}.tmp.4321`, "capture", 0o600);
     expect(getLastCaptureAt("fixed@rig")).toBe(1000);
@@ -94,7 +116,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       outputPath,
       { lines: 500, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     // First tick is async; allow microtasks to flush.
     await new Promise((r) => setImmediate(r));
     expect(adapter.capturePaneContent).toHaveBeenCalledWith("session@rig", 500, { joinWrappedLines: true });
@@ -111,7 +133,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     expect(fs.existsSync(outputPath)).toBe(true);
     expect(fs.readFileSync(outputPath, "utf8")).toBe("line1\nline2\nline3\n");
@@ -131,7 +153,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     // Swap the adapter return value and trigger a fresh start (idempotent
     // replace). The rewrite path must replace, not append.
@@ -143,7 +165,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     // File holds the second tick's content only — no concatenation of
     // first + second.
@@ -161,7 +183,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     expect(fs.existsSync(outputPath)).toBe(false);
     stopTranscriptRotation("session@rig");
@@ -186,7 +208,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     expect(fs.readFileSync(outputPath, "utf8")).toBe("stable-1\nstable-2\n");
     const inoAfterFirst = fs.statSync(outputPath).ino;
@@ -199,7 +221,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
 
     // Bounded output preserved ...
@@ -223,7 +245,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     const inoAfterFirst = fs.statSync(outputPath).ino;
 
@@ -235,7 +257,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
 
     expect(fs.readFileSync(outputPath, "utf8")).toBe("second\n");
@@ -257,7 +279,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     expect(fs.readFileSync(outputPath, "utf8")).toBe(
       "--- SESSION BOUNDARY: 2026-08-22 restore\nscrollback-A\n",
@@ -272,7 +294,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     expect(fs.readFileSync(outputPath, "utf8")).toBe(
       "--- SESSION BOUNDARY: 2026-08-22 restore\nscrollback-A\n",
@@ -294,7 +316,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     expect(getActiveRotationCount()).toBe(1);
     startTranscriptRotation(
       nodeTranscriptFiles(),
@@ -303,7 +325,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     expect(getActiveRotationCount()).toBe(1);
     stopTranscriptRotation("session@rig");
     expect(getActiveRotationCount()).toBe(0);
@@ -324,7 +346,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       path.join(tmpDir, "a.log"),
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     startTranscriptRotation(
       nodeTranscriptFiles(),
       adapter,
@@ -332,7 +354,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       path.join(tmpDir, "b.log"),
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     expect(getActiveRotationCount()).toBe(2);
     stopTranscriptRotation("a@rig");
     expect(getActiveRotationCount()).toBe(1);
@@ -343,7 +365,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
 
 describe("getTranscriptRotationOptionsFromEnv — env override + defaults", () => {
   it("returns the documented defaults when no env vars are set", () => {
-    const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore());
+    const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore(), c5MonotonicClock);
     expect(opts.lines).toBe(DEFAULT_TRANSCRIPT_LINES);
     expect(opts.pollIntervalMs).toBe(DEFAULT_TRANSCRIPT_POLL_INTERVAL_MS);
     expect(opts.lines).toBe(1000);
@@ -353,7 +375,7 @@ describe("getTranscriptRotationOptionsFromEnv — env override + defaults", () =
   it("honors OPENRIG_TRANSCRIPTS_LINES + OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS overrides", () => {
     process.env["OPENRIG_TRANSCRIPTS_LINES"] = "500";
     process.env["OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"] = "5";
-    const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore());
+    const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore(), c5MonotonicClock);
     expect(opts.lines).toBe(500);
     expect(opts.pollIntervalMs).toBe(5000);
   });
@@ -361,7 +383,7 @@ describe("getTranscriptRotationOptionsFromEnv — env override + defaults", () =
   it("rejects non-positive / non-numeric values and uses defaults", () => {
     process.env["OPENRIG_TRANSCRIPTS_LINES"] = "0";
     process.env["OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"] = "not-a-number";
-    const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore());
+    const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore(), c5MonotonicClock);
     expect(opts.lines).toBe(DEFAULT_TRANSCRIPT_LINES);
     expect(opts.pollIntervalMs).toBe(DEFAULT_TRANSCRIPT_POLL_INTERVAL_MS);
   });
@@ -383,7 +405,7 @@ describe("startTranscriptRotation — generation guard (r2 HIGH-2: in-flight tic
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     // The immediate first tick is now awaiting the deferred capture.
     stopTranscriptRotation("s@rig"); // invalidates the generation
     resolveCapture("late-content\n"); // capture resolves AFTER stop
@@ -402,8 +424,8 @@ describe("startTranscriptRotation — generation guard (r2 HIGH-2: in-flight tic
     const adapterB = makeFakeAdapter("new-gen\n");
     const outputPath = path.join(tmpDir, "s.log");
     const opts = { lines: 1000, pollIntervalMs: 100 };
-    startTranscriptRotation(nodeTranscriptFiles(), adapterA, "s@rig", outputPath, opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
-    startTranscriptRotation(nodeTranscriptFiles(), adapterB, "s@rig", outputPath, opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+    startTranscriptRotation(nodeTranscriptFiles(), adapterA, "s@rig", outputPath, opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+    startTranscriptRotation(nodeTranscriptFiles(), adapterB, "s@rig", outputPath, opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
     try {
       await vi.advanceTimersByTimeAsync(1000);
       expect(adapterA.capturePaneContent).toHaveBeenCalledTimes(1);
@@ -436,7 +458,7 @@ describe("startTranscriptRotation — bounded polling", () => {
     }) };
     const opts = { lines: 1000, pollIntervalMs: 100 };
     for (const session of ["a@rig", "b@rig", "fast@rig"]) {
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, session, path.join(tmpDir, session), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, session, path.join(tmpDir, session), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
     }
     try {
       await vi.advanceTimersByTimeAsync(2000);
@@ -464,7 +486,7 @@ describe("startTranscriptRotation — bounded polling", () => {
     const outputPath = path.join(tmpDir, "s.log");
     const tmpPath = `${outputPath}.tmp.${String(process.pid)}`;
     fs.writeFileSync(outputPath, "--- SESSION BOUNDARY: test\n");
-    startTranscriptRotation(nodeTranscriptFiles(), adapter, "s@rig", outputPath, { lines: 1000, pollIntervalMs: 100 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+    startTranscriptRotation(nodeTranscriptFiles(), adapter, "s@rig", outputPath, { lines: 1000, pollIntervalMs: 100 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
     await new Promise((resolve) => setImmediate(resolve));
     const firstFreshness = getLastCaptureAt("s@rig");
     expect(firstFreshness).toBe(Date.now());

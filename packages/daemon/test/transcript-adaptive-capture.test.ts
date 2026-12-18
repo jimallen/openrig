@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5FakeTimerMonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -27,7 +28,7 @@ function fixture() {
 
 function start(adapter: object, session = "seat", resolve?: () => { lines: number; pollIntervalMs: number }) {
   const file = path.join(root, session);
-  startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, session, file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() });
+  startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, session, file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, resolve, { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
   return file;
 }
 
@@ -146,9 +147,9 @@ describe("adaptive capture", () => {
       await new Promise((resolve) => setTimeout(resolve, ++calls === 5 ? 4200 : 10));
       return "unchanged\n";
     });
-    const store = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5FakeTimerMonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
     const file = store.getTranscriptPath("rig", "seat");
-    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() });
+    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5FakeTimerMonotonicClock);
     await vi.advanceTimersByTimeAsync(8000);
     for (let n = 0; n < 300; n++) {
       await vi.advanceTimersByTimeAsync(100);

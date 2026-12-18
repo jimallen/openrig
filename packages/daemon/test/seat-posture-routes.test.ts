@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-267 — route wiring pins, like activity-background-job-routes.test.ts: the unit rows (seat-posture.test.ts) prove the rule, these
@@ -31,7 +32,7 @@ function piSeat(reader: SeatTerminalStatusReader | undefined) {
   const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi" });
   forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SESSION)).id, "running");
   seedSeatBinding(reg, node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
-  const writer = new AgentActivityStore({
+  const writer = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus: new EventBus(new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,

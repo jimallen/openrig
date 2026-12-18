@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { requirePresent } from "./helpers/require-present.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -614,7 +615,7 @@ describe("PsProjectionService", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-hook", n, "dev@attn-hook", "running", "ready");
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+      const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const emit = (eventAt: string) => eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
         type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-hook", runtime: "claude-code",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
@@ -658,7 +659,7 @@ describe("PsProjectionService", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-stale", n, "dev@attn-stale-hook", "running", "ready");
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+      const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
         type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-stale-hook", runtime: "claude-code",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
@@ -689,7 +690,7 @@ describe("PsProjectionService", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-codex", n, "dev@attn-codex-trial", "running", "ready");
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+      const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
         type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-codex-trial", runtime: "codex",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",

@@ -36,7 +36,7 @@ export async function createDaemon({ dbPath }) {
   else {
     const logPath = `${process.env.OPENRIG_HOME}/measurements-${process.pid}.jsonl`;
     if (mode === 'recorder-failure') fs.mkdirSync(logPath); // real Worker write fails
-    recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock }); recorder.recordMeasurement('shutdown.consumer', 300);
+    recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock }); recorder.recordMeasurement('shutdown.consumer', 300);
   }
   const app = new Hono(); app.get('/healthz', c => c.json({ status: 'ok' }));
   return { app, db,

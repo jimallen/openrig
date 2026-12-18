@@ -1,6 +1,7 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
+import { c5WallClock } from "./helpers/c5-real-clocks.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
@@ -330,9 +331,9 @@ const ROWS: Row[] = [
   { site: "adapters/native-inbox-connections.ts", text: "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",
     act: (db, other) => { assertNativeInboxConnections(db, partial<Parameters<typeof assertNativeInboxConnections>[1]>({ ...on(db), outbox: on(other).outbox })); } },
   { site: "adapters/sqlite-context-monitor-composition.ts", text: "ContextMonitor: the event log must read through the same database connection as the monitor's own (db)",
-    act: (db, other) => composeContextMonitor(db, partial<Parameters<typeof composeContextMonitor>[1]>({}), on(db).seatWriter, on(other).eventLog, new SqliteSeatStartupFacts(db)) },
+    act: (db, other) => composeContextMonitor(db, partial<Parameters<typeof composeContextMonitor>[1]>({}), on(db).seatWriter, on(other).eventLog, new SqliteSeatStartupFacts(db), c5WallClock) },
   { site: "adapters/sqlite-context-monitor-composition.ts", text: "ContextMonitor: startup facts must read through the same database connection",
-    act: (db, other) => composeContextMonitor(db, partial<Parameters<typeof composeContextMonitor>[1]>({}), on(db).seatWriter, on(db).eventLog, new SqliteSeatStartupFacts(other)) },
+    act: (db, other) => composeContextMonitor(db, partial<Parameters<typeof composeContextMonitor>[1]>({}), on(db).seatWriter, on(db).eventLog, new SqliteSeatStartupFacts(other), c5WallClock) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
     act: (db, other) => composeSeatStatusService(on(db).composedRigRepo, { ...on(db), eventLog: on(other).eventLog }) },
 

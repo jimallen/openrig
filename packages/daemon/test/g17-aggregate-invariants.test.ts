@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-d8uw2 (43k2 G17): messaging and queue aggregate invariants enforced in domain authorities.
 // Pins:
 // - F501: admitSteeredWake enforced inside QueueRepository.create / createWithinTransaction / handoff / handoffAndComplete / stageWakeIntent.
@@ -227,7 +228,7 @@ describe("workspaces-d8uw2 F502: SessionTransport enforces admitReplaceKeySender
       getPaneCommand: () => Promise.resolve(null),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
     });

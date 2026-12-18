@@ -9,6 +9,7 @@ import type { SeatWriter } from "../domain/seat/seat-writer.js";
 import type { ProviderWindowSampleInput, UsageSamples } from "../domain/usage-samples.js";
 import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import type { Clock } from "../domain/time-values.js";
 
 export function composeContextMonitor(
   db: Database.Database,
@@ -16,6 +17,7 @@ export function composeContextMonitor(
   seatWriter: SeatWriter,
   events: RigEventLog,
   startupFacts: SeatStartupFacts,
+  clock: Clock,
   claudeContextProvisioner?: ClaudeContextProvisioner,
   compactionEnforcer?: ClaudeCompactionEnforcer,
   readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
@@ -34,6 +36,7 @@ export function composeContextMonitor(
     seatWriter,
     events,
     startupFacts,
+    clock,
     claudeContextProvisioner,
     compactionEnforcer,
     readinessCheckers,

@@ -1,6 +1,7 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -66,7 +67,7 @@ describe("resume launch marker binds the reporting process", () => {
       registry.recordResumeLaunch(session.id, T1);
       updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
       const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
-      const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+      const activity = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       app.use("*", async (c, next) => {

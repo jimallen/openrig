@@ -1,6 +1,7 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -97,7 +98,7 @@ describe("managed Claude full down/up", () => {
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
       const rotated = "00000000-0000-4000-8000-000000001077";
-      const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+      const activity = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const hooks: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       hooks.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       hooks.use("*", async (c, next) => {

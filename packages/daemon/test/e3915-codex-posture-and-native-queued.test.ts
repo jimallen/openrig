@@ -1,6 +1,7 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -59,7 +60,7 @@ describe("workspaces-e3915 D1: mid-turn SessionStart does not drop open-turn pos
     const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: SEAT });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    store = new AgentActivityStore({
+    store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus: new EventBus(new SqliteRigEventLog(db)),
       resolveOccupantGeneration: () => liveGen,
@@ -272,7 +273,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(wallNow - (4 * HOUR + 16 * MIN + 5_000)).toISOString(), id1);
     const outboxPorts = testOutboxPorts(db);
     const sessionRecords = new SqliteSessionRecords(db);
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus: new EventBus(new SqliteRigEventLog(db)),
       resolveOccupantGeneration: () => occupantGen,

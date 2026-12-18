@@ -7,6 +7,7 @@ import { isMissionDotId, isSliceDotId } from "./scope/ports.js";
 import type { StreamStore } from "./stream-store.js";
 import type { ClassifierOccupant, ClassifierOccupants } from "./classification-ports.js";
 import { classifierOccupant } from "./classifier-occupant.js";
+import type { Clock } from "./time-values.js";
 
 export { classifierOccupant } from "./classifier-occupant.js";
 export type { ClassifierOccupant } from "./classification-ports.js";
@@ -35,10 +36,11 @@ export function classificationSources(
   occupant: ClassifierOccupant,
   stream: StreamStore,
   readBounded: BoundedTextReader,
+  clock: Clock,
 ): ClassificationSources {
   const unavailable: string[] = [];
   const scopes: { id: string; source: string; hash: string }[] = [];
-  const observedAt = new Date().toISOString();
+  const observedAt = clock.now();
   let sourceBytes = 0;
   const readScope = (dir: string, missionId?: string): string => {
     if (scopes.length >= 1000) throw Error("scope count exceeds 1000");

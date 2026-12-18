@@ -2,6 +2,7 @@ import { clockFromDate } from "./helpers/clock-from-date.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { parseInstant, type Clock } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -1691,7 +1692,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle prefers fresh hook activity and waits for hook idle", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
@@ -1733,7 +1734,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle treats fresh UserPromptSubmit hook evidence as running", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
@@ -1778,7 +1779,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle hard-stops on fresh permission prompt hook evidence", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
@@ -1811,7 +1812,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle treats fresh unknown hook evidence as unknown and does not fall through to pane idle", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",

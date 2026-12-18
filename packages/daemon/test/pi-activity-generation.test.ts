@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,7 +39,7 @@ function fixture(generation: string | null = GENERATION) {
       .run("nodeId" in event ? event.nodeId : null, event.type, JSON.stringify(event));
     return stubOf<ReturnType<EventBus["emit"]>>({});
   }, eventLog: new SqliteRigEventLog(db) });
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW,
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, clock: c5ClockFromDate(() => NOW),
     resolveOccupantGeneration: node => node === NODE ? liveGeneration : "other-current",
     isRegisteredOccupantGeneration: (node, gen) => node === NODE
       ? [GENERATION, "pi-prior"].includes(gen) : gen === "other-current",

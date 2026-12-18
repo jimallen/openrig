@@ -1,6 +1,7 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -106,7 +107,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     eventBus = new EventBus(new SqliteRigEventLog(db));
-    agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const rig = rigRepo.createRig("my-rig");
     rigId = rig.id;
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
@@ -812,7 +813,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const now = new Date("2026-10-03T06:00:00.000Z");
     function storeWith(opts: { generation: string | null; live: string | null; registered?: boolean; resolver?: boolean }) {
       return new AgentActivityStore({
-        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => now,
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, clock: c5ClockFromDate(() => now),
         ...(opts.resolver === false ? {} : {
           resolveOccupantGeneration: () => opts.live,
           isRegisteredOccupantGeneration: () => opts.registered ?? true,
@@ -920,7 +921,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const genStore = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
-      now: () => now,
+      clock: c5ClockFromDate(() => now),
       resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     });
     genStore.recordHookEvent({

@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -48,7 +49,7 @@ describe("explicit prompt answer delivery", () => {
     forceSessionStatus(registry, session.id, "running");
     seedSeatBinding(registry, node.id, { tmuxSession: name });
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const activity = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     if (mode !== "ordinary") activity.recordHookEvent({ runtime, sessionName: name,
       hookEvent: "PermissionRequest", subtype: "Bash" });
     const state = { selected: [] as number[], submitted: [] as string[], input: "", stored: "",

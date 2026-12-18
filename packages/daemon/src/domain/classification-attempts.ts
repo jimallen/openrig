@@ -1,5 +1,5 @@
 import { ulid } from "ulid";
-import { InvalidTimeValueError, instantOf, mintEvidenceEpoch, type EvidenceEpoch, type StoredTime } from "./time-values.js";
+import { InvalidTimeValueError, instantOf, mintEvidenceEpoch, type Clock, type EvidenceEpoch, type StoredTime } from "./time-values.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
 import type { BeginDecision, BeginFacts, ClassificationAttempts, FinishDecision, FinishFacts } from "./classification-ports.js";
 
@@ -114,7 +114,7 @@ export class ClassificationAttemptError extends Error {
 }
 
 export interface ClassificationAttemptLedgerOptions {
-  now?: () => Date;
+  clock: Clock;
   retryBudget?: number;
   baseBackoffMs?: number;
   maxBackoffMs?: number;
@@ -124,20 +124,20 @@ export interface ClassificationAttemptLedgerOptions {
 export class ClassificationAttemptLedger {
   private readonly attempts: ClassificationAttempts;
   private readonly leaseManager: ClassifierLeaseManager;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly retryBudget: number;
   private readonly baseBackoffMs: number;
   private readonly maxBackoffMs: number;
   private readonly inFlightTimeoutMs: number;
 
-  constructor(attempts: ClassificationAttempts, leaseManager: ClassifierLeaseManager, opts?: ClassificationAttemptLedgerOptions) {
+  constructor(attempts: ClassificationAttempts, leaseManager: ClassifierLeaseManager, opts: ClassificationAttemptLedgerOptions) {
     this.attempts = attempts;
     this.leaseManager = leaseManager;
-    this.now = opts?.now ?? (() => new Date());
-    this.retryBudget = opts?.retryBudget ?? DEFAULT_RETRY_BUDGET;
-    this.baseBackoffMs = opts?.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
-    this.maxBackoffMs = opts?.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
-    this.inFlightTimeoutMs = opts?.inFlightTimeoutMs ?? DEFAULT_IN_FLIGHT_TIMEOUT_MS;
+    this.clock = opts.clock;
+    this.retryBudget = opts.retryBudget ?? DEFAULT_RETRY_BUDGET;
+    this.baseBackoffMs = opts.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
+    this.maxBackoffMs = opts.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+    this.inFlightTimeoutMs = opts.inFlightTimeoutMs ?? DEFAULT_IN_FLIGHT_TIMEOUT_MS;
   }
 
   /**
@@ -187,7 +187,7 @@ export class ClassificationAttemptLedger {
       };
     }
 
-    const nowIso = instantOf(this.now());
+    const nowIso = this.clock.now();
     const existing = facts.existing;
     if (!existing) {
       return {
@@ -222,7 +222,7 @@ export class ClassificationAttemptLedger {
     if (status === "in_flight") {
       const abandoned =
         existing.leaseId !== input.leaseId ||
-        Date.parse(existing.updatedAt.text) + this.inFlightTimeoutMs <= this.now().getTime();
+        Date.parse(existing.updatedAt.text) + this.inFlightTimeoutMs <= Date.parse(this.clock.now());
       if (!abandoned) {
         return {
           kind: "refuse",
@@ -258,18 +258,18 @@ export class ClassificationAttemptLedger {
   /** Terminal abstention for this identity (below threshold / INDETERMINATE). */
   abstain(input: FinishInput): ClassificationAttempt {
     return this.finish(input, () => ({
-      kind: "set", status: "abstained", reason: input.reason, retryAfter: null, at: instantOf(this.now()),
+      kind: "set", status: "abstained", reason: input.reason, retryAfter: null, at: this.clock.now(),
     }));
   }
 
   /** Transient failure: schedule a bounded retry, or exhaust the budget. */
   fail(input: FinishInput): ClassificationAttempt {
     return this.finish(input, (attempt) => {
-      const at = instantOf(this.now());
+      const at = this.clock.now();
       if (attempt.attemptCount >= this.retryBudget) {
         return { kind: "set", status: "exhausted", reason: input.reason, retryAfter: null, at };
       }
-      const retryAfter = new Date(this.now().getTime() + this.backoffMs(attempt.attemptCount)).toISOString();
+      const retryAfter = new Date(Date.parse(this.clock.now()) + this.backoffMs(attempt.attemptCount)).toISOString();
       return { kind: "set", status: "error", reason: input.reason, retryAfter, at };
     });
   }
@@ -295,9 +295,8 @@ export class ClassificationAttemptLedger {
     }
     const identity = requireIdentity({ streamItemId: "-", ...opts });
     const limit = Math.max(1, Math.min(opts.limit ?? MAX_ELIGIBLE_PAGE, MAX_ELIGIBLE_PAGE));
-    const now = this.now();
-    const nowIso = instantOf(now);
-    const inFlightCutoffIso = instantOf(new Date(now.getTime() - this.inFlightTimeoutMs));
+    const nowIso = this.clock.now();
+    const inFlightCutoffIso = instantOf(new Date(Date.parse(nowIso) - this.inFlightTimeoutMs));
     const page = this.attempts.eligible({
       classifierVersion: opts.classifierVersion,
       taxonomyVersion: opts.taxonomyVersion,

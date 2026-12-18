@@ -1,6 +1,7 @@
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
 import { ClassifierOccupantChanged, requireCurrentClassifierOccupant } from "../domain/classifier-occupant.js";
 import { readBoundedSourceFile } from "../adapters/node-classification-source-files.js";
+import { systemClock } from "../adapters/system-clock.js";
 import { selectedProjectFromContext } from "./project-read-http.js";
 import type { Context, Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
@@ -124,7 +125,7 @@ export function projectsRoutes(): Hono {
       if (!project) return c.json({ error: "project_required" }, 400);
       const streamStore = c.get("streamStore");
       if (!streamStore) return c.json({ error: "candidate_sources_unavailable", message: "stream store unavailable" }, 409);
-      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, streamStore, readBoundedSourceFile));
+      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, streamStore, readBoundedSourceFile, systemClock));
     } catch (error) { return c.json({ error: "candidate_sources_unavailable", message: error instanceof Error ? error.message : "source unavailable" }, 409); }
   });
 

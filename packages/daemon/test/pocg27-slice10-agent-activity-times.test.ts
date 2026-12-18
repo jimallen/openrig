@@ -1,5 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-pocg.27 Slice 10: AgentActivity.eventAt (Instant | TimeText | null) and
 // AgentActivity.sampledAt (Instant | TimeText), retiring the final 2 PENDING entries (PENDING_LENGTH 2 -> 0).
 // Pins: activityTimeOf brand preservation, live producer canonical Instant emission,
@@ -53,7 +54,7 @@ function fixture(fixedNow: Date) {
   const store = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus,
-    now: () => fixedNow,
+    clock: c5ClockFromDate(() => fixedNow),
   });
   return { db, rigRepo, sessionRegistry, eventBus, rig, node, sessionName, store };
 }

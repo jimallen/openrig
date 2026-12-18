@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -164,7 +165,7 @@ describe("launch flag: the inbox setting merged into the ONE --settings (criteri
 
 describe("routes: /api/activity/native-endpoint and /native-ack", () => {
   function app(d: Database.Database, inbox: ClaudeNativeInbox) {
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(new SqliteRigEventLog(d)) });
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(new SqliteRigEventLog(d)) });
     const a = new Hono();
     a.use("*", async (c, next) => {
       setContextValue(c, "agentActivityStore", store);

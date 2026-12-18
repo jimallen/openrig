@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -1075,7 +1076,7 @@ describe("SeatHandoverService", () => {
     expect(reserved).toMatch(/^[0-9a-f-]{36}$/i);
     expect(sessionRegistry.isOccupantGenerationRegistered(node.id, must(reserved))).toBe(false);
 
-    const store = new AgentActivityStore({
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,

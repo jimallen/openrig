@@ -1,4 +1,5 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -47,7 +48,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(token: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), bus = new EventBus(new SqliteRigEventLog(db));
-  const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus }), store = new SeededSeatIdentityStore(db);
+  const activity = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus }), store = new SeededSeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName(name));

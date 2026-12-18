@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -1026,7 +1027,7 @@ describe("Session routes", () => {
     fs.mkdirSync(tmpDir, { recursive: true });
 
     const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
+    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
     const { createApp } = await import("../src/server.js");
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("test-rig");

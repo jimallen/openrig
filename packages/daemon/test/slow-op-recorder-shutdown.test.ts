@@ -45,8 +45,9 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
     const { SlowOpRecorder } = await loadRecorder();
     const { SlowOpWorkerSink } = await loadWorkerSink();
     const { nodeMonotonicClock } = await loadMonotonicClock();
+    const { systemClock } = await import("../src/adapters/system-clock.js");
     const logPath = path.join(tempDir(), "drain.jsonl");
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     recorder.recordMeasurement("test.drain.a", 300);
     recorder.recordMeasurement("test.drain.b", 300);
     // Generous explicit bound: the drain is clean, but the recorder's Worker
@@ -78,11 +79,12 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
     const { SlowOpRecorder } = await loadRecorder();
     const { SlowOpWorkerSink } = await loadWorkerSink();
     const { nodeMonotonicClock } = await loadMonotonicClock();
+    const { systemClock } = await import("../src/adapters/system-clock.js");
     // Deterministic real Worker ok:false — log parent is a regular file (ENOTDIR).
     const dir = tempDir();
     const notADir = path.join(dir, "regular-file");
     fs.writeFileSync(notADir, "x");
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }), clock: nodeMonotonicClock, wallClock: systemClock });
     recorder.recordMeasurement("test.write.fail", 300);
     const logs: string[] = [];
     const code = await drainSlowOpRecorderOnShutdown(recorder, { timeoutMs: HEAVY_LOAD_CEILING_MS - 20_000, log: (m: string) => logs.push(m) });

@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -50,7 +51,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
       .run("s-attn-provenance", nodeId, SESSION, "running", "ready");
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf((() => new Date())()) } });
     health = [];
     svc.onRungHealth((e) => health.push(e));

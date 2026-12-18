@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -25,7 +26,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, classifierLeasesSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    mgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000 });
+    mgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000, clock: c5ClockFromDate(() => new Date()) });
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -65,7 +66,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
       let t = new Date("2026-05-03T00:00:00.000Z").getTime();
       return () => { const d = new Date(t); t += 100; return d; };
     })();
-    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000, now: fakeNow });
+    const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000, clock: c5ClockFromDate(fakeNow) });
     const acquired = m.acquire("alice@rig");
     const beat = m.heartbeat(acquired.leaseId, "alice@rig");
     expect(beat.lastHeartbeat.text > acquired.lastHeartbeat.text).toBe(true);
@@ -86,6 +87,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   it("evaluateDeadness on dead holder marks lease expired + emits classifier.dead", () => {
     const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 1000,
+      clock: c5ClockFromDate(() => new Date()),
       isAlive: (s) => s !== "alice@rig", // alice is reported dead
     });
     m.acquire("alice@rig");
@@ -100,7 +102,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     let t = new Date("2026-05-03T00:00:00.000Z").getTime();
     const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 100,
-      now: () => new Date(t),
+      clock: c5ClockFromDate(() => new Date(t)),
     });
     m.acquire("alice@rig");
     t += 200; // advance past TTL
@@ -114,6 +116,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   it("after evaluateDeadness expires the lease, a new session can acquire", () => {
     const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 1000,
+      clock: c5ClockFromDate(() => new Date()),
       isAlive: (s) => s !== "alice@rig",
     });
     m.acquire("alice@rig");
@@ -146,6 +149,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   it("reclaim --if-dead succeeds when holder is dead", () => {
     const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, {
       ttlMs: 1000,
+      clock: c5ClockFromDate(() => new Date()),
       isAlive: (s) => s !== "alice@rig",
     });
     m.acquire("alice@rig");

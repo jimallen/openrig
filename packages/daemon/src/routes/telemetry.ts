@@ -8,7 +8,7 @@ import { usageSeriesRowView, type UsageSamples } from "../domain/usage-samples.j
 import type { PiUsage } from "../domain/provider/pi/pi-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
 import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource } from "../domain/finite-telemetry.js";
-import { timeTextOf } from "../domain/time-values.js";
+import { timeTextOf, type Clock } from "../domain/time-values.js";
 
 export interface TelemetryRouteDeps {
   history: (queue?: QueueTransitionTelemetry) => TelemetryHistoryFacts;
@@ -16,8 +16,8 @@ export interface TelemetryRouteDeps {
   usageSamples: () => UsageSamples;
   /** Pi's usage ledger contributes seat estimates to the cost view. */
   piUsage: () => PiUsage;
-  /** injectable clock so tests and VM seeds are deterministic */
-  nowIso?: () => string;
+  /** Wall clock for persisted and returned timestamps. */
+  clock: Clock;
   source?: TelemetrySource;
   /** The queue-transitions stream's port (workspaces-pocg.9.10 Q2c-1): unwired, that stream answers 503. */
   queueTransitions?: () => QueueTransitionTelemetry | undefined;
@@ -25,7 +25,6 @@ export interface TelemetryRouteDeps {
 
 export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
   const app = createRouteApp();
-  const now = deps.nowIso ?? (() => new Date().toISOString());
 
   for (const [path, stream] of [["/v1/events", "events"], ["/v1/queue-transitions", "queue-transitions"], ["/v1/nodes/:nodeId/tenures", "tenures"]] as const) {
     app.get(path, (c) => {
@@ -33,7 +32,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
         const input = { cursor: c.req.query("cursor"), start: c.req.query("start"), limit: c.req.query("limit"),
           nodeId: stream === "tenures" ? c.req.param("nodeId") : c.req.query("nodeId"), rigId: c.req.query("rigId"), qitemId: c.req.query("qitemId") };
         const queue = stream === "queue-transitions" ? deps.queueTransitions?.() : undefined;
-        return c.json(readTelemetryPage(deps.history(queue), deps.source ?? { hostId: null, bootEpoch: null }, stream, input, now()));
+        return c.json(readTelemetryPage(deps.history(queue), deps.source ?? { hostId: null, bootEpoch: null }, stream, input, deps.clock.now()));
       } catch (error) {
         if (error instanceof TelemetryInputError) return c.json({ code: "telemetry_invalid_request", error: error.message }, 400);
         // Database paths, SQL and stored content are not an error-response surface.
@@ -80,7 +79,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
   app.get("/usage/cost", (c) => {
     const seat = nonEmpty(c.req.query("seat"));
     try {
-      return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), { nowIso: now(), seatSession: seat }));
+      return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), { nowIso: deps.clock.now(), seatSession: seat }));
     } catch {
       return c.json({ code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." }, 503);
     }
@@ -100,7 +99,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
         return c.json({ error: `invalid top "${topRaw}" — must be a positive count` }, 400);
       }
     }
-    const nowIso = now();
+    const nowIso = deps.clock.now();
     const since = new Date(new Date(nowIso).getTime() - windowHours * 3_600_000);
     if (!Number.isFinite(since.getTime())) {
       return c.json({ error: `invalid window_hours "${windowRaw}" — exceeds the supported date range` }, 400);

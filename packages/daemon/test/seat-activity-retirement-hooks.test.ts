@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -47,7 +48,7 @@ function fixture(
   const session = sessions.registerSession(node.id, mintSessionName("dev-a@retirement-hooks"));
   forceSessionStatus(sessions, session.id, "running");
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus,
+  const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus,
     resolveOccupantGeneration: id => sessions.currentOccupantTenure(id)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (id, generation) => sessions.isOccupantGenerationRegistered(id, generation) });
   const oracle = new SeatActivityService({ tmux, defaultWindowSeconds: 3, clock: { now: () => c1InstantOf(now ? now() : new Date()) } });

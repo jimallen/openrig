@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -53,7 +54,7 @@ async function stageOf<T>(
 describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () => {
   it("writes nothing for a 10 ms ok stage and still returns its value", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     expect(await stageOf(recorder, "test.stage.fast_ok", 10, () => "value")).toBe("value");
     await recorder.flush();
     expect(readRecords(logPath)).toEqual([]);
@@ -62,7 +63,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
 
   it("writes exactly one end span for a 300 ms ok stage", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     expect(await stageOf(recorder, "test.stage.slow_ok", 300, () => 7)).toBe(7);
     await recorder.flush();
     const records = readRecords(logPath);
@@ -73,7 +74,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
 
   it("writes exactly one failed span for a 10 ms stage that throws, and rethrows the same error", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     const boom = new Error("boom");
     await expect(stageOf(recorder, "test.stage.fast_throw", 10, () => { throw boom; })).rejects.toBe(boom);
     await recorder.flush();
@@ -85,7 +86,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
 
   it("writes exactly one failed span for a 10 ms stage whose result classify() calls failed", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     const result = { ok: false };
     expect(await stageOf(recorder, "test.stage.fast_classified", 10, () => result, (v) => (v.ok ? "ok" : "failed"))).toBe(result);
     await recorder.flush();
@@ -97,7 +98,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
 
   it("writes nothing for a 10 ms stage that classify() calls ok", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     await stageOf(recorder, "test.stage.fast_classified_ok", 10, () => ({ ok: true }), (v) => (v.ok ? "ok" : "failed"));
     await recorder.flush();
     expect(readRecords(logPath)).toEqual([]);
@@ -107,7 +108,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
   it("applies the threshold inclusively at the boundary: just under writes nothing, exactly at it writes one", async () => {
     expect(SLOW_OPERATION_THRESHOLD_MS).toBe(250);
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     await stageOf(recorder, "test.stage.under", 249.999, () => 1);
     await stageOf(recorder, "test.stage.at", 250, () => 1);
     await recorder.flush();
@@ -119,7 +120,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
 
   it("uses the recorder's own slowThresholdMs, not the module default", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, slowThresholdMs: 1000 });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock, slowThresholdMs: 1000 });
     await stageOf(recorder, "test.stage.custom_under", 500, () => 1);
     await stageOf(recorder, "test.stage.custom_at", 1000, () => 1);
     await recorder.flush();
@@ -129,7 +130,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
 
   it("recordMeasurement stays unconditional: an explicit measurement is always written", async () => {
     const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock });
     recorder.recordMeasurement("test.explicit.fast", 10);
     await recorder.flush();
     expect(readRecords(logPath)).toHaveLength(1);

@@ -8,7 +8,7 @@ import { isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import { activityTimeOf, instantOf, storedInstantMs, timeTextOf, type Instant } from "./time-values.js";
+import { activityTimeOf, instantOf, storedInstantMs, timeTextOf, type Clock, type Instant } from "./time-values.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS: number = 5 * 60 * 1000;
 
@@ -57,7 +57,7 @@ export type SeatActivityReadPort = Pick<AgentActivityStore, "getLatestForNode">;
 interface AgentActivityStoreDeps {
   sessions: AgentActivitySessions;
   eventBus: EventBus;
-  now?: () => Date;
+  clock: Clock;
   freshnessMs?: number | undefined;
   /** W2a-1 — resolve the LIVE occupant generation for a node (the shipped occupant-tenure
    *  generation_uuid), or null when UNKNOWN. Injected (not self-constructed) so the store stays
@@ -80,7 +80,7 @@ interface AgentActivityStoreDeps {
 export class AgentActivityStore {
   private readonly eventBus: EventBus;
   private readonly sessions: AgentActivitySessions;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   /** The window within which a stored hook counts as recent (read-only for diagnostics). */
   readonly freshnessMs: number;
   private readonly resolveOccupantGeneration: ((nodeId: NodeId) => string | null) | undefined;
@@ -92,7 +92,7 @@ export class AgentActivityStore {
   constructor(deps: AgentActivityStoreDeps) {
     this.sessions = deps.sessions;
     this.eventBus = deps.eventBus;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.freshnessMs = deps.freshnessMs ?? AGENT_ACTIVITY_FRESHNESS_MS;
     this.resolveOccupantGeneration = deps.resolveOccupantGeneration;
     this.isRegisteredOccupantGeneration = deps.isRegisteredOccupantGeneration;
@@ -124,7 +124,7 @@ export class AgentActivityStore {
       };
     }
 
-    const sampledAt = instantOf(this.now());
+    const sampledAt = this.clock.now();
     const eventAt = parseTimestamp(input.occurredAt) ?? sampledAt;
     // W2a-1 — SOURCE-BOUND stamp: the emitting occupant's generation is CARRIED on the hook (supplied
     // by the producer/relay at fire time, ingested by the route), NEVER inferred from record-time
@@ -348,7 +348,7 @@ export class AgentActivityStore {
     const activity = payload.activity;
     if (input.sessionName && payload.sessionName !== input.sessionName) return null;
 
-    const referenceTime = input.now ?? this.now();
+    const referenceTime = input.now ?? new Date(this.clock.now());
 
     // W2a-1 — compare-at-read against the shipped occupant-tenure generation_uuid (pm ruling
     // 2026-08-08, the fully-specified Variant C):

@@ -6,6 +6,8 @@ import { ProjectClassifierError, type ProjectClassifier, type ProjectClassifyInp
 import type { EventBus } from "./event-bus.js";
 import type { StreamStore, StreamItem } from "./stream-store.js";
 import type { RegisterWatchdogJobInput } from "./watchdog-jobs-repository.js";
+import type { Clock } from "./time-values.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 export const LABEL_FIELDS = ["classificationType", "classificationUrgency", "classificationMaturity", "classificationConfidence",
   "classificationDestination", "area", "scopeRef"] as const;
@@ -75,7 +77,8 @@ export interface WorkerOptions {
   attempts: AsyncPort<WorkerAttempts>;
   classifier: AsyncPort<Pick<ProjectClassifier, "classify">>;
   stream: AsyncPort<Pick<StreamStore, "getById">>;
-  now?: () => Date;
+  clock: Clock;
+  monotonicClock: MonotonicClock;
   pageSize?: number;
   requestTimeoutMs?: number;
   leaseBackoffMs?: number;
@@ -100,7 +103,8 @@ export interface WakeResult {
  */
 export class StreamClassificationWorker {
   private readonly options: WorkerOptions;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
+  private readonly monotonicClock: MonotonicClock;
   private readonly pageSize: number;
   private readonly timeoutMs: number;
   private readonly backoffMs: number;
@@ -128,10 +132,15 @@ export class StreamClassificationWorker {
     }
     for (const ref of options.candidates.relatedRefs) nonblank(ref, "relatedRef");
     this.options = { ...options, candidates: freeze(structuredClone(options.candidates)) };
-    this.now = options.now ?? (() => new Date());
+    this.clock = options.clock;
+    this.monotonicClock = options.monotonicClock;
     this.pageSize = bounded(options.pageSize ?? 20, 1, MAX_ELIGIBLE_PAGE, "pageSize");
     this.timeoutMs = bounded(options.requestTimeoutMs ?? 30_000, 1, 60_000, "requestTimeoutMs");
     this.backoffMs = bounded(options.leaseBackoffMs ?? 60_000, 1_000, 300_000, "leaseBackoffMs");
+  }
+
+  private wallWakeAfter(delayMs: number): string {
+    return new Date(Date.parse(this.clock.now()) + delayMs).toISOString();
   }
 
   /** Optional live/reconnect hint. Calling it a million times stores one boolean. */
@@ -158,10 +167,11 @@ export class StreamClassificationWorker {
   }
 
   async wake(): Promise<WakeResult> {
-    const result: WakeResult = { state: "processed", nextWakeAt: this.now().toISOString(), moreEligible: false, outcomes: [] };
+    const result: WakeResult = { state: "processed", nextWakeAt: this.clock.now(), moreEligible: false, outcomes: [] };
     if (this.busy) return { ...result, state: "busy" };
-    if (this.pending) return { ...result, state: "classifier_pending", nextWakeAt: new Date(this.now().getTime() + this.backoffMs).toISOString() };
-    if (this.now().getTime() < this.acquireAfter) return { ...result, state: "lease_backoff", nextWakeAt: new Date(this.acquireAfter).toISOString() };
+    if (this.pending) return { ...result, state: "classifier_pending", nextWakeAt: this.wallWakeAfter(this.backoffMs) };
+    const remainingBackoffMs = this.acquireAfter - this.monotonicClock.nowMs();
+    if (remainingBackoffMs > 0) return { ...result, state: "lease_backoff", nextWakeAt: this.wallWakeAfter(remainingBackoffMs) };
     this.busy = true;
     this.hinted = false;
     const o = this.options;
@@ -241,12 +251,12 @@ export class StreamClassificationWorker {
       return result;
     } catch (error) {
       if (!(error instanceof ClassifierLeaseError)) {
-        this.acquireAfter = this.now().getTime() + this.backoffMs;
-        return { ...result, state: "unavailable", reason: error instanceof Error ? error.message : "worker source unavailable", nextWakeAt: new Date(this.acquireAfter).toISOString() };
+        this.acquireAfter = this.monotonicClock.nowMs() + this.backoffMs;
+        return { ...result, state: "unavailable", reason: error instanceof Error ? error.message : "worker source unavailable", nextWakeAt: this.wallWakeAfter(this.backoffMs) };
       }
       this.lease = null;
-      this.acquireAfter = this.now().getTime() + this.backoffMs;
-      return { ...result, state: "lease_lost", reason: error.code, nextWakeAt: new Date(this.acquireAfter).toISOString() };
+      this.acquireAfter = this.monotonicClock.nowMs() + this.backoffMs;
+      return { ...result, state: "lease_lost", reason: error.code, nextWakeAt: this.wallWakeAfter(this.backoffMs) };
     } finally { this.busy = false; }
   }
 
@@ -260,7 +270,7 @@ export class StreamClassificationWorker {
     if (!lease) throw new Error("active lease required to maintain lease");
     const o = this.options;
     await o.leases.requireActiveHolder(o.session, lease.leaseId);
-    if (this.now().getTime() >= this.heartbeatAt) {
+    if (Date.parse(this.clock.now()) >= this.heartbeatAt) {
       this.lease = await o.leases.heartbeat(lease.leaseId, o.session);
       this.heartbeatAt = Date.parse(this.lease.lastHeartbeat) + this.leasePeriod();
     }
@@ -277,7 +287,7 @@ export class StreamClassificationWorker {
       .finally(() => { this.pending = false; });
     try {
       return await Promise.race([operation, new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { reject(Error("classifier deadline exceeded")); controller.abort(); }, Math.max(1, Math.min(this.timeoutMs, this.heartbeatAt - this.now().getTime())));
+        timer = setTimeout(() => { reject(Error("classifier deadline exceeded")); controller.abort(); }, Math.max(1, Math.min(this.timeoutMs, this.heartbeatAt - Date.parse(this.clock.now()))));
       })]);
     } finally { if (timer) clearTimeout(timer); this.options.signal?.removeEventListener("abort", abort); }
   }

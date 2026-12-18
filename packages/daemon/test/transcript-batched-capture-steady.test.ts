@@ -1,5 +1,6 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // #161, real timers: the batch yields to the real event loop between transcript writes, so fake timers would skew
 // these. A fake tmux with a fixed latency per exec sits behind the real TmuxAdapter.
 import { afterEach, expect, it } from "vitest";
@@ -58,7 +59,7 @@ function start(t: ReturnType<typeof fakeTmux>, names: string[]) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-steady-"));
   roots.push(root);
   const live = { lines: 1000, pollIntervalMs: 2000 };
-  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() });
+  for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), t.adapter, n, path.join(root, n), { ...live }, nodeLoopYield, transcriptTestClock, () => live, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
   return (n: string) => fs.readFileSync(path.join(root, n), "utf8");
 }
 

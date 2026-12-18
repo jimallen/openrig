@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import ts from "typescript";
@@ -76,9 +77,9 @@ function makeWorld(nowFn: () => Date, leaseNowFn: () => Date = nowFn) {
   const attempts = new SqliteClassificationAttempts(db, leases);
   const classifications = new SqliteProjectClassifications(db, bus, leases, attempts);
   const stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
-  const leaseManager = new ClassifierLeaseManager(leases, bus, { now: leaseNowFn });
-  const ledger = new ClassificationAttemptLedger(attempts, leaseManager, { now: nowFn });
-  const classifier = new ProjectClassifier(classifications, bus, leaseManager, { now: nowFn });
+  const leaseManager = new ClassifierLeaseManager(leases, bus, { clock: c5ClockFromDate(leaseNowFn) });
+  const ledger = new ClassificationAttemptLedger(attempts, leaseManager, { clock: c5ClockFromDate(nowFn) });
+  const classifier = new ProjectClassifier(classifications, bus, leaseManager, { clock: c5ClockFromDate(nowFn) });
   return { db, leases, attempts, classifications, stream, leaseManager, ledger, classifier };
 }
 

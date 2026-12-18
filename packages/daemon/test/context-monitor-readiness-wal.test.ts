@@ -1,3 +1,4 @@
+import { c5WallClock } from "./helpers/c5-real-clocks.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
@@ -51,7 +52,7 @@ describe("ContextMonitor readiness write reservation", () => {
     return (db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(sessionId) as { startup_status: string }).startup_status;
   }
   function monitor(checkReady: () => Promise<ReadinessResult>) {
-    return composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+    return composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock,
       undefined, undefined, { codex: { checkReady } });
   }
   const result = (ready: boolean): ReadinessResult => ready ? { ready: true } : { ready: false, code: "trust_gate" };

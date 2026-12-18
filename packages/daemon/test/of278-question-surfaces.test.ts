@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -45,7 +46,7 @@ describe("the activity store names a question dialog", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, s.id, "running");
-    now = T0; store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(now) });
+    now = T0; store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(now)) });
   });
   afterEach(() => db.close());
   const hook = (hookEvent: string, subtype: string | null, generation: string | null = "g1", at = now) =>
@@ -226,7 +227,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
     const messages = new MessageStore(db);
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
     store.recordHookEvent({ sessionName: "exec-cos@eztrack", runtime: "claude-code", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: iso(T0) });
     const put = (id: string, ts: string) => db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, ts_dispatched, message_state) VALUES (?, 'b@eztrack', 'exec-cos@eztrack', 'x', 'pending', ?, 'attempting')").run(id, ts);
     return { db, store, put };

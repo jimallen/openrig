@@ -14,11 +14,12 @@
 
 import * as path from "node:path";
 import { requireLoopYield, type LoopYield } from "./loop-yield.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
+import type { SettingsReader } from "./user-settings/ports.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
 import type { Clock } from "./time-values.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 /**
  * What a rotation needs of a seat host: tmux's adapter, or HcAdapter. Captures are requests, not promises. On hc a terminal that is
@@ -55,10 +56,10 @@ export const ACTIVITY_HINT_DEADLINE_MS = 1000;
 
 /** A shared live resolver retains a usable policy during partial config writes.
  * Environment overrides keep their existing precedence over file settings. */
-export function createTranscriptRotationOptionsResolver(store: SettingsReader, reportError?: (error: string | null) => void): () => TranscriptRotationOptions {
+export function createTranscriptRotationOptionsResolver(store: SettingsReader, clock: MonotonicClock, reportError?: (error: string | null) => void): () => TranscriptRotationOptions {
   let snapshot: { at: number; options: TranscriptRotationOptions } | undefined;
   return () => {
-    if (snapshot && Date.now() - snapshot.at < 1000) return snapshot.options;
+    if (snapshot && clock.nowMs() - snapshot.at < 1000) return snapshot.options;
     let options = snapshot?.options ?? { lines: DEFAULT_TRANSCRIPT_LINES, pollIntervalMs: DEFAULT_TRANSCRIPT_POLL_INTERVAL_MS };
     try {
       options = {
@@ -69,7 +70,7 @@ export function createTranscriptRotationOptionsResolver(store: SettingsReader, r
     } catch {
       reportError?.("Configuration reload failed; capture is using the last usable settings.");
     }
-    snapshot = { at: Date.now(), options };
+    snapshot = { at: clock.nowMs(), options };
     return options;
   };
 }
@@ -79,12 +80,11 @@ let settingsReloadError: string | null = null;
  *  settings), so every rotator of this daemon shares one read per second. */
 let liveResolvers: WeakMap<SettingsReader, () => TranscriptRotationOptions> = new WeakMap();
 
-/** Live environment > file > default settings from `settings`; read at most once per second across all production rotators that
- *  share it. DEFAULT_SETTINGS (built-in defaults, nothing read) when absent. */
-export function getTranscriptRotationOptionsFromEnv(settings: SettingsReader = DEFAULT_SETTINGS): TranscriptRotationOptions {
+/** Live environment > file > default settings from `settings`; read at most once per second across all production rotators that share it. */
+export function getTranscriptRotationOptionsFromEnv(settings: SettingsReader, clock: MonotonicClock): TranscriptRotationOptions {
   let resolve = liveResolvers.get(settings);
   if (!resolve) {
-    resolve = createTranscriptRotationOptionsResolver(settings, (error) => { settingsReloadError = error; });
+    resolve = createTranscriptRotationOptionsResolver(settings, clock, (error) => { settingsReloadError = error; });
     liveResolvers.set(settings, resolve);
   }
   return resolve();
@@ -99,12 +99,12 @@ interface ActivityListing { activity: Map<string, number>; sessions: Set<string>
 let activitySnapshots: WeakMap<TranscriptHost, { at: number; pending: boolean; result: Promise<ActivityListing | null> }> = new WeakMap();
 
 /** The session's window activity, and whether a listing that answered lacks the session (it does not exist on the server). */
-async function activityHint(adapter: TranscriptHost, session: string, cadence: number): Promise<{ activity: number | undefined; absent: boolean }> {
+async function activityHint(adapter: TranscriptHost, session: string, cadence: number, clock: MonotonicClock): Promise<{ activity: number | undefined; absent: boolean }> {
   const readAll = adapter.readAllSessionWindowActivity?.bind(adapter);
   if (typeof readAll !== "function") return { activity: undefined, absent: false };
   let snapshot = activitySnapshots.get(adapter);
-  if (!snapshot || (!snapshot.pending && Date.now() - snapshot.at >= Math.min(cadence, 1000))) {
-    const next = { at: Date.now(), pending: true, result: Promise.resolve<ActivityListing | null>(null) };
+  if (!snapshot || (!snapshot.pending && clock.nowMs() - snapshot.at >= Math.min(cadence, 1000))) {
+    const next = { at: clock.nowMs(), pending: true, result: Promise.resolve<ActivityListing | null>(null) };
     // Hints are advisory. A stalled tmux metadata call must not block otherwise
     // functioning pane captures. Keep pending tied to the actual child, rather
     // than the deadline, so timeout fallback never starts an accumulating probe.
@@ -272,7 +272,7 @@ export function startTranscriptRotation(
   loopYield: LoopYield,
   clock: Clock,
   resolveOptions: (() => TranscriptRotationOptions) | undefined,
-  identity: { pid: number; now: () => number },
+  identity: { pid: number; now: () => number }, monotonicClock: MonotonicClock,
 ): void {
   requireTranscriptFiles(files, "startTranscriptRotation");
   requireLoopYield(loopYield, "startTranscriptRotation");
@@ -295,7 +295,6 @@ export function startTranscriptRotation(
   let lastCaptureStartedAt = 0;
   let previousHint: number | undefined;
   let idleIntervalMs = opts.pollIntervalMs;
-
   const tick = async (): Promise<void> => {
     if (!isCurrent() || capturingSessions.has(sessionName)) return;
     const tickStartedAt = identity.now();
@@ -316,7 +315,7 @@ export function startTranscriptRotation(
       stats.lines = opts.lines;
       stats.idleCeilingMs = idleCeiling();
       const listed = typeof tmuxAdapter.readAllSessionWindowActivity === "function"
-        ? await activityHint(tmuxAdapter, sessionName, opts.pollIntervalMs) : { activity: undefined, absent: false };
+        ? await activityHint(tmuxAdapter, sessionName, opts.pollIntervalMs, monotonicClock) : { activity: undefined, absent: false };
       if (!isCurrent()) return;
       // OF-176: a session the listing does not name is gone from the server (a seat that exited on its own keeps rotating
       // until teardown): a failed capture, as its capture would be, without the fork.
@@ -345,7 +344,7 @@ export function startTranscriptRotation(
       // Schedule from this tick, not its eventual completion: work inside a
       // fixed-step timer must not shift an active capture past the next tick.
       lastCaptureStartedAt = tickStartedAt;
-      captureStartedAt = performance.now();
+      captureStartedAt = monotonicClock.nowMs();
       stats.captures += 1;
       captureStillRunning = true;
       const request = captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent, loopYield, clock)
@@ -440,7 +439,7 @@ export function startTranscriptRotation(
       // may be unwritable, etc. The next tick retries; failure here
       // does not bubble up to the daemon's launch / lifecycle paths.
     } finally {
-      if (captureStartedAt !== undefined) stats.durationMs += performance.now() - captureStartedAt;
+      if (captureStartedAt !== undefined) stats.durationMs += monotonicClock.nowMs() - captureStartedAt;
       clearTimeout(captureDeadline);
       if (!captureStillRunning) capturingSessions.delete(sessionName);
     }

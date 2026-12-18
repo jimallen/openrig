@@ -21,6 +21,7 @@ import {
 } from "../../src/domain/stream-classification-worker.js";
 import { leasesOn, attemptsOn, classificationsOn } from "./classification-stores.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
+import { c5ClockFromDate } from "./c5-real-clocks.js";
 
 export const V = { classifierVersion: "classifier-test", taxonomyVersion: "taxonomy-test", evidenceEpoch: "retained:sha256:test" };
 export const C: ClassificationCandidates = {
@@ -46,14 +47,16 @@ export function world(): WorkerWorld {
   migrate(db, [coreSchema,eventsSchema,streamItemsSchema,projectClassificationsSchema,classifierLeasesSchema,classificationFieldsAndAttemptsSchema,classificationIdentityProvenanceSchema]);
   const clock = { ms: Date.parse("2026-09-27T00:00:00Z") };
   const now = () => new Date(clock.ms);
+  const wallClock = c5ClockFromDate(now);
+  const monotonicClock = { nowMs: () => clock.ms };
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus,{now,ttlMs:90_000});
-  const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leases,{now,baseBackoffMs:1_000,maxBackoffMs:2_000,inFlightTimeoutMs:4_000});
-  const classifier = new ProjectClassifier(classificationsOn(db, bus), bus,leases,{now});
+  const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus,{clock:wallClock,ttlMs:90_000});
+  const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leases,{clock:wallClock,baseBackoffMs:1_000,maxBackoffMs:2_000,inFlightTimeoutMs:4_000});
+  const classifier = new ProjectClassifier(classificationsOn(db, bus), bus,leases,{clock:wallClock});
   const stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
   const seed = (id: string) => stream.emit({streamItemId:id,sourceSession:"emitter@rig",body:"does this need a change?"});
   const worker = (overrides: Partial<WorkerOptions> = {}) => new StreamClassificationWorker({
-    ...V,session:"worker@rig",candidates:C,now,leases:workerLeasesOf(leases),attempts:workerAttemptsOf(attempts),classifier,stream,pageSize:3,leaseBackoffMs:1_000,
+    ...V,session:"worker@rig",candidates:C,clock:wallClock,monotonicClock,leases:workerLeasesOf(leases),attempts:workerAttemptsOf(attempts),classifier,stream,pageSize:3,leaseBackoffMs:1_000,
     classify:()=>Promise.resolve({kind:"classify",labels:{classificationType:"question",needsHuman:null}}),...overrides,
   });
   return {db,clock,now,bus,leases,attempts,classifier,stream,seed,worker};

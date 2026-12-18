@@ -1,6 +1,7 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // workspaces-7eyg: seat-credential masking across Boundaries (1)-(5a).
 // Fake marker values only (assembled by concatenation); never a real credential.
 import * as fs from "node:fs";
@@ -250,7 +251,7 @@ describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes 
       outputPath,
       { lines: 100, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
     stopTranscriptRotation("verify-ops@eztrack");
 

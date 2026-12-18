@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // #161 against a private hc core: 30 rotating sessions are captured together, every transcript equals the session's own capture
 // byte for byte, at most a read each per cadence step, and a killed session leaves the others current (its read answers
 // "not there" and only its own entry is marked missing).
@@ -62,7 +63,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
         });
       }
       for (const n of names) await expect.poll(async () => (await adapter.capturePaneContent(n, 1000)) ?? "", { timeout: 15_000 }).toContain(`${n} line 39`);
-      for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), rotation, n, file(n), { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() });
+      for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), rotation, n, file(n), { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       expect(await converged(names, 15_000)).toEqual([]);
 
       // Busy rounds: every session prints. A session is read once per 2 s cadence step, so the reads in the window stay within

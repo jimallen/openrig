@@ -1,4 +1,5 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { c5WallClock } from "./helpers/c5-real-clocks.js";
 // workspaces-pocg.10.10 (Hex T3 F019-C3): global ownership census sealing SeatWriter as the
 // sole domain-facing binding, supersede, startup-status, and detach writer.
 //
@@ -21,7 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
@@ -346,7 +347,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<ContextUsageStore>({ readAndNormalize: () => emptyUsage }),
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-      { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },
+      { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined }, { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) },
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) },
     );
     await monitorReady.pollOnce();
@@ -362,7 +363,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<ContextUsageStore>({ readAndNormalize: () => emptyUsage }),
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-      { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },
+      { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock,
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: false, code: "trust_gate", detail: "prompt" }) },
     );
     await monitorAttn.pollOnce();

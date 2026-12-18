@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -62,8 +63,8 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
     streamStore = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
-    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
-    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
+    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { clock: c5ClockFromDate(() => new Date()) });
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr, { clock: c5ClockFromDate(() => new Date()) });
     captured = [];
     bus.subscribe((e) => captured.push(e));
     wireViewEventBridge(bus, projector);

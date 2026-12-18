@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "../helpers/c5-real-clocks.js";
 import { SqlitePsProjectionFacts } from "../../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
@@ -33,7 +34,7 @@ function setContextValue(c: { set(key: string, value: unknown): void }, key: str
 export function buildStallApp(db: Database.Database): Hono<{ Variables: Record<string, unknown> }> {
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const agentActivity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+  const agentActivity = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const inventory = inventoryOver(db);
   const psService = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 

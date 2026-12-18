@@ -4,7 +4,7 @@ import type { EventBus } from "./event-bus.js";
 /** All the manager asks of the event bus: tell subscribers after a commit. (Persisting the events is the store's, in the same transaction.) */
 export type EventNotifier = Pick<EventBus, "notifySubscribers">;
 import type { RigEvent } from "./rig-event-types.js";
-import { instantOf, timeTextOf, type StoredTime } from "./time-values.js";
+import { instantOf, timeTextOf, type Clock, type StoredTime } from "./time-values.js";
 import type { ClassifierLeases, ClassifierOccupants, NewClassifierLease } from "./classification-ports.js";
 import { requireCurrentClassifierOccupant } from "./classifier-occupant.js";
 
@@ -75,8 +75,8 @@ const DEFAULT_LEASE_TTL_MS = 15 * 60 * 1000;
 export interface ClassifierLeaseManagerOptions {
   ttlMs?: number;
   occupants?: ClassifierOccupants;
-  /** For tests: inject a deterministic clock. Defaults to `() => new Date()`. */
-  now?: () => Date;
+  /** Wall time for persisted lease timestamps. */
+  clock: Clock;
   /**
    * Liveness check (per PRD: via whoami-service / node-inventory). Returns
    * true if the session is still alive. The lease-manager calls this when
@@ -92,21 +92,21 @@ export class ClassifierLeaseManager {
   private readonly leases: ClassifierLeases;
   private readonly eventBus: EventNotifier;
   private readonly ttlMs: number;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
   private readonly occupants: ClassifierOccupants | undefined;
   private isAlive: (classifierSession: string) => boolean;
 
   constructor(
     leases: ClassifierLeases,
     eventBus: EventNotifier,
-    opts?: ClassifierLeaseManagerOptions,
+    opts: ClassifierLeaseManagerOptions,
   ) {
     this.leases = leases;
     this.eventBus = eventBus;
-    this.ttlMs = opts?.ttlMs ?? DEFAULT_LEASE_TTL_MS;
-    this.now = opts?.now ?? (() => new Date());
-    this.occupants = opts?.occupants;
-    this.isAlive = opts?.isAlive ?? (() => true);
+    this.ttlMs = opts.ttlMs ?? DEFAULT_LEASE_TTL_MS;
+    this.clock = opts.clock;
+    this.occupants = opts.occupants;
+    this.isAlive = opts.isAlive ?? (() => true);
   }
 
   /**
@@ -158,7 +158,7 @@ export class ClassifierLeaseManager {
   /** Expire the caller's own TTL-passed lease and issue a fresh one, atomically. */
   private replaceExpiredOwnLease(active: ClassifierLease): ClassifierLease {
     const leaseId = ulid();
-    const nowIso = this.now().toISOString();
+    const nowIso = this.clock.now();
     const fresh = this.mintLease(leaseId, active.classifierSession);
     const events = this.leases.replaceExpired(
       active.leaseId,
@@ -172,8 +172,8 @@ export class ClassifierLeaseManager {
 
   /** The lease to issue and its acquired event, from one reading of the clock each for the acquire and the expiry (as the insert always read it). */
   private mintLease(leaseId: string, classifierSession: string): { lease: NewClassifierLease; acquired: RigEvent } {
-    const acquiredAt = instantOf(this.now());
-    const expiresAt = instantOf(new Date(this.now().getTime() + this.ttlMs));
+    const acquiredAt = this.clock.now();
+    const expiresAt = instantOf(new Date(Date.parse(this.clock.now()) + this.ttlMs));
     return {
       lease: { leaseId, classifierSession, acquiredAt, expiresAt },
       acquired: { type: "classifier.lease_acquired", leaseId, classifierSession, acquiredAt, expiresAt },
@@ -181,7 +181,7 @@ export class ClassifierLeaseManager {
   }
 
   private isPastTtl(lease: ClassifierLease): boolean {
-    return instantOf(this.now()) > lease.expiresAt.text;
+    return this.clock.now() > lease.expiresAt.text;
   }
 
   /**
@@ -216,9 +216,8 @@ export class ClassifierLeaseManager {
       );
     }
 
-    const now = this.now();
-    const lastHeartbeat = instantOf(now);
-    const expiresAt = instantOf(new Date(now.getTime() + this.ttlMs));
+    const lastHeartbeat = this.clock.now();
+    const expiresAt = instantOf(new Date(Date.parse(lastHeartbeat) + this.ttlMs));
 
     this.leases.extend(leaseId, lastHeartbeat, expiresAt);
 
@@ -242,7 +241,7 @@ export class ClassifierLeaseManager {
   evaluateDeadness(): ClassifierLease | null {
     const active = this.getActiveLease();
     if (!active) return null;
-    const nowIso = this.now().toISOString();
+    const nowIso = this.clock.now();
     const ttlPassed = nowIso > active.expiresAt.text;
     const sessionDead = !this.isAlive(active.classifierSession);
     if (!ttlPassed && !sessionDead) return null;
@@ -296,7 +295,7 @@ export class ClassifierLeaseManager {
       );
     }
     const reason = opts?.reason ?? (opts?.ifDead ? "operator-reclaim --if-dead" : "operator-reclaim");
-    const reclaimedAt = this.now().toISOString();
+    const reclaimedAt = this.clock.now();
 
     const persisted = this.leases.reclaim(active.leaseId, byClassifierSession, reason, {
       type: "classifier.reclaimed",
@@ -330,7 +329,7 @@ export class ClassifierLeaseManager {
    */
   requireHolder(active: ClassifierLease | null, classifierSession: string, leaseId?: string, expectedOccupant?: string): ClassifierLease {
     this.requireOccupant(classifierSession, expectedOccupant);
-    return requireActiveHolderOf(active, classifierSession, leaseId, this.now().toISOString());
+    return requireActiveHolderOf(active, classifierSession, leaseId, this.clock.now());
   }
 
   /** Shared occupant fence for direct domain callers and HTTP admission. */

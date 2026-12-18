@@ -1,3 +1,4 @@
+import { c5ClockFromIso } from "./helpers/c5-real-clocks.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 // 51-08 A3 — telemetry routes: the series + top-N burn served over HTTP from
 // the ONE projection (PM decision 4: one projection, CLI + HTTP both).
@@ -44,7 +45,7 @@ function seeded(): Database {
 
 function appWith(db: Database, nowIso: string): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), nowIso: () => nowIso }));
+  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), clock: c5ClockFromIso(() => nowIso) }));
   return app;
 }
 

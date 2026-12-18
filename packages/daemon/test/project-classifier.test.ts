@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -48,8 +49,8 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
-    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
+    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { clock: c5ClockFromDate(() => new Date()) });
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr, { clock: c5ClockFromDate(() => new Date()) });
     streamStore = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     captured = [];
     bus.subscribe((e) => captured.push(e));

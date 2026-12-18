@@ -237,7 +237,8 @@ describe("workspaces-6ul: every daemon site that builds a settings-reading domai
     // The entry points 6ul introduced, found by shape (positive control: a blind discovery would find none of them).
     expect(entries.map((e) => e.name)).toEqual(expect.arrayContaining([
       "derivePickup", "readWaitingView", "readWakeLadderBackstop", "resolveReadinessTimeoutMs", "resolveWorkflowHumanDestination",
-      "getTranscriptRotationOptionsFromEnv", "routeBundleContents", "runStuckSweep", "runWakeLadderTick", "buildExecutionView",
+      // 43k2.76 C5: getTranscriptRotationOptionsFromEnv now requires its SettingsReader; the type checker covers its calls.
+      "routeBundleContents", "runStuckSweep", "runWakeLadderTick", "buildExecutionView",
       "QueueRepository", "ViewProjector", "TranscriptStore", "BootstrapOrchestrator", "composeRestoreOrchestrator", "SeatHandoverService",
       "StartupOrchestrator", "SuccessorSessionLauncher", "setExecutionDeps",
     ]));

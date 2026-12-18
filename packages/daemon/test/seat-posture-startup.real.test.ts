@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-267 review F1: the production wiring of B, through the real createDaemon. The unit and route rows inject the hc terminal-status reader
@@ -67,7 +68,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     });
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
     const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation }).ok).toBe(true);
     handle.close();
@@ -114,7 +115,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const got = await core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) });
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: codexSeat, terminalAddress: got.address });
     const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) }), (t) => t.status?.state === "blocked", "codex seat to read blocked");
     const hookAt = new Date().toISOString();
     expect(store.recordHookEvent({ sessionName: codexSeat, runtime: "codex", hookEvent: "PermissionRequest", subtype: "Bash", occurredAt: hookAt, generation }).ok).toBe(true);

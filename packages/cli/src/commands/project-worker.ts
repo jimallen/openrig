@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import fs from "node:fs";
 import { parse } from "yaml";
 import { StreamClassificationWorker, ClassifierLeaseError, ClassificationAttemptError, ProjectClassifierError,
   LABEL_FIELDS, type WorkerOptions, type ClassificationCandidates, type ClassificationDecision, type WakeResult } from "@openrig/daemon/stream-classifier";
+import { instantOf, type Clock } from "@openrig/daemon/stored-time";
 import type { DaemonClient } from "../client.js";
 import { formatHumanRefusal, isDaemonResponseOk, isGuidedRedirect } from "../daemon-refusal.js";
 
@@ -152,7 +154,11 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read: ty
   if (packet && (!Array.isArray(packet.decisions) || packet.decisions.length > 100 || new Set(packet.decisions.map(x => x.streamItemId)).size !== packet.decisions.length)) throw Error("decisions must contain at most 100 unique stream item IDs");
   if (!experiment && (packet?.candidateSetVersion !== candidates.version)) throw Error("fresh decisions bound to this candidateSetVersion are required; no attempts started");
   if (experiment && packet) throw Error("choose one source of decisions");
+  const systemClock: Clock = { now: () => instantOf(new Date()) };
+  const monotonicClock = { nowMs: () => performance.now() };
   const worker = new StreamClassificationWorker({
+    clock: systemClock,
+    monotonicClock,
     session, classifierVersion: opts.classifierVersion, taxonomyVersion: taxonomy.version, evidenceEpoch: opts.evidenceEpoch,
     candidates, pageSize: Number(opts.limit ?? 20),
     ...(experiment ? {signal: experiment.signal, shouldStop: experiment.shouldStop, requestTimeoutMs: experiment.timeoutMs} : {}),

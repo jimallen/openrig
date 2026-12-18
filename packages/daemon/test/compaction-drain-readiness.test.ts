@@ -1,6 +1,7 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5WallClock, c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
@@ -125,7 +126,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     deliver = false;
     preparation = [];
     activity = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(clock)),
       resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
     const capturePaneContent = vi.fn<TmuxAdapter["capturePaneContent"]>(() => Promise.resolve(pane));
@@ -171,7 +172,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles,
       openrigHome: home, resolveOccupantGeneration: () => "gen-1", postCompactSendWaitMs: 40,
     });
-    monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+    monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock, undefined, enforcer);
   });
 
   afterEach(() => {

@@ -68,7 +68,7 @@ export function seededDb(): Database.Database {
 /** The daemon's real telemetry routes over this store, at a fixed time. */
 export function costApp(db: () => Database.Database): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db()), usageSamples: () => new SqliteUsageSamples(db()), piUsage: () => new SqlitePiUsage(db()), nowIso: () => NOW }));
+  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db()), usageSamples: () => new SqliteUsageSamples(db()), piUsage: () => new SqlitePiUsage(db()), clock: { now: () => parseInstant(NOW) } }));
   return app;
 }
 

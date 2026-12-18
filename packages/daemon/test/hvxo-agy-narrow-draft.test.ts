@@ -2,6 +2,7 @@ import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-hvxo: agy 1.5.25 narrow-pane empty prompt must not be read as prompt_draft,
 // while real drafts in both narrow and wide agy panes must be refused as prompt_draft.
 //
@@ -485,7 +486,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus: new EventBus(new SqliteRigEventLog(db)),
-      now: () => now,
+      clock: c5ClockFromDate(() => now),
       resolveOccupantGeneration: (id) => registry.currentOccupantTenure(id)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (id, value) => Boolean(must(db).prepare(
         "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ?",

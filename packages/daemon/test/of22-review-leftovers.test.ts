@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -214,7 +215,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    manager = new ClassifierLeaseManager(leasesOn(db, eventBus), eventBus);
+    manager = new ClassifierLeaseManager(leasesOn(db, eventBus), eventBus, { clock: c5ClockFromDate(() => new Date()) });
     manager.attachIsAlive((session) => isSessionNameRunning(db, session)); // the wire startup.ts makes (pinned above)
     const rig = rigRepo.createRig("alpha");
     rigId = rig.id;

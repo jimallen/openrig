@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OPR.0.4.3.06 — startup proof (challenge-verified orientation) honesty matrix.
@@ -37,7 +38,7 @@ const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.
 function setup() {
   const db = createFullTestDb();
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+  const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("test-rig");

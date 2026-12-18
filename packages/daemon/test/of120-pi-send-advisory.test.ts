@@ -1,6 +1,7 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -65,7 +66,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     seedSeatBinding(sessions, node.id, { tmuxSession: SEAT });
-    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(NOW) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(NOW)) });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -164,7 +165,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   });
 
   it("an attention reported by a prior occupant (generation mismatch) is not the seat's: no advisory", async () => {
-    const live = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(NOW),
+    const live = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(NOW)),
       resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true });
     sidecar(false);
     expect(live.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);

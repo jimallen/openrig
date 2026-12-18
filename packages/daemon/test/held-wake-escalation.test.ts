@@ -3,6 +3,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -59,7 +60,7 @@ function fixture(runtime = "claude-code") {
   const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
   const clock = { value: new Date() }, now = () => clock.value;
   let currentGeneration: string | null = generation;
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus, now,
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus, clock: c5ClockFromDate(now),
     resolveOccupantGeneration: () => currentGeneration,
     isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?").get(id, g)),
   });

@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { requirePresent } from "./helpers/require-present.js";
 // #161: a batch's sessions write their transcripts in separate event-loop turns, so one chunk's 24 read, compare,
 // write and rename steps never run back to back in one task. Real timers: the yield is to the real loop.
@@ -55,7 +56,7 @@ it("writes one batched transcript per event-loop turn", async () => {
       path.join(root, n),
       { lines: 20, pollIntervalMs: 60_000 },
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
-    );
+     c5MonotonicClock);
   }
   const written = () => names.filter((n) => fs.existsSync(path.join(root, n))).length;
   const perTurn: number[] = [];
@@ -101,7 +102,7 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
     },
   });
 
-  const store = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
+  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
   // Start all seats synchronously in the same microtask turn so captureSoon coalesces them into one batch.
   await Promise.all(names.map((n) => startTmuxTranscriptCapture(host, store, "rig", n)));
 

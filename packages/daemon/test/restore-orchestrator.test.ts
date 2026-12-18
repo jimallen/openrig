@@ -1,6 +1,7 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -4674,7 +4675,7 @@ describe("RestoreOrchestrator", () => {
 
     const { TranscriptStore } = await import("../src/domain/transcript-store.js");
     const tmpDir = mkTemp(path.join(os.tmpdir(), "restore-transcript-"));
-    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
 
     const tmux = mockTmux();
     // V1 pre-release Item 1: capture is via the rotation module, whose

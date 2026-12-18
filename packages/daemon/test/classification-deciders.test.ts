@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-pocg.9 U5: the classification policy (lease manager, attempt ledger, project classifier) driven through in-memory fakes of its ports, with no
 // database. The three write paths are DECIDER ports: the store reads the facts, the domain's pure decide chooses, the store applies. The fakes below do exactly that
 // over Maps, so every row here would fail at the base, where the same policy opened SQLite itself.
@@ -152,11 +153,11 @@ function world(opts: { ttlMs?: number; retryBudget?: number } = {}) {
   const attemptsStore = new FakeAttempts(leasesStore);
   const classificationsStore = new FakeClassifications(leasesStore, attemptsStore);
   const alive = { value: true };
-  const manager = new ClassifierLeaseManager(leasesStore, bus, { ttlMs: opts.ttlMs ?? 60_000, now: clock, isAlive: () => alive.value });
+  const manager = new ClassifierLeaseManager(leasesStore, bus, { ttlMs: opts.ttlMs ?? 60_000, clock: c5ClockFromDate(clock), isAlive: () => alive.value });
   const ledger = new ClassificationAttemptLedger(attemptsStore, manager, {
-    now: clock, retryBudget: opts.retryBudget ?? 3, baseBackoffMs: 1_000, maxBackoffMs: 3_000, inFlightTimeoutMs: 4_000,
+    clock: c5ClockFromDate(clock), retryBudget: opts.retryBudget ?? 3, baseBackoffMs: 1_000, maxBackoffMs: 3_000, inFlightTimeoutMs: 4_000,
   });
-  const classifier = new ProjectClassifier(classificationsStore, bus, manager, { now: clock });
+  const classifier = new ProjectClassifier(classificationsStore, bus, manager, { clock: c5ClockFromDate(clock) });
   return { tick, notified, leasesStore, attemptsStore, classificationsStore, manager, ledger, classifier, alive };
 }
 

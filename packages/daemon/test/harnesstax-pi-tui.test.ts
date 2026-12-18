@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -870,7 +871,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       const store = new AgentActivityStore({
         sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
         eventBus,
-        now: () => now,
+        clock: c5ClockFromDate(() => now),
         resolveOccupantGeneration: (id) => (id === nId ? liveGen : null),
         isRegisteredOccupantGeneration: (id, gen) => id === nId && [priorGen, liveGen].includes(gen),
       });
@@ -1370,7 +1371,7 @@ const { pathToFileURL } = require("node:url");
       const store = new AgentActivityStore({
         sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
         eventBus,
-        now: () => new Date(),
+        clock: c5ClockFromDate(() => new Date()),
         resolveOccupantGeneration: (id) => (id === nId ? liveGen : null),
         isRegisteredOccupantGeneration: (id, gen) => id === nId && [priorGen, liveGen].includes(gen),
       });

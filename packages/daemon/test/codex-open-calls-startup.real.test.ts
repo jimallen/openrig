@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.31: the production wiring, through the real createDaemon. The unit and route rows inject the Codex open-call source
@@ -80,7 +81,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const rig = repo.createRig("o31-rig");
     rigId = rig.id;
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     /** A running Codex seat on a live, silent terminal of the private core (as OF-267's row binds its seat), whose turn the relay opened. */
     const codexSeat = async (member: string, seat: string, tokens: (string | null)[]) => {
       const node = repo.addNode(rig.id, mintLogicalId(member), { role: "worker", runtime: "codex", cwd: dir });

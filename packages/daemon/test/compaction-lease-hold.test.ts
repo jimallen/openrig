@@ -1,6 +1,7 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5WallClock, c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
@@ -90,7 +91,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     sends = [];
     guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     activity = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(clock)),
       resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
     const tmux = stubOf<TmuxAdapter>({
@@ -134,7 +135,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     build = () => {
       // postCompactSendWaitMs is passed only when a row scales it: the default is what ships.
       enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => "gen-1", ...(waitMs === undefined ? {} : { postCompactSendWaitMs: waitMs }) });
-      monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+      monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock, undefined, enforcer);
     };
     writeFileSync(join(home, "state", "context-usage", `${sessionName}.json`), JSON.stringify({
       session_id: "fixture-session", session_name: sessionName, transcript_path: null, sampled_at: new Date().toISOString(),

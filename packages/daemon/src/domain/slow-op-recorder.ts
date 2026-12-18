@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { MonotonicClock } from "./monotonic-clock.js";
+import type { Clock } from "./time-values.js";
 
 export const SLOW_OPERATION_BARRIER_TIMEOUT_MS = 250;
 export const SLOW_OPERATION_THRESHOLD_MS = 250;
@@ -99,6 +100,7 @@ export interface SlowOperationInstrumentation {
 export interface SlowOpRecorderOptions {
   sink: SlowOpSink;
   clock: MonotonicClock;
+  wallClock: Clock;
   slowThresholdMs?: number;
   barrierTimeoutMs?: number;
 }
@@ -112,6 +114,7 @@ interface Span {
 export class SlowOpRecorder implements SlowOperationInstrumentation {
   private readonly sink: SlowOpSink;
   private readonly clock: MonotonicClock;
+  private readonly wallClock: Clock;
   private readonly maxBytes: number;
   private readonly rotationCount: number;
   private readonly slowThresholdMs: number;
@@ -136,6 +139,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   constructor(options: SlowOpRecorderOptions) {
     this.sink = options.sink;
     this.clock = options.clock;
+    this.wallClock = options.wallClock;
     this.maxBytes = options.sink.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
     this.rotationCount = options.sink.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
     this.slowThresholdMs = options.slowThresholdMs ?? SLOW_OPERATION_THRESHOLD_MS;
@@ -169,13 +173,13 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   lastAliveAt(): number | null {
     if (this.closed || this.terminalReason !== null || this.acknowledgedWriteFailure) return null;
     for (const postedAt of this.pending.values()) return postedAt;
-    return Date.now();
+    return Date.parse(this.wallClock.now());
   }
 
   beginSyncSpan(site: string): Span {
     const span: Span = { spanId: randomUUID(), site, startedAt: this.clock.nowMs() };
     if (this.closed) return span;
-    const record = { v: 1, ts: new Date().toISOString(), spanId: span.spanId, phase: "begin", site };
+    const record = { v: 1, ts: this.wallClock.now(), spanId: span.spanId, phase: "begin", site };
     let outcome: SlowOpSyncBarrierOutcome;
     try {
       outcome = this.sink.appendSync(record, this.barrierTimeoutMs);
@@ -231,7 +235,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   recordMeasurement(site: string, durationMs: number, outcome: "ok" | "failed" = "ok"): void {
     this.enqueueAppend({
       v: 1,
-      ts: new Date().toISOString(),
+      ts: this.wallClock.now(),
       spanId: randomUUID(),
       phase: "end",
       site,
@@ -313,7 +317,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   private endSpan(span: Span, outcome: "ok" | "failed"): void {
     this.enqueueAppend({
       v: 1,
-      ts: new Date().toISOString(),
+      ts: this.wallClock.now(),
       spanId: span.spanId,
       phase: "end",
       site: span.site,
@@ -325,7 +329,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   private enqueueAppend(record: Record<string, unknown>, diagnostic = false): void {
     if (this.closed || this.terminalReason !== null) return;
     const id = randomUUID();
-    this.pending.set(id, Date.now());
+    this.pending.set(id, Date.parse(this.wallClock.now()));
     if (diagnostic) this.diagnosticIds.add(id);
     let settled = false;
     const onSettled = (outcome: SlowOpSinkWriteOutcome): void => {

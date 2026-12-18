@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.72: consumers that judged an unreadable process table as "no such process" at base, found by the
@@ -84,7 +85,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     app.use("*", async (c, next) => {
       c.set("tmuxAdapter", { getPanePid: () => Promise.resolve(100) });
       c.set("listProcesses", listProcesses);
-      c.set("agentActivityStore", new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }));
+      c.set("agentActivityStore", new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }));
       c.set("activityHookToken", "fixture");
       c.set("sessionRegistry", registry);
       c.set("eventBus", eventBus);

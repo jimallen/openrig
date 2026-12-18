@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { instantOf, type Clock } from "../src/domain/time-values.js";
+import { c5WallClock, c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps } from "../src/adapters/agy-runtime-adapter.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -534,7 +535,7 @@ describe("StartupOrchestrator", () => {
       .rejects.toThrow("failure event rejected");
     const monitor = composeContextMonitor(db,
       testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpdir(), codexHomeDir: tmpdir() }),
-      new SqliteSeatWriter(db, sessionRegistry), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      new SqliteSeatWriter(db, sessionRegistry), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock,
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) });
     await monitor.pollOnce();
     expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "pending" });
@@ -1435,7 +1436,7 @@ describe("StartupOrchestrator", () => {
 
   function seedVerifiedProof() {
     const seed = seedSession();
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const challenge = issueStartupChallenge(eventBus, { ...seed, contractSource: "prior occupant" });
     const submit = () => verifyStartupProof({ store, eventBus }, {
       nodeId: mintNodeId(seed.nodeId), challengeId: challenge.challengeId, answer: challenge.expectedAnswer,

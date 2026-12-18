@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -85,9 +86,9 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, projectClassificationsSchema, classifierLeasesSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
     stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
-    leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now });
-    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now });
-    ledger = new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now });
+    leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, clock: c5ClockFromDate(now) });
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leases, { clock: c5ClockFromDate(now) });
+    ledger = new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { clock: c5ClockFromDate(now) });
   });
 
   afterEach(() => db.close());
@@ -100,8 +101,8 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       rosterSessions: () => ["occ@rig"],
     };
     const fencedLeases = new ClassifierLeaseManager(leasesOn(db, bus), bus,
-      Object.assign({ ttlMs: TTL, now }, { occupants }));
-    const fencedLedger = new ClassificationAttemptLedger(attemptsOn(db, bus), fencedLeases, { now });
+      Object.assign({ ttlMs: TTL, clock: c5ClockFromDate(now) }, { occupants }));
+    const fencedLedger = new ClassificationAttemptLedger(attemptsOn(db, bus), fencedLeases, { clock: c5ClockFromDate(now) });
     const leaseId = fencedLeases.acquire("occ@rig").leaseId;
     const attempt = fencedLedger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" });
     generation = "g2";
@@ -116,7 +117,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     expect(code(() => fencedLeases.heartbeat(leaseId, "occ@rig", "g1"))).toBe("occupant_changed");
     expect(code(() => fencedLeases.acquire("occ@rig", "g1"))).toBe("occupant_changed");
     expect(code(() => fencedLeases.reclaim("occ@rig", {}, "g1"))).toBe("occupant_changed");
-    const fencedClassifier = new ProjectClassifier(classificationsOn(db, bus), bus, fencedLeases, { now });
+    const fencedClassifier = new ProjectClassifier(classificationsOn(db, bus), bus, fencedLeases, { clock: c5ClockFromDate(now) });
     expect(code(() => fencedClassifier.classify({ streamItemId: "item-000", leaseId, classifierSession: "occ@rig",
       expectedOccupant: "g1" }))).toBe("occupant_changed");
     expect(fencedLedger.getById(attempt.attemptId)?.status).toBe("in_flight");
@@ -383,9 +384,9 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     let fenceLedger: ClassificationAttemptLedger;
     let fenceClassifier: ProjectClassifier;
     beforeEach(() => {
-      fenceLeases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: LONG_TTL, now });
-      fenceLedger = new ClassificationAttemptLedger(attemptsOn(db, bus), fenceLeases, { now });
-      fenceClassifier = new ProjectClassifier(classificationsOn(db, bus), bus, fenceLeases, { now });
+      fenceLeases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: LONG_TTL, clock: c5ClockFromDate(now) });
+      fenceLedger = new ClassificationAttemptLedger(attemptsOn(db, bus), fenceLeases, { clock: c5ClockFromDate(now) });
+      fenceClassifier = new ProjectClassifier(classificationsOn(db, bus), bus, fenceLeases, { clock: c5ClockFromDate(now) });
     });
 
     function retried(cause: "timeout" | "error") {
@@ -483,7 +484,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
         candidatesFor: (session) => [{ nodeId: nodeId("node-1"), rigId: rigId("rig-1"), session, generation }],
         rosterSessions: () => ["occ@rig"],
       };
-      leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now, occupants });
+      leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, clock: c5ClockFromDate(now), occupants });
       const acquired = await post("/lease/acquire?expectedOccupant=g1", { classifierSession: "occ@rig" }, occupants);
       expect(acquired.status).toBe(201);
       const { leaseId } = (await acquired.json()) as { leaseId: string };
@@ -604,8 +605,8 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     const reopened = createDb(file);
     migrate(reopened, ALL_MIGRATIONS); // idempotent second pass
     const bus = new EventBus(new SqliteRigEventLog(reopened));
-    const leases = new ClassifierLeaseManager(leasesOn(reopened, bus), bus);
-    const classifier = new ProjectClassifier(classificationsOn(reopened, bus), bus, leases);
+    const leases = new ClassifierLeaseManager(leasesOn(reopened, bus), bus, { clock: c5ClockFromDate(() => new Date()) });
+    const classifier = new ProjectClassifier(classificationsOn(reopened, bus), bus, leases, { clock: c5ClockFromDate(() => new Date()) });
     const old = must(classifier.getByStreamItemId("old-1"));
     expect(old).toMatchObject({
       classificationType: "idea", area: null, scopeRef: null, duplicateOfStreamItemId: null,
@@ -629,8 +630,8 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
       const db = createDb(file);
       migrate(db, ALL_MIGRATIONS);
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 60 * 60_000, now });
-      return { db, bus, leases, ledger: new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now }), classifier: new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now }) };
+      const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 60 * 60_000, clock: c5ClockFromDate(now) });
+      return { db, bus, leases, ledger: new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { clock: c5ClockFromDate(now) }), classifier: new ProjectClassifier(classificationsOn(db, bus), bus, leases, { clock: c5ClockFromDate(now) }) };
     };
     let s1 = open();
     new StreamStore(new SqliteStreamItems(s1.db, s1.bus, nodeMonotonicClock), s1.bus).emit({ streamItemId: "d-1", sourceSession: "obs@rig", body: "durable" });

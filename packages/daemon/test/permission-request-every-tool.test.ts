@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.37: PermissionRequest is relayed for EVERY tool (synchronous, it names the tool), so a plain permission prompt is tied to
@@ -123,7 +124,7 @@ describe("the store gives a plain prompt's Notification the tool its PermissionR
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const reg = new SessionRegistry(new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => NOW });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => NOW) });
     const hook = (hookEvent: string, subtype?: string, at = "2026-11-17T10:00:00.000Z") =>
       store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent, ...(subtype ? { subtype } : {}), occurredAt: at });
     return { db, hook, store };

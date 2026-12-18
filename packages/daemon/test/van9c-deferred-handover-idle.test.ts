@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { requirePresent } from "./helpers/require-present.js";
 // workspaces-van9c (+ workspaces-au7ty): a deferred handover (`rig seat handover --when-idle`) must
 // fire for an `agy` seat with resolved occupant generation and no turn hooks yet (e.g. a kernel `agy`
@@ -698,7 +699,7 @@ describe("workspaces-van9c: AgentActivityStore.historyProvenance degradation pin
     const sessionRecords = new SqliteSessionRecords(db);
     const sessionRegistry = new SessionRegistry(sessionRecords);
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const store = new AgentActivityStore({
+    const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
       eventBus,
       ...("resolveOccupantGeneration" in opts

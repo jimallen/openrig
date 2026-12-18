@@ -1,3 +1,4 @@
+import { c5ClockFromIso } from "./helpers/c5-real-clocks.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
@@ -55,7 +56,7 @@ function tenures(db: Database.Database, count: number, node = "node-a") {
         insert.run(`${node}-${String(i)}`, node, i, `uuid-${node}-${String(i)}`, time); })();
 }
 function app(db: Database.Database) {
-    return new Hono().route("/api/telemetry", telemetryRoutes({ history: (queue) => new SqliteTelemetryHistoryFacts(db, queue), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, nowIso: () => time }));
+    return new Hono().route("/api/telemetry", telemetryRoutes({ history: (queue) => new SqliteTelemetryHistoryFacts(db, queue), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, clock: c5ClockFromIso(() => time) }));
 }
 afterEach(() => { for (const db of databases.splice(0))
     db.close(); });
@@ -142,63 +143,63 @@ describe("finite telemetry history", () => {
     it("bounds a large sparse source before filtering and advances on no matches", () => {
         const db = fixture();
         events(db, 5000, 1, 3);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", nodeId: "node-b" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", nodeId: "node-b" }, time);
         expect(first.rows).toEqual([]);
         expect(first.page).toMatchObject({ fetched: 128, scanned: 128, filtered: 128, lastScanned: "382", through: "14998", hasMore: true });
         expect(first.coverage.gapDetailsTruncated).toBe(true);
         expect(first.coverage.gaps).toHaveLength(32);
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor), nodeId: "node-b" });
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor), nodeId: "node-b" }, time);
         expect(next.page).toMatchObject({ fetched: 128, scanned: 128, lastScanned: "766", through: "14998" });
     });
     it("keeps a fixed window under new writes and opens the next only when complete", () => {
         const db = fixture();
         events(db, 3);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "2" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "2" }, time);
         events(db, 1, 4);
-        const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor) });
+        const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor) }, time);
         expect(second.rows.map(row => row["seq"])).toEqual(["3"]);
         expect(second.page).toMatchObject({ through: "3", retainedHighWatermark: "4", hasMore: false });
-        const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(second.page.nextCursor) });
+        const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(second.page.nextCursor) }, time);
         expect(third.rows.map(row => row["seq"])).toEqual(["4"]);
     });
     it("names boot changes and watermark regressions without advancing the old checkpoint", () => {
         const db = fixture();
         events(db, 3);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" });
-        const reboot = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), { ...source, bootEpoch: "boot-new" }, "events", { cursor: must(first.page.nextCursor) });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" }, time);
+        const reboot = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), { ...source, bootEpoch: "boot-new" }, "events", { cursor: must(first.page.nextCursor) }, time);
         expect(reboot.rows).toEqual([]);
         expect(reboot.page).toMatchObject({ lastScanned: "1", through: "3", nextCursor: null });
         expect(reboot.page.restartCursor).toEqual(expect.any(String));
         expect(reboot.coverage).toMatchObject({ status: "unavailable", gaps: [{ code: "boot_boundary_history_unverified" }] });
         db.exec("DELETE FROM events WHERE seq > 1");
-        const regressed = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor) });
+        const regressed = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor) }, time);
         expect(must(regressed.coverage.gaps[0]).code).toBe("watermark_regression_history_unverified");
         expect(regressed.rows).toEqual([]);
     });
     it("does not loop or cross the fixed watermark when the old window disappears", () => {
         const db = fixture();
         events(db, 4);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" }, time);
         db.exec("DELETE FROM events");
         events(db, 1, 10);
-        const lost = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor) });
+        const lost = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(first.page.nextCursor) }, time);
         expect(lost.page).toMatchObject({ lastScanned: "4", through: "4", scanned: 0, hasMore: false });
         expect(lost.coverage.gaps).toContainEqual({ code: "before_retained_floor", from: "2", through: "4" });
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(lost.page.nextCursor) });
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: must(lost.page.nextCursor) }, time);
         expect(next.rows.map(row => row["seq"])).toEqual(["10"]);
     });
     it("merges active/archive IDs across a move without replaying or losing records", () => {
         const db = fixture();
         transitions(db, 300);
         archive(db, 0, 100);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" }, time);
         expect(first.rows.map(row => row["transitionId"])).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 1)));
         expect(first.page.fetched).toBe(228);
         archive(db, 100, 250);
-        const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: must(first.page.nextCursor) });
+        const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: must(first.page.nextCursor) }, time);
         expect(second.rows.map(row => row["transitionId"])).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 129)));
         expect(second.page.fetched).toBeLessThanOrEqual(256);
-        const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: must(second.page.nextCursor) });
+        const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: must(second.page.nextCursor) }, time);
         expect(third.rows.map(row => row["transitionId"])).toEqual(Array.from({ length: 44 }, (_, i) => String(i + 257)));
         expect(third.page.hasMore).toBe(false);
         expect(first.rows[0]).toMatchObject({ qitemId: "q-a", state: "pending", actorSession: "seat@rig", identityProvenance: null, closureTarget: null });
@@ -210,14 +211,14 @@ describe("finite telemetry history", () => {
       (transition_id,qitem_id,ts,state,transition_note,actor_session,archived_at)
       SELECT transition_id,qitem_id,ts,state,'different private note',actor_session,? FROM queue_transitions`).run(time);
         db.exec("UPDATE queue_transitions_archive SET state = 'done' WHERE transition_id = 2");
-        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
+        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" }, time);
         expect(page.page).toMatchObject({ fetched: 4, scanned: 2, withheld: 1, returned: 1, lastScanned: "2" });
         expect(page.coverage.gaps).toContainEqual({ code: "conflicting_transition_id", id: "2" });
     });
     it("uses source caps before qitem filtering, including repeated same-state records", () => {
         const db = fixture();
         transitions(db, 300);
-        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained", qitemId: "unmatched" });
+        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained", qitemId: "unmatched" }, time);
         expect(page.rows).toEqual([]);
         expect(page.page).toMatchObject({ scanned: 128, filtered: 128, lastScanned: "128", hasMore: true });
     });
@@ -236,7 +237,7 @@ describe("finite telemetry history", () => {
         expect(response.status).toBe(200);
         expect(body.rows[0]).toMatchObject({ nodeId: null, type: null, createdAt: time });
         expect(body.coverage.gaps).toContainEqual({ code: "oversized_field", id: "1", field: "nodeId" });
-        const transition = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
+        const transition = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" }, time);
         expect(must(transition.rows[0])["actorSession"]).toBeNull();
         expect(JSON.stringify([body, transition])).not.toContain("SYNTHETIC_PRIVATE");
         for (const sql of [...Object.values(TELEMETRY_PAGE_SQL), ...Object.values(QUEUE_TRANSITION_TELEMETRY_SQL)])
@@ -247,15 +248,15 @@ describe("finite telemetry history", () => {
         const db = fixture();
         transitions(db, 128);
         db.prepare("UPDATE queue_transitions SET actor_session = ?").run("\u0001".repeat(450));
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" }, time);
         expect(first.page.capReason).toBe("response_byte_limit");
         expect(first.rows.length).toBeGreaterThan(1);
         expect(first.rows.length).toBeLessThan(128);
         expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(TELEMETRY_LIMITS.responseBytes);
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: must(first.page.nextCursor) });
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: must(first.page.nextCursor) }, time);
         expect(BigInt(must(must(next.rows[0])["transitionId"]))).toBe(BigInt(first.page.lastScanned) + 1n);
         db.prepare("UPDATE queue_transitions SET closure_target = ?").run("\u0002".repeat(450));
-        const withheld = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
+        const withheld = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" }, time);
         expect(withheld.rows).toEqual([]);
         expect(withheld.page).toMatchObject({ scanned: 128, withheld: 128, lastScanned: "128", hasMore: false });
         expect(must(withheld.coverage.gaps[0]).code).toBe("record_byte_limit");
@@ -263,13 +264,13 @@ describe("finite telemetry history", () => {
     it("the queue-transitions stream refuses when its port is unwired or built over another connection, before reading anything", () => {
         const db = fixture();
         transitions(db, 1);
-        expect(() => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" })).toThrow("telemetry_queue_source_unavailable");
+        expect(() => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, time)).toThrow("telemetry_queue_source_unavailable");
         expect(() => new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(fixture()))).toThrow("telemetry_queue_source_unavailable");
     });
     it("over the route, an unwired queue stream answers 503 while events still answer", async () => {
         const db = fixture();
         events(db, 1);
-        const unwired = new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), source, nowIso: () => time }));
+        const unwired = new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), source, clock: c5ClockFromIso(() => time) }));
         expect((await unwired.request("/api/telemetry/v1/queue-transitions?start=retained")).status).toBe(503);
         expect((await unwired.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
         transitions(db, 2);
@@ -282,27 +283,27 @@ describe("finite telemetry history", () => {
         const db = fixture();
         tenures(db, 35);
         tenures(db, 40, "node-b");
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" }, time);
         expect(first.rows).toHaveLength(32);
         expect(first.rows[0]).toMatchObject({ nodeId: "node-a", generationOrdinal: "35", generationUuid: "uuid-node-a-35", nativeSessionIdAtBoot: null, bootAt: time });
         expect(first.page).toMatchObject({ through: "35", lastScanned: "4", hasMore: true });
         db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('new','node-a',36,'new-uuid','handover')").run();
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: must(first.page.nextCursor) });
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: must(first.page.nextCursor) }, time);
         expect(next.rows.map(row => row["generationOrdinal"])).toEqual(["3", "2", "1"]);
         expect(next.page.nextCursor).toBeNull();
         db.exec("DELETE FROM nodes WHERE id = 'node-a'");
-        const empty = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" });
+        const empty = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" }, time);
         expect(empty.rows).toEqual([]);
         expect(must(empty.coverage.gaps[0]).code).toBe("tenure_history_unavailable");
     });
     it.each([0, 2, 3])("retains the observed tenure floor when %i oldest ordinals disappear", (removed) => {
         const db = fixture();
         tenures(db, 35);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" }, time);
         expect(first.coverage.retainedMinimum).toBe("1");
         expect(first.page.lastScanned).toBe("4");
         db.prepare("DELETE FROM occupant_tenures WHERE generation_ordinal <= ?").run(removed);
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: must(first.page.nextCursor) });
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: must(first.page.nextCursor) }, time);
         expect(next.rows.map(row => row["generationOrdinal"])).toEqual([3, 2, 1].filter(n => n > removed).map(String));
         expect(next.page.hasMore).toBe(false);
         if (removed) {
@@ -314,9 +315,9 @@ describe("finite telemetry history", () => {
         const db = fixture();
         tenures(db, 35);
         db.exec("DELETE FROM occupant_tenures WHERE generation_ordinal < 3");
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" }, time);
         expect(first.coverage.retainedMinimum).toBe("3");
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: must(first.page.nextCursor) });
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: must(first.page.nextCursor) }, time);
         expect(next.rows.map(row => row["generationOrdinal"])).toEqual(["3"]);
         expect(next.coverage.gapCount).toBe(0);
         expect(next.coverage.historyCompleteness).toBe("unknown");
@@ -364,7 +365,7 @@ describe("finite telemetry history", () => {
     it("returns named input and source errors instead of an empty successful page", async () => {
         const db = fixture();
         events(db, 2);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" });
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "1" }, time);
         if (first.page.nextCursor === null) throw new Error("expected a cursor for the remaining event");
         for (const query of ["cursor=bad", "limit=129", "limit=0", "limit=1.5", "start=all", `cursor=${first.page.nextCursor}&nodeId=other`, "cursor=" + "a".repeat(2049)]) {
             const response = await app(db).request(`/api/telemetry/v1/events?${query}`);

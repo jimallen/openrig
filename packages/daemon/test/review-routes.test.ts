@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -643,7 +644,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     const activityStore = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
-      now: () => new Date("2030-01-01T00:00:00.000Z"),
+      clock: c5ClockFromDate(() => new Date("2030-01-01T00:00:00.000Z")),
       freshnessMs: 10 * 365 * 24 * 60 * 60 * 1000,
     });
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, clock: { now: () => instantOf(new Date(NOW)) } });

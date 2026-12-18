@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -48,7 +49,7 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
       expect(await adapter.capturePaneContent(sessionName, 20)).toContain(echoedBoundary);
       fs.writeFileSync(outputPath, `${oldBoundary}\n${echoedBoundary}\n`);
       client.reads = 0;
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       const captured = waitBound(5_000);
       while (client.reads < 4) {
         if (captured.expired()) throw waitTimedOut(`timed out waiting for 4 transcript reads (${String(client.reads)} so far)`, captured);

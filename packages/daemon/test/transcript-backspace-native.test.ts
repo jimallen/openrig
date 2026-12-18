@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterEach, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +21,7 @@ it.each([
 ])("normalizes consecutive and Unicode backspaces from owned transcript bytes", (raw, expected) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "transcript-backspace-"));
   roots.push(root);
-  const store = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
   expect(store.ensureTranscriptDir("owned-rig")).toBe(true);
   fs.writeFileSync(store.getTranscriptPath("owned-rig", "owned-seat"), raw);
   expect(store.readTail("owned-rig", "owned-seat", 10)).toBe(expected);

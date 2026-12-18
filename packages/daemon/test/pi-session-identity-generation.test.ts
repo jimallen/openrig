@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -46,7 +47,7 @@ function fixture() {
   const events: RigEvent[] = [];
   const eventBus = { emit(event: RigEvent) { events.push(event); return event; } } as EventBus;
   const registry = new SessionRegistry(new SqliteSessionRecords(db));
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+  const store = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const app = new Hono();
   app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   app.use("*", async (c, next) => {

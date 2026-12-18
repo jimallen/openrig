@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -200,7 +201,7 @@ describe("workspaces-k0wy staged wake", () => {
         Promise.resolve(failedStage !== "paste" ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
       const sessionRecords = new SqliteSessionRecords(db);
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus });
+      const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus });
       const outboxPorts = testOutboxPorts(db);
       const fakeOutcome = path === "direct fake outcome"
         ? vi.spyOn(outboxPorts.outbox, "lastTypedOutcome").mockReturnValue(failedStage === "first-fake-failed" ? { detail: "submit_failed" } : null)

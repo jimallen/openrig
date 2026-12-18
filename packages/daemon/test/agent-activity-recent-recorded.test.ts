@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-ja6y: AgentActivityStore.recentRecorded, the history an idle spell is read from (idleSpellStart). The newest recorded activity of a
@@ -39,7 +40,7 @@ describe("AgentActivityStore.recentRecorded", () => {
   });
   afterEach(() => { db.close(); });
 
-  const storeWith = (live: () => string | null = () => GEN) => new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW, resolveOccupantGeneration: live });
+  const storeWith = (live: () => string | null = () => GEN) => new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, clock: c5ClockFromDate(() => NOW), resolveOccupantGeneration: live });
 
   function seat(logicalId: string, runtime: "claude-code" | "pi") {
     const rig = rigs.findRigsByName("rig")[0] ?? rigs.createRig("rig");
@@ -112,7 +113,7 @@ describe("AgentActivityStore.recentRecorded", () => {
     record(unresolved, a, "claude-code", "Stop", null, 3, GEN);
     record(unresolved, a, "claude-code", "Stop", null, 4, null); // an untagged row must not match an unknown occupant either (null === null)
     expect(unresolved.recentRecorded(a.nodeId)).toEqual([]);
-    const noResolver = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
+    const noResolver = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, clock: c5ClockFromDate(() => NOW) });
     expect(noResolver.recentRecorded(a.nodeId)).toEqual([]);
   });
 });

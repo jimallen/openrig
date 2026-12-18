@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,7 +13,7 @@ function fixture(options: Partial<Omit<SlowOpWorkerSinkOptions, "logPath">> = {}
   dirs.push(dir);
   const file = path.join(dir, "slow.jsonl");
   const sink = new SlowOpWorkerSink({ logPath: file, ...options });
-  return { dir, file, sink, recorder: new SlowOpRecorder({ sink, clock: nodeMonotonicClock }) };
+  return { dir, file, sink, recorder: new SlowOpRecorder({ sink, clock: nodeMonotonicClock, wallClock: systemClock }) };
 }
 interface DiagnosticRow {
   coverage?: { offered: number; enqueued: number; dropped: number; acknowledged: number; pending: number };

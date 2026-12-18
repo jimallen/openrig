@@ -1,3 +1,5 @@
+import { c5WallClock } from "./helpers/c5-real-clocks.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
@@ -39,6 +41,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
   let tmpDir: string;
   let sessionName: string;
   let providerRows: ProviderWindowSampleInput[];
+  let observedAt: string;
 
   beforeEach(() => {
     db = createDb();
@@ -50,6 +53,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });
     samples = new SqliteUsageSamples(db);
     providerRows = [];
+    observedAt = c5WallClock.now();
 
     const rig = rigRepo.createRig("t-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
@@ -59,7 +63,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
 
     monitor = composeContextMonitor(
       db,
-      store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { now: () => instantOf(new Date(observedAt)) },
       {
         ensureContextCollector: vi.fn(),
         checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })),
@@ -136,23 +140,28 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
 
   // workspaces-ucdw: a write input's time is the source's text, not a stored reading: the domain hands the port a plain string.
   it("the inputs handed to the port carry the source's time text as a plain string (workspaces-ucdw)", async () => {
+    observedAt = "2001-02-03T04:05:06.000Z";
     writeSidecar({ sampled_at: "2026-08-07T09:00:00Z" });
     const append = vi.spyOn(samples, "appendContextSample");
     await monitor.pollOnce();
     expect(append).toHaveBeenCalledTimes(1);
     expect(append.mock.calls[0]?.[0].sampledAt).toBe("2026-08-07T09:00:00Z");
+    expect(append.mock.calls[0]?.[1]).toBe(observedAt);
     const signal: ProviderSignal = { provider: "claude", seatSession: sessionName, sourceClass: "provider_statusline", authority: "device_local",
       window: "five_hour", usedPercent: 41, resetsAt: "2026-08-07T12:00:00Z", asOf: "2026-08-07T09:00:00.000Z", automationUse: "advisory_only" };
     expect(providerWindowSamplesFromSignals([signal])[0]?.resetsAt).toBe("2026-08-07T12:00:00Z");
   });
 
   it("the provider-window supplier is drained on the same tick, advance-only", async () => {
+    observedAt = "2001-02-03T04:05:06.000Z";
+    const appendProvider = vi.spyOn(samples, "appendProviderWindowSample");
     writeSidecar();
     providerRows = [
       { seatSession: sessionName, window: "five_hour", usedPercent: 41, resetsAt: timeTextOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:00:00.000Z" },
       { seatSession: sessionName, window: "weekly", usedPercent: 12, resetsAt: null, asOf: "2026-08-07T09:00:00.000Z" },
     ];
     await monitor.pollOnce();
+    expect(appendProvider.mock.calls.map((call) => call[1])).toEqual([observedAt, observedAt]);
     expect(seriesCount("provider_window")).toBe(2);
     await monitor.pollOnce(); // unchanged supplier output → no growth
     expect(seriesCount("provider_window")).toBe(2);
@@ -170,7 +179,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     };
     const m2 = composeContextMonitor(
       db,
-      store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock,
       { ensureContextCollector: vi.fn(), checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })) },
       undefined,
       undefined,

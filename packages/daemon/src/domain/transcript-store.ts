@@ -6,6 +6,7 @@ import { StringDecoder } from "node:string_decoder";
 import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { SessionName } from "./session-name.js";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock } from "./time-values.js";
 
 export interface TranscriptStoreOpts {
@@ -21,6 +22,7 @@ export interface TranscriptStoreOpts {
   settings?: SettingsReader;
   /** Outbound event-loop yield port for batched transcript rotation (workspaces-4irw9). */
   loopYield: LoopYield;
+  monotonicClock: MonotonicClock;
   /** Shared wall clock for pane capture timestamps. */
   clock: Clock;
 }
@@ -225,6 +227,7 @@ export class TranscriptStore {
   readonly settings: SettingsReader;
   /** Required event-loop yield port forwarded to batched transcript rotation. */
   readonly loopYield: LoopYield;
+  readonly monotonicClock: MonotonicClock;
   readonly clock: Clock;
 
   constructor(opts: TranscriptStoreOpts) {
@@ -232,6 +235,7 @@ export class TranscriptStore {
     const rawOpts = optionalOpts(opts);
     this.files = requireTranscriptFiles(rawOpts?.files, "TranscriptStore");
     this.loopYield = requireLoopYield(rawOpts?.loopYield, "TranscriptStore");
+    this.monotonicClock = opts.monotonicClock;
     this.clock = opts.clock;
     this.root = opts.transcriptsRoot;
     this._enabled = opts.enabled ?? true;
@@ -321,7 +325,7 @@ export class TranscriptStore {
       // launcher creates the dir later, which used to lose markers
       // for the first restore on a fresh rig.
       this.ensurePrivateDir(dirname(filePath));
-      const marker = `--- SESSION BOUNDARY: ${reason} at ${new Date().toISOString()} ---\n`;
+      const marker = `--- SESSION BOUNDARY: ${reason} at ${this.clock.now()} ---\n`;
       this.files.append(filePath, marker, 0o600);
       return true;
     } catch {

@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-egy6.2: the recorder's behaviour is proved through its own port in slow-op-recorder.test.ts, which builds no daemon and no HTTP server.
 // This file is the one case that boots the whole daemon (createDaemon) to see a real sync site recorded by it.
 import fs from "node:fs";
@@ -50,7 +51,7 @@ async function createTestDaemon(
 describe("SlowOpRecorder through a hermetic daemon", () => {
   it("exposes a degraded recorder through /healthz and the observation stream", async () => {
     const dir = tempDir();
-    const degraded = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(dir, "degraded.jsonl") }), clock: nodeMonotonicClock, barrierTimeoutMs: 0 });
+    const degraded = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(dir, "degraded.jsonl") }), clock: nodeMonotonicClock, wallClock: systemClock, barrierTimeoutMs: 0 });
     const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
     process.env["OPENRIG_NO_KERNEL"] = "1";
     const daemon = await createTestDaemon({
@@ -81,7 +82,7 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
   it("drives the real tmux command-v spawnSync site through a hermetic daemon", async () => {
     const dir = tempDir();
     const logPath = path.join(dir, "slow-operations.jsonl");
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, barrierTimeoutMs: COLD_START_BOUND_MS });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, wallClock: systemClock, barrierTimeoutMs: COLD_START_BOUND_MS });
     const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
     process.env["OPENRIG_NO_KERNEL"] = "1";
     const daemon = await createTestDaemon({

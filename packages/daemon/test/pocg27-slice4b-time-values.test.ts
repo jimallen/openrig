@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
@@ -93,7 +94,7 @@ function makeWorld(opts?: { now?: () => Date; isAlive?: (session: string) => boo
   const leases = new SqliteClassifierLeases(db, bus);
   const manager = new ClassifierLeaseManager(leases, bus, {
     ttlMs: opts?.ttlMs ?? 60_000,
-    ...(opts?.now ? { now: opts.now } : {}),
+    clock: c5ClockFromDate(opts?.now ?? (() => new Date())),
     ...(opts?.isAlive ? { isAlive: opts.isAlive } : {}),
   });
   const captured: PersistedEvent[] = [];

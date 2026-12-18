@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -66,8 +67,8 @@ describe("projects routes (PL-004 Phase B)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
-    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
+    leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { clock: c5ClockFromDate(() => new Date()) });
+    classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr, { clock: c5ClockFromDate(() => new Date()) });
     streamStore = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     app = buildApp({ eventBus: bus, classifier, leaseMgr });
   });
@@ -295,7 +296,7 @@ describe("projects routes (PL-004 Phase B)", () => {
 
   // workspaces-pocg.15: an attempt's stored times reach the port as StoredTime; begin, abstain and fail serve the text the store holds.
   it("serves an attempt's stored times as the text the store holds, from begin, abstain and fail (workspaces-pocg.15)", async () => {
-    const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leaseMgr);
+    const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leaseMgr, { clock: c5ClockFromDate(() => new Date()) });
     const withLedger = buildApp({ eventBus: bus, classifier, leaseMgr, attempts });
     const post = (path: string, body: unknown) => withLedger.request(path, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

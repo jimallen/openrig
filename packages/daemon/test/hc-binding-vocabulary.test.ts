@@ -1,3 +1,4 @@
+import { c5WallClock } from "./helpers/c5-real-clocks.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
@@ -246,7 +247,7 @@ describe("ContextMonitor polls hc seats", () => {
   let sessionRegistry: SessionRegistry;
   let store: ContextUsageStore;
   let monitor: ContextMonitor;
-  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[5]>["checkReady"]>>;
+  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[6]>["checkReady"]>>;
   let dir: string;
 
   beforeEach(() => {
@@ -259,7 +260,7 @@ describe("ContextMonitor polls hc seats", () => {
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = composeContextMonitor(db, store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
+    monitor = composeContextMonitor(db, store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), c5WallClock, { ensureContextCollector: vi.fn(), checkReady });
   });
   afterEach(() => {
     monitor.stop();

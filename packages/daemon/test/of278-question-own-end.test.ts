@@ -1,4 +1,5 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.56 (OF-278): a question to the human is answered only by the end of ITS OWN AskUserQuestion call.
@@ -109,7 +110,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
     questions = new SqliteSeatQuestionStore(db);
     // The daemon's own wiring (startup.ts): every recorded activity is offered to the question store.
-    const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions, c1SystemClock) });
+    const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(clock)), onActivityRecorded: settleQuestionsOnActivity(questions, c1SystemClock) });
     const service = new SeatQuestionService({
       store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
       resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),

@@ -435,11 +435,12 @@ export class NodeLauncher {
             this.tmuxAdapter,
             sessionName,
             transcriptPath,
-            getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
+            getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
             transcriptStore.loopYield,
             transcriptStore.clock,
-            () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
+                    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
             transcriptStore.rotationIdentity,
+            transcriptStore.monotonicClock,
           );
         } else {
           launchWarnings.push(`Transcript directory creation failed for rig ${rig.rig.name}`);

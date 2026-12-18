@@ -656,6 +656,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     : new SlowOpRecorder({
         sink: new SlowOpWorkerSink({ logPath: slowOpLogPath }),
         clock: nodeMonotonicClock,
+        wallClock: systemClock,
       }));
   configureSyncSiteRecorder(slowOpRecorder);
   // Instrumentation wiring is observe-only: neither a throwing registration
@@ -728,7 +729,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // isAlive is post-attached after whoami-service is constructed.
   const classifierLeasesStore = new SqliteClassifierLeases(db, eventBus);
   const classifierOccupantsInstance = new SqliteClassifierOccupants(db);
-  const classifierLeaseManagerInstance = new ClassifierLeaseManager(classifierLeasesStore, eventBus, { occupants: classifierOccupantsInstance });
+  const classifierLeaseManagerInstance = new ClassifierLeaseManager(classifierLeasesStore, eventBus, { occupants: classifierOccupantsInstance, clock: systemClock });
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
@@ -909,11 +910,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : nodePath.resolve(transcriptsPath);
   const transcriptStore = new TranscriptStore({
     now: () => Date.now(),
+    clock: systemClock,
+    monotonicClock: nodeMonotonicClock,
     processId: process.pid,
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
     loopYield: nodeLoopYield,
-    clock: systemClock,
     enabled: transcriptsEnabled,
     transcriptsRoot,
   });
@@ -1925,7 +1927,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { SeatQuestionService, activityBackedPorts, queueTeller, settleQuestionsOnActivity } = await import("./domain/seat-question-policy.js");
   const agentActivityStore = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
-
+    clock: systemClock,
     eventBus,
     resolveOccupantGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>
@@ -2573,8 +2575,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,
     classifierLeaseManager: classifierLeaseManagerInstance,
-    projectClassifier: new ProjectClassifier(new SqliteProjectClassifications(db, eventBus, classifierLeasesStore, classificationAttemptsStore), eventBus, classifierLeaseManagerInstance),
-    classificationAttemptLedger: new ClassificationAttemptLedger(classificationAttemptsStore, classifierLeaseManagerInstance),
+    projectClassifier: new ProjectClassifier(new SqliteProjectClassifications(db, eventBus, classifierLeasesStore, classificationAttemptsStore), eventBus, classifierLeaseManagerInstance, { clock: systemClock }),
+    classificationAttemptLedger: new ClassificationAttemptLedger(classificationAttemptsStore, classifierLeaseManagerInstance, { clock: systemClock }),
     classifierOccupants: classifierOccupantsInstance,
     viewProjector: viewProjectorInstance,
     watchdogJobsRepo: watchdogJobsRepoInstance,
@@ -3865,7 +3867,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
   const { providerWindowSamplesFromSignals } = await import("./domain/provider/ports.js");
-  const contextMonitor = composeContextMonitor(db, contextUsageStore, seatWriter, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
+  const contextMonitor = composeContextMonitor(db, contextUsageStore, seatWriter, eventBus.eventLog, new SqliteSeatStartupFacts(db), systemClock, claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,

@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import fs from "node:fs";
@@ -58,7 +59,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(sessionName)).id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, (a.eventAt ? storedInstantOf(a.eventAt) : null) ?? instantOf(new Date(clock))); } });
+    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => new Date(clock)), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, (a.eventAt ? storedInstantOf(a.eventAt) : null) ?? instantOf(new Date(clock))); } });
   });
   afterEach(() => { db.close(); for (const d of dirs.splice(0)) { const receipt = path.join(d, "result.json"); if (fs.existsSync(receipt)) fs.unlinkSync(receipt); fs.rmdirSync(d); } });
 

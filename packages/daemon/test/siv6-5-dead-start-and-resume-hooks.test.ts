@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-siv6.5: RED-first fake-runtime regression suite covering BOTH defects:
 //   Defect A: launch, seat status/ps, and in-place restart report a seat ready when its
 //             runtime exited at start (hc terminal finished with reason "exited").
@@ -496,7 +497,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     // Tenure 1 (prior occupant) posted a hook under gen1.
     const sess1 = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-prior-1");
     forceSessionStatus(sessionRegistry, sess1.id, "exited");
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
       eventBus,
       resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
@@ -628,7 +629,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
 
     const sess1 = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-prior-1");
     forceSessionStatus(sessionRegistry, sess1.id, "exited");
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
       eventBus,
       resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
@@ -686,7 +687,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     // Prior tenure posted hook under gen-old; current tenure is gen-cur with ZERO hooks (generation_mismatch).
     const s1 = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-old");
     forceSessionStatus(sessionRegistry, s1.id, "exited");
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
       eventBus,
       resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
@@ -946,7 +947,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       updateResumeToken(sessionRegistry, s1.id, "codex_id", token);
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessName, terminalAddress: "t1", attachmentType: "hc" });
 
-      const activityStore = new AgentActivityStore({
+      const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
         sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
         eventBus,
         resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
@@ -1086,7 +1087,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
 
     const sess1 = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-prior-ok");
     forceSessionStatus(sessionRegistry, sess1.id, "exited");
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
       eventBus,
       resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
@@ -1394,7 +1395,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     // with zero hooks -> AgentActivityStore reports reason "generation_mismatch".
     const prior = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-prior-m2");
     forceSessionStatus(sessionRegistry, prior.id, "exited");
-    const activityStore = new AgentActivityStore({
+    const activityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
       sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
       eventBus,
       resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,

@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // workspaces-o9o.28 review (1): every capture transcript rotation makes asks for soft-wrapped rows joined, including the one
 // a real tmux cannot easily drive: a session the batch's listing lacked is read on its own from then on (the unlisted
 // path). The real-tmux rows (transcript-rotation-soft-wrap.real.test.ts) cover the batch, a single session and a host
@@ -36,7 +37,7 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 }; // one tick each: the first
-      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await waitFor(() => batchSizes.length >= 1 && single.length >= 1);
       expect(CAPTURE_BATCH).toBe(24);
       expect(batchSizes).toEqual([CAPTURE_BATCH]);
@@ -68,8 +69,8 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
       // NEXT tick of a rotation still running takes the unlisted path.
       const opts = { lines: 50, pollIntervalMs: 20 };
       // Two sessions in one tick share a batch, which marks both missing.
-      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-x", path.join(dir, "x.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
-      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-y", path.join(dir, "y.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-x", path.join(dir, "x.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-y", path.join(dir, "y.log"), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await waitFor(() => batched.length >= 1);
       expect(single).toEqual([]);
 
@@ -104,7 +105,7 @@ describe("transcript rotation asks the host which targets a batch can read", () 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 };
-      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       await waitFor(() => batched.length >= 1 && single.length >= 1);
       expect(new Set(asked)).toEqual(new Set(["43k2-55-a", "43k2-55-alone", "43k2-55-b"]));
       expect(single).toEqual(["43k2-55-alone"]);

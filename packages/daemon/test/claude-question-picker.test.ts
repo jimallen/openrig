@@ -2,6 +2,7 @@ import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -159,7 +160,7 @@ describe("ordinary transport under current and historical questions", () => {
         seedSeatBinding(registry, node.id, { tmuxSession: name });
         const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");
-        const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => now,
+        const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), clock: c5ClockFromDate(() => now),
           resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
           isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare(
             "SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?"

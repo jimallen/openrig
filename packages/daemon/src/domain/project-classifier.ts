@@ -5,7 +5,7 @@ import type { EventNotifier } from "./classifier-lease-manager.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
 import type { ClassificationAttempt } from "./classification-attempts.js";
 import type { ProjectClassifications, RecordDecision, RecordFacts } from "./classification-ports.js";
-import { instantOf, type Instant } from "./time-values.js";
+import type { Clock, Instant } from "./time-values.js";
 
 /**
  * Project classifier (PL-004 Phase B; L2 Project / Classifier — write path).
@@ -102,18 +102,18 @@ export class ProjectClassifier {
   private readonly classifications: ProjectClassifications;
   private readonly eventBus: EventNotifier;
   private readonly leaseManager: ClassifierLeaseManager;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
   constructor(
     classifications: ProjectClassifications,
     eventBus: EventNotifier,
     leaseManager: ClassifierLeaseManager,
-    opts?: { now?: () => Date },
+    opts: { clock: Clock },
   ) {
     this.classifications = classifications;
     this.eventBus = eventBus;
     this.leaseManager = leaseManager;
-    this.now = opts?.now ?? (() => new Date());
+    this.clock = opts.clock;
   }
 
   /**
@@ -128,7 +128,7 @@ export class ProjectClassifier {
   classify(input: ProjectClassifyInput): ProjectClassification {
     validateClassifyInput(input);
     const projectId = ulid();
-    const tsProjected = this.now().toISOString();
+    const tsProjected = this.clock.now();
 
     // S02 P1: every check that decides whether this result may be written runs
     // INSIDE the write transaction, so a lease replaced or expired between the
@@ -199,7 +199,7 @@ export class ProjectClassifier {
     if (input.attemptId !== undefined) {
       const refusal = this.attemptBindingRefusal(input, facts.attempt);
       if (refusal) return { kind: "refuse", error: refusal };
-      settleAttempt = { attemptId: input.attemptId, at: instantOf(this.now()) };
+      settleAttempt = { attemptId: input.attemptId, at: this.clock.now() };
     }
 
     return {

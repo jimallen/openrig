@@ -1,4 +1,5 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // workspaces-o9o.28 review (1) + workspaces-7eyg (req 3), on a real tmux server (a private socket directory, never the
 // operator's): a credential wider than its pane is soft-wrapped by tmux over two rows. Transcript rotation captures with
 // wrapped rows joined (`capture-pane -J`) on every capture path (the batched chain, a single session's own read, and a
@@ -74,7 +75,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
 
   const rotateAndRead = async (host: TranscriptHost, sessions: string[]): Promise<string[]> => {
     const files = sessions.map((s) => join(must(base), `${s}.log`));
-    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }); });
+    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock); });
     for (let i = 0; i < 100 && !files.every((f) => existsSync(f)); i++) await new Promise((r) => setTimeout(r, 50));
     return files.map((f) => readFileSync(f, "utf8"));
   };

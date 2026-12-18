@@ -13,7 +13,7 @@ afterEach(() => { vi.useRealTimers(); rmSync(dir, { recursive: true, force: true
 it("observes actual CLI config writes/reset and retains settings through malformed intermediate JSON", async () => {
   const file = join(dir, "config.json");
   const cli = new ConfigStore(file);
-  const resolve = createTranscriptRotationOptionsResolver(openSettingsStore(file));
+  const resolve = createTranscriptRotationOptionsResolver(openSettingsStore(file), { nowMs: () => Date.now() });
   expect(resolve()).toEqual({ lines: 1000, pollIntervalMs: 2000 });
   cli.set("transcripts.poll_interval_seconds", "3"); cli.set("transcripts.lines", "40");
   await vi.advanceTimersByTimeAsync(1000);
@@ -22,6 +22,20 @@ it("observes actual CLI config writes/reset and retains settings through malform
   expect(resolve()).toEqual({ lines: 40, pollIntervalMs: 3000 });
   cli.reset(); await vi.advanceTimersByTimeAsync(1000);
   expect(resolve()).toEqual({ lines: 1000, pollIntervalMs: 2000 });
+});
+
+it("expires the private settings cache using the injected monotonic clock", () => {
+  const file = join(dir, "cache-clock.json");
+  const cli = new ConfigStore(file);
+  let elapsedMs = 0;
+  const clock = Object.assign(() => { return; }, { nowMs: () => elapsedMs });
+  const resolve = createTranscriptRotationOptionsResolver(openSettingsStore(file), clock);
+  expect(resolve().lines).toBe(1000);
+  cli.set("transcripts.lines", "40");
+  elapsedMs = 999;
+  expect(resolve().lines).toBe(1000);
+  elapsedMs = 1000;
+  expect(resolve().lines).toBe(40);
 });
 
 it.each(["0", "-1", "2junk", "1.5", "3601", "2147483648"])("rejects unsafe live intervals %s at both write surfaces", (value) => {

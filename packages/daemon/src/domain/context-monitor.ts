@@ -15,7 +15,7 @@ import type { EligibleSession, SeatStartupFacts } from "./seat-startup-facts.js"
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
-import { instantOf, timeTextOf } from "./time-values.js";
+import { timeTextOf, type Clock } from "./time-values.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
@@ -45,6 +45,7 @@ export interface ContextMonitorTransaction {
  */
 export class ContextMonitor {
   private readonly startupFacts: SeatStartupFacts;
+  private readonly clock: Clock;
   private tx: ContextMonitorTransaction;
   private seatWriter: SeatWriter;
   /** The event log the startup-pending check asks (workspaces-4h0f E1); the composition root builds it over this monitor's own connection. */
@@ -64,6 +65,7 @@ export class ContextMonitor {
     seatWriter: SeatWriter,
     events: RigEventLog,
     startupFacts: SeatStartupFacts,
+    clock: Clock,
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
@@ -71,6 +73,7 @@ export class ContextMonitor {
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
     this.startupFacts = startupFacts;
+    this.clock = clock;
     this.tx = tx;
     this.seatWriter = seatWriter;
     this.events = events;
@@ -125,7 +128,7 @@ export class ContextMonitor {
                   nativeSessionId: observed.sessionId,
                   clientCostEstimateUsd: observed.clientCostEstimateUsd ?? null,
                 },
-                instantOf(new Date()),
+                this.clock.now(),
               );
             } catch { /* series write must never break polling */ }
           }
@@ -149,7 +152,7 @@ export class ContextMonitor {
   private drainProviderWindowSamples(): void {
     if (!this.usageSamples || !this.providerWindowSampler) return;
     try {
-      const capturedAt = instantOf(new Date());
+      const capturedAt = this.clock.now();
       for (const sample of this.providerWindowSampler()) {
         this.usageSamples.appendProviderWindowSample(sample, capturedAt);
       }
@@ -276,7 +279,7 @@ export class ContextMonitor {
           if (readFreshStartupPending(this.events, session.nodeId, session.sessionId) !== "not_pending") return;
           // The precondition on THIS row (failed or attention_required) is SeatWriter's onlyFrom; the one above, about the NODE's newer
           // startup, is not a fact about this row and stays here.
-          this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });
+          this.seatWriter.markStartup(seat, "ready", { completedAt: this.clock.now(), onlyFrom: ["failed", "attention_required"] });
           return;
         }
 

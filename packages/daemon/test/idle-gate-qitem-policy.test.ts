@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -138,7 +139,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
 
   it("uses the arbitrated oracle when raw hook activity disagrees", async () => {
     seedGateQitem("q-opposed-activity");
-    const rawStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
+    const rawStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, clock: c5ClockFromDate(() => NOW) });
     expect(rawStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: SEAT,

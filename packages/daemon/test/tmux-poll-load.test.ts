@@ -1,6 +1,7 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // OF-176: the daemon's poll loops share one tmux window listing per tick, a seat whose session that listing lacks costs
@@ -295,7 +296,7 @@ describe("transcript rotation's activity hint (review F2)", () => {
         if (argv[1] === "capture-pane") return Promise.resolve("a@r text\n");
         return Promise.reject(new Error(`unexpected tmux ${argv[1] ?? "undefined"}`));
       });
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() });
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       for (let i = 0; i < 60 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null).toBe("a@r text\n");
     } finally {

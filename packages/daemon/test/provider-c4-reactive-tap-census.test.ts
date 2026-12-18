@@ -1,3 +1,4 @@
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
@@ -88,7 +89,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   const store = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus: bus,
-    now: () => new Date(now),
+    clock: c5ClockFromDate(() => new Date(now)),
     resolveOccupantGeneration: () => "gen-uuid-node-1",
     isRegisteredOccupantGeneration: (_nodeId, generation) => generation === "gen-uuid-node-1",
   });

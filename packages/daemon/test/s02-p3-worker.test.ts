@@ -52,6 +52,18 @@ describe("S02 P3 bounded offline worker",()=>{
     expect((await worker.wake()).outcomes[0]?.status).toBe("written");
     expect(w.leases.getActiveLease()?.classifierSession).toBe("worker@rig");
   });
+  it("keeps private lease backoff across a wall-clock jump while reporting a wall next wake",async()=>{
+    w.leases.acquire("other@rig");
+    const elapsed = { ms: 0 };
+    const worker = w.worker({ ...{ monotonicClock: { nowMs: () => elapsed.ms } }, leaseBackoffMs: 1_000 });
+    expect((await worker.wake()).state).toBe("lease_lost");
+    w.clock.ms += 3_600_000;
+    const waiting = await worker.wake();
+    expect(waiting.state).toBe("lease_backoff");
+    expect(waiting.nextWakeAt).toBe(new Date(w.clock.ms + 1_000).toISOString());
+    elapsed.ms = 1_001;
+    expect((await worker.wake()).state).not.toBe("lease_backoff");
+  });
   it("uses the existing periodic-reminder shape and heartbeats at TTL/3 on wakes, without registration",async()=>{
     const heartbeat=vi.spyOn(w.leases,"heartbeat");const worker=w.worker();
     await worker.wake();

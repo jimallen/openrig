@@ -34,11 +34,12 @@ export function startTmuxTranscriptCapture(
     tmuxAdapter,
     sessionName,
     transcriptPath,
-    getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
+    getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
     transcriptStore.loopYield,
     transcriptStore.clock,
-    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
+    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
     transcriptStore.rotationIdentity,
+    transcriptStore.monotonicClock,
   );
   return Promise.resolve({ started: true });
 }

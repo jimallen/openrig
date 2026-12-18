@@ -1,4 +1,5 @@
 import { composeRigSpecSourceService } from "./adapters/sqlite-rig-source-composition.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { composeOperatorResumeTokenService } from "./adapters/sqlite-operator-resume-token.js";
 import type { OperatorResumeTokenService } from "./domain/operator-resume-token.js";
 import { nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
@@ -7,7 +8,6 @@ import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { resolveSharedDocsRigsRoot } from "./openrig-compat.js";
 import { composeSeatStatusService } from "./adapters/sqlite-seat-services-composition.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
-import { systemClock } from "./adapters/system-clock.js";
 import { rigId as mintRigId } from "./domain/rig-id.js";
 import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compaction-sessions.js";
 import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.js";
@@ -1219,6 +1219,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     resolveSessionCodeMode: (ownerSession) => resolveSessionCodeModeForEdg(rigDb, ownerSession),
   }));
   app.route("/api/telemetry", telemetryRoutes({
+    clock: systemClock,
     history: (queue) => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(queue); },
     usageSamples: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.usageSamples(); },
     piUsage: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.piUsage(); },

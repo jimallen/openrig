@@ -1,6 +1,7 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { c5WallClock, c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -172,7 +173,7 @@ describe("disabled-by-default production observer ports",()=>{
 it("async classifier deadline is honest about uncancelled work; no second call or late write",async()=>{
   let release!:(d:ClassificationDecision)=>void,calls=0,writes=0;
   const now=new Date(),lease=stubOf<Awaited<ReturnType<WorkerOptions["leases"]["acquire"]>>>({leaseId:"l",lastHeartbeat:now.toISOString(),expiresAt:new Date(now.getTime()+90000).toISOString()});
-  const options=stubOf<WorkerOptions>({session:"seat@rig",classifierVersion:"v",taxonomyVersion:"t",evidenceEpoch:"owner",requestTimeoutMs:5,
+  const options=stubOf<WorkerOptions>({clock: c5WallClock,monotonicClock:c5MonotonicClock,session:"seat@rig",classifierVersion:"v",taxonomyVersion:"t",evidenceEpoch:"owner",requestTimeoutMs:5,
     candidates:{version:"c",values:{classificationType:[],classificationUrgency:[],classificationMaturity:[],classificationConfidence:[],classificationDestination:[],area:[],scopeRef:[]},duplicateCandidates:[],relatedRefs:[]},
     leases:stubOf<WorkerOptions["leases"]>({evaluateDeadness:()=>Promise.resolve(null),acquire:()=>Promise.resolve(lease),requireActiveHolder:()=>Promise.resolve(lease),heartbeat:()=>Promise.resolve(lease)}),
     attempts:stubOf<WorkerOptions["attempts"]>({eligible:()=>Promise.resolve({items:[stubOf<Awaited<ReturnType<WorkerOptions["attempts"]["eligible"]>>["items"][number]>({streamItemId:"one"})],nextAfterSortKey:null}),begin:()=>Promise.resolve(stubOf<Awaited<ReturnType<WorkerOptions["attempts"]["begin"]>>>({attemptId:"a",executionId:"e",leaseId:"l"})),fail:()=>Promise.resolve(JSON.parse('{"status":"retryable"}') as Awaited<ReturnType<WorkerOptions["attempts"]["fail"]>>)}),

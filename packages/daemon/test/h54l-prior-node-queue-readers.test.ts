@@ -1,6 +1,7 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 // workspaces-h54l (qygj follow-up): the four remaining active queue_items readers by
 // destination_session must apply the ldf4 domain rule (classifyDestinationNode /
 // classifyDestinationNodeViaDirectory / isPriorNodeDestination) so a replacement seat is
@@ -221,7 +222,7 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
     const activityStore = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
-      now: () => new Date(clock),
+      clock: c5ClockFromDate(() => new Date(clock)),
       resolveOccupantGeneration: (nodeId) => sessions.currentOccupantTenure(nodeId)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (nodeId, gen) => sessions.isOccupantGenerationRegistered(nodeId, gen),
     });

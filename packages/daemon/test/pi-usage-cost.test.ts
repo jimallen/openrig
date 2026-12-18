@@ -336,7 +336,7 @@ describe("computeCostView, Pi seats", () => {
     const [unreadable] = computeCostView(new SqliteUsageSamples(d), store, { nowIso: at(60) }).seats;
     expect(unreadable).toMatchObject({ window: { since: null, asOf: null }, entries: { own: 7 }, status: "reported" });
     expect((unreadable as { costUsd: number }).costUsd).toBeCloseTo(0.0675, 10);
-    const app = telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(d), usageSamples: () => new SqliteUsageSamples(d), piUsage: () => store, nowIso: () => at(60) });
+    const app = telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(d), usageSamples: () => new SqliteUsageSamples(d), piUsage: () => store, clock: { now: () => instantOf(new Date(at(60))) } });
     const response = await app.request("/usage/cost");
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ seats: [{ window: { since: null, asOf: null }, entries: { own: 7 } }] });
