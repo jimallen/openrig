@@ -71,6 +71,8 @@ const EDG_SUMMARY_PAYLOAD = {
   executions: 5,
   certificates: 4,
   fallbackGraphs: 1,
+  guardMissFallbacks: 1,
+  fallbacksByCause: { guard_miss: 1 },
   resumes: 2,
   bypassesByBoundary: {
     in_seat_turn: 2,
@@ -88,6 +90,8 @@ const EDG_SUMMARY_PAYLOAD = {
       executions: 4,
       certificates: 3,
       fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
       resumes: 2,
       bypassesByBoundary: { in_seat_turn: 2, seat_wakeup: 1 },
       jevSelectorCalls: 1,
@@ -99,6 +103,8 @@ const EDG_SUMMARY_PAYLOAD = {
       executions: 1,
       certificates: 1,
       fallbackGraphs: 1,
+      guardMissFallbacks: 1,
+      fallbacksByCause: { guard_miss: 1 },
       resumes: 0,
       bypassesByBoundary: { daemon_workflow_step: 1 },
       jevSelectorCalls: 1,
@@ -113,6 +119,8 @@ const EDG_SUMMARY_PAYLOAD = {
       executions: 1,
       certificates: 1,
       fallbackGraphs: 1,
+      guardMissFallbacks: 1,
+      fallbacksByCause: { guard_miss: 1 },
       resumes: 0,
       bypassesByBoundary: { daemon_workflow_step: 1 },
       jevSelectorCalls: 1,
@@ -125,6 +133,8 @@ const EDG_SUMMARY_PAYLOAD = {
       executions: 4,
       certificates: 3,
       fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
       resumes: 2,
       bypassesByBoundary: { in_seat_turn: 2, seat_wakeup: 1 },
       jevSelectorCalls: 1,
@@ -273,6 +283,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       executions: 0,
       certificates: 0,
       fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
       resumes: 0,
       bypassesByBoundary: {},
       jevSelectorCalls: 0,
@@ -292,6 +304,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       executions: 1,
       certificates: 1,
       fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
       resumes: 0,
       bypassesByBoundary: { in_seat_turn: 1 },
       jevSelectorCalls: 0,
@@ -305,6 +319,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
           executions: 1,
           certificates: 1,
           fallbackGraphs: 0,
+          guardMissFallbacks: 0,
+          fallbacksByCause: {},
           resumes: 0,
           bypassesByBoundary: { in_seat_turn: 1 },
           jevSelectorCalls: 0,
@@ -319,6 +335,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
           executions: 1,
           certificates: 1,
           fallbackGraphs: 0,
+          guardMissFallbacks: 0,
+          fallbacksByCause: {},
           resumes: 0,
           bypassesByBoundary: { in_seat_turn: 1 },
           jevSelectorCalls: 0,
@@ -343,6 +361,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       executions: 1,
       certificates: 1,
       fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
       resumes: 0,
       bypassesByBoundary: { in_seat_turn: 1 },
       jevSelectorCalls: 0,
@@ -356,6 +376,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
           executions: 1,
           certificates: 1,
           fallbackGraphs: 0,
+          guardMissFallbacks: 0,
+          fallbacksByCause: {},
           resumes: 0,
           bypassesByBoundary: { in_seat_turn: 1 },
           jevSelectorCalls: 0,
@@ -373,6 +395,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       executions: 1,
       certificates: 1,
       fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
       resumes: 0,
       bypassesByBoundary: { in_seat_turn: 1 },
       jevSelectorCalls: 1,
@@ -386,6 +410,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
           executions: 1,
           certificates: 1,
           fallbackGraphs: 0,
+          guardMissFallbacks: 0,
+          fallbacksByCause: {},
           resumes: 0,
           bypassesByBoundary: { in_seat_turn: 1 },
           jevSelectorCalls: 1,
@@ -400,6 +426,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
           executions: 1,
           certificates: 1,
           fallbackGraphs: 0,
+          guardMissFallbacks: 0,
+          fallbacksByCause: {},
           resumes: 0,
           bypassesByBoundary: { in_seat_turn: 1 },
           jevSelectorCalls: 1,
@@ -536,6 +564,8 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
         executions: 2,
         certificates: 1,
         fallbackGraphs: 1,
+        guardMissFallbacks: 0,
+        fallbacksByCause: { unknown: 1 },
         resumes: 1,
         bypassesByBoundary: { daemon_workflow_step: 1 },
         jevSelectorCalls: 1,
@@ -546,13 +576,30 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       expect(humanRun.exitCode).toBeUndefined();
       const out = humanRun.logs.join("\n");
       expect(out).toContain("daemon_workflow_step=1");
-      expect(out).toContain("guard_miss_fallbacks=1");
+      // workspaces-q082e: this snapshot carries no fallback cause (an older reporter), so it is unknown, never a guard miss.
+      expect(out).toContain("fallbacks=1 (unknown=1)");
+      expect(out).toContain("guard_miss_fallbacks=0");
       expect(out).toContain("resumes=1");
       expect(out).toContain("jev_selector_calls=1 (tokens: 250 measured)");
+
+      // workspaces-q082e: --graphs lists each graph the summary counts, with its fallback cause, through GET /api/graphs.
+      const listRun = await run(["edg", "--rig", "openrig", "--window", "1h", "--graphs"], runningDeps(livePort));
+      expect(listRun.exitCode).toBeUndefined();
+      expect(listRun.logs.join("\n")).toContain("e2e-g1  status=aborted_fallback  fallback_cause=unknown  seat=");
+      const listJson = await run(["edg", "--rig", "openrig", "--window", "1h", "--graphs", "--json"], runningDeps(livePort));
+      expect(JSON.parse(listJson.logs.join("\n"))).toMatchObject({ graphs: [{ graphId: "e2e-g1", status: "aborted_fallback", fallbackCause: "unknown", rigId: "openrig" }] });
     } finally {
       await new Promise<void>((resolve) => liveServer.close(() => { resolve(); }));
       db.close();
     }
+  });
+
+  it.each([false, true])("workspaces-q082e: usage edg --graphs preserves refusal guidance (json=%s)", async (json) => {
+    failure = { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } };
+    const { logs, errors, exitCode } = await run(["edg", "--graphs", ...(json ? ["--json"] : [])], runningDeps(port));
+    expect(exitCode).toBe(1);
+    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject(failure.data);
+    else expect(errors.join("\n")).toContain("Connect the violet observatory.");
   });
 
   describe.each(["top", "series", "cost", "edg"])("usage %s HTTP errors", (command) => {

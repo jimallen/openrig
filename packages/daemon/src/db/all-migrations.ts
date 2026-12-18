@@ -171,6 +171,7 @@ import { bootstrapRunSettlementSchema } from "./migrations/153_bootstrap_run_set
 import { edgGraphsAndCertificatesSchema } from "./migrations/154_edg_graphs_and_certificates.js";
 import { queueNudgeFailureClassSchema } from "./migrations/155_queue_nudge_failure_class.js";
 import { edgGraphsCodeModeSchema } from "./migrations/156_edg_graphs_code_mode.js";
+import { edgGraphsFallbackCauseSchema } from "./migrations/157_edg_graphs_fallback_cause.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -326,4 +327,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   edgGraphsAndCertificatesSchema,
   queueNudgeFailureClassSchema,
   edgGraphsCodeModeSchema,
+  edgGraphsFallbackCauseSchema,
 ];

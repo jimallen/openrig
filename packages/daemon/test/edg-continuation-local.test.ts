@@ -390,7 +390,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     });
     await flushMicrotasks();
 
-    expect(h.edgGraphStore.getGraph(body.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.getGraph(body.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "guard_miss" });
     expect(h.edgGraphStore.listCertificates(body.continuation.graphId)).toHaveLength(0);
     const fallbacks = h.queueRepo.list({ destinationSession: "cos@openrig", state: "pending" });
     expect(fallbacks).toHaveLength(1);
@@ -433,7 +433,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     h.queueRepo.update({ qitemId: bodyC.created.qitemId, actorSession: "impl@openrig", state: "done", closureReason: "no-follow-on" });
     await flushMicrotasks();
 
-    expect(h.edgGraphStore.getGraph(bodyC.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.getGraph(bodyC.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "multiple_eligible_conflict" });
     expect(h.sentMessages.filter((m) => m.sessionName === "qa@openrig" || m.sessionName === "sec@openrig")).toHaveLength(0);
     const fallbacks = h.queueRepo.list({ destinationSession: "cos@openrig", state: "pending" });
     expect(fallbacks).toHaveLength(1);
@@ -773,7 +773,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     // Reconcile both: bad graph falls back cleanly, sibling completes cleanly!
     await h.service.reconcileActiveContinuations();
 
-    expect(h.edgGraphStore.getGraph(bodyBad.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.getGraph(bodyBad.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "action_failed" });
     const badExecs = h.edgGraphStore.listExecutions(bodyBad.continuation.graphId);
     expect(badExecs).toHaveLength(1);
     expect(must(badExecs[0]).status).toEqual({ kind: "failed" });
@@ -814,7 +814,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
 
     const refused = await run("qitem-f602-undeclared", "nope", "verify-qa@openrig");
     expect(h.queueRepo.list({ destinationSession: "verify-qa@openrig" })).toEqual([]);
-    expect(h.edgGraphStore.getGraph(refused)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.getGraph(refused)?.status).toEqual({ kind: "aborted_fallback", cause: "action_failed" });
     expect(h.edgGraphStore.listExecutions(refused)[0]?.status).toEqual({ kind: "failed" });
 
     const written = await run("qitem-f602-declared", "agents", "verify-sec@openrig");
@@ -902,7 +902,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     await h.service.reconcileActiveContinuations();
     await h.service.reconcileActiveContinuations();
 
-    expect(h.edgGraphStore.getGraph(bodyCrash.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.getGraph(bodyCrash.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "interrupted_async_step" });
     const recoveredExecs = h.edgGraphStore.listExecutions(bodyCrash.continuation.graphId);
     expect(recoveredExecs).toHaveLength(1);
     expect(must(recoveredExecs[0]).status).toEqual({ kind: "failed" });
@@ -1014,7 +1014,7 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
     h.queueRepo.update({ qitemId: bodyHuman.created.qitemId, actorSession: "impl@openrig", state: "failed" });
     await h.service.onQueueItemClosed(bodyHuman.created.qitemId);
 
-    expect(h.edgGraphStore.getGraph(bodyHuman.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(h.edgGraphStore.getGraph(bodyHuman.continuation.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "guard_miss" });
     const humanWakes = h.queueRepo.list({ destinationSession: "human@kernel", tag: `edg:graph:${bodyHuman.continuation.graphId}` });
     expect(humanWakes).toHaveLength(1);
     expect(must(humanWakes[0]).evidenceRef).toBe(`edg:graph:${bodyHuman.continuation.graphId}`);

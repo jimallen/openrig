@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { resolveSessionCodeModeForEdg } from "./sqlite-edg-graph-store.js";
+import { fallbackCauseOfContinuationReason, type FallbackCause } from "../domain/edg/ports.js";
 import type {
   EdgGraphStore,
   QueueReceiptObservation,
@@ -357,7 +358,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       const graph = this.edgGraphStore.getGraph(graphId);
       if (graph?.status.kind !== "active") return false;
       const nowText = timeTextOf(this.clock.now());
-      const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, detail), nowText);
+      const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, detail), nowText, fallbackCauseOfContinuationReason(reason));
       if (!fb.committed) return false;
       postCommitEvents = fb.events;
       postCommitWake.outboxId = fb.wakeOutboxId;
@@ -393,11 +394,12 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     graphId: string,
     wakePlan: FallbackWakePlan | null,
     nowText: TimeText,
+    cause: FallbackCause,
   ): { readonly committed: boolean; readonly events: PersistedEvent[]; readonly wakeOutboxId: string | null } {
     const swapped = this.edgGraphStore.compareAndSwapGraphStatus(
       graphId,
       { kind: "active" },
-      { kind: "aborted_fallback" },
+      { kind: "aborted_fallback", cause },
       nowText,
     );
     if (!swapped) {
@@ -504,7 +506,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
 
       if (decision.kind === "fallback") {
         const wakePlan = buildFallbackWakePlan(graph, decision.reason, decision.detail);
-        const fb = this.stageFallbackWakeInTxn(graphId, wakePlan, nowText);
+        const fb = this.stageFallbackWakeInTxn(graphId, wakePlan, nowText, fallbackCauseOfContinuationReason(decision.reason));
         if (!fb.committed) return { kind: "noop" };
         postCommitEvents = fb.events;
         postCommitWake.outboxId = fb.wakeOutboxId;
@@ -531,7 +533,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
             finishedAt: nowText,
           }),
         );
-        const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, fullDetail), nowText);
+        const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, fullDetail), nowText, fallbackCauseOfContinuationReason(reason));
         postCommitEvents = fb.events;
         postCommitWake.outboxId = fb.wakeOutboxId;
         return { kind: "fallback_committed", graphId, reason };
@@ -671,7 +673,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       for (const failedRow of plan.failedExecutions) {
         this.edgGraphStore.updateExecution(failedRow);
       }
-      const fb = this.stageFallbackWakeInTxn(graphId, plan.fallbackWakePlan, nowText);
+      const fb = this.stageFallbackWakeInTxn(graphId, plan.fallbackWakePlan, nowText, fallbackCauseOfContinuationReason(plan.reason));
       if (!fb.committed) return false;
       postCommitEvents = fb.events;
       postCommitWake.outboxId = fb.wakeOutboxId;
@@ -822,15 +824,16 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     readonly failedExecution: StoredEdgExecution;
     readonly fallbackWakePlan: FallbackWakePlan | null;
     readonly finishedAt: Instant;
+    readonly reason: string;
   }): void {
-    const { claim, failedExecution, fallbackWakePlan, finishedAt } = input;
+    const { claim, failedExecution, fallbackWakePlan, finishedAt, reason } = input;
     const finishedText = timeTextOf(finishedAt);
     let postCommitEvents: PersistedEvent[] = [];
     const postCommitWake: { outboxId: string | null } = { outboxId: null };
 
     this.db.transaction(() => {
       this.edgGraphStore.updateExecution(failedExecution);
-      const fb = this.stageFallbackWakeInTxn(claim.graphId, fallbackWakePlan, finishedText);
+      const fb = this.stageFallbackWakeInTxn(claim.graphId, fallbackWakePlan, finishedText, fallbackCauseOfContinuationReason(reason));
       postCommitEvents = fb.events;
       postCommitWake.outboxId = fb.wakeOutboxId;
     })();

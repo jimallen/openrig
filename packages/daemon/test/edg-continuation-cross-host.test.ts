@@ -380,7 +380,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
       expect(res.status, tc.label).toBe(201);
       const { continuation } = (await res.json()) as { continuation: { graphId: string } };
       await h.observer.pollOnce();
-      expect(h.edgGraphStore.getGraph(continuation.graphId)?.status, tc.label).toEqual({ kind: "aborted_fallback" });
+      expect(h.edgGraphStore.getGraph(continuation.graphId)?.status, tc.label).toEqual({ kind: "aborted_fallback", cause: "remote_watch_failed" });
       expect(h.sentMessages.filter((m) => m.sessionName === "ops@openrig"), tc.label).toHaveLength(0);
       const wakes = h.queueRepo.list({ destinationSession: "cos@openrig", tag: `edg:reason:${tc.expectedReason}` });
       expect(wakes, tc.label).toHaveLength(1);
@@ -410,7 +410,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     const { continuation: unregCont } = (await unregRes.json()) as { continuation: { graphId: string } };
     registeredHosts = [];
     await hUnreg.observer.pollOnce();
-    expect(hUnreg.edgGraphStore.getGraph(unregCont.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(hUnreg.edgGraphStore.getGraph(unregCont.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "remote_watch_failed" });
     expect(hUnreg.queueRepo.list({ destinationSession: "cos@openrig", tag: "edg:reason:remote_host_unregistered" })).toHaveLength(1);
 
     // 3. not-found within grace window stays active; past grace window fails closed with remote_not_found
@@ -437,7 +437,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     expect(hNf.edgGraphStore.getGraph(nfCont.graphId)?.status).toEqual({ kind: "active" });
     clockMs += 25_000; // 35s > 30s grace
     await hNf.observer.pollOnce();
-    expect(hNf.edgGraphStore.getGraph(nfCont.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(hNf.edgGraphStore.getGraph(nfCont.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "remote_watch_failed" });
     expect(hNf.queueRepo.list({ destinationSession: "cos@openrig", tag: "edg:reason:remote_not_found" })).toHaveLength(1);
 
     // 4. Watch TTL expiry fails closed WITHOUT even polling remoteClient
@@ -468,7 +468,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     clockMs += 61_000;
     await hTtl.observer.pollOnce();
     expect(ttlPolls).toBe(0);
-    expect(hTtl.edgGraphStore.getGraph(ttlCont.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(hTtl.edgGraphStore.getGraph(ttlCont.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "remote_watch_failed" });
     expect(hTtl.queueRepo.list({ destinationSession: "cos@openrig", tag: "edg:reason:remote_watch_expired" })).toHaveLength(1);
   });
 
@@ -801,7 +801,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     // Local source stayed "failed" (NOT prematurely closed as "handed-off"), ZERO queue.handed_off emitted, graph aborted_fallback!
     expect(hAtom.queueRepo.getById(watchedLocalId)?.state).toBe("failed");
     expect(publishedHandoffs).toEqual([]);
-    expect(hAtom.edgGraphStore.getGraph(localCont.graphId)?.status).toEqual({ kind: "aborted_fallback" });
+    expect(hAtom.edgGraphStore.getGraph(localCont.graphId)?.status).toEqual({ kind: "aborted_fallback", cause: "action_failed" });
   });
 
   it("N1 (create-far-queue-item only): pre-response network error is classified delivery-indeterminate with durable author wake and safe re-drive", async () => {

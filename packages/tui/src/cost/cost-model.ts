@@ -167,13 +167,24 @@ function formatEdgJevTokens(
   return parts.join(", ");
 }
 
+/** workspaces-q082e: the same fallback text as `rig usage edg` (formatEdgFallbacks in CLI usage.ts): every fallback by cause, and only
+ *  guard misses as guard_miss_fallbacks; an older daemon without cause fields says so. */
+function formatEdgFallbacks(counts: Pick<EdgSummaryBucket, "fallbackGraphs" | "guardMissFallbacks" | "fallbacksByCause">): string {
+  const byCause = counts.fallbacksByCause;
+  if (byCause === undefined || counts.guardMissFallbacks === undefined) {
+    return `fallbacks=${String(counts.fallbackGraphs)} (causes not recorded by this daemon)  guard_miss_fallbacks=unknown`;
+  }
+  const split = Object.entries(byCause).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([cause, n]) => `${cause}=${String(n)}`).join(", ");
+  return `fallbacks=${String(counts.fallbackGraphs)} (${split === "" ? "none" : split})  guard_miss_fallbacks=${String(counts.guardMissFallbacks)}`;
+}
+
 function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
   return [
     `  code_mode=${bucket.codeMode}`,
     `graphs=${String(bucket.graphs)}`,
     `executions=${String(bucket.executions)}`,
     `certified_bypasses=${String(bucket.certificates)} (${formatEdgBoundarySplit(bucket.bypassesByBoundary)})`,
-    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
   ].join("  ");
@@ -188,7 +199,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     `graphs=${String(bucket.graphs)}`,
     `executions=${String(bucket.executions)}`,
     `certified_bypasses=${String(bucket.certificates)} (${formatEdgBoundarySplit(bucket.bypassesByBoundary)})`,
-    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
   ].join("  ");
@@ -215,7 +226,7 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
     return ["no EDG graphs recorded for this filter/window"];
   }
   const lines: string[] = [
-    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatEdgBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
+    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatEdgBoundarySplit(summary.bypassesByBoundary)})  ${formatEdgFallbacks(summary)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
   const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");
   if (summary.byCodeMode.length > 0 && (summary.filters.codeMode !== null || hasRecordedCodeMode)) {

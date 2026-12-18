@@ -157,6 +157,7 @@ export { decideNext, type Decision } from "./edg-scheduler.js";
 export { receiptPacket, resumeStepOf, selectorContextOf, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary } from "./edg-receipt-cap.js";
 export { actionOf, certificateFor, type CertificateAction, type SubstitutionCertificate } from "./edg-certificate.js";
 export {
+  fallbackCauseOfStatus,
   storedEdgCertificateOf,
   type EdgGraphStore,
   type ExecutionStatus,
@@ -168,8 +169,9 @@ export {
   type StoredEdgGraph,
 } from "./edg-graph-store.js";
 export type { EdgGraphSnapshot, EdgGraphSnapshotWire, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
+export { FALLBACK_CAUSES, fallbackCauseOfContinuationReason, fallbackCauseOfHalt, isFallbackCause, type FallbackCause } from "./edg-fallback-cause.js";
 export { applyEdgSnapshot } from "./edg-snapshot-record.js";
 export {
-  EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
-  type EdgCodeModeKind, type EdgCodeModeSummaryBucket, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
+  EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, listEdgGraphs, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
+  type EdgCodeModeKind, type EdgGraphListEntry, type EdgGraphListing, type EdgCodeModeSummaryBucket, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
 } from "./edg-summary.js";

@@ -4076,6 +4076,14 @@
       "classification": "hint kept"
     },
     {
+      "file": "packages/cli/src/commands/usage.ts",
+      "line": 479,
+      "site": "usageCommand:get",
+      "verdict": "handleHttpError retains daemon refusal guidance in human and JSON output for usage edg --graphs",
+      "evidence": "packages/cli/src/commands/usage.ts call 479 -> handleHttpError (the helper the summary call at 488 uses)",
+      "classification": "hint kept"
+    },
+    {
       "file": "packages/cli/src/commands/telemetry.ts",
       "line": 38,
       "site": "read:realDeps",

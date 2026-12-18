@@ -1,4 +1,4 @@
-import { canonicalHash, type EdgGraphSnapshotWire, type EdgReporter } from "@openrig/daemon/edg";
+import { canonicalHash, fallbackCauseOfHalt, type EdgGraphSnapshotWire, type EdgReporter } from "@openrig/daemon/edg";
 import { DaemonClient } from "../client.js";
 
 /** A single bounded report, after the local attempt has been saved. No retry. */
@@ -37,6 +37,8 @@ export function edgReportSnapshot(input: ReportInput): EdgGraphSnapshotWire {
     graph: { graphId: run.graphId, graphHash: run.graphHash, scope: "in_seat", rigId: null,
       ownerSession: run.reportOwner ?? null, workflowInstanceId: null, rootQitemId: null, specJson: input.specJson,
       status: run.status === "complete" ? "completed" : run.status === "running" ? "active" : "aborted_fallback",
+      // workspaces-q082e: the halt kind travels with the fallback, so the daemon can count a guard miss as a guard miss.
+      fallbackCause: run.status === "halted" && run.halt ? fallbackCauseOfHalt(run.halt) : null,
       createdAt: run.reportCreatedAt ?? run.attemptStartedAt, updatedAt: input.reportedAt },
     executions,
     certificates: run.certificates.map(c => ({ certId: c.certId, graphId: c.graphId, graphHash: c.graphHash, nodeId: c.stepId,

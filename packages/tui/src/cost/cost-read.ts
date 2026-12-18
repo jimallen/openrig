@@ -23,6 +23,9 @@ export interface EdgSummaryBucket {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: absent from an older daemon (then the view says causes are not recorded); both or neither. */
+  readonly guardMissFallbacks?: number;
+  readonly fallbacksByCause?: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -35,6 +38,9 @@ export interface EdgCodeModeSummaryBucket {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: absent from an older daemon (then the view says causes are not recorded); both or neither. */
+  readonly guardMissFallbacks?: number;
+  readonly fallbacksByCause?: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -46,6 +52,9 @@ export interface EdgSummaryBody {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: absent from an older daemon (then the view says causes are not recorded); both or neither. */
+  readonly guardMissFallbacks?: number;
+  readonly fallbacksByCause?: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -111,6 +120,9 @@ interface ParsedCounts {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: absent from an older daemon (then the view says causes are not recorded); both or neither. */
+  readonly guardMissFallbacks?: number;
+  readonly fallbacksByCause?: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -139,7 +151,15 @@ function parseCounts(v: unknown): ParsedCounts | null {
   ) {
     return null;
   }
-  return { graphs, executions, certificates, fallbackGraphs, resumes, bypassesByBoundary, jevSelectorCalls, jevSelectorTokens };
+  const base = { graphs, executions, certificates, fallbackGraphs, resumes, bypassesByBoundary, jevSelectorCalls, jevSelectorTokens };
+  // workspaces-q082e: an older daemon sends neither cause field; a payload with one, or a malformed one, is refused like any other field.
+  const rawGuardMiss = v["guardMissFallbacks"];
+  const rawByCause = v["fallbacksByCause"];
+  if (rawGuardMiss === undefined && rawByCause === undefined) return base;
+  const guardMissFallbacks = asCount(rawGuardMiss);
+  const fallbacksByCause = asBoundaryMap(rawByCause);
+  if (guardMissFallbacks === null || fallbacksByCause === null) return null;
+  return { ...base, guardMissFallbacks, fallbacksByCause };
 }
 
 /** Validate and parse a GET /api/graphs/summary JSON payload with zero unsafe casts. */

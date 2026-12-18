@@ -8,7 +8,7 @@ import { PassThrough } from "node:stream";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { describe, expect, it } from "vitest";
-import type { GraphId } from "@openrig/daemon/edg";
+import type { EdgSummaryReport, GraphId } from "@openrig/daemon/edg";
 import { EdgFileStore } from "../src/adapters/edg-file-store.js";
 import { EdgHttpReporter, edgDaemonClient, edgReportSnapshot } from "../src/adapters/edg-http-reporter.js";
 import { readLocalOrigin } from "../src/local-origin.js";
@@ -25,6 +25,7 @@ import {
   type GraphDeps,
 } from "../src/commands/graph.js";
 import { createProgram } from "../src/index.js";
+import { formatEdgSummaryLines } from "../src/commands/usage.js";
 import { must } from "./helpers/must.js";
 
 interface RunCapture {
@@ -876,5 +877,52 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("workspaces-q082e: a fallback is counted under the halt kind the runner recorded, never as a guard miss by default", () => {
+  async function recordAndSummarize(stdinText: string): Promise<{ exitCode: number | undefined; cause: unknown; posted: number; summary: EdgSummaryReport; lines: string }> {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-q082e-"));
+    const snapshots: ReturnType<typeof edgReportSnapshot>[] = [];
+    try {
+      const result = await runGraphCli(["run", "--stdin", "--json"], {
+        openRigHome: dir, cwd: dir, stdinText,
+        deps: { reporter: { report: (input) => { snapshots.push(edgReportSnapshot(input)); return Promise.resolve(); } } },
+      });
+      const wire = must(snapshots.at(-1));
+      const app = graphRoutes(new InMemoryEdgGraphStore(), { clock: systemClock });
+      const posted = await app.request("/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(wire) });
+      const summary = (await (await app.request("/summary")).json()) as EdgSummaryReport;
+      return { exitCode: result.exitCode, cause: wire.graph.fallbackCause, posted: posted.status, summary, lines: formatEdgSummaryLines(summary).join("\n") };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  const node = JSON.stringify(process.execPath);
+
+  it("RED: a step timeout is reported as timed_out and counted as a fallback, not as a guard miss", async () => {
+    const slow = JSON.stringify("setTimeout(() => {}, 10_000)");
+    const r = await recordAndSummarize(`version: 1\ngraph_id: q082e-timeout\nnodes:\n  - id: slow\n    kind: exec\n    timeout_ms: 1000\n    argv: [${node}, "-e", ${slow}]\n`);
+    expect(r.exitCode).toBe(2);
+    expect(r.posted).toBe(200);
+    // The bead's RED: before this unit the same run printed guard_miss_fallbacks=1.
+    expect(r.lines).toContain("fallbacks=1 (timed_out=1)  guard_miss_fallbacks=0");
+    expect(r.cause).toBe("timed_out");
+    expect(r.summary).toMatchObject({ fallbackGraphs: 1, guardMissFallbacks: 0, fallbacksByCause: { timed_out: 1 } });
+  });
+
+  it("control: a failed step whose dependent's guard misses is a guard miss, and is counted as one", async () => {
+    const r = await recordAndSummarize(`version: 1\ngraph_id: q082e-guard\nnodes:\n  - id: fail\n    kind: exec\n    argv: [${node}, "-e", "process.exit(2)"]\n  - id: after\n    kind: exec\n    depends_on: [fail]\n    argv: [${node}, "-e", "process.exit(0)"]\n`);
+    expect(r.exitCode).toBe(2);
+    expect(r.cause).toBe("guard_miss");
+    expect(r.summary).toMatchObject({ fallbackGraphs: 1, guardMissFallbacks: 1, fallbacksByCause: { guard_miss: 1 } });
+    expect(r.lines).toContain("fallbacks=1 (guard_miss=1)  guard_miss_fallbacks=1");
+  });
+
+  it("a complete run carries no fallback cause and counts no fallback", async () => {
+    const r = await recordAndSummarize(`version: 1\ngraph_id: q082e-ok\nnodes:\n  - id: ok\n    kind: exec\n    argv: [${node}, "-e", "process.exit(0)"]\n`);
+    expect(r.exitCode).toBe(0);
+    expect(r.cause).toBeNull();
+    expect(r.summary).toMatchObject({ fallbackGraphs: 0, guardMissFallbacks: 0, fallbacksByCause: {} });
   });
 });

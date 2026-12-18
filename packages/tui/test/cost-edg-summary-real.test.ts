@@ -38,6 +38,8 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("workspaces-8fw0g: TUI Cost vi
       executions: number;
       certificates: number;
       fallbackGraphs: number;
+      guardMissFallbacks: number;
+      fallbacksByCause: Record<string, number>;
       resumes: number;
       jevSelectorCalls: number;
       jevSelectorTokens: { measured: number; unmeasuredCalls: number };
@@ -47,6 +49,9 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("workspaces-8fw0g: TUI Cost vi
       executions: 2,
       certificates: 1,
       fallbackGraphs: 1,
+      // workspaces-q082e: the fixture snapshot carries no fallback cause (an older reporter): unknown, never a guard miss.
+      guardMissFallbacks: 0,
+      fallbacksByCause: { unknown: 1 },
       resumes: 1,
       jevSelectorCalls: 1,
       jevSelectorTokens: { measured: 42, unmeasuredCalls: 0 },
@@ -57,7 +62,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("workspaces-8fw0g: TUI Cost vi
     const flat = prose(screen);
     expect(flat).toContain("System · Cost beside tokens");
     expect(flat).toContain("EDG factual counts");
-    expect(flat).toContain("totals: graphs=1 executions=2 certified_bypasses=1 (in_seat_turn=1, daemon_workflow_step=0, seat_wakeup=0) guard_miss_fallbacks=1 resumes=1 jev_selector_calls=1 (tokens: 42 measured)");
+    expect(flat).toContain("totals: graphs=1 executions=2 certified_bypasses=1 (in_seat_turn=1, daemon_workflow_step=0, seat_wakeup=0) fallbacks=1 (unknown=1) guard_miss_fallbacks=0 resumes=1 jev_selector_calls=1 (tokens: 42 measured)");
     expect(flat).toContain("code_mode=code_mode");
     expect(flat).toContain("rig=alpha seat=dev@alpha");
     expect(flat).toContain("factual counts only — use paired evals to measure token delta");

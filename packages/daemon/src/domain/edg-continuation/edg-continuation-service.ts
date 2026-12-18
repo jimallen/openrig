@@ -866,6 +866,8 @@ export interface EdgContinuationCommitter<TItem = unknown> {
     readonly failedExecution: StoredEdgExecution;
     readonly fallbackWakePlan: FallbackWakePlan | null;
     readonly finishedAt: Instant;
+    /** workspaces-q082e: the continuation reason; the committer records it as the graph's fallback cause. */
+    readonly reason: string;
   }): void;
 }
 
@@ -1624,6 +1626,7 @@ export class EdgContinuationService<TItem = unknown> {
           }),
           fallbackWakePlan: buildFallbackWakePlan(graph, reason, detail),
           finishedAt,
+          reason,
         });
         return;
       }
@@ -1670,6 +1673,7 @@ export class EdgContinuationService<TItem = unknown> {
         }),
         fallbackWakePlan: buildFallbackWakePlan(graph, reason, detail),
         finishedAt,
+        reason,
       });
     }
   }

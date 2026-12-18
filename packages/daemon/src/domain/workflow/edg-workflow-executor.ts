@@ -200,7 +200,8 @@ export function buildDeniedGuardedExecSnapshot(input: {
       workflowInstanceId: input.instanceId,
       rootQitemId: input.packetId,
       specJson,
-      status: { kind: "aborted_fallback" },
+      // workspaces-q082e: the daemon refused to run the step (policy, provenance, relink or cwd check): a refusal, not a guard miss.
+      status: { kind: "aborted_fallback", cause: "exec_refused" },
       codeMode: null,
       createdAt: atText,
       updatedAt: atText,

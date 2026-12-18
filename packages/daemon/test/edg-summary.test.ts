@@ -186,6 +186,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         executions: 7,
         certificates: 5,
         fallbackGraphs: 2,
+        guardMissFallbacks: 0,
+        fallbacksByCause: { unknown: 2 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
         resumes: 3,
         bypassesByBoundary: {
           in_seat_turn: 3,
@@ -203,6 +205,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             executions: 7,
             certificates: 5,
             fallbackGraphs: 2,
+            guardMissFallbacks: 0,
+            fallbacksByCause: { unknown: 2 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
             resumes: 3,
             bypassesByBoundary: {
               in_seat_turn: 3,
@@ -221,6 +225,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             executions: 1,
             certificates: 1,
             fallbackGraphs: 1,
+            guardMissFallbacks: 0,
+            fallbacksByCause: { unknown: 1 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
             resumes: 0,
             bypassesByBoundary: { daemon_workflow_step: 1 },
             jevSelectorCalls: 1,
@@ -233,6 +239,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             executions: 3,
             certificates: 3,
             fallbackGraphs: 1,
+            guardMissFallbacks: 0,
+            fallbacksByCause: { unknown: 1 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
             resumes: 1,
             bypassesByBoundary: { in_seat_turn: 3 },
             jevSelectorCalls: 2,
@@ -245,6 +253,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             executions: 3,
             certificates: 1,
             fallbackGraphs: 0,
+            guardMissFallbacks: 0,
+            fallbacksByCause: {},
             resumes: 2,
             bypassesByBoundary: { seat_wakeup: 1 },
             jevSelectorCalls: 0,
@@ -268,6 +278,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         executions: 4, // g1-e1, g1-e2, g2-e1, g3-e3
         certificates: 4,
         fallbackGraphs: 1, // g2 only (g4 excluded)
+        guardMissFallbacks: 0,
+        fallbacksByCause: { unknown: 1 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
         resumes: 2, // g1-e2 and g3-e3 only
         bypassesByBoundary: { in_seat_turn: 2, daemon_workflow_step: 1, seat_wakeup: 1 },
         jevSelectorCalls: 2,
@@ -284,6 +296,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         executions: 4,
         certificates: 4,
         fallbackGraphs: 2,
+        guardMissFallbacks: 0,
+        fallbacksByCause: { unknown: 2 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
         resumes: 1,
         filters: { rig: "rig-alpha", seat: null },
       });
@@ -296,6 +310,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         executions: 3,
         certificates: 3,
         fallbackGraphs: 1,
+        guardMissFallbacks: 0,
+        fallbacksByCause: { unknown: 1 }, // workspaces-q082e: posted without a cause (older reporter): unknown, never a guard miss
         resumes: 1,
         filters: { rig: null, seat: "impl@alpha" },
       });
@@ -335,6 +351,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         graphs: 1,
         executions: 1,
         fallbackGraphs: 0,
+        guardMissFallbacks: 0,
+        fallbacksByCause: {},
       });
 
       // 7. Rig + seat + since/until filter
@@ -348,6 +366,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         executions: 1, // only g1-e2 at 11:20Z
         certificates: 1, // only cert 2 at 11:20Z
         fallbackGraphs: 0,
+        guardMissFallbacks: 0,
+        fallbacksByCause: {},
         resumes: 1,
         bypassesByBoundary: { in_seat_turn: 1 },
         jevSelectorCalls: 1,
@@ -361,6 +381,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             executions: 1,
             certificates: 1,
             fallbackGraphs: 0,
+            guardMissFallbacks: 0,
+            fallbacksByCause: {},
             resumes: 1,
             bypassesByBoundary: { in_seat_turn: 1 },
             jevSelectorCalls: 1,
@@ -375,6 +397,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             executions: 1,
             certificates: 1,
             fallbackGraphs: 0,
+            guardMissFallbacks: 0,
+            fallbacksByCause: {},
             resumes: 1,
             bypassesByBoundary: { in_seat_turn: 1 },
             jevSelectorCalls: 1,
@@ -556,5 +580,17 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
     expect(summaryBlock).not.toContain("listExecutions");
     expect(summaryBlock).not.toContain("listCertificates");
     expect(summaryBlock).not.toContain("aborted_fallback");
+  });
+});
+
+describe("workspaces-q082e: a graph recorded without a rig is owned by its seat's rig", () => {
+  it("RED: an in-seat graph (rigId null) of build-impl2@openrig is found by rig=openrig", async () => {
+    const db = createFullTestDb();
+    const app = mountDeterministicGraphsApp(db, "2026-12-15T12:00:00.000Z");
+    const snap = makeSnapshot({ graphId: "q-rig", rigId: null, ownerSession: "build-impl2@openrig", createdAt: "2026-12-15T11:00:00.000Z", executions: [], certificates: [] });
+    const posted = await app.request("/api/graphs/record", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(snap) });
+    expect(posted.status).toBe(200);
+    const summary: unknown = await (await app.request("/api/graphs/summary?rig=openrig")).json();
+    expect(summary).toMatchObject({ graphs: 1, byRigSeat: [expect.objectContaining({ rigId: "openrig", ownerSession: "build-impl2@openrig" })] });
   });
 });

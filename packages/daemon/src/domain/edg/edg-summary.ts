@@ -3,7 +3,8 @@
 // (distinct attempt > 1 per graph), Jev selector calls, and honest measured/unmeasured Jev selector
 // tokens. Never invents a synthetic "tokens saved" figure. Zero I/O, zero ambient clock reads.
 import { instantOf, timeTextOf } from "../time-values.js";
-import type { EdgGraphStore } from "./edg-graph-store.js";
+import { fallbackCauseOfStatus, type EdgGraphStore, type StoredEdgCertificate, type StoredEdgExecution, type StoredEdgGraph } from "./edg-graph-store.js";
+import type { FallbackCause } from "./edg-fallback-cause.js";
 
 export type EdgCodeModeKind = "code_mode" | "standard" | "unrecorded";
 
@@ -36,6 +37,10 @@ export interface EdgSummaryBucket {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: fallbacks whose recorded cause is a guard miss, and nothing else. */
+  readonly guardMissFallbacks: number;
+  /** workspaces-q082e: fallbacks by FallbackCause; a fallback recorded before causes were kept is "unknown". */
+  readonly fallbacksByCause: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -48,6 +53,10 @@ export interface EdgCodeModeSummaryBucket {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: fallbacks whose recorded cause is a guard miss, and nothing else. */
+  readonly guardMissFallbacks: number;
+  /** workspaces-q082e: fallbacks by FallbackCause; a fallback recorded before causes were kept is "unknown". */
+  readonly fallbacksByCause: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -59,6 +68,10 @@ export interface EdgSummaryReport {
   readonly executions: number;
   readonly certificates: number;
   readonly fallbackGraphs: number;
+  /** workspaces-q082e: fallbacks whose recorded cause is a guard miss, and nothing else. */
+  readonly guardMissFallbacks: number;
+  /** workspaces-q082e: fallbacks by FallbackCause; a fallback recorded before causes were kept is "unknown". */
+  readonly fallbacksByCause: Readonly<Record<string, number>>;
   readonly resumes: number;
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
@@ -263,6 +276,8 @@ interface MutableCodeModeBucket {
   executions: number;
   certificates: number;
   fallbackGraphs: number;
+  guardMissFallbacks: number;
+  readonly causes: Map<FallbackCause, number>;
   resumes: number;
   readonly boundaries: Map<string, number>;
   jevSelectorCalls: number;
@@ -277,6 +292,8 @@ interface MutableBucket {
   executions: number;
   certificates: number;
   fallbackGraphs: number;
+  guardMissFallbacks: number;
+  readonly causes: Map<FallbackCause, number>;
   resumes: number;
   readonly boundaries: Map<string, number>;
   jevSelectorCalls: number;
@@ -291,15 +308,24 @@ function compareNullableKey(a: string | null, b: string | null): number {
   return a < b ? -1 : 1;
 }
 
-/** Aggregate factual EDG counts from the domain store under the validated filter (pure, deterministic). */
-export function summarizeEdgGraphs(
+/** One graph the filter and window select, with its executions and certificates inside the window. */
+interface SelectedGraph {
+  readonly graph: StoredEdgGraph;
+  readonly codeMode: EdgCodeModeKind;
+  readonly executions: readonly StoredEdgExecution[];
+  readonly certificates: readonly StoredEdgCertificate[];
+  /** Whether the graph's last status change (updatedAt) falls inside the window: a fallback is counted only then. */
+  readonly updatedInWindow: boolean;
+}
+
+/** workspaces-q082e: the one selection rule for the summary and the graph listing, so the two can never disagree about a window. */
+function selectEdgGraphs(
   store: Pick<EdgGraphStore, "listGraphs" | "listExecutions" | "listCertificates">,
   filter: EdgSummaryFilter,
-): EdgSummaryReport {
+): SelectedGraph[] {
   const sinceMs = filter.sinceIso !== null ? Date.parse(filter.sinceIso) : null;
   const untilMs = filter.untilIso !== null ? Date.parse(filter.untilIso) : null;
   const hasWindow = sinceMs !== null || untilMs !== null;
-
   const inWindow = (ts: string): boolean => {
     if (!hasWindow) return true;
     const ms = Date.parse(ts);
@@ -308,36 +334,43 @@ export function summarizeEdgGraphs(
     if (untilMs !== null && ms >= untilMs) return false;
     return true;
   };
+  const codeModeFilter = filter.codeMode ?? null;
+  const selected: SelectedGraph[] = [];
+  for (const graph of store.listGraphs()) {
+    if (filter.rig !== null && graph.rigId !== filter.rig) continue;
+    if (filter.seat !== null && graph.ownerSession !== filter.seat) continue;
+    const codeMode = edgCodeModeKindOf(graph.codeMode);
+    if (codeModeFilter !== null && codeMode !== codeModeFilter) continue;
+    const executions = store.listExecutions(graph.graphId).filter((e) => inWindow(e.startedAt));
+    const certificates = store.listCertificates(graph.graphId).filter((c) => inWindow(c.createdAt));
+    const graphInWindow = !hasWindow || inWindow(graph.createdAt) || inWindow(graph.updatedAt) || executions.length > 0 || certificates.length > 0;
+    if (!graphInWindow) continue;
+    selected.push({ graph, codeMode, executions, certificates, updatedInWindow: !hasWindow || inWindow(graph.updatedAt) });
+  }
+  return selected;
+}
 
+/** Aggregate factual EDG counts from the domain store under the validated filter (pure, deterministic). */
+export function summarizeEdgGraphs(
+  store: Pick<EdgGraphStore, "listGraphs" | "listExecutions" | "listCertificates">,
+  filter: EdgSummaryFilter,
+): EdgSummaryReport {
   let graphs = 0;
   let executions = 0;
   let certificates = 0;
   let fallbackGraphs = 0;
+  let guardMissFallbacks = 0;
   let resumes = 0;
   let jevSelectorCalls = 0;
   let jevMeasuredTokens = 0;
   let jevUnmeasuredCalls = 0;
   const codeModeFilter = filter.codeMode ?? null;
   const totalBoundaries: Map<string, number> = new Map();
+  const totalCauses: Map<FallbackCause, number> = new Map();
   const buckets: Map<string, MutableBucket> = new Map();
   const codeModeBuckets: Map<EdgCodeModeKind, MutableCodeModeBucket> = new Map();
 
-  for (const graph of store.listGraphs()) {
-    if (filter.rig !== null && graph.rigId !== filter.rig) continue;
-    if (filter.seat !== null && graph.ownerSession !== filter.seat) continue;
-    const cmKind = edgCodeModeKindOf(graph.codeMode);
-    if (codeModeFilter !== null && cmKind !== codeModeFilter) continue;
-
-    const matchingExecs = store.listExecutions(graph.graphId).filter((e) => inWindow(e.startedAt));
-    const matchingCerts = store.listCertificates(graph.graphId).filter((c) => inWindow(c.createdAt));
-    const graphInWindow =
-      !hasWindow ||
-      inWindow(graph.createdAt) ||
-      inWindow(graph.updatedAt) ||
-      matchingExecs.length > 0 ||
-      matchingCerts.length > 0;
-    if (!graphInWindow) continue;
-
+  for (const { graph, codeMode: cmKind, executions: matchingExecs, certificates: matchingCerts, updatedInWindow } of selectEdgGraphs(store, filter)) {
     const bucketKey = JSON.stringify([graph.rigId, graph.ownerSession]);
     let bucket = buckets.get(bucketKey);
     if (!bucket) {
@@ -348,6 +381,8 @@ export function summarizeEdgGraphs(
         executions: 0,
         certificates: 0,
         fallbackGraphs: 0,
+        guardMissFallbacks: 0,
+        causes: new Map(),
         resumes: 0,
         boundaries: new Map(),
         jevSelectorCalls: 0,
@@ -365,6 +400,8 @@ export function summarizeEdgGraphs(
         executions: 0,
         certificates: 0,
         fallbackGraphs: 0,
+        guardMissFallbacks: 0,
+        causes: new Map(),
         resumes: 0,
         boundaries: new Map(),
         jevSelectorCalls: 0,
@@ -378,10 +415,18 @@ export function summarizeEdgGraphs(
     bucket.graphs += 1;
     cmBucket.graphs += 1;
 
-    if (graph.status.kind === "aborted_fallback" && (!hasWindow || inWindow(graph.updatedAt))) {
+    // workspaces-q082e: every fallback counts once, under its own cause; only a guard_miss cause counts as a guard-miss fallback.
+    const cause = fallbackCauseOfStatus(graph.status);
+    if (cause !== null && updatedInWindow) {
       fallbackGraphs += 1;
       bucket.fallbackGraphs += 1;
       cmBucket.fallbackGraphs += 1;
+      for (const causes of [totalCauses, bucket.causes, cmBucket.causes]) causes.set(cause, (causes.get(cause) ?? 0) + 1);
+      if (cause === "guard_miss") {
+        guardMissFallbacks += 1;
+        bucket.guardMissFallbacks += 1;
+        cmBucket.guardMissFallbacks += 1;
+      }
     }
 
     executions += matchingExecs.length;
@@ -436,6 +481,8 @@ export function summarizeEdgGraphs(
       executions: b.executions,
       certificates: b.certificates,
       fallbackGraphs: b.fallbackGraphs,
+      guardMissFallbacks: b.guardMissFallbacks,
+      fallbacksByCause: Object.fromEntries(b.causes),
       resumes: b.resumes,
       bypassesByBoundary: Object.fromEntries(b.boundaries),
       jevSelectorCalls: b.jevSelectorCalls,
@@ -452,6 +499,8 @@ export function summarizeEdgGraphs(
       executions: b.executions,
       certificates: b.certificates,
       fallbackGraphs: b.fallbackGraphs,
+      guardMissFallbacks: b.guardMissFallbacks,
+      fallbacksByCause: Object.fromEntries(b.causes),
       resumes: b.resumes,
       bypassesByBoundary: Object.fromEntries(b.boundaries),
       jevSelectorCalls: b.jevSelectorCalls,
@@ -463,6 +512,8 @@ export function summarizeEdgGraphs(
     executions,
     certificates,
     fallbackGraphs,
+    guardMissFallbacks,
+    fallbacksByCause: Object.fromEntries(totalCauses),
     resumes,
     bypassesByBoundary: Object.fromEntries(totalBoundaries),
     jevSelectorCalls,
@@ -479,5 +530,44 @@ export function summarizeEdgGraphs(
     },
     byCodeMode,
     byRigSeat,
+  };
+}
+
+/** workspaces-q082e: one graph in the read-only listing: its identity, status and fallback cause, so a census needs no filesystem read. */
+export interface EdgGraphListEntry {
+  readonly graphId: string;
+  readonly rigId: string | null;
+  readonly ownerSession: string | null;
+  readonly scope: StoredEdgGraph["scope"]["kind"];
+  readonly status: StoredEdgGraph["status"]["kind"];
+  /** Null unless the graph fell back; "unknown" for a fallback recorded before causes were kept. */
+  readonly fallbackCause: FallbackCause | null;
+  readonly codeMode: EdgCodeModeKind;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  /** Executions that started inside the window. */
+  readonly executions: number;
+}
+
+export interface EdgGraphListing {
+  readonly window: EdgSummaryReport["window"];
+  readonly filters: EdgSummaryReport["filters"];
+  /** Every graph the filter and window select, in store order (the same selection the summary counts). */
+  readonly graphs: readonly EdgGraphListEntry[];
+}
+
+/** List the graphs the summary would count, under the same validated filter (pure, deterministic, no cap: a census never samples). */
+export function listEdgGraphs(
+  store: Pick<EdgGraphStore, "listGraphs" | "listExecutions" | "listCertificates">,
+  filter: EdgSummaryFilter,
+): EdgGraphListing {
+  return {
+    window: { since: filter.sinceIso, until: filter.untilIso, windowHours: filter.windowHours },
+    filters: { rig: filter.rig, seat: filter.seat, codeMode: filter.codeMode ?? null },
+    graphs: selectEdgGraphs(store, filter).map(({ graph, codeMode, executions }) => ({
+      graphId: graph.graphId, rigId: graph.rigId, ownerSession: graph.ownerSession, scope: graph.scope.kind, status: graph.status.kind,
+      fallbackCause: fallbackCauseOfStatus(graph.status), codeMode, createdAt: graph.createdAt, updatedAt: graph.updatedAt,
+      executions: executions.length,
+    })),
   };
 }

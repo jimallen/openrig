@@ -3,8 +3,9 @@ import { parseGraphSnapshotInput, GraphInputError, GRAPH_BODY_MAX_BYTES } from "
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
-import { EdgSummaryFilterError, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
+import { EdgSummaryFilterError, listEdgGraphs, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
 import type { Clock } from "../domain/time-values.js";
+import { sessionRigOf } from "../domain/session-name.js";
 
 async function readBody(c: Context): Promise<{ value: unknown } | { error: Response }> {
   const tooLarge = () => ({ error: c.json({ code: "graph_body_too_large", error: "Graph snapshot exceeds the body limit." }, 413) });
@@ -42,6 +43,8 @@ export function graphRoutes(
       const result = store.recordSnapshot(snapshot, {
         codeModeExplicit,
         ...(resolveSessionCodeMode ? { resolveSessionCodeMode } : {}),
+        // workspaces-q082e: an in-seat graph recorded without a rig is owned by the rig its canonical owner session names (member@rig).
+        resolveSessionRig: (ownerSession: string) => sessionRigOf(ownerSession) ?? null,
       });
       if (result.kind === "conflict") return c.json({ code: "graph_snapshot_conflict", reason: result.reason }, 409);
       return c.json({ ok: true, outcome: result.kind }, 200);
@@ -63,6 +66,19 @@ export function graphRoutes(
     }
     try {
       return c.json(summarizeEdgGraphs(store, filter));
+    } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
+  });
+  // workspaces-q082e: read-only listing of the graphs the summary counts (same query keys, same window rule), so a census of
+  // fallbacks reads ids and causes through the API instead of a run folder.
+  app.get("/", c => {
+    let filter;
+    try {
+      filter = parseEdgSummaryQueryEntries(new URL(c.req.url).searchParams.entries(), opts.clock.now());
+    } catch (error) {
+      return c.json({ code: "invalid_graph_list_query", error: error instanceof EdgSummaryFilterError ? error.message : "Invalid graph list query." }, 400);
+    }
+    try {
+      return c.json(listEdgGraphs(store, filter));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   app.get("/:graphId", c => {
