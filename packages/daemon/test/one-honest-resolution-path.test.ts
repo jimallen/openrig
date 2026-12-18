@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -122,12 +125,12 @@ describe("one path at the verbs: send and capture surface the transport outcome"
   function transportOver(make: () => Error, now?: () => Date): SessionTransport {
     // The REAL adapter over an injected failing exec — the diagnosis repro
     // shape, not a stubbed error at the seam under test.
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
       sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: new TmuxAdapter(failingExec(make)),
-      now,
+      clock: now ? clockFromDate(now) : systemClock,
     });
   }
 
@@ -183,7 +186,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       db.exec(outboxEntriesSchema.sql); db.exec(outboxOutcomeLabelSchema.sql); db.exec(nativeInboxSchema.sql); db.exec(outboxTargetNodeSchema.sql);
       db.exec(seatDeliveryGuardSchema.sql);
       guarded.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const sentAfterWait = await new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
+      const sentAfterWait = await new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
       const captured = await transportOver(NO_SERVER).capture(SEAT);
       for (const result of [sent, sentAfterWait, captured]) {
         expect(result.ok).toBe(false);

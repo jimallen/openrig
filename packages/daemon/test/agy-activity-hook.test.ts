@@ -1,4 +1,5 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-lhmu: agy lifecycle-hook activity POST (reusing activity-relay.cjs URL resolution,
 // own-host check, and redirect: "error"), AGY_ACTIVITY_RUNG_INVENTORY lifecycle-hooks rung,
 // and stale-hook (> 5 min) agy pane activity fallback in classifyPaneActivity.
@@ -870,7 +871,7 @@ describe("workspaces-lhmu: stale-hook pane activity fallback for agy in classify
     };
     const fakeHost = fixedHostEnvironment();
 
-    const codexProbe = await probeSessionActivity({
+    const codexProbe = await probeSessionActivity({ clock: systemClock,
       sessionName: "build-impl@codex",
       runtime: "codex",
       attachmentType: "tmux",
@@ -879,7 +880,7 @@ describe("workspaces-lhmu: stale-hook pane activity fallback for agy in classify
     });
     expect(codexProbe).toMatchObject({ state: "running", reason: "mid_work_pattern" });
 
-    const agyProbe = await probeSessionActivity({
+    const agyProbe = await probeSessionActivity({ clock: systemClock,
       sessionName: "build-arch@agy",
       runtime: "agy",
       attachmentType: "tmux",

@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -315,7 +316,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     });
     const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
-      additionalPolicies: [makeDeliveryDeferralPolicy({ jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
+      additionalPolicies: [makeDeliveryDeferralPolicy({ clock: systemClock, jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
       deliver: () => Promise.resolve({ status: "ok" }),
     });
     const result = await engine.evaluate(job);
@@ -332,7 +333,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const queueRepo = stubOf<QueueRepository>({});
     const engine = new WatchdogPolicyEngine({ clock: clockFrom(() => new Date()), jobsRepo, historyLog: log,
       evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
-      additionalPolicies: [makeDeliveryDeferralPolicy({ jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
+      additionalPolicies: [makeDeliveryDeferralPolicy({ clock: systemClock, jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
       deliver: () => Promise.resolve({ status: "ok" }),
     });
     const result = await engine.evaluate(job);

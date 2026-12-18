@@ -68,7 +68,7 @@ beforeEach(() => {
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
   repo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
-  inboxHandler = new InboxHandler(new SqliteInboxEntries(db, setup.eventBus, repo));
+  inboxHandler = new InboxHandler(new SqliteInboxEntries(db, setup.eventBus, repo), systemClock);
   outboxHandler = new OutboxHandler(db);
   repo.attachOutbox(outboxHandler, testOutboxPorts(db).seatDirectory);
   // The queue routes with the app's own error handler, as server.ts mounts them (UnreadableRowError.getResponse -> 422).

@@ -12,7 +12,6 @@
 // the relay's history IS the subsystem's history — enabling the subsystem replays nothing the
 // relay already delivered (the enable-time backlog rule survives the cutover by construction).
 
-import type { Clock } from "../../time-values.js";
 import type { CredentialFileReader } from "../../credential-file.js";
 import { setOff } from "../../active-occupant.js";
 import { ChannelRecovery } from "./channel-recovery.js";
@@ -54,6 +53,7 @@ import {
 } from "../delivery-rules-engine.js";
 import { armDeliveryDeferral } from "../../policies/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
+import type { Clock } from "../../time-values.js";
 
 const SECRET_BOT = "SLACK_BOT_TOKEN";
 const SECRET_APP = "SLACK_APP_TOKEN";
@@ -670,6 +670,7 @@ if (kind === "slack" && b.handle) return b.handle;
       if (ruled.deferMinutes !== undefined) {
         try {
           armDeliveryDeferral({
+            clock: opts.clock,
             jobsRepo: opts.queueRepo.requireWatchdogJobs(),
             queueRepo: opts.queueRepo,
             qitemId: p.qitemId,

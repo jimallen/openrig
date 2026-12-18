@@ -137,7 +137,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       paths.runnerStatePath,
       JSON.stringify({ ready: true, launchId: "l1", updatedAt: new Date(T0).toISOString(), seatGate: 1 }),
     );
-    gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
+    gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot), systemClock);
     store = new MessageStore(db);
 
     const foreground = {

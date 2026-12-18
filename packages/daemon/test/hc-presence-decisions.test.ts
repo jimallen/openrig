@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover N4 (QA N4, OF-177): an unreachable core never reads as a seat that is gone. `hasSession` collapses "the host did
@@ -14,7 +15,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { probeSessionActivity } from "../src/domain/session-transport.js";
 import { probePresence, classifySessionLiveness } from "../src/domain/session-liveness.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
@@ -114,7 +114,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
 });
 
 describe("probeSessionActivity", () => {
-  const activity = (host: TmuxAdapter) => probeSessionActivity({ sessionName: "dev-impl@hc-rig", runtime: "codex", attachmentType: "hc", tmuxAdapter: host, host: hostOf(host) });
+  const activity = (host: TmuxAdapter) => probeSessionActivity({ clock: systemClock, sessionName: "dev-impl@hc-rig", runtime: "codex", attachmentType: "hc", tmuxAdapter: host, host: hostOf(host) });
 
   it("a core that does not answer is tmux_unavailable, never session_missing", async () => {
     expect(await activity(new ScriptedHost("hc", DARK))).toMatchObject({ state: "unknown", reason: "tmux_unavailable" });

@@ -80,7 +80,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
     bus = new EventBus(new SqliteRigEventLog(db));
     store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, repo));
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock);
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox, noSeatRecordsDirectory); // W1 MF2: handoff needs a wake-intent store
     app = buildApp({ bus, store, repo, inbox, outbox });

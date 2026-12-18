@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 // Seat Messaging S1: a daemon restart in the middle of a compaction sequence used to lose the stage, so a seat that had compacted never
 // got its restore. The stages now live in `compaction_stages`, and a new enforcer on the same database goes on where the last one was.
@@ -30,9 +32,9 @@ describe("compaction stages across a restart", () => {
   const send = vi.fn();
   const settings = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: true, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" }) });
 
-  const enforcer = () => new ClaudeCompactionEnforcer(settings, view<SessionTransport>({ send }), fixedHostEnvironment(), {
+  const enforcer = () => new ClaudeCompactionEnforcer(settings, view<SessionTransport>({ send }), fixedHostEnvironment(), { monotonicClock: { nowMs: () => clock },
     files: nodeCompactionEnforcerFiles,
-    openrigHome: home, now: () => clock, sleep: () => Promise.resolve(), resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
+    openrigHome: home, clock: clockFromDate(() => new Date((() => clock)())), sleep: () => Promise.resolve(), resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
   });
   const ids = () => send.mock.calls.map((c) => (c[2] as { deliveryId?: string } | undefined)?.deliveryId);
   const stored = () => (new SqliteCompactionStageStore(db).loadAll());
@@ -80,7 +82,7 @@ describe("compaction stages across a restart", () => {
   it("an operator's manual sequence keeps its exemption from the disabled policy across the restart", async () => {
     seed("restore_prompt", { stage: "compact-sent", updatedAt: 1, operatorInitiated: true });
     const off = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: false, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" }) });
-    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: () => Promise.resolve() });
+    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: () => Promise.resolve() });
     await e.drainPendingPostCompactStage(tick);
     expect(send).toHaveBeenCalledTimes(1);
   });

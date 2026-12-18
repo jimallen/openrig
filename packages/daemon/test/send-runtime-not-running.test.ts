@@ -104,7 +104,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     tmux.getPanePid = () => Promise.resolve(1135);
     const listProcesses = () => Promise.resolve([{ pid: 1135, ppid: 1, pgid: 1135, tpgid: 1135,
       executableName: shell.replace(/^-/, ""), command: shell, startedAt: "Thu Oct 1 11:00:00 2026" }]);
-    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, listProcesses }), "dev-impl@my-rig");
+    const result = await watchdogSend(new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, listProcesses }), "dev-impl@my-rig");
 
     expect(result).toMatchObject({ ok: false, sent: false, reason: runtime === "claude-code" ? "target_runtime_not_running" : "target_runtime_unverified" });
     expect(result.error).toContain(runtime === "claude-code" ? "idle shell" : `${shell.replace(/^-/, "")} as the foreground command`);
@@ -119,7 +119,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   it("sibling: a running agent runtime still receives the wake", async () => {
     seat("claude-code", "dev-impl@my-rig");
     const { tmux, sendText } = tmuxWithPane(db, () => Promise.resolve("claude"));
-    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "dev-impl@my-rig");
+    const result = await watchdogSend(new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "dev-impl@my-rig");
 
     expect(result.ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
@@ -146,7 +146,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const ports = tmuxWithPane(db, () => Promise.resolve("bash"));
     ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
     const deps = { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => { await Promise.resolve(); } };
-    return { ...ports, node, session, listProcesses, transport: new SessionTransport(deps) };
+    return { ...ports, node, session, listProcesses, transport: new SessionTransport({ ...deps, clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) };
   }
 
   it.each(["ordinary verified send", "queue nudge", "watchdog wake"])("wrapped native Codex receives %s", async kind => {
@@ -249,7 +249,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const ports = tmuxWithPane(db, () => Promise.resolve("sh"));
     ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
     return { ...ports, node, session, listProcesses,
-      transport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => { await Promise.resolve(); } }) };
+      transport: new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => { await Promise.resolve(); } }) };
   }
 
   it.each(["fresh", "resume", "versioned process title", "queue nudge"])("#197 wrapped Claude receives %s", async kind => {
@@ -360,7 +360,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   it("negative: a terminal node's shell is its runtime, so it still receives text", async () => {
     seat("terminal", "ops-human@my-rig");
     const { tmux, sendText } = tmuxWithPane(db, () => Promise.resolve("zsh"));
-    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "ops-human@my-rig");
+    const result = await watchdogSend(new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "ops-human@my-rig");
 
     expect(result.ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
@@ -370,7 +370,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     "an %s pane command stays advisory and still sends", async (_label, getPaneCommand) => {
       seat("claude-code", "dev-impl@my-rig");
       const { tmux, sendText } = tmuxWithPane(db, getPaneCommand);
-      const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "dev-impl@my-rig");
+      const result = await watchdogSend(new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "dev-impl@my-rig");
 
       expect(result.ok).toBe(true);
       expect(sendText).toHaveBeenCalledOnce();

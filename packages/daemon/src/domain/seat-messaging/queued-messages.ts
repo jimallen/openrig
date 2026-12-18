@@ -3,7 +3,7 @@ import { endpointLost } from "./endpoint-lost.js";
 import { mayAccessSeatMessages } from "./redelivery-cancel.js";
 import { messageId } from "./ports.js";
 import { deriveMessageWaitReason, parseMessagePauseReason, type MessageWaitReason } from "./message-wait-reason.js";
-import type { StoredTime } from "../time-values.js";
+import type { Clock, StoredTime } from "../time-values.js";
 
 // workspaces-o9o.9 — what waits for a seat, row by row. Since d0303ca8 `rig send` tells a sender "N queued (seat busy)", and nothing
 // listed those rows: `rig seat held-messages` lists only what the typing guard retains. An operator deciding whether to relaunch a seat
@@ -80,7 +80,8 @@ export function previewOf(body: string): string {
 }
 
 /** The use case: list what waits for `seat`. */
-export function listQueued(reader: QueuedMessageReader, seat: string, limit: number, nowMs: number = Date.now()): QueuedListing {
+export function listQueued(reader: QueuedMessageReader, seat: string, limit: number, clock: Clock): QueuedListing {
+  const nowMs = Date.parse(clock.now());
   const { rows, total } = reader.openRowsFor(seat, limit);
   const headRow = rows[0];
   const head = headRow

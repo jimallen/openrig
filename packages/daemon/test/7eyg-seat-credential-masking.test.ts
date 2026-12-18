@@ -1,4 +1,6 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-7eyg: seat-credential masking across Boundaries (1)-(5a).
 // Fake marker values only (assembled by concatenation); never a real credential.
 import * as fs from "node:fs";
@@ -154,7 +156,7 @@ describe("workspaces-7eyg Boundary 2: SessionTransport.capture() (POST /api/tran
       },
     });
 
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       outboxPorts: testOutboxPorts(db),
@@ -197,7 +199,7 @@ describe("workspaces-7eyg Boundary 2: SessionTransport.capture() (POST /api/tran
       capturePaneContent: () => Promise.resolve(rawPane),
     });
 
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       outboxPorts: testOutboxPorts(db),

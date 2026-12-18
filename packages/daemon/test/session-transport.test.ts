@@ -1,3 +1,7 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { parseInstant, type Clock } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -551,13 +555,14 @@ describe("SessionTransport", () => {
   });
 
   function createTransport(tmux?: TmuxAdapter, overrides?: {
+    wallClock?: Clock;
     agentActivityStore?: AgentActivityStore;
     sleep?: (ms: number) => Promise<void>;
     waitForIdlePollMs?: number;
     now?: () => Date;
     storeFailureCode?: (error: unknown) => string | null;
   }) {
-    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ clock: overrides?.now ? clockFromDate(overrides.now) : systemClock, wallClock: systemClock, waitClock: { nowMs: () => Date.now() }, seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
       sessionRecords: sessionRegistry.sessionRecords,
@@ -2592,6 +2597,17 @@ describe("SessionTransport", () => {
 
   // Send/broadcast header (ruling 03c35295) — the fan-out threads the scale scope + a Sent stamp
   // through the daemon-side wrap, so every recipient's header carries the same envelope facts.
+  it("timestamps a broadcast from the injected wall clock", async () => {
+    seedCanonicalRig();
+    seedLegacyRig();
+    const sent: string[] = [];
+    const tmux = mockTmux({ sendText: (_target, text) => { sent.push(text); return Promise.resolve({ ok: true }); } });
+    const transport = createTransport(tmux, { wallClock: { now: () => parseInstant("2001-02-03T04:05:06.000Z") } });
+    await transport.broadcast({ sessions: ["dev-impl@my-rig", "r00-legacy-worker-a"] }, "status", { envelopeSender: "orch@my-rig" });
+    expect(sent).toHaveLength(2);
+    for (const text of sent) expect(text).toContain("Sent: 02-03 04:05Z");
+  });
+
   it("multi-send fan-out renders the FULL recipient list + a Sent stamp on each recipient's To header", async () => {
     seedCanonicalRig(); // dev-impl@my-rig
     seedLegacyRig(); // r00-legacy-worker-a
@@ -2918,7 +2934,7 @@ describe("SessionTransport", () => {
     });
 
     it("the SQLite composition wires the store's adapter", async () => {
-      const result = await refusedBy(new SqliteDatabase.SqliteError("database is locked", "SQLITE_BUSY"), (tmux, sleep) => composeSessionTransport(composeRigRepository(db), {
+      const result = await refusedBy(new SqliteDatabase.SqliteError("database is locked", "SQLITE_BUSY"), (tmux, sleep) => composeSessionTransport(composeRigRepository(db), { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
         seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
         host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, sleep, waitForIdlePollMs: 1,
         seatHistory: new SqliteSeatHistoryFacts(db),
@@ -3050,7 +3066,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
       getPanePid: () => Promise.resolve(null),
       listPanes: () => Promise.resolve([]),
     };
-    transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: stubOf<TmuxAdapter>(tmux),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
@@ -3140,7 +3156,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     "  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents", "  ✘ Auto-update failed: no write permission to npm prefix · Run claude doctor", ""].join("\n");
   // An unframed prompt directly above the mode bar.
   const unframedLayout = (prompt: string) => ["● Ready.", "", prompt, "  ⏵⏵ accept edits on (shift+tab to cycle)", ""].join("\n");
-  const probe = (plain: string, styled: string, runtime = "claude-code") => probeSessionActivity({ host: fixedHostEnvironment(),
+  const probe = (plain: string, styled: string, runtime = "claude-code") => probeSessionActivity({ clock: systemClock, host: fixedHostEnvironment(),
     sessionName: "dev-build@starter", runtime, attachmentType: "tmux",
     tmuxAdapter: mockTmux({ capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
       Promise.resolve(opts?.escapeSequences ? styled : plain) }),
@@ -3230,7 +3246,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
 
   it("only a Claude seat gets the styled check", async () => {
     const captures: boolean[] = [];
-    await probeSessionActivity({ host: fixedHostEnvironment(),
+    await probeSessionActivity({ clock: systemClock, host: fixedHostEnvironment(),
       sessionName: "dev-build@starter", runtime: "codex", attachmentType: "tmux",
       tmuxAdapter: mockTmux({ capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) => {
         captures.push(opts?.escapeSequences === true); return Promise.resolve(unframedLayout(plainPrompt)); } }),

@@ -1,3 +1,6 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -248,7 +251,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
     expect(store.headOf(SEAT)).toMatchObject({ id: id1, attempts: 1, pauseReason: "native_queued", lastRefusal: null });
 
     // 1. Daemon queued listing (GET /api/seat/queued/:seat -> listQueued): names native_queued + ageMs + behind_head.
-    const listing = listQueued(new SqliteQueuedMessages(db), SEAT, 20, now);
+    const listing = listQueued(new SqliteQueuedMessages(db), SEAT, 20, clockFromDate(() => new Date(now)));
     expect(listing.items).toHaveLength(2);
     expect(listing.items[0]).toMatchObject({
       id: id1,
@@ -264,8 +267,8 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
     });
 
     // 2. rig send (SessionTransport.send -> handToPump): reports native_queued + age in warning AND structured payload.
-    // handToPump reads wall clock against ts_dispatched (matching SQLite's wall-clock stamp), so stamp id1 relative to Date.now().
-    const wallNow = Date.now();
+    // The injected wall clock and the stored row timestamp share an epoch far from the real clock.
+    const wallNow = Date.parse("2001-02-03T04:05:06.000Z");
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(wallNow - (4 * HOUR + 16 * MIN + 5_000)).toISOString(), id1);
     const outboxPorts = testOutboxPorts(db);
     const sessionRecords = new SqliteSessionRecords(db);
@@ -277,7 +280,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
     });
     activityStore.recordHookEvent({ sessionName: SEAT, runtime: "codex", hookEvent: "UserPromptSubmit", subtype: null, generation: occupantGen, occurredAt: new Date(T0).toISOString() });
     activityStore.recordHookEvent({ sessionName: SEAT, runtime: "codex", hookEvent: "SessionStart", subtype: "compact", generation: occupantGen, occurredAt: new Date(T0 + 3 * HOUR + 29 * MIN).toISOString() });
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ waitClock: nodeMonotonicClock,
       tmuxAdapter: stubOf<TmuxAdapter>({
         messageHandOff: stubOf<NonNullable<TmuxAdapter["messageHandOff"]>>({
           takes: () => true,
@@ -299,7 +302,8 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
       agentActivityStore: activityStore,
       seatTerminalStatus: () => Promise.resolve({ live: true, status: "working", sinceMs: T0 }),
       host: fixedHostEnvironment(),
-      now: () => new Date(now),
+      clock: clockFromDate(() => new Date(now)),
+      wallClock: clockFromDate(() => new Date(wallNow)),
     });
     const sendRes = await transport.send(SEAT, "third routine note", { actorSession: "exec-cos@openrig" });
     expect(sendRes.ok).toBe(true);
@@ -312,7 +316,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), id1);
 
     // 3. Health notice names native_queued and head age past MESSAGE_STUCK_AFTER_MS.
-    const health = new SeatMessagingHealthSource(store, { gateFor: () => null, hopFor: () => null }, () => new Date(now));
+    const health = new SeatMessagingHealthSource(store, { gateFor: () => null, hopFor: () => null }, clockFromDate(() => new Date(now)));
     const notices = health.coverage().flatMap((c) => (c.status === "notice" ? [c.reason] : [])).join("\n");
     expect(notices).toContain("native_queued");
     expect(notices).toContain(id1);
@@ -344,7 +348,7 @@ describe("workspaces-e3915 D2: Codex native-queued message visibility without fo
 
     await pump.tick();
 
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       tmuxAdapter: stubOf<TmuxAdapter>({
         messageHandOff: stubOf<NonNullable<TmuxAdapter["messageHandOff"]>>({
           takes: () => true,

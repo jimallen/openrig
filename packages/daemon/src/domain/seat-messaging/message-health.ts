@@ -7,7 +7,7 @@ import { socketRefusalNote } from "./endpoint-lost.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
-import { instantOf } from "../time-values.js";
+import { instantOf, type Clock } from "../time-values.js";
 
 /** A message older than this and still open is stuck. Attempts go on regardless: this says so, it decides nothing. */
 export const MESSAGE_STUCK_AFTER_MS: number = 15 * 60 * 1000;
@@ -21,14 +21,14 @@ const ENDED_WINDOW_MS = 24 * 60 * 60 * 1000;
 export class SeatMessagingHealthSource implements HealthObservationSource {
   private readonly store: SeatMessages;
   private readonly ports: SeatMessagingPorts;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   /** The rig id and logical id of a seat's session, for the restart command a stuck hold names; null or absent when they are not known. */
   private readonly seatRef: (seat: string) => { rigId: RigId; logicalId: LogicalId } | null;
   readonly name = "seat-messaging";
   constructor(
     store: SeatMessages,
     ports: SeatMessagingPorts,
-    clock: () => Date = () => new Date(),
+    clock: Clock,
     seatRef: (seat: string) => { rigId: RigId; logicalId: LogicalId } | null = () => null,
   ) {
     this.store = store;
@@ -40,8 +40,8 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
   read(): readonly HealthDetectorObservation[] { return []; }
 
   coverage(): readonly HealthSourceCoverage[] {
-    const now = this.clock();
-    const nowInstant = instantOf(now);
+    const nowInstant = this.clock.now();
+    const now = new Date(nowInstant);
     const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: nowInstant, status: "notice", partial: false, reason });
     const rows: HealthSourceCoverage[] = [];
     const since = instantOf(new Date(now.getTime() - ENDED_WINDOW_MS));

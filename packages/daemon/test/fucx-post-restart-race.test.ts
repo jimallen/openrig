@@ -1,4 +1,6 @@
 import { instantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -38,7 +40,7 @@ describe("fucx real keep-open producer", () => {
       const ports = testOutboxPorts(db); const id = messageId("released-direct-control");
       const tmux = new TmuxAdapter(() => Promise.resolve(""), { writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert" });
       Object.defineProperty(tmux, "messageHandOff", { value: { takes: () => false } });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: rigs, sessionRecords: records, sleep: () => Promise.resolve() });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: rigs, sessionRecords: records, sleep: () => Promise.resolve() });
       const direct = vi.fn().mockResolvedValueOnce({ ok: false, sessionName: seat, sent: false, reason: "seat_busy" }).mockResolvedValueOnce({ ok: true, sessionName: seat, sent: true, verified: true, path: "tmux" });
       Object.defineProperty(transport, "attempt", { value: direct });
       const opts = { deliveryId: id, actorSession: "sender@qa", keepRowOpenOnRefusal: true, forceTmux: true };
@@ -63,7 +65,7 @@ describe("fucx real keep-open producer", () => {
       let gateAvailable = false;
       const tmux = new TmuxAdapter(() => Promise.resolve(""), { writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert" });
       Object.defineProperty(tmux, "messageHandOff", { value: { takes: () => gateAvailable } });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: rigs, sessionRecords: records, sleep: () => Promise.resolve() });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: rigs, sessionRecords: records, sleep: () => Promise.resolve() });
       const direct = vi.fn()
         .mockResolvedValueOnce({ ok: false, sessionName: seat, sent: false, verified: false, reason: "seat_busy" })
         .mockImplementation(() => { writes.push("direct"); return Promise.resolve({ ok: true, sessionName: seat, sent: true, verified: true, path: "tmux" }); });

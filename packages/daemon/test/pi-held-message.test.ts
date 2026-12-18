@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { testPumpCustody } from "./helpers/pump-custody.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -61,7 +62,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     const paths = piSeatPaths(piRoot, SEAT);
     mkdirSync(paths.seatRoot, { recursive: true });
     writeFileSync(paths.runnerStatePath, JSON.stringify({ ready: true, launchId: "l1", updatedAt: "1970-01-01T00:00:00.000Z", seatGate: 1 }));
-    gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
+    gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot), systemClock);
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1", "--no-approve"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
@@ -141,7 +142,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     accept("m-killed", "lost with the runner");
     await pump.tick();
     // The runner restarts: it reopens its log and settles the open intent against the session file, which never got the message.
-    const reopened = SeatGateStore.open(seatGateLogPath(piSeatPaths(join(home, "pi"), SEAT).seatRoot));
+    const reopened = SeatGateStore.open(seatGateLogPath(piSeatPaths(join(home, "pi"), SEAT).seatRoot), systemClock);
     gate = reopened;  // the new runner process is the one that reads stdin from here on
     now += 2 * MIN + 1;
     await pump.tick();
@@ -173,7 +174,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     const log = seatGateLogPath(piSeatPaths(join(home, "pi"), SEAT).seatRoot);
     rmSync(log);
     mkdirSync(log);
-    gate = SeatGateStore.open(join(home, "elsewhere.log"));  // the simulated runner keeps its own log; the daemon's path is the directory
+    gate = SeatGateStore.open(join(home, "elsewhere.log"), systemClock);  // the simulated runner keeps its own log; the daemon's path is the directory
     await expect(must(ports.hopFor(SEAT)).attempt(heldBy("m-dir"), testPumpCustody([messageId("m-dir")]))).resolves.toEqual({ kind: "sent" });
     expect(typed).toHaveLength(1);
   });

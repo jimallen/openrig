@@ -1,4 +1,3 @@
-import { systemClock } from "../adapters/system-clock.js";
 import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-evidence.js";
 import { DOMAIN_TERMINAL_PROBE_FAILED, seatWireResult } from "./seat-wire-code.js";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
@@ -60,6 +59,7 @@ const listProcessesOf = (c: { get(key: "listProcesses"): unknown }): NativeProce
 import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch-checks.js";
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 import type { Hono } from "hono";
+import { systemClock } from "../adapters/system-clock.js";
 
 // Known request names are still unknown until each route validates its values.
 type SeatRequestBody = Record<string, unknown> & Partial<Record<
@@ -147,7 +147,7 @@ seatRoutes.get("/queued/:seat", c => {
     if (result.kind === "none") return c.json({ error: "No open message for this seat and ID" }, 404);
     return c.json({ seat, id, body: result.body, redaction: "transcript" });
   }
-  return c.json(listQueued(queued, seat, limit));
+  return c.json(listQueued(queued, seat, limit, systemClock));
 });
 
 // workspaces-gy8r: every live seat (or one rig's, ?rig=<name>) with the open task that represents it: represented (with the tasks and their

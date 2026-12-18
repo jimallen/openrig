@@ -1,4 +1,5 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
+import type { Clock } from "../time-values.js";
 
 /** A finding stays this long after the gate gave up on a part. */
 export const GAVE_UP_WINDOW_MS: number = 24 * 60 * 60 * 1000;
@@ -10,9 +11,9 @@ export interface GaveUpSource {
 
 export class GateUnconfirmedHealthSource implements HealthObservationSource {
   private readonly source: GaveUpSource;
-  private readonly clock: () => Date;
+  private readonly clock: Clock;
   readonly name = "seat-gate-unconfirmed";
-  constructor(source: GaveUpSource, clock: () => Date = () => new Date()) {
+  constructor(source: GaveUpSource, clock: Clock) {
     this.source = source;
     this.clock = clock;
   }
@@ -22,7 +23,7 @@ export class GateUnconfirmedHealthSource implements HealthObservationSource {
   coverage(): readonly HealthSourceCoverage[] {
     return this.source.gaveUp(GAVE_UP_WINDOW_MS).map((entry) => ({
       source: this.name,
-      evaluatedAt: this.clock().toISOString(),
+      evaluatedAt: this.clock.now(),
       status: "notice" as const,
       partial: false,
       reason: `The text of ${entry.id} to ${entry.seat} could not be found on the agent's file after it was sent again, so the gate stopped sending it and now takes its record as the arrival (${entry.at}). `

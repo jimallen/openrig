@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import type Database from "better-sqlite3";
 import { NodeLauncher } from "../domain/node-launcher.js";
 import type { OutboxPorts } from "../domain/outbox-ports.js";
@@ -88,6 +89,7 @@ export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: Sta
   const resolvedStartupContext = startupContext ?? new SqliteStartupContextWriter(db);
   if (!sqliteConnectionOf(resolvedStartupContext).isConnectionSharedBy(sqliteConnectionOf(deps.launchObservations))) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
   const resolvedSessionTransport = sessionTransport ?? composeSessionTransport(rig, {
+    clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
     seatInventoryFacts: deps.seatInventoryFacts,
     seatWriter: deps.seatWriter,
     outboxPorts: deps.outboxPorts,

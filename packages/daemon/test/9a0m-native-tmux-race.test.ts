@@ -1,3 +1,6 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
@@ -54,15 +57,15 @@ describe("same-id delivery custody", () => {
       const now = Date.now();
       const log = new SqliteRigEventLog(db);
       vi.spyOn(log, "hasAgentBoundarySince").mockReturnValue(true);
-      const inbox = new ClaudeNativeInbox({ endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
-        eventLog: log, now: () => new Date(now), deadlineMs: 1, outbox: ports.outbox, enabled: () => true,
+      const inbox = new ClaudeNativeInbox({ monotonicClock: { nowMs: () => Date.now() }, endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
+        eventLog: log, clock: clockFromDate(() => new Date(now)), deadlineMs: 1, outbox: ports.outbox, enabled: () => true,
         panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
         write: async () => { nativeWrites++; if (first === "native" || first === "ack-error") { markEntered(); await paused; } return first === "handover" ? "none" as const : "all" as const; }, fileIncludes: () => false,
         sleep: () => first === "ack-error" ? Promise.reject(new Error("ack wait failed")) : Promise.resolve(),
         probeBinary: () => Promise.resolve({ version: null, literal: false, replacedSinceStart: false }), liveGeneration: () => null });
       vi.spyOn(inbox, "eligibility").mockResolvedValue({ ok: true, nodeId: node.id, endpoint: { nodeId: node.id, sessionName: seat, generation: null, socketPath: "/inert/socket",
         transcriptPath: null, claudePid: null, execPath: null, claudeVersion: null, probeResult: null, registeredAt: timeTextOf("2026-01-01T00:00:00.000Z") } });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
         seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
         rigRepo: rigs, sessionRecords: records, nativeInbox: inbox, sleep: () => Promise.resolve() });
       ports.outbox.record({ messageClass: "content", outboxId: "direct-race", senderSession: "sender@qa", destinationSession: seat, body: "body" }, targetNode.node(node.id));

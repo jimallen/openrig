@@ -1,3 +1,4 @@
+import type { Clock } from "../time-values.js";
 // OPR.0.5.6.1 AM-F1 — the 30-minute away-escalation deferral as a DEFERRED
 // DELIVERY on the EXISTING watchdog substrate (SQLite is the schedule; no
 // third timer engine, no setInterval anywhere here). The deferral is recorded
@@ -24,7 +25,7 @@ export interface ArmDeliveryDeferralInput {
   entityId: string;
   minutes: number;
   notificationKey?: string;
-  now?: Date;
+  clock: Clock;
 }
 
 interface DeferralContext {
@@ -45,7 +46,7 @@ export function armDeliveryDeferral(input: ArmDeliveryDeferralInput): { jobId: s
   );
   if (existing) return { jobId: existing.jobId };
 
-  const armedAt = (input.now ?? new Date()).toISOString();
+  const armedAt = input.clock.now();
   const specYaml = [
     "context:",
     `  qitemId: "${input.qitemId}"`,
@@ -84,7 +85,7 @@ export interface FireDeliveryDeferralInput {
   /** R1 B-3: the EPISODE key rides the fire so the Slice 14 receipt lands
    *  current-episode-exact — never the bare-qitemId fallback. */
   deliverInterrupt: (qitemId: QitemId, notificationKey: string) => Promise<{ ok: boolean }>;
-  now?: Date;
+  clock: Clock;
   /** The watchdog engine commits the decision with its history and event. */
   deferTerminalization?: boolean;
 }
@@ -120,9 +121,9 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
     if (!input.deferTerminalization) input.jobsRepo.markTerminal(input.jobId, terminalReason);
     return { fired: false, ...(input.deferTerminalization ? { terminalReason } : {}) };
   }
-  const now = input.now ?? new Date();
+  const now = Date.parse(input.clock.now());
   const fireAt = Date.parse(ctx.armedAt) + ctx.minutes * 60_000;
-  if (now.getTime() < fireAt) return { fired: false };
+  if (now < fireAt) return { fired: false };
 
   const notes = input.queueRepo.listTransitions(ctx.qitemId).map((t) => t.transitionNote ?? "");
   // The episode's receipt is the ONLY completion evidence: observe -> fired -> terminal.
@@ -182,6 +183,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
  *  parked-owner-consumer wiring precedent). The engine's scheduler cadence
  *  drives evaluation; the due arithmetic above owns the timing. */
 export function makeDeliveryDeferralPolicy(deps: {
+  clock: Clock;
   jobsRepo: WatchdogJobsRepository;
   queueRepo: QueueRepository;
   deliverInterrupt: (qitemId: QitemId, notificationKey: string) => Promise<{ ok: boolean }>;
@@ -190,6 +192,7 @@ export function makeDeliveryDeferralPolicy(deps: {
     name: DELIVERY_DEFERRAL_POLICY,
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
       const { fired, terminalReason } = await fireDeliveryDeferralIfDue({
+        clock: deps.clock,
         jobsRepo: deps.jobsRepo,
         queueRepo: deps.queueRepo,
         jobId: job.jobId,

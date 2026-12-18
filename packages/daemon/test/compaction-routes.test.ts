@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -138,7 +140,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
 
   function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; omitSeatHistory?: boolean }): AppParts {
     const sentTexts: string[] = [];
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
 
       rigRepo,
@@ -154,7 +156,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       waitForIdlePollMs: 1,
     });
     if (opts?.omitSeatHistory) Reflect.deleteProperty(transport, "seatHistory");
-    const enforcer = new ClaudeCompactionEnforcer(makeSettings(), transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: stateDir, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation" });
+    const enforcer = new ClaudeCompactionEnforcer(makeSettings(), transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles, openrigHome: stateDir, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation" });
     const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("sessionTransport", transport);

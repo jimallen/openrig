@@ -46,7 +46,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
         return entry;
       }
     }
-    return new InboxHandler(new StaleOnce(db, bus, repo));
+    return new InboxHandler(new StaleOnce(db, bus, repo), systemClock);
   };
   const count = (db: Database.Database, table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
@@ -55,7 +55,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
     dbA = createDb(join(dir, "o.sqlite"));
     migrate(dbA, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema]);
     dbB = createDb(join(dir, "o.sqlite"));
-    handlerB = handlerOver(dbB, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+    handlerB = handlerOver(dbB, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
   });
   afterEach(() => {
     for (const fn of cleanups.splice(0)) fn();
@@ -66,7 +66,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   const dropOn = (h: InboxHandler, body = "work"): string => h.drop({ destinationSession: "bob@rig", senderSession: "alice@rig", body }).inboxId;
 
   it("absorb: a stale read that loses to a committed absorb on another connection answers the winner's item, creates no second one, and is no database error", async () => {
-    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
     const id = dropOn(seed);
     const a = handlerOver(dbA, staleOnce((inboxId) => { void handlerB.absorb(inboxId, "bob@rig"); }));
     const { qitemId, entry } = await a.absorb(id, "bob@rig");
@@ -76,7 +76,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   });
 
   it("deny: a stale read that loses to a committed absorb is the inbox_not_pending refusal, and the absorb stands", () => {
-    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
     const id = dropOn(seed);
     const a = handlerOver(dbA, staleOnce((inboxId) => { void handlerB.absorb(inboxId, "bob@rig"); }));
     expect(() => a.deny(id, "bob@rig", "late")).toThrow(expect.objectContaining({ code: "inbox_not_pending" }));
@@ -85,7 +85,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   });
 
   it("absorb: a stale read that loses to a committed deny is the inbox_already_denied refusal, and no queue item exists", async () => {
-    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
     const id = dropOn(seed);
     const a = handlerOver(dbA, staleOnce((inboxId) => { handlerB.deny(inboxId, "bob@rig", "no"); }));
     await expect(a.absorb(id, "bob@rig")).rejects.toMatchObject({ code: "inbox_already_denied" });
@@ -94,7 +94,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   });
 
   it("drop: a drop of an id another connection already dropped, absorbed or denied never says it created it", async () => {
-    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+    const seed = handlerOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
     const created = handlerB.dropWithOutcome({ inboxId: "inbox-fixed-1", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first" });
     expect(created.created).toBe(true);
     const again = seed.dropWithOutcome({ inboxId: "inbox-fixed-1", destinationSession: "bob@rig", senderSession: "alice@rig", body: "second" });
@@ -121,7 +121,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
       app.request(path, { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": session }, body: JSON.stringify(body) });
 
     it("a lost absorb is the winner's 200 and a lost deny is a 409 inbox_not_pending, never a 500 database error", async () => {
-      const { app: seedApp } = appOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+      const { app: seedApp } = appOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
       const dropped = await post(seedApp, "/api/queue/inbox/drop", "alice@rig", { destinationSession: "bob@rig", body: "hi" });
       expect(dropped.status).toBe(201);
       const id = ((await dropped.json()) as { inboxId: string }).inboxId;
@@ -136,7 +136,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
     });
 
     it("a drop of an existing id answers 200 with alreadyDropped and the stored entry; the first drop is 201 (no alreadyDropped)", async () => {
-      const { app } = appOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo)));
+      const { app } = appOver(dbA, (db, bus, repo) => new InboxHandler(new SqliteInboxEntries(db, bus, repo), systemClock));
       const first = await post(app, "/api/queue/inbox/drop", "alice@rig", { inboxId: "inbox-fixed-9", destinationSession: "bob@rig", body: "one" });
       expect(first.status).toBe(201);
       expect(((await first.json()) as { alreadyDropped?: boolean }).alreadyDropped).toBeUndefined();

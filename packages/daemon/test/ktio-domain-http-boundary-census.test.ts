@@ -1,6 +1,7 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-ktio: domain-wide hexagonal boundary rule forbidding hono imports and Response/Request construction
 // anywhere under packages/daemon/src/domain (baseline 0), AST census of every Hono route sub-app under
 // packages/daemon/src/routes, and route parity pins for DeliveryGuardError (409) and UnreadableRowError (422)
@@ -105,7 +106,6 @@ import {
   violationKey,
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
@@ -305,7 +305,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       rigRepo: h.rigRepo,
       inventory: inventoryOver(db),
     });
-    const sessionTransport = new SessionTransport({
+    const sessionTransport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, h.sessionRegistry),
@@ -321,12 +321,12 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       {},
       { warn: () => { return; } },
     );
-    const compactionEnforcer = new ClaudeCompactionEnforcer(settingsStore, sessionTransport, fixedHostEnvironment(), {
+    const compactionEnforcer = new ClaudeCompactionEnforcer(settingsStore, sessionTransport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock,
       files: nodeCompactionEnforcerFiles,
       openrigHome: "/tmp/ktio-boundary-test",
     });
     const startupReadPorts = testSeatStartupPorts(db).startupStore;
-    const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, h.eventBus, h.queueRepo));
+    const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, h.eventBus, h.queueRepo), systemClock);
     const workflowRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
       ...workflowStores(db),
       hostRegistryPath: testHostRegistryPath,

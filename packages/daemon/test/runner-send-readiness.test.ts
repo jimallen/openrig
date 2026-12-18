@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -102,7 +104,7 @@ describe("fixture L0: runner send readiness at the SessionTransport seam", () =>
     // A bare ask is wrapped as a fixture source. A built source is passed as is: it is callable too, so test for
     // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as fixture-only).
     const runnerSendReadiness = dep === undefined ? undefined : "runtimes" in dep ? dep : source(dep);
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, agentActivityStore, eventBus,
       waitForIdlePollMs: 1,
       ...(runnerSendReadiness ? { runnerSendReadiness } : {}),

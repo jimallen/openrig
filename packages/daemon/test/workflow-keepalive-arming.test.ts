@@ -356,13 +356,20 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     };
   }
 
+  it("sends an overdue workflow when the supplied clock passes the stored deadline", async () => {
+    const inst = await runtime.instantiate({ specPath, rootObjective: "clocked walk", createdBySession: "ops@rig" });
+    db.prepare(`UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?`).run("2040-01-01T00:00:00.000Z", inst.entryQitemId);
+    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), clock: { now: () => instantOf(new Date("2040-01-01T05:00:00.000Z")) } });
+    expect((await policy.evaluate(jobFor(inst.instance.instanceId, true))).action).toBe("send");
+  });
+
   it("deadline-gated + healthy → QUIET skip (workflow_healthy_deadline_gated) — zero noise on the happy path", async () => {
     const inst = await runtime.instantiate({
       specPath,
       rootObjective: "quiet walk",
       createdBySession: "ops@rig",
     });
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("skip");
     if (evaluation.action !== "skip") throw new Error("expected skip");
@@ -384,7 +391,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       inst.entryQitemId,
     );
 
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");
@@ -411,7 +418,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     db.prepare("INSERT INTO workflow_frontier_bindings (instance_id, packet_id, step_id, created_at) VALUES (?, ?, 'bound-step', ?)").run(inst.instance.instanceId, inst.entryQitemId, new Date().toISOString());
     const bound = { step_id: "bound-step" };
     // The adapter probes its tables once, so it is built after the migration.
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const stepOf = async (): Promise<unknown> => {
       const evaluation = await policy.evaluate(job());
       if (evaluation.action !== "send") throw new Error("expected a send, got " + evaluation.action);
@@ -430,7 +437,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "parity walk",
       createdBySession: "ops@rig",
     });
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, false));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");

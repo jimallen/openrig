@@ -241,7 +241,7 @@ describe("getNodeInventory identity gating", () => {
         getSeatActivity: () => stubOf<NonNullable<ReturnType<AttachSeatActivity["getSeatActivity"]>>>({ isActiveWithinWindow: true, lastActivityAt: "2026-07-02T12:00:00.000Z", silenceWindowSeconds: 60 }),
         getSeatStateBySession: () => stubOf<NonNullable<ReturnType<NonNullable<AttachSeatActivity["getSeatStateBySession"]>>>>({ activity: "working", needsInput: { count: 0, reason: null } }),
       });
-      const entries = await attachAgentActivity(inventoryOver(db).ofRig(mintRigId("rig-1")), { host: fixedHostEnvironment(),
+      const entries = await attachAgentActivity(inventoryOver(db).ofRig(mintRigId("rig-1")), {  host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent: () => { throw new Error("missing session must not be captured"); } }),
         activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => stubOf<AgentActivity>({ state: "running", reason: "hook" }) }),
         structuralActivity: { getStructuralActivity: () => stubOf<StructuralObservation>({ state: "agent_active" }) },

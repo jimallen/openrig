@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
@@ -97,9 +100,9 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
     });
-    const realTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const realTransport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore: activity,
-      now: () => new Date(clock), sleep: (ms: number) => { clock += ms; return Promise.resolve(); }, waitForIdlePollMs: 10,
+      clock: clockFromDate(() => new Date(clock)), sleep: (ms: number) => { clock += ms; return Promise.resolve(); }, waitForIdlePollMs: 10,
     });
     const sendFake = async (name: string, text: string, opts?: Parameters<SessionTransport["send"]>[2]): Promise<Awaited<ReturnType<SessionTransport["send"]>>> => {
         if (deliver) {
@@ -130,7 +133,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     settings.set("policies.claude_compaction.threshold_percent", "80");
     build = () => {
       // postCompactSendWaitMs is passed only when a row scales it: the default is what ships.
-      enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => "gen-1", ...(waitMs === undefined ? {} : { postCompactSendWaitMs: waitMs }) });
+      enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => "gen-1", ...(waitMs === undefined ? {} : { postCompactSendWaitMs: waitMs }) });
       monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
     };
     writeFileSync(join(home, "state", "context-usage", `${sessionName}.json`), JSON.stringify({

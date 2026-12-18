@@ -2,6 +2,7 @@ import { clockReading } from "./helpers/clock-reading.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -821,7 +822,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
       nudge: false,
     });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
-    const armed = arm({ jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
+    const armed = arm({ clock: systemClock, jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
     expect(armed.jobId).toBeTruthy();
     const jobRow = db.prepare("SELECT policy, state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { policy: string; state: string };
     expect(jobRow).toMatchObject({ policy: "delivery-deferral", state: "active" });
@@ -843,15 +844,15 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
       },
     };
     // before T+30: not due
-    expect((await fire({ ...deps, now: new Date(Date.now() + 10 * 60_000) })).fired).toBe(false);
+    expect((await fire({ ...deps, clock: clockFromDate(() => new Date(Date.now() + 10 * 60_000)) })).fired).toBe(false);
     expect(interrupts.length).toBe(0);
     // at T+30: dispatches exactly once (job stays active pending the receipt observation)
-    expect((await fire({ ...deps, now: new Date(Date.now() + 31 * 60_000) })).fired).toBe(false);
+    expect((await fire({ ...deps, clock: clockFromDate(() => new Date(Date.now() + 31 * 60_000)) })).fired).toBe(false);
     expect(interrupts).toEqual([row.qitemId]);
     // the next evaluation observes the receipt: fired + terminal, no re-delivery
-    expect((await fire({ ...deps, now: new Date(Date.now() + 32 * 60_000) })).fired).toBe(true);
+    expect((await fire({ ...deps, clock: clockFromDate(() => new Date(Date.now() + 32 * 60_000)) })).fired).toBe(true);
     expect(interrupts.length).toBe(1);
-    expect((await fire({ ...deps, now: new Date(Date.now() + 62 * 60_000) })).fired).toBe(false);
+    expect((await fire({ ...deps, clock: clockFromDate(() => new Date(Date.now() + 62 * 60_000)) })).fired).toBe(false);
     expect(interrupts.length).toBe(1);
     const terminal = db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string };
     expect(terminal.state).toBe("terminal");
@@ -1193,7 +1194,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const jobs = new WatchdogJobsRepository(db);
     const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
-    const armed = arm({ jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
+    const armed = arm({ clock: systemClock, jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
     const fire = (mod as { fireDeliveryDeferralIfDue: (deps: unknown) => Promise<{ fired: boolean }> }).fireDeliveryDeferralIfDue;
     const statesAtDelivery: string[] = [];
     const first = await fire({
@@ -1202,7 +1203,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
         statesAtDelivery.push((db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string }).state);
         return Promise.resolve({ ok: true });
       },
-      now: new Date(Date.now() + 31 * 60_000),
+      clock: clockFromDate(() => new Date(Date.now() + 31 * 60_000)),
     });
     // the job stays ACTIVE through delivery (redrive-until-receipt), fired only on receipt
     expect(statesAtDelivery).toEqual(["active"]);
@@ -1216,7 +1217,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const second = await fire({
       jobsRepo: jobs, queueRepo: repo, jobId: armed.jobId,
       deliverInterrupt: () => { return Promise.reject(new Error("must not re-deliver a receipted episode")); },
-      now: new Date(Date.now() + 32 * 60_000),
+      clock: clockFromDate(() => new Date(Date.now() + 32 * 60_000)),
     });
     expect(second.fired).toBe(true);
     expect((db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string }).state).toBe("terminal");
@@ -1229,13 +1230,13 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const jobs = new WatchdogJobsRepository(db);
     const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
-    const armed = arm({ jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
+    const armed = arm({ clock: systemClock, jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
     const fire = (mod as { fireDeliveryDeferralIfDue: (deps: unknown) => Promise<{ fired: boolean }> }).fireDeliveryDeferralIfDue;
     // death mid-call: the adapter throws before any enqueue
     await fire({
       jobsRepo: jobs, queueRepo: repo, jobId: armed.jobId,
       deliverInterrupt: () => { return Promise.reject(new Error("process death")); },
-      now: new Date(Date.now() + 31 * 60_000),
+      clock: clockFromDate(() => new Date(Date.now() + 31 * 60_000)),
     });
     expect((db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string }).state, "no lost fire: the job survives the crash ACTIVE").toBe("active");
     // reconstruction: fresh repositories over the same DB — the redrive delivers exactly once
@@ -1249,12 +1250,12 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
           transitionNote: `slack-owner-notification-posted notification_key=${key} level=ALERT kind=human-required message_ts=9 thread_ts=9` });
         return Promise.resolve({ ok: true });
       },
-      now: new Date(Date.now() + 33 * 60_000),
+      clock: clockFromDate(() => new Date(Date.now() + 33 * 60_000)),
     });
     const done = await fire({
       jobsRepo: jobs2, queueRepo: repo, jobId: armed.jobId,
       deliverInterrupt: () => { deliveries += 1; return Promise.resolve({ ok: true }); },
-      now: new Date(Date.now() + 34 * 60_000),
+      clock: clockFromDate(() => new Date(Date.now() + 34 * 60_000)),
     });
     expect(deliveries, "exactly one delivery across death + reconstruction").toBe(1);
     expect(done.fired).toBe(true);

@@ -70,7 +70,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     writer.pragma("busy_timeout = 100");
     const bus = new EventBus(new SqliteRigEventLog(writer));
     const repo = composeQueueRepository(writer, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    const inbox = new InboxHandler(new SqliteInboxEntries(writer, bus, repo));
+    const inbox = new InboxHandler(new SqliteInboxEntries(writer, bus, repo), systemClock);
     app = new Hono<{ Variables: RouteDeps }>();
     app.onError(jsonBodyErrorHandler);
     app.use("*", upgradeBusyToRetryable);

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 // Slice 27 — ClaudeCompactionEnforcer unit tests.
 //
 // Hard-gate coverage:
@@ -28,7 +30,7 @@ afterEach(() => { for (const home of fixtureHomes.splice(0)) rmSync(home, { recu
 // These existing back-half/policy controls model a seat that completes preparation.
 // Missing/partial/late/wrong-occupant maps are exercised separately against actual transport.
 class ClaudeCompactionEnforcer extends ActualEnforcer {
-  constructor(settings: SettingsStore, transport: SessionTransport, opts?: Omit<NonNullable<ConstructorParameters<typeof ActualEnforcer>[3]>, "files"> & { files?: NonNullable<ConstructorParameters<typeof ActualEnforcer>[3]>["files"] }) {
+  constructor(settings: SettingsStore, transport: SessionTransport, opts?: Omit<NonNullable<ConstructorParameters<typeof ActualEnforcer>[3]>, "files" | "clock" | "monotonicClock"> & { files?: NonNullable<ConstructorParameters<typeof ActualEnforcer>[3]>["files"]; now?: () => number; monotonicClock?: { nowMs: () => number } }) {
     const home = mkdtempSync(join(tmpdir(), "compaction-existing-")); fixtureHomes.push(home);
     const send = transport.send.bind(transport);
     transport.send = async (session, text, options) => {
@@ -42,7 +44,8 @@ class ClaudeCompactionEnforcer extends ActualEnforcer {
       return result;
     };
     transport.waitUntilIdle = () => Promise.resolve({ ok: true, activity: stubOf<NonNullable<Awaited<ReturnType<SessionTransport["waitUntilIdle"]>>["activity"]>>({ state: "idle", reason: "fixture" }), waitedMs: 0, attempts: 1 });
-    super(settings, transport, fixedHostEnvironment(), { openrigHome: home, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation", files: nodeCompactionEnforcerFiles, ...opts });
+    const now = opts?.now;
+    super(settings, transport, fixedHostEnvironment(), { clock: clockFromDate(() => new Date(now ? now() : Date.now())), monotonicClock: { nowMs: () => now ? now() : Date.now() }, openrigHome: home, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation", files: nodeCompactionEnforcerFiles, ...opts });
   }
 }
 
@@ -98,7 +101,7 @@ describe("workspaces-egy6.13: the enforcer takes the host's OpenRig home when no
     vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
     try {
       const { transport, send } = makeSessionTransport();
-      const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { files: nodeCompactionEnforcerFiles, manualPrepWaitMs: 1, sleep: async () => { await Promise.resolve(); }, resolveOccupantGeneration: () => "g" });
+    const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, files: nodeCompactionEnforcerFiles, manualPrepWaitMs: 1, sleep: async () => { await Promise.resolve(); }, resolveOccupantGeneration: () => "g" });
       await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
       const sent = send.mock.calls.map((c) => c[1]).join("\n");
       expect(sent).toContain(`${hostHome}/compaction/preparation/`);
@@ -686,6 +689,43 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(await tick(95)).toEqual({ triggered: false, reason: "post_restore_cooldown" });
     clock += 60_000;
     expect(await tick(95)).toEqual({ triggered: true });
+  });
+
+  it.each(["forward", "backward"] as const)("keeps the restore cooldown when wall time jumps %s", async (direction) => {
+    let wall = 1_600_000_000_000;
+    let elapsed = 1_000;
+    const enforcer = new ClaudeCompactionEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), makeSessionTransport().transport, {
+      dedupWindowMs: 0, postCompactRestoreCooldownMs: 60_000,
+      now: () => wall, monotonicClock: { nowMs: () => elapsed },
+    });
+    const tick = (usedPercentage: number) => enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage, transcriptPath: "/tmp/claude.jsonl" });
+    expect(await tick(95)).toEqual({ triggered: true });
+    expect(await tick(95)).toEqual({ triggered: true });
+    expect(await tick(20)).toEqual({ triggered: true });
+    expect(await tick(20)).toEqual({ triggered: true });
+    expect(await tick(20)).toEqual({ triggered: true });
+    wall += direction === "forward" ? 86_400_000 : -86_400_000;
+    elapsed += direction === "forward" ? 1_000 : 60_000;
+    expect(await tick(95)).toEqual(direction === "forward" ? { triggered: false, reason: "post_restore_cooldown" } : { triggered: true });
+  });
+
+  it.each(["forward", "backward"] as const)("keeps the automatic dedup interval when wall time jumps %s", async (direction) => {
+    let wall = 1_600_000_000_000;
+    let elapsed = 1_000;
+    const enforcer = new ClaudeCompactionEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), makeSessionTransport().transport, {
+      dedupWindowMs: 60_000, postCompactRestoreCooldownMs: 0,
+      now: () => wall, monotonicClock: { nowMs: () => elapsed },
+    });
+    const tick = (usedPercentage: number) => enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage, transcriptPath: "/tmp/claude.jsonl" });
+    expect(await tick(95)).toEqual({ triggered: true });
+    expect(await tick(95)).toEqual({ triggered: true });
+    expect(await tick(20)).toEqual({ triggered: true });
+    expect(await tick(20)).toEqual({ triggered: true });
+    expect(await tick(20)).toEqual({ triggered: true });
+    expect(await tick(95)).toEqual({ triggered: false, reason: "dedup_window" });
+    wall += direction === "forward" ? 86_400_000 : -86_400_000;
+    elapsed += direction === "forward" ? 1_000 : 60_000;
+    expect(await tick(95)).toEqual(direction === "forward" ? { triggered: false, reason: "dedup_window" } : { triggered: true });
   });
 
   it("runtime filter: only claude-code triggers (codex sessions return runtime_filter without invoking send)", async () => {

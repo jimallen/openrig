@@ -267,7 +267,7 @@ function harness(pane: string) {
   const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, { now: () => c1InstantOf((() => new Date(state.clock))()) });
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
-    const withA = await attachAgentActivity([entry], { host: fixedHostEnvironment(),
+    const withA = await attachAgentActivity([entry], {  host: fixedHostEnvironment(),
       tmuxAdapter: stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => { return Promise.reject(new Error("capture-free")); } }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,

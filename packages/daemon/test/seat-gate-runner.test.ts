@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // S2: the gate inside RunnerCore, for both runtimes, with the RPC faked and a real store on disk. The kills are in
 // seat-gate-crash.real.test.ts; this pins the routes those rows don't take.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,7 +28,7 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
     postActivity: () => undefined, writeSidecar: (state) => { sidecars.push(state); }, sessionFileExists: () => true, now: () => "2026-02-03T04:05:06Z",
   });
   const launch = () => {
-    core = new RunnerCore(io(), { sessionName: "s", launchId: "l" }, { runtime, gate: SeatGateStore.open(log) });
+    core = new RunnerCore(io(), { sessionName: "s", launchId: "l" }, { runtime, gate: SeatGateStore.open(log, systemClock) });
     core.start();
   };
   const ready = () => { core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: session, sessionId: "x" } })); };

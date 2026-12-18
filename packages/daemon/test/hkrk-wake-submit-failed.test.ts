@@ -43,7 +43,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste") {
   vi.spyOn(tmux, "probeSession").mockResolvedValue({ state: "present" });
   vi.spyOn(tmux, "getPaneCommand").mockResolvedValue("bash");
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+  const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), tmuxAdapter: tmux,
     rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), sleep: () => Promise.resolve() });
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport, loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });

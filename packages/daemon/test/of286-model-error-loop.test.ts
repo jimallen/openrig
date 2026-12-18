@@ -1,5 +1,4 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -58,6 +57,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows

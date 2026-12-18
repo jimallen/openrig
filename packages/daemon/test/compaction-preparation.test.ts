@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
@@ -55,13 +58,13 @@ function fixture(manualPrepWaitMs=1000, recordedPane?: string){
  const guard=composeSeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  tmux.deliveryGuard=guard;
  const outboxPorts={...testOutboxPortsOver(db),seatDirectory:{fate:()=>({kind:'live' as const,occupantGeneration:generation,nodeId:mintNodeId('node-one')})}};
- const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(new SqliteRigRepositoryRecords(db)),sessionRecords: new SqliteSessionRecords(db),tmuxAdapter:tmux,sleep:(ms)=>{clock+=ms; return Promise.resolve(); },now:()=>new Date(clock),waitForIdlePollMs:5});
+ const transport=new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(new SqliteRigRepositoryRecords(db)),sessionRecords: new SqliteSessionRecords(db),tmuxAdapter:tmux,sleep:(ms)=>{clock+=ms; return Promise.resolve(); },clock: clockFromDate(()=>new Date(clock)),waitForIdlePollMs:5});
  Reflect.set(transport,'getSessionMeta',()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'}));
  Reflect.set(transport,'claudeDeliveryObservation',()=>Promise.resolve({state:'unknown',detail:'injected process observation'}));
  if(recordedPane === undefined)Reflect.set(transport,'classifySendReadiness',()=>Promise.resolve({state:activity,reason:'fixture',evidenceSource:'fixture'}));
  Reflect.set(transport,'diagnoseProducerLink',()=> Promise.resolve('fixture'));
  const settings=stubOf<SettingsStore>({resolveClaudeCompactionPolicy:()=>policy});
- const e=new ClaudeCompactionEnforcer(settings,transport,fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,openrigHome:home,manualPrepWaitMs,now:()=>clock,sleep:async(ms)=>{clock+=ms;await onSleep?.();},resolveOccupantGeneration:()=>generation});
+ const e=new ClaudeCompactionEnforcer(settings,transport,fixedHostEnvironment(), { monotonicClock: { nowMs: () => clock }, files: nodeCompactionEnforcerFiles,openrigHome:home,manualPrepWaitMs,clock: clockFromDate(() => new Date((()=>clock)())),sleep:async(ms)=>{clock+=ms;await onSleep?.();},resolveOccupantGeneration:()=>generation});
  return{e,transport,tmux:tmuxObj,guard,settings,onSleep:(fn:()=>Promise<void>)=>{onSleep=fn;},writes,keys,policy,home,clock:()=>clock,advance:(ms:number)=>{clock+=ms;},generation:(g:string)=>{generation=g;},activity:(s:string)=>{activity=s;}};
 }
 function stageMap(f:ReturnType<typeof fixture>,suffix=''){

@@ -1,3 +1,5 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
@@ -48,7 +50,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
       const sentText = vi.spyOn(tmux, "sendMessage");
       const submitted = vi.spyOn(tmux, "submitInput");
       if (scenario === "unique") { sentText.mockResolvedValue({ ok: true }); submitted.mockResolvedValue({ ok: true }); }
-      const inbox = new ClaudeNativeInbox({ endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
+      const inbox = new ClaudeNativeInbox({ monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
         eventLog: new SqliteRigEventLog(db), outbox: ports.outbox, enabled: () => true, panePid: () => Promise.resolve(null),
         listProcesses: () => Promise.resolve([]), socketExists: () => false, write: () => Promise.resolve("none"), fileIncludes: () => false,
         probeBinary: () => Promise.resolve({ version: null, literal: false, replacedSinceStart: false }), liveGeneration: () => null });
@@ -66,7 +68,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
           transcriptPath: null, claudePid: null, execPath: null, claudeVersion: null, probeResult: null, registeredAt: timeTextOf("2026-01-01T00:00:00.000Z") } });
       });
       vi.spyOn(inbox, "deliver").mockImplementation((input) => { addDuplicate(); if (scenario === "native-uncertain") input.beforeWrite?.(); return Promise.reject(new Error("native write outcome unavailable")); });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
         seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
         rigRepo: rigs, sessionRecords: records, nativeInbox: inbox, sleep: () => Promise.resolve() });
       const result = await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa" });

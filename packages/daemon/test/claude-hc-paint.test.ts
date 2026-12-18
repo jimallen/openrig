@@ -1,4 +1,5 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { classifyPaneActivity, classifyStyledFrame, probeSessionActivity } from "../src/domain/session-transport.js";
@@ -72,12 +73,12 @@ describe("hc styled recheck", () => {
     const sessionName = mintSessionName("dev@rig");
     try {
       const polled = await new SeatStructuralActivityService(adapter, c1SystemClock).pollSeat(sessionName, undefined, "claude-code");
-      const sent = await probeSessionActivity({ sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() });
+      const sent = await probeSessionActivity({ clock: systemClock, sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() });
       expect(polled?.state).toBe("agent_idle");
       expect(sent.state).toBe("idle");
       styled = plain;
       expect((await new SeatStructuralActivityService(adapter, c1SystemClock).pollSeat(sessionName, undefined, "claude-code"))?.state).toBe("attention");
-      expect((await probeSessionActivity({ sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() })).state).toBe("needs_input");
+      expect((await probeSessionActivity({ clock: systemClock, sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() })).state).toBe("needs_input");
     } finally { capture.mockRestore(); }
   });
   it("keeps the real draft and turns a matching constructed faint composer idle through the structural poller", async () => {

@@ -1,4 +1,7 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-hvxo: agy 1.5.25 narrow-pane empty prompt must not be read as prompt_draft,
 // while real drafts in both narrow and wide agy panes must be refused as prompt_draft.
 //
@@ -499,7 +502,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     const sendMessage = vi.fn<(target: string, text: string, options?: unknown) => void>();
     const submitInput = vi.fn<(target: string, options?: unknown) => void>();
     const tmux = fakeTerminal(paneContent, sendMessage, submitInput);
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, registry),
@@ -510,7 +513,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       tmuxAdapter: tmux,
       agentActivityStore: store,
       paneComposerParsers: AGY_COMPOSER_PARSERS,
-      now: () => now,
+      clock: clockFromDate(() => now),
       sleep: () => Promise.resolve(),
       waitForIdlePollMs: 1,
     });
@@ -525,7 +528,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     ["wide 120 Orchestrator · neon empty", AGY_WIDE_120_ORCHESTRATOR_DOT_EMPTY],
   ])("SessionTransport.send delivers to an agy seat at %s prompt", async (_label, capture) => {
     const f = setupAgySeat(capture);
-    const probe = await probeSessionActivity({
+    const probe = await probeSessionActivity({ clock: systemClock,
       sessionName: f.name,
       runtime: "agy",
       attachmentType: "tmux",
@@ -596,7 +599,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       vi.fn<(target: string, text: string, options?: unknown) => void>(),
       vi.fn<(target: string, options?: unknown) => void>(),
     );
-    const probe = await probeSessionActivity({
+    const probe = await probeSessionActivity({ clock: systemClock,
       sessionName: "exec-cos@hvxo-rig",
       runtime: "claude-code",
       attachmentType: "tmux",

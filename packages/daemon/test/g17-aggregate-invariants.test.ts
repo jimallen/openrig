@@ -231,7 +231,7 @@ describe("workspaces-d8uw2 F502: SessionTransport enforces admitReplaceKeySender
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
     });
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, sessionRegistry),

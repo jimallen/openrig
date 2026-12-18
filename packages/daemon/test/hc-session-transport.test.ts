@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -93,7 +95,7 @@ describe("SessionTransport.send to an hc seat", () => {
   afterEach(() => db.close());
 
   const bindAs = (attachmentType: "hc" | "tmux") => seedSeatBinding(sessionRegistry, mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
-  const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
      rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore, eventBus,
     sleep: (ms) => { sleeps.push(ms); return Promise.resolve(); },
     ...(hc ? { hcDelivery: hc } : {}),
@@ -241,7 +243,7 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const hc = hcDelivery(delivered());
       const observer = new CaptureObserver();
-      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: () => Promise.resolve(), hcDelivery: hc, captureObserver: observer });
+      const t = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: () => Promise.resolve(), hcDelivery: hc, captureObserver: observer });
       await t.send(SEAT, "hello", { verify: true, deliveryId: "wake-7" });
       const seen: Observation[] = [];
       while (observer.stats().queued > 0) await observer.drain((batch) => { seen.push(...batch); });

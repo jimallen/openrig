@@ -1,5 +1,4 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
@@ -40,6 +39,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();

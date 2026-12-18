@@ -75,7 +75,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });

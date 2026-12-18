@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -811,7 +812,7 @@ describe("startup prompt submission", () => {
     const f = fixture(Infinity);
     f.tmux.capturePaneContent.mockResolvedValue(screen("different composer"));
     const sink = vi.fn(() => { throw new Error("diagnostic sink unavailable"); });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db),  seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)),
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db),  seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)),
       sessionRecords: new SqliteSessionRecords(f.db), eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: stubOf<TmuxAdapter>(f.tmux) });
     expect(await transport.send("worker@startup-submit", "", {
       submitOnly: true, requireFullStagedText: true, expectedStagedText: "original composer", onStartupMismatch: sink,

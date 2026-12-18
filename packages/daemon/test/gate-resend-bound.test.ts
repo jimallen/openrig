@@ -1,3 +1,5 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // OF-243. A part whose record the gate cleared (its text was not on the agent's file, OF-229) is sent again labelled as a resend; and a file that
 // never shows the text cannot make the gate resend for ever: after three it stops, the record stands, and `rig health` says so.
 import { createHash } from "node:crypto";
@@ -162,11 +164,11 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
   it("the finding stays for 24 hours, written here as a literal, and the health source asks for that much", () => {
     expect(GAVE_UP_WINDOW_MS).toBe(86_400_000);
     const asked: number[] = [];
-    new GateUnconfirmedHealthSource({ gaveUp: (since) => { asked.push(since); return []; } }).coverage();
+    new GateUnconfirmedHealthSource({ gaveUp: (since) => { asked.push(since); return []; } }, systemClock).coverage();
     expect(asked).toEqual([86_400_000]);
   });
   it("rig health names the part, its seat, and what to check; it is empty when nothing was given up", async () => {
-    const health = new GateUnconfirmedHealthSource(store(), () => new Date(clock));
+    const health = new GateUnconfirmedHealthSource(store(), clockFromDate(() => new Date(clock)));
     expect(health.coverage()).toEqual([]);
     for (let i = 0; i < 4; i += 1) await cycle();
     const rows = health.coverage();

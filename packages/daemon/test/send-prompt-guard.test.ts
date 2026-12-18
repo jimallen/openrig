@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -128,10 +131,10 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     now?: () => Date;
     activityEndpointFile?: () => { baseUrl: string } | null;
   }) {
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore,
       ...(opts?.withBus === false ? {} : { eventBus }),
-      ...(opts?.now ? { now: opts.now } : {}),
+      ...(opts?.now ? { clock: clockFromDate(opts.now) } : {}),
       ...(opts?.activityEndpointFile ? { activityEndpointFile: opts.activityEndpointFile } : {}),
     });
   }
@@ -823,7 +826,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       const { sendText } = spies();
       const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
       const tmuxAdapter = hasSessionEnv ? Object.assign(base, { hasSessionEnv }) : base;
-      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
+      const t = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: store, clock: clockFromDate(() => now), tmuxAdapter });
       const r = await t.send("dev-impl@my-rig", "hi");
       expect(r.ok).toBe(true);
       expect(sendText).toHaveBeenCalled();
@@ -928,14 +931,14 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       // deliberately NO generation carried ⇒ recorded null ⇒ unverifiable
     });
     const { sendText } = spies();
-    const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const t = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
       sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText }),
       agentActivityStore: genStore,
-      now: () => now,
+      clock: clockFromDate(() => now),
     });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);

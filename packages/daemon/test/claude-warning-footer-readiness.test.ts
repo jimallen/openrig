@@ -1,4 +1,6 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -326,9 +328,9 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
         }
       }
     };
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords,
-      tmuxAdapter: tmux, agentActivityStore: store, now: () => now,
-      waitClock: () => waitClockMs,
+    const transport = new SessionTransport({ wallClock: systemClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords,
+      tmuxAdapter: tmux, agentActivityStore: store, clock: clockFromDate(() => now),
+      waitClock: { nowMs: () => waitClockMs },
       scheduleDeadline: (ms, onExpire) => {
         const entry = { due: waitClockMs + ms, fire: onExpire };
         deadlineTimers.add(entry);

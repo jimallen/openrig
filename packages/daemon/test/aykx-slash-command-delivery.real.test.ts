@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -93,7 +95,7 @@ describe.skipIf(!HC)("workspaces-aykx: a slash command sent to an agent seat rea
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT });
-    transport = new SessionTransport({ seatHistory: testSeatHistory(activeDb), seatInventoryFacts: testSeatInventoryFacts(activeDb), seatWriter: new SqliteSeatWriter(activeDb, sessionRegistry), outboxPorts: testOutboxPorts(activeDb), host: fixedHostEnvironment(),
+    transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(activeDb), seatInventoryFacts: testSeatInventoryFacts(activeDb), seatWriter: new SqliteSeatWriter(activeDb, sessionRegistry), outboxPorts: testOutboxPorts(activeDb), host: fixedHostEnvironment(),
       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(activeDb, new SqliteSessionNameLookup(activeDb)), eventBus }), eventBus,
       hcDelivery: new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 5_000 })),
       sleep: () => Promise.resolve(undefined),

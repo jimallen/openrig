@@ -1,3 +1,4 @@
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { SeatMessageClass } from "./outbox-handler.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 // Native comms step 3 (design-native-comms-20261030 §8 and §8.1): deliver daemon and agent-to-agent messages into a
@@ -18,7 +19,7 @@ import type { SessionNameLookup } from "./session-name-lookup.js";
 // non-take (a later boundary, no ack, no marker in the transcript). See `sweep`.
 import { randomBytes } from "node:crypto";
 import { type SeatDirectory, formatNonSeatSender, envelopeLabelFromEnveloped } from "./seat-messaging/ports.js";
-import { parseInstant, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
+import { parseInstant, storedInstantOf, timeTextOf, type Clock, type Instant } from "./time-values.js";
 import type { NativeEndpoints, NativeEndpointRow, NativeEndpointSnapshot } from "./native-endpoints.js";
 export type { NativeEndpointRow } from "./native-endpoints.js";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
@@ -107,7 +108,8 @@ export interface NativeInboxDeps {
   reprobeIntervalMs?: number;
   /** The node's live occupant generation, or null when unknown. */
   liveGeneration: (nodeId: NodeId) => string | null;
-  now?: () => Date;
+  clock: Clock;
+  monotonicClock: MonotonicClock;
   sleep?: (ms: number) => Promise<void>;
   /** How long a send waits for the ack before returning unconfirmed (default 1.5 s; an idle seat acked in 48 ms, measured). */
   ackWindowMs?: number | undefined;
@@ -185,7 +187,8 @@ export class ClaudeNativeInbox {
   private readonly deps: NativeInboxDeps;
   private readonly waiters: Map<string, () => void> = new Map();
   private readonly stalledReported: Set<string> = new Set();
-  private readonly now: () => Date;
+  private readonly clock: Clock;
+  private now(): Date { return new Date(this.clock.now()); }
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly ackWindowMs: number;
   readonly deadlineMs: number;
@@ -193,7 +196,7 @@ export class ClaudeNativeInbox {
 
   constructor(deps: NativeInboxDeps) {
     this.deps = deps;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // ncomms-3c: 1.5 s (an idle seat acked in about 50 ms, measured end to end), so a native send stays well inside the
     // CLI's 5 s request timeout together with the eligibility checks.
@@ -284,7 +287,7 @@ export class ClaudeNativeInbox {
    *  start-time rule still reads the first registration. */
   private reprobeSoon(endpoint: NativeEndpointRow, sessionName: string): void {
     if (!endpoint.claudePid || !REINSPECTION_FAILURES.has(endpoint.probeResult ?? "")) return;
-    const nowMs = this.now().getTime();
+    const nowMs = this.deps.monotonicClock.nowMs();
     const last = this.lastReprobeMs.get(endpoint.nodeId);
     if (last !== undefined && nowMs - last < (this.deps.reprobeIntervalMs ?? 30_000)) return;
     // An entry older than the interval no longer throttles anything, so it is dropped: the map holds only seats looked at lately.

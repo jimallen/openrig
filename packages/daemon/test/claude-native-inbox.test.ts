@@ -1,3 +1,5 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
@@ -76,6 +78,26 @@ describe("native endpoint storage boundary", () => {
     expect(endpoints.rowFor(mintNodeId("node-a"))).toMatchObject({ probeResult: "pass", claudeVersion: "2.1.314" });
   });
 
+  it.each(["forward", "backward"] as const)("keeps the reprobe interval when wall time jumps %s", async (direction) => {
+    const endpoints = new FakeNativeEndpoints();
+    endpoints.put({ ...sampleEndpoint(), probeResult: "fail:exec_path_unresolved" });
+    let elapsed = 1_000;
+    const probe = vi.fn(() => Promise.resolve({ version: null, literal: false, replacedSinceStart: false }));
+    const f = make({ endpoints, probeBinary: probe, ...{ monotonicClock: { nowMs: () => elapsed } } });
+    const request = async () => { await f.inbox.eligibility(SEAT); await f.inbox.idle(); };
+    await request();
+    expect(probe).toHaveBeenCalledTimes(1);
+    f.clock.t += direction === "forward" ? 86_400_000 : -86_400_000;
+    elapsed += direction === "forward" ? 1_000 : 30_000;
+    await request();
+    expect(probe).toHaveBeenCalledTimes(direction === "forward" ? 1 : 2);
+    if (direction === "forward") {
+      elapsed += 30_000;
+      await request();
+      expect(probe).toHaveBeenCalledTimes(2);
+    }
+  });
+
   it("names the matched session when background re-probe repair fails", async () => {
     const endpoints = new FakeNativeEndpoints();
     endpoints.put({ ...sampleEndpoint(), probeResult: "fail:exec_path_unresolved" });
@@ -138,6 +160,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
     settled: [] as { id: string; kind: string; detail: string | null }[],
   } as Fake;
   f.inbox = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), eventLog: new SqliteRigEventLog(db),
+    monotonicClock: { nowMs: () => f.clock.t },
     endpoints: new SqliteNativeEndpoints(db), sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
     enabled: () => f.enabled,
     panePid: () => Promise.resolve(f.panePid),
@@ -147,7 +170,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
     fileIncludes: (p, needle) => (f.files.get(p) ?? "").includes(needle),
     probeBinary: () => Promise.resolve(f.probe),
     liveGeneration: () => f.liveGen,
-    now: () => new Date(f.clock.t),
+    clock: clockFromDate(() => new Date(f.clock.t)),
     sleep: async () => { await new Promise((r) => setTimeout(r, 0)); },
     ackWindowMs: 50,
     deadlineMs: 120_000,
@@ -1133,9 +1156,9 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: () => Promise.resolve(100),
+    const restarted = new ClaudeNativeInbox({ monotonicClock: { nowMs: () => Date.now() }, seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: () => Promise.resolve(100),
       listProcesses: () => Promise.resolve(f.procs), socketExists: () => true, write: () => Promise.resolve("all"), fileIncludes: () => false,
-      probeBinary: () => Promise.resolve(f.probe), liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
+      probeBinary: () => Promise.resolve(f.probe), liveGeneration: () => "gen-1", clock: clockFromDate(() => new Date(f.clock.t)) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);
   });
 
@@ -1476,7 +1499,7 @@ describe("native sender resolves the newest running session", () => {
     const f = make();
     const lookup = new SqliteSessionNameLookup(f.db);
     const readSpy = vi.spyOn(lookup, "newestRunningSeat");
-    const inbox = new ClaudeNativeInbox({
+    const inbox = new ClaudeNativeInbox({ monotonicClock: { nowMs: () => Date.now() }, clock: systemClock,
       seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)),
       eventLog: new SqliteRigEventLog(f.db),
       endpoints: new SqliteNativeEndpoints(f.db),

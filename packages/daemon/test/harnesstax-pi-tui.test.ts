@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -232,7 +233,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const paths = piSeatPaths(stateRoot, "tui@demo");
     fs.mkdirSync(paths.sessionsDir, { recursive: true });
     // Seed an open crash intent in seat-gate.log to verify startup reconciliation!
-    const gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
+    const gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot), systemClock);
     const orphanMarker = { id: "orphan-1", nonce: "abcdef0123456789" };
     gate.admit([orphanMarker], "orphaned prompt", null);
     expect(gateLogInFlight(fs.readFileSync(seatGateLogPath(paths.seatRoot), "utf8"), orphanMarker)).toBe(true);

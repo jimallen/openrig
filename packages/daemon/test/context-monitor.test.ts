@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -194,7 +195,7 @@ describe("ContextMonitor", () => {
       return Promise.resolve({ ok: true, sessionName: _session });
     });
     const transport = stubOf<SessionTransport>({ send });
-    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
+    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles, openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
     monitor = composeContextMonitor(db, store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
     return send;
   }

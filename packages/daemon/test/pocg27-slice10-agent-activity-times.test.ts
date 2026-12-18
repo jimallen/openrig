@@ -1,4 +1,5 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.27 Slice 10: AgentActivity.eventAt (Instant | TimeText | null) and
 // AgentActivity.sampledAt (Instant | TimeText), retiring the final 2 PENDING entries (PENDING_LENGTH 2 -> 0).
 // Pins: activityTimeOf brand preservation, live producer canonical Instant emission,
@@ -267,7 +268,7 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
     });
 
     // probeSessionActivity: canonical Instant sampledAt.
-    const probed = await probeSessionActivity({
+    const probed = await probeSessionActivity({ clock: systemClock,
       sessionName,
       runtime: "pi",
       attachmentType: "tmux",

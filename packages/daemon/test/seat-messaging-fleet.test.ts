@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 // Seat Messaging S3: the pump's production answers about the fleet (rig records, the typing guard, the sender's queue), and its `rig
 // health` rows. Real database, real RigRepository, real SeatDeliveryGuard, real QueueRepository. Times are far from wall clock.
 import { beforeEach, describe, expect, it } from "vitest";
@@ -179,7 +180,7 @@ describe("the fleet, as the pump reads it", () => {
   describe("rig health", () => {
     const NOW = new Date("1999-06-01T12:00:00.000Z");
         const gated: SeatMessagingPorts = { gateFor: (s) => (s === "dev@r" ? { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) } : null), hopFor: () => null };
-    const source = () => new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW);
+    const source = () => new SeatMessagingHealthSource(new MessageStore(db), gated, clockFromDate(() => NOW));
     const reasons = () => source().coverage().map((c) => (c as { reason: string }).reason);
     const age = (id: string, ms: number) => db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(NOW.getTime() - ms).toISOString(), id);
     const accept = (id: string, s = "dev@r") => new MessageStore(db).accept({ messageClass: "content", id: messageId(id), seat: s, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), s));
@@ -350,7 +351,7 @@ describe("the fleet, as the pump reads it", () => {
       age("h2", MESSAGE_STUCK_AFTER_MS + 60_000);
       const asked: string[] = [];
       const ref = (seat: string) => { asked.push(seat); return { rigId: mintRigId("01 RIG"), logicalId: mintLogicalId("it's odd") }; };
-      const row = new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW, ref).coverage().map((c) => (c as { reason: string }).reason);
+      const row = new SeatMessagingHealthSource(new MessageStore(db), gated, clockFromDate(() => NOW), ref).coverage().map((c) => (c as { reason: string }).reason);
       expect(asked).toEqual(["dev@r"]);
       expect(row[0]).toContain("\n  rig seat stop dev@r --reason \"<why>\"\n  rig launch '01 RIG' 'it'\"'\"'s odd'\n");
     });

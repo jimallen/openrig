@@ -1,3 +1,5 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -96,7 +98,7 @@ async function setupNativeSendApp(opts?: { hostName?: string; osUser?: string; o
     { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` },
   ];
   const outbox = new OutboxHandler(db);
-  const inbox = new ClaudeNativeInbox({
+  const inbox = new ClaudeNativeInbox({ monotonicClock: { nowMs: () => Date.now() }, clock: systemClock,
     seatDirectory: testOutboxPorts(db).seatDirectory,
     eventLog: new SqliteRigEventLog(db),
     endpoints: new SqliteNativeEndpoints(db),
@@ -132,7 +134,7 @@ async function setupNativeSendApp(opts?: { hostName?: string; osUser?: string; o
   const hostEnv = fixedHostEnvironment({ environment: { USER: opts?.osUser ?? "jima" } });
   const outboxPorts = testOutboxPorts(db);
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
-  const transport = new SessionTransport({
+  const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
     seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),

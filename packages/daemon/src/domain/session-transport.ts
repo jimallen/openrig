@@ -1,7 +1,8 @@
+import type { MonotonicClock } from "./monotonic-clock.js";
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, admitReplaceKeySender } from "./seat-messaging/ports.js";
 import { describeNativeQueuedHead, describeQueuedForSend, queuedListCommand, type NativeQueuedHead } from "./queued-for-send.js";
-import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
+import { instantOf, storedInstantOf, type Clock, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { isCodexMidTurn } from "./provider/ports.js";
 import { classifyAgyPaneActivity } from "./provider/ports.js";
@@ -701,6 +702,7 @@ export async function probeSessionActivity(input: {
   tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind"> & Partial<Pick<HostEnvironment, "environment">>;
+  clock: Clock;
   now?: Date;
   /** S01/S02 P2: optional read-only observer of the capture this probe already takes. */
   captureObserver?: CaptureObserverSink | undefined;
@@ -715,7 +717,7 @@ export async function probeSessionActivity(input: {
   // Capture routing and observation labels must share the entry context. The
   // caller may reuse/mutate its input while hasSession is pending.
   const { sessionName, runtime, attachmentType, tmuxAdapter, host, now, captureObserver, binding } = input;
-  const sampledAt = instantOf(now ?? new Date());
+  const sampledAt = now ? instantOf(now) : input.clock.now();
   // P2: attempt identity frozen at entry, before any await. Early returns below
   // take no capture and are not observed.
   const observed = captureObserver ? {
@@ -816,7 +818,7 @@ export async function probeSessionActivity(input: {
         pre: slot,
         post: { state: "not_requested" },
         regexResult: { state: activity.state, reason: activity.reason },
-        completedAt: new Date().toISOString(),
+        completedAt: input.clock.now(),
       });
     }
     return activity;
@@ -824,7 +826,7 @@ export async function probeSessionActivity(input: {
   const captureSeq = observed ? nextCaptureSeq++ : 0;
   try {
     const paneContent = await tmuxAdapter.capturePaneContent(sessionName, 20);
-    const capturedAt = new Date().toISOString();
+    const capturedAt = input.clock.now();
     const classifyOptions: ClassifyPaneOptions = {
       timerlessStatusIsLive: input.timerlessStatusIsLive === true,
       runtime,
@@ -840,7 +842,7 @@ export async function probeSessionActivity(input: {
       const later = await recheckClaudeDraft(paneContent, classification, classifyOptions,
         () => tmuxAdapter.capturePaneContent(sessionName, 20, { escapeSequences: true }));
       classification = later.classification;
-      if (later.frame !== null) slot = captureSlot(later.frame, new Date().toISOString(), captureSeq);
+      if (later.frame !== null) slot = captureSlot(later.frame, input.clock.now(), captureSeq);
     }
     return observeProbe(slot, {
       state: mapPaneState(classification.state),
@@ -851,7 +853,7 @@ export async function probeSessionActivity(input: {
       fallback: true,
     });
   } catch {
-    return observeProbe({ state: "unavailable", cause: "capture_error", capturedAt: new Date().toISOString(), captureSeq }, {
+    return observeProbe({ state: "unavailable", cause: "capture_error", capturedAt: input.clock.now(), captureSeq }, {
       state: "unknown",
       reason: "capture_failed",
       evidenceSource: "pane_heuristic",
@@ -1389,10 +1391,11 @@ interface SessionTransportDeps {
   // OPR.0.4.1.10 — required only for the --dangerously-interact audit path. When absent, a dangerous
   // override fails closed (refuses) rather than sending unaudited. Non-danger sends never need it.
   eventBus?: EventBus;
-  now?: (() => Date) | undefined;
+  clock: Clock;
+  wallClock: Clock;
   sleep?: (ms: number) => Promise<void>;
-  /** Monotonic ms clock for waitForIdle deadlines (default: () => Date.now()). Test seam (workspaces-94097). */
-  waitClock?: (() => number) | undefined;
+  /** Monotonic clock for waitForIdle deadlines. */
+  waitClock: MonotonicClock;
   /** Deadline timer for racing one readiness observation (default: setTimeout/clearTimeout). Test seam (workspaces-94097). */
   scheduleDeadline?: ((ms: number, onExpire: () => void) => () => void) | undefined;
   waitForIdlePollMs?: number;
@@ -1527,9 +1530,11 @@ export class SessionTransport {
   private agentActivityStore: AgentActivityStore | undefined;
   private nativeInbox: ClaudeNativeInbox | undefined;
   private eventBus: EventBus | undefined;
-  private now: () => Date;
+  private readonly clock: Clock;
+  private readonly wallClock: Clock;
+  private now(): Date { return new Date(this.clock.now()); }
   private sleep: (ms: number) => Promise<void>;
-  private readonly waitClock: () => number;
+  private readonly waitClock: MonotonicClock;
   private readonly scheduleDeadline: (ms: number, onExpire: () => void) => () => void;
   private waitForIdlePollMs: number;
   private sendReadinessFreshnessMs: number;
@@ -1564,9 +1569,10 @@ export class SessionTransport {
     this.agentActivityStore = deps.agentActivityStore;
     this.nativeInbox = deps.nativeInbox;
     this.eventBus = deps.eventBus;
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock;
+    this.wallClock = deps.wallClock;
     this.sleep = deps.sleep ?? delay;
-    this.waitClock = deps.waitClock ?? (() => Date.now());
+    this.waitClock = deps.waitClock;
     this.scheduleDeadline = deps.scheduleDeadline ?? ((ms, onExpire) => {
       const timer = setTimeout(onExpire, ms);
       return () => { clearTimeout(timer); };
@@ -2084,7 +2090,7 @@ export class SessionTransport {
       // Wall clock, not this.now(): the rows' ts_dispatched is stamped by the wall clock, so the age must be read against it.
       let heldMessages: HeldMessages | null = null;
       let nativeQueued: NativeQueuedHead | null = null;
-      const nowMs = Date.now();
+      const nowMs = Date.parse(this.wallClock.now());
       try { heldMessages = describeHeld(this.outboxPorts.seatMessages.openFor(sessionName), nowMs); } catch { /* best effort, like the posture */ }
       try {
         nativeQueued = describeNativeQueuedHead(this.outboxPorts.seatMessages.headOf(sessionName), nowMs);
@@ -2501,7 +2507,7 @@ export class SessionTransport {
         error: `The tmux session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
       } };
     }
-    const deadlineAt = this.waitClock() + timeoutMs;
+    const deadlineAt = this.waitClock.nowMs() + timeoutMs;
     const preWait = await this.waitForIdle({
       sessionName,
       runtime: meta.runtime,
@@ -2816,7 +2822,7 @@ export class SessionTransport {
       // an idle seat at a dead budget still sends instead of losing a race
       // against a zero timer.
       const preEvidence = opts.preWaitedIdle;
-      const deadlineRemainingMs = preEvidence.deadlineAt - this.waitClock();
+      const deadlineRemainingMs = preEvidence.deadlineAt - this.waitClock.nowMs();
       if (deadlineRemainingMs > this.waitForIdlePollMs) {
         const rewait = await this.waitForIdle({
           sessionName,
@@ -3040,7 +3046,7 @@ export class SessionTransport {
     // evidence that this node may still hold our own unsubmitted text.
     if (opts?.messageClass === "nudge") {
       const pane = await probeSessionActivity({ sessionName, runtime, attachmentType: sessionMeta.attachmentType as BindingAttachmentType | null,
-        tmuxAdapter: this.tmuxAdapter, host: this.host, now: this.now(), forcePaneRead: true,
+        tmuxAdapter: this.tmuxAdapter, host: this.host, now: this.now(), clock: { now: () => instantOf(this.now()) }, forcePaneRead: true,
         captureObserver: this.captureObserver, binding: observed?.binding, paneComposerParsers: this.paneComposerParsers });
       const stagedWhenBlind = pane.state === "unknown" && sessionMeta.nodeId !== null &&
         this.outboxPorts.outbox.lastTypedOutcome(sessionMeta.nodeId)?.detail === "submit_failed";
@@ -3225,7 +3231,7 @@ export class SessionTransport {
     // against the time left, and one that completes after the deadline is discarded, so a late idle
     // can never lead to input. At expiry the result names the last observation that completed in
     // time; waitedMs is the wait itself.
-    const deadline = this.waitClock() + input.timeoutMs;
+    const deadline = this.waitClock.nowMs() + input.timeoutMs;
     let attempts = 0;
     let last: AgentActivity | null = null;
     const labelMs = input.timeoutLabelMs ?? input.timeoutMs;
@@ -3260,19 +3266,19 @@ export class SessionTransport {
         state: "unknown" as const, reason: "preparation_cancelled", evidenceSource: "pane_heuristic" as const,
         sampledAt: instantOf(this.now()), evidence: null,
       },
-      waitedMs: Math.max(0, Math.min(input.timeoutMs, input.timeoutMs - (deadline - this.waitClock()))),
+      waitedMs: Math.max(0, Math.min(input.timeoutMs, input.timeoutMs - (deadline - this.waitClock.nowMs()))),
       attempts,
     });
 
     for (;;) {
       if (input.signal?.aborted) return cancelled();
-      if (attempts > 0 && this.waitClock() > deadline) return expire();
+      if (attempts > 0 && this.waitClock.nowMs() > deadline) return expire();
       attempts++;
-      const activity = await this.observeReadinessWithin(input, deadline - this.waitClock());
+      const activity = await this.observeReadinessWithin(input, deadline - this.waitClock.nowMs());
       if (input.signal?.aborted) return cancelled();
-      if (activity === null || this.waitClock() > deadline) return expire();
+      if (activity === null || this.waitClock.nowMs() > deadline) return expire();
       last = activity;
-      const waitedMs = input.timeoutMs - (deadline - this.waitClock());
+      const waitedMs = input.timeoutMs - (deadline - this.waitClock.nowMs());
 
       if (activity.state === "idle") {
         return { ok: true, activity, waitedMs, attempts };
@@ -3293,7 +3299,7 @@ export class SessionTransport {
         };
       }
 
-      const remainingMs = deadline - this.waitClock();
+      const remainingMs = deadline - this.waitClock.nowMs();
       if (remainingMs <= 0) return expire();
       await this.sleep(Math.min(this.waitForIdlePollMs, remainingMs));
     }
@@ -3476,6 +3482,7 @@ export class SessionTransport {
           attachmentType: input.attachmentType as BindingAttachmentType | null | undefined,
           tmuxAdapter: this.tmuxAdapter,
           host: this.host,
+          clock: { now: () => instantOf(this.now()) },
           now,
           captureObserver: this.captureObserver,
           binding: input.binding,
@@ -3494,6 +3501,7 @@ export class SessionTransport {
       attachmentType: input.attachmentType as BindingAttachmentType | null | undefined,
       tmuxAdapter: this.tmuxAdapter,
       host: this.host,
+      clock: { now: () => instantOf(this.now()) },
       now,
       captureObserver: this.captureObserver,
       binding: input.binding,
@@ -3763,7 +3771,7 @@ export class SessionTransport {
     // computed ONCE per fan-out at send-time — every recipient's header carries the same envelope facts.
     const recipientNames = resolved.sessions.map((s) => s.sessionName);
     const scope = scopeForTarget("rig" in target && target.rig ? { ...target, rig: this.rigLabel(target.rig) } : target, recipientNames);
-    const stampISO = opts?.stampISO ?? new Date().toISOString();
+    const stampISO = opts?.stampISO ?? this.wallClock.now();
     // GHOST-STAGE (g): resolve the SENDER's occupant generation ONCE per fan-out (same sender for
     // every recipient), at the same seam as stampISO. Local sender ⇒ its atom-B generation-uuid;
     // a cross-host --from relay (sender not a local session) resolves to null ⇒ UNKNOWN ⇒ the

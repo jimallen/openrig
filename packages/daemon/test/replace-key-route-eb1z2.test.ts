@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-eb1z.2: `rig send --replace-key` reaches the Supersession (workspaces-eb1z.1) through the send route, and the sender is told what
@@ -58,7 +60,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
       sendText: () => Promise.reject(new Error("nothing may be typed")), sendKeys: () => Promise.reject(new Error("no keys")),
     });
     if (opts.pumped !== false) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
     const hono: Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }> = new Hono();
     hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
     hono.route("/", transportRoutes());

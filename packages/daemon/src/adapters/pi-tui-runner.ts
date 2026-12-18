@@ -1,3 +1,4 @@
+import { systemClock } from "./system-clock.js";
 // HarnessTax U7b: pane-hosted wrapper for opt-in full interactive Pi TUI seats.
 //
 // Why this thin wrapper exists (verify-sec U7b requirements):
@@ -721,7 +722,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   // Seat gate startup crash reconciliation (parity with pi-runner.ts): settle any
   // open intents left in seat-gate.log against the persisted session file before spawning pi.
   try {
-    const gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
+    const gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot), systemClock);
     gate.reconcile();
   } catch (err) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} seat-gate reconcile failed: ${(err as Error).message}`));

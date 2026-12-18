@@ -1,3 +1,4 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
@@ -85,13 +86,13 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
     const unreturnedSpy = vi.spyOn(store, "unreturnedSince");
 
     const now = new Date("2026-11-16T10:00:00.250Z");
-    const valid = new SeatMessagingHealthSource(store, makePorts(false), () => now);
+    const valid = new SeatMessagingHealthSource(store, makePorts(false), clockFromDate(() => now));
     expect(valid.coverage()).toEqual([]);
     expect(endedSpy).toHaveBeenCalledWith("2026-11-15T10:00:00.250Z");
     expect(unboundSpy).toHaveBeenCalledWith("2026-11-15T10:00:00.250Z");
     expect(unreturnedSpy).toHaveBeenCalledWith("2026-11-15T10:00:00.250Z");
 
-    const broken = new SeatMessagingHealthSource(store, makePorts(false), () => new Date(Number.NaN));
+    const broken = new SeatMessagingHealthSource(store, makePorts(false), clockFromDate(() => new Date(Number.NaN)));
     let caught: unknown;
     try {
       broken.coverage();

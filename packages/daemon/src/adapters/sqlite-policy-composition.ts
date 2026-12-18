@@ -52,6 +52,7 @@ export function composeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveCompositio
   if (!sqliteConnectionOf(deps.queueItems).sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db");
   if (!sqliteConnectionOf(deps.watchdogJobs).sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
   return makeWorkflowKeepalivePolicy({
+    clock: deps.clock,
     queueItems: deps.queueItems,
     watchdogJobs: deps.watchdogJobs,
     workflowInstances: deps.workflowInstances,

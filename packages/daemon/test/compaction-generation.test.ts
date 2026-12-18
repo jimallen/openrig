@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
@@ -22,7 +25,6 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
@@ -90,9 +92,9 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     get submitInput() { return submitAlias(this); },
     sendKeys: vi.fn((_: string, k: string[]) => { keys.push(k); return Promise.resolve({ ok: true as const }); }),
   });
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const transport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
      rigRepo, sessionRecords: registry.sessionRecords, tmuxAdapter: tmux,
-    sleep: ms => { clock += ms; return Promise.resolve(); }, now: () => new Date(clock), waitForIdlePollMs: 5,
+    sleep: ms => { clock += ms; return Promise.resolve(); }, clock: clockFromDate(() => new Date(clock)), waitForIdlePollMs: 5,
   });
   // Physical input and native activity are offline boundaries. SQL metadata,
   // generation lookups, guarded transport, enforcer and both routes are real.
@@ -101,9 +103,9 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
   Reflect.set(transport, "diagnoseProducerLink", () => Promise.resolve("offline fixture"));
   const policy = { enabled: true, thresholdPercent: 80, preCompactInstruction: "Write a restore map.",
     compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" };
-  const enforcer = new ClaudeCompactionEnforcer(stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: () => policy }), transport, fixedHostEnvironment(), {
+  const enforcer = new ClaudeCompactionEnforcer(stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: () => policy }), transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => clock },
     files: nodeCompactionEnforcerFiles,
-    openrigHome: home, now: () => clock,
+    openrigHome: home, clock: clockFromDate(() => new Date((() => clock)())),
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });

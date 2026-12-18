@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-40fq: unit pins per reason on BOTH receipt-bearing watchdog policies (idle-gate-qitem and
 // deadline-gated workflow-keepalive). Transient pre-attempt refusals (Bucket 1) stay unbanked and retry
 // once the condition clears; deterministic/ambiguous/post-write/unknown reasons remain unconfirmed and bank.
@@ -161,7 +162,7 @@ function setupWorkflowKeepalive(firstResult: WatchdogSendResult) {
       return Promise.resolve(watchdogDeliveryOutcome(transport, false));
     },
     additionalPolicies: [
-      makeWorkflowKeepalivePolicy({
+      makeWorkflowKeepalivePolicy({ clock: systemClock,
         queueItems: new SqliteQueueItems(db),
         watchdogJobs: jobs,
         workflowInstances: new SqliteWorkflowInstances(db),

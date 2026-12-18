@@ -1,4 +1,5 @@
 import { clockFrom } from "./helpers/clock-from.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
@@ -36,7 +37,6 @@ import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import type { NewWorkflowInstance } from "../src/domain/workflow/workflow-instances.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const AT = new Date("2026-11-24T10:00:00.000Z");
 const BINDING = { identity: { mission: "m", project: "p" }, revisionHistory: [{ operationKey: "op-1", note: "one" }] };
@@ -205,9 +205,9 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   afterEach(() => { a.close(); b.close(); });
 
   it("the keepalive policy refuses a workflowInstances on another connection and accepts its own", () => {
-    expect(() => composeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
-    expect(() => composeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
-    expect(() => composeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(b), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
+    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
+    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
+    expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(b), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
   });
 
   it("the operating posture service uses injected records and files ports without holding a raw db handle", () => {

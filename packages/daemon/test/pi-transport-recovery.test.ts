@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-o9o.13: a Pi seat whose model connection failed recovers on its own, without a provider call of ours.
 //
 // Two failure classes, both read from Pi 1.4.0 (`@earendil-works/pi-ai` dist/api/openai-codex-responses.js, the same logic in 1.5.0):
@@ -303,7 +304,7 @@ describe("o9o.13: what a recovery leaves behind", () => {
       const rpc: Record<string, unknown>[] = [];
       const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: () => { return; }, mirrorAppend: () => { return; }, postActivity: () => { return; },
         writeSidecar: () => { return; }, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => { return; } } as RunnerIo;
-      const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log) });
+      const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log, systemClock) });
       const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
       c.start();
       feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: session, sessionId: "x" } });
@@ -334,7 +335,7 @@ describe("o9o.13 (verify-qa review): messages held during a restart", () => {
     let stopped = 0;
     const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: (l: string) => { lines.push(l); }, mirrorAppend: () => { return; }, postActivity: () => { return; },
       writeSidecar: () => { return; }, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => { return; }, stopChild: () => { stopped++; } } as RunnerIo;
-    const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log) });
+    const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log, systemClock) });
     const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
     c.start();
     feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: session, sessionId: "x" } });

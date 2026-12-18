@@ -1,3 +1,4 @@
+import type { Clock } from "../time-values.js";
 // workspaces-pocg.40 (F621 / Q607): seat-gate exactly-once delivery state machine (bounded context: seat-messaging).
 // Pure domain module: zero node:* or adapter imports, because both the daemon and pane-hosted runners load it.
 
@@ -220,17 +221,17 @@ export function clearGateIntent(state: SeatGateState, intent: GateIntent, via: s
 /** Domain coordinator binding the pure exactly-once transitions to a durable journal port. */
 export class SeatGate {
   private readonly journal: SeatGateJournal;
-  private readonly now: () => string;
+  private readonly clock: Clock;
   private state: SeatGateState;
 
-  constructor(journal: SeatGateJournal, initialState: SeatGateState = emptySeatGateState(), now: () => string = () => new Date().toISOString()) {
+  constructor(journal: SeatGateJournal, initialState: SeatGateState, clock: Clock) {
     this.journal = journal;
     this.state = initialState;
-    this.now = now;
+    this.clock = clock;
   }
 
-  static fromEntries(journal: SeatGateJournal, entries: readonly GateLogEntry[], now?: () => string): SeatGate {
-    return new SeatGate(journal, replayGateEntries(entries), now);
+  static fromEntries(journal: SeatGateJournal, entries: readonly GateLogEntry[], clock: Clock): SeatGate {
+    return new SeatGate(journal, replayGateEntries(entries), clock);
   }
 
   get open(): readonly GateIntent[] {
@@ -253,7 +254,7 @@ export class SeatGate {
       textSha,
       sessionFile,
       sessionOffset,
-      at: this.now(),
+      at: this.clock.now(),
     });
     if (!move.admitted) return null;
     this.journal.append(move.record);
@@ -263,7 +264,7 @@ export class SeatGate {
 
   /** State advances BEFORE append: even if disk append fails, this process keeps refusing repeats while restart reconciles. */
   seen(intent: GateIntent, via: string): void {
-    const move = markGateIntentSeen(this.state, intent, via, this.now());
+    const move = markGateIntentSeen(this.state, intent, via, this.clock.now());
     if (!move.changed) return;
     this.state = move.next;
     this.journal.append(move.record);
@@ -275,7 +276,7 @@ export class SeatGate {
   }
 
   clear(intent: GateIntent, via: string): void {
-    const move = clearGateIntent(this.state, intent, via, this.now());
+    const move = clearGateIntent(this.state, intent, via, this.clock.now());
     if (!move.changed) return;
     this.state = move.next;
     this.journal.append(move.record);

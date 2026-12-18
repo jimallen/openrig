@@ -1,3 +1,4 @@
+import type { Clock } from "../domain/time-values.js";
 // Seat Messaging, stage S2: file-backed persistence adapter (`seat-gate.log`) for the Pi and OMP seat-gate state machine.
 // The states and legal transitions live in `domain/seat-messaging/seat-gate-state.ts`; this module handles JSONL encoding,
 // fsync'd append-only file I/O, torn-tail truncation on open, session file reading, and SHA-256 hashing.
@@ -165,19 +166,19 @@ export class SeatGateStore {
   private readonly gate: SeatGate;
   private poisoned = false;
 
-  private constructor(path: string, now: () => string, initialEntries?: readonly GateLogEntry[]) {
+  private constructor(path: string, clock: Clock, initialEntries?: readonly GateLogEntry[]) {
     this.path = path;
     const journal = {
       append: (record: GateJournalRecord): void => { this.append(record); },
     };
     this.gate = initialEntries
-      ? SeatGate.fromEntries(journal, initialEntries, now)
-      : new SeatGate(journal, emptySeatGateState(), now);
+      ? SeatGate.fromEntries(journal, initialEntries, clock)
+      : new SeatGate(journal, emptySeatGateState(), clock);
   }
 
   /** Load the log, cutting a torn last line so the next append starts clean. A log that cannot be read leaves a store that refuses
    *  every marked block: dropping out of the gate would hand the agent its markers and its repeats. */
-  static open(path: string, now: () => string = () => new Date().toISOString()): SeatGateStore {
+  static open(path: string, clock: Clock): SeatGateStore {
     try {
       fs.mkdirSync(nodePath.dirname(path), { recursive: true });
       fs.closeSync(fs.openSync(path, "a", 0o600));  // the file exists from here, so a reader can tell "nothing yet" from "cannot read"
@@ -185,9 +186,9 @@ export class SeatGateStore {
       const whole = Buffer.byteLength(text.slice(0, text.lastIndexOf("\n") + 1));
       if (whole !== Buffer.byteLength(text)) fs.truncateSync(path, whole);
       const entries = parseEntries(text.slice(0, text.lastIndexOf("\n") + 1));
-      return new SeatGateStore(path, now, entries);
+      return new SeatGateStore(path, clock, entries);
     } catch {
-      const store = new SeatGateStore(path, now);
+      const store = new SeatGateStore(path, clock);
       store.poisoned = true;
       return store;
     }

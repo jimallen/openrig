@@ -81,7 +81,7 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
     queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const outboxPorts = testOutboxPorts(db);
     queueRepo.attachOutbox(outboxPorts.outbox, outboxPorts.seatDirectory);
-    const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepo));
+    const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepo), systemClock);
 
     app = new Hono();
     app.use("*", async (c, next) => {

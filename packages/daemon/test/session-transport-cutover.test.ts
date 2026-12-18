@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect } from "vitest";
@@ -40,8 +43,8 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         const pendingProbe: Promise<void> = new Promise(resolve => { release = resolve; });
         let now = start + 100;
         let started = false;
-        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-           rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), now: () => new Date(now),
+        const transport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+           rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), clock: clockFromDate(() => new Date(now)),
           tmuxAdapter: new TmuxAdapter(async () => {
             started = true;
             await pendingProbe;
@@ -102,7 +105,7 @@ describe("absence observation with no registered pane", () => {
         }
       }
       const registry = new SessionRegistry(new SqliteSessionRecords(db));
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
          rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: registry.sessionRecords,
         tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
       });

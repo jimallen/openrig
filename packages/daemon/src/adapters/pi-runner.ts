@@ -1,3 +1,4 @@
+import { systemClock } from "./system-clock.js";
 import { safeCredentialFetch } from "./verified-credential-fetch.js";
 // OPR.0.4.6.PI1 — the pane-hosted pi-runner (compiled entry in the daemon dist).
 //
@@ -1644,7 +1645,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     sessionName: args.sessionName, nodeId: process.env["OPENRIG_NODE_ID"], launchId: args.launchId,
     // Carry the emitting tenure; never infer it from a later daemon read or Pi event.
     generation: process.env["OPENRIG_OCCUPANT_GENERATION"],
-  }, { catchUpSince, runtime, usageFacts: args.usageFacts === true, openRouterCharge: args.openRouterCharge === true, launchCredentialEvidence, gate: SeatGateStore.open(seatGateLogPath(paths.seatRoot)) });
+  }, { catchUpSince, runtime, usageFacts: args.usageFacts === true, openRouterCharge: args.openRouterCharge === true, launchCredentialEvidence, gate: SeatGateStore.open(seatGateLogPath(paths.seatRoot), systemClock) });
 
   const attachStdout = (from: ChildProcessWithoutNullStreams) => readline.createInterface({ input: from.stdout }).on("line", (line) => {
     if (replaced.has(from)) return;

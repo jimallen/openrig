@@ -59,7 +59,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
     streamStore = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);

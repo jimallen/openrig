@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 // S2: the Pi and OMP gate's durable store, on real files. The kills are in seat-gate-crash.real.test.ts; this pins the rules between them.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -24,78 +26,78 @@ describe("SeatGateStore", () => {
   afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
   it("a repeat is refused while in flight and after it was seen, across a reopen; another nonce is another message", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     const intent = must(store.admit([M], "hi", null));
     expect(store.admit([M], "hi", null)).toBeNull();
     store.seen(intent, "message_start");
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     expect(again.admit([M], "hi", null)).toBeNull();
     expect(again.open).toEqual([]);
     expect(again.admit([{ ...M, nonce: "aaaaaaaaaaaaaaaa" }], "hi", null)).not.toBeNull();
   });
 
   it("the intent is on disk before admit returns, and holds no message body", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "the secret body", null);
     const onDisk = fs.readFileSync(log, "utf8");
-    expect(SeatGateStore.open(log).open).toHaveLength(1);
+    expect(SeatGateStore.open(log, systemClock).open).toHaveLength(1);
     expect(onDisk).not.toContain("secret body");
     expect(onDisk).toContain(gateTextSha("the secret body"));
   });
 
   it("a wake group passes when any row is new, and intends only the new row", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.seen(must(store.admit([M], "x", null)), "t");
     expect(must(store.admit([M, N], "x", null)).markers).toEqual([N]);
   });
 
   it("clear lets a resend pass, in this life and the next", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.clear(must(store.admit([M], "x", null)), "refused");
-    expect(SeatGateStore.open(log).admit([M], "x", null)).not.toBeNull();
+    expect(SeatGateStore.open(log, systemClock).admit([M], "x", null)).not.toBeNull();
   });
 
   it("reconcile reads only past the offset: the same text before the intent is an older message", () => {
     fs.writeFileSync(session, userLine("same"));
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "same", session);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     expect(again.reconcile()).toBe(0);
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
     expect(again.admit([M], "same", session)).not.toBeNull();
   });
 
   it("reconcile clears an intent with no session file without reading one", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "same", null);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     expect(again.reconcile(() => { throw new Error("no file should be read"); })).toBe(0);
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
     expect(again.admit([M], "same", null)).not.toBeNull();
   });
 
   it("reconcile finds a text past the offset, in a file that did not exist at the intent", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "landed", session);
     fs.writeFileSync(session, userLine([{ type: "text", text: "landed" }]));
-    SeatGateStore.open(log).reconcile();
+    SeatGateStore.open(log, systemClock).reconcile();
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).not.toBeNull();
   });
 
   it("two intents of one text and one line in the session: the oldest got it, the other may pass", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "same", session);
     store.admit([N], "same", session);
     fs.writeFileSync(session, userLine("same"));
-    SeatGateStore.open(log).reconcile();
+    SeatGateStore.open(log, systemClock).reconcile();
     const text = fs.readFileSync(log, "utf8");
     expect([gateLogRecord(text, M) !== null, gateLogRecord(text, N) !== null]).toEqual([true, false]);
   });
 
   it("an unreadable session file settles nothing: the id stays in flight, never cleared", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "x", session);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     expect(again.reconcile(() => null)).toBe(1);
     expect(again.open).toHaveLength(1);
     expect(again.admit([M], "x", session)).toBeNull();
@@ -103,11 +105,11 @@ describe("SeatGateStore", () => {
 
   it("a malformed persisted sessionOffset cannot settle an intent from an older matching message", () => {
     fs.writeFileSync(session, userLine("same"));
-    SeatGateStore.open(log).admit([M], "same", session);
+    SeatGateStore.open(log, systemClock).admit([M], "same", session);
     const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
     record["sessionOffset"] = { unexpected: "not an offset" };
     fs.writeFileSync(log, `${JSON.stringify(record)}\n`);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     const unsettled = again.reconcile();
     const afterLog = fs.readFileSync(log, "utf8");
     expect({
@@ -143,10 +145,10 @@ describe("SeatGateStore", () => {
         const subLog = seatGateLogPath(subDir);
         const subSession = path.join(subDir, "s.jsonl");
         fs.writeFileSync(subSession, userLine("same"));
-        SeatGateStore.open(subLog).admit([M], "same", subSession);
+        SeatGateStore.open(subLog, systemClock).admit([M], "same", subSession);
         const record = JSON.parse(fs.readFileSync(subLog, "utf8")) as Record<string, unknown>;
         fs.writeFileSync(subLog, `${JSON.stringify(variant.mutate(record))}\n`);
-        const again = SeatGateStore.open(subLog);
+        const again = SeatGateStore.open(subLog, systemClock);
         let reads = 0;
         const unsettled = again.reconcile(() => {
           reads += 1;
@@ -175,10 +177,10 @@ describe("SeatGateStore", () => {
   });
 
   it("reconcile leaves a malformed persisted sessionFile unsettled without reading or clearing", () => {
-    SeatGateStore.open(log).admit([M], "same", session);
+    SeatGateStore.open(log, systemClock).admit([M], "same", session);
     const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
     fs.writeFileSync(log, `${JSON.stringify({ ...record, sessionFile: { bad: true } })}\n`);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     let reads = 0;
     const unsettled = again.reconcile(() => { reads += 1; return []; });
     expect({ reads, unsettled, open: again.open.length, inFlight: gateLogInFlight(fs.readFileSync(log, "utf8"), M) }).toEqual({
@@ -216,11 +218,11 @@ describe("SeatGateStore", () => {
   });
 
   it("reconcile still clears a no-session-file intent without reading even if persisted sessionOffset is malformed", () => {
-    SeatGateStore.open(log).admit([M], "same", null);
+    SeatGateStore.open(log, systemClock).admit([M], "same", null);
     const record = JSON.parse(fs.readFileSync(log, "utf8")) as Record<string, unknown>;
     record["sessionOffset"] = { unexpected: "not an offset" };
     fs.writeFileSync(log, `${JSON.stringify(record)}\n`);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     expect(again.reconcile(() => { throw new Error("no file should be read"); })).toBe(0);
     expect(again.open).toEqual([]);
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
@@ -229,7 +231,7 @@ describe("SeatGateStore", () => {
 
   it("reconcile settles a valid sibling intent normally while leaving a malformed-offset intent unsettled", () => {
     fs.writeFileSync(session, userLine("older"));
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.admit([M], "older", session);
     store.admit([N], "newer", session);
     fs.appendFileSync(session, userLine("newer"));
@@ -237,7 +239,7 @@ describe("SeatGateStore", () => {
     const first = JSON.parse(must(lines[0])) as Record<string, unknown>;
     first["sessionOffset"] = { bad: true };
     fs.writeFileSync(log, `${JSON.stringify(first)}\n${must(lines[1])}\n`);
-    const again = SeatGateStore.open(log);
+    const again = SeatGateStore.open(log, systemClock);
     expect(again.reconcile()).toBe(1);
     const afterLog = fs.readFileSync(log, "utf8");
     expect(again.open.map((intent) => intent.markers)).toEqual([[M]]);
@@ -247,37 +249,37 @@ describe("SeatGateStore", () => {
     expect(gateLogInFlight(afterLog, N)).toBe(false);
   });
   it("a torn tail is cut on open, so the next record does not glue onto it", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.seen(must(store.admit([M], "x", null)), "t");
     fs.appendFileSync(log, '{"op":"intent","mark');
-    SeatGateStore.open(log).admit([N], "y", null);
+    SeatGateStore.open(log, systemClock).admit([N], "y", null);
     // Glued onto the torn bytes, this intent would be unreadable: a killed runner would have lost track of a message it sent.
-    expect(SeatGateStore.open(log).open.map((intent) => intent.markers)).toEqual([[N]]);
+    expect(SeatGateStore.open(log, systemClock).open.map((intent) => intent.markers)).toEqual([[N]]);
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).not.toBeNull();
   });
 
   it("a log it cannot read refuses marked blocks rather than letting them through", () => {
     fs.mkdirSync(log);
-    expect(() => SeatGateStore.open(log).admit([M], "x", null)).toThrow(/repair/);
+    expect(() => SeatGateStore.open(log, systemClock).admit([M], "x", null)).toThrow(/repair/);
   });
 
   it("open makes the file, private, so a reader can tell nothing yet from cannot read", () => {
-    SeatGateStore.open(log);
+    SeatGateStore.open(log, systemClock);
     expect(fs.statSync(log).mode & 0o777).toBe(0o600);
   });
 
   it("a failed append poisons the store: nothing is admitted until it is reopened", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     fs.rmSync(log);
     fs.mkdirSync(log);
     expect(() => store.admit([M], "x", null)).toThrow();
     fs.rmdirSync(log);
     expect(() => store.admit([N], "y", null)).toThrow(/repair/);
-    expect(SeatGateStore.open(log).admit([N], "y", null)).not.toBeNull();
+    expect(SeatGateStore.open(log, systemClock).admit([N], "y", null)).not.toBeNull();
   });
 
   it("gateLogRecord answers only for seen, not for an intent, a clear or another nonce", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     const intent = must(store.admit([M], "x", null));
     expect(gateLogRecord(fs.readFileSync(log, "utf8"), M)).toBeNull();
     store.seen(intent, "t");
@@ -296,7 +298,7 @@ describe("gateLogInFlight, the daemon's read of a held message (OF-214)", () => 
   const text = () => fs.readFileSync(log, "utf8");
 
   it("is true from the intent until a record settles it, and only under the row's own nonce", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     expect(gateLogInFlight(text(), M)).toBe(false);
     const intent = must(store.admit([M], "x", null));
     expect(gateLogInFlight(text(), M)).toBe(true);
@@ -306,13 +308,13 @@ describe("gateLogInFlight, the daemon's read of a held message (OF-214)", () => 
     expect(gateLogInFlight(text(), M)).toBe(false);
   });
   it("is false again once Pi refused it or a restart found no trace of it (cleared), so the resend passes", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     store.clear(must(store.admit([M], "x", null)), "refused_by_runtime");
     expect(gateLogInFlight(text(), M)).toBe(false);
-    expect(SeatGateStore.open(log).admit([M], "x", null)).not.toBeNull();
+    expect(SeatGateStore.open(log, systemClock).admit([M], "x", null)).not.toBeNull();
   });
   it("agrees with the runner's own gate: in flight exactly when admit would drop a repeat and no record is seen", () => {
-    const store = SeatGateStore.open(log);
+    const store = SeatGateStore.open(log, systemClock);
     const intent = must(store.admit([M], "x", null));
     expect(store.admit([M], "x", null)).toBeNull();
     expect(gateLogInFlight(text(), M)).toBe(true);
@@ -351,7 +353,7 @@ describe("piSeatGate, the SeatGate port", () => {
     fs.mkdirSync(seatGateLogPath(path.join(root, "seat")), { recursive: true });
     expect(await gate.lookup("seat", messageId("m1"))).toEqual({ kind: "unavailable", cause: "EISDIR" });
     fs.rmdirSync(seatGateLogPath(path.join(root, "seat")));
-    const store = SeatGateStore.open(seatGateLogPath(path.join(root, "seat")), () => "2026-02-03T04:05:06.000Z");
+    const store = SeatGateStore.open(seatGateLogPath(path.join(root, "seat")), { now: () => instantOf(new Date((() => "2026-02-03T04:05:06.000Z")())) });
     store.seen(must(store.admit([M], "x", null)), "t");
     expect(await gate.lookup("seat", messageId("m1"))).toEqual({ kind: "seen", record: { id: "m1", recordedAt: "2026-02-03T04:05:06.000Z", recordedAtText: "2026-02-03T04:05:06.000Z", nonce: M.nonce } });
     expect(await gate.lookup("seat", messageId("m2"))).toEqual({ kind: "not_seen" });

@@ -38,7 +38,7 @@ describe("InboxHandler", () => {
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -186,7 +186,7 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
       validateRig: (sessionRef) => sessionRef === "human@kernel" || sessionRef === "founder@external" || sessionRef === "slack:U012AB3CD@external",
       loadHumanRegistry: () => registeredFounder,
     });
-    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
   });
 
   afterEach(() => db.close());

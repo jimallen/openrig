@@ -161,7 +161,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
   it("BOTH detection paths share the occurrence: keepalive evaluation after a sweep dedupes into the same single item", async () => {
     const f = await build();
     await sweep(f);
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: f.ensurer });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: f.ensurer });
     const evaluation = await policy.evaluate(stubOf<Parameters<typeof policy.evaluate>[0]>({
       jobId: "job-1",
       policy: "workflow-keepalive",
@@ -174,7 +174,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
 
   it("keepalive alone (no prior sweep) creates the item at its detection tick", async () => {
     const f = await build();
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: f.ensurer });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: f.ensurer });
     await policy.evaluate(stubOf<Parameters<typeof policy.evaluate>[0]>({
       jobId: "job-1",
       policy: "workflow-keepalive",
@@ -280,7 +280,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     // Model project committed before reconciliation (a crash window).
     f.queueRepo.update({ qitemId: f.packetId, actorSession: "producer@rig", state: "blocked",
       closureReason: "blocked_on", blockedOn: "authored-condition", transitionNote: "waiting" });
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: f.ensurer,
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: f.ensurer,
       reconcileStuckExceptions: (id) => f.runtime.reconcileStuckExceptions(id) });
     const result = await policy.evaluate(stubOf<Parameters<typeof policy.evaluate>[0]>({ context: { workflow_instance_id: f.inst.instance.instanceId,
       deadline_gated: true } }));
@@ -318,7 +318,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
 
   it("keepalive reports admission failure and still nudges the overdue owner", async () => {
     const f = await build();
-    const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: () => Promise.reject(new Error("No registered human can be selected")) });
+    const policy = composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: new SqliteQueueItems(db), watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db), ensureStuckExceptionItem: () => Promise.reject(new Error("No registered human can be selected")) });
     const result = await policy.evaluate(stubOf<Parameters<typeof policy.evaluate>[0]>({ context: { workflow_instance_id: f.inst.instance.instanceId,
       deadline_gated: true } }));
     expect(result.action).toBe("send");

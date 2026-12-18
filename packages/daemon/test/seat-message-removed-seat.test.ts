@@ -516,7 +516,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const route = (messageHandOff?: MessageHandOff, withHistory = true, injectedHistory?: SeatHistory) => {
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
       tmuxAdapter.messageHandOff = messageHandOff;
-      const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatHistory: injectedHistory ?? new SqliteSeatHistoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatInventoryFacts: testSeatInventoryFacts(db), seatHistory: injectedHistory ?? new SqliteSeatHistoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       if (!withHistory) Reflect.deleteProperty(transport, "seatHistory");
       const app = appFor(transport);
       return (session: string, text = "hello") => app.request("/api/transport/send", { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "exec-cos@eztrack" }, body: JSON.stringify({ session, text }) });
@@ -535,7 +535,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("broadcast reports unavailable as a failed recipient and 503 without writing", async () => {
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       Reflect.deleteProperty(transport, "seatHistory");
       const before = db.prepare("SELECT total_changes() AS n").get();
       const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["dev-ghost@eztrack"], text: "hello" }) });
@@ -552,7 +552,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       registry.registerSession(ghost.id, mintSessionName("dev-other@eztrack"));
       db.prepare("UPDATE rigs SET archived_at = '2026-10-09 07:35:58' WHERE id = ?").run(old.id);
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       Reflect.deleteProperty(transport, "seatHistory");
       const before = db.prepare("SELECT total_changes() AS n").get();
       const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["missing@eztrack", "dev-ghost@eztrack", "dev-other@eztrack", "dev-ghost@eztrack"], text: "hello" }) });
@@ -565,7 +565,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("broadcast retains delivered results and counts every unavailable recipient", async () => {
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       vi.spyOn(transport, "broadcast").mockResolvedValue({ total: 3, sent: 1, failed: 2, results: [{ ok: true, sessionName: "live" }, { ok: false, sessionName: "a", reason: "unavailable" }, { ok: false, sessionName: "b", reason: "unavailable" }] });
       const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["live", "a", "b"], text: "hello" }) });
       const result = await response.json() as { sent: number; failed: number; results: { ok: boolean }[] };
@@ -577,7 +577,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("reports unavailable to a remote takes probe rather than saying the seat is absent", async () => {
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
       tmuxAdapter.messageHandOff = new PumpHandOff(store, pumpWith(true), { gateFor: () => gate, hopFor: () => hop });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       Reflect.deleteProperty(transport, "seatHistory");
       const app = appFor(transport);
       const before = db.prepare("SELECT total_changes() AS n").get();
@@ -607,7 +607,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("refuses with removed-seat reason when live-rig history says the seat was removed (workspaces-k5id)", async () => {
       const history: SeatHistory = { liveRigsNamedBy: () => [{ id: mintRigId(liveRigId), name: "eztrack" }], rigHadSeat: () => true };
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
-      const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatHistory: history, seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatInventoryFacts: testSeatInventoryFacts(db), seatHistory: history, seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       const result = await transport.resolveSessions({ session: "dev-ghost@eztrack" });
       expect(result).toMatchObject({ ok: false, code: "not_found" });
       expect(result.ok ? "" : result.error).toContain("seat dev-ghost@eztrack was removed from rig eztrack");

@@ -102,7 +102,7 @@ describe("workspaces-gw1w — one queue listing reads the seat directory once pe
       },
     };
     queueRepo.attachOutbox(outboxPorts.outbox, counting);
-    const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepo));
+    const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepo), systemClock);
     app = new Hono();
     app.use("*", async (c, next) => {
       setContextValue(c, "eventBus", eventBus);

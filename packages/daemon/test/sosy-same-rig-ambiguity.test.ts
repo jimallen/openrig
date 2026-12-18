@@ -1,4 +1,6 @@
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -49,7 +51,7 @@ describe("session name ambiguity counts seats within one rig", () => {
   afterEach(() => db.close());
 
   function transport() {
-    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), seatHistory: new SqliteSeatHistoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo: rigs, sessionRecords: records, tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")) });
+    return new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), seatHistory: new SqliteSeatHistoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo: rigs, sessionRecords: records, tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")) });
   }
   function whoami() {
     const transcripts = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/sosy-fixture", enabled: true });

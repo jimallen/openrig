@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect, it, vi } from "vitest";
@@ -6,7 +7,7 @@ import { RequestPhaseObserver } from "../src/domain/request-phase-observer.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 it.each(["headers", "handle"] as const)("the real Node arrival cannot echo credentials through %s", async (surface) => {
-  const observer = new RequestPhaseObserver({ recordDiagnostic: () => true }, nodeMonotonicClock);
+  const observer = new RequestPhaseObserver({ recordDiagnostic: () => true }, nodeMonotonicClock, systemClock);
   let echoed = "observer was not called";
   vi.spyOn(observer, "observeArrival").mockImplementation((arrival) => {
     const handle = arrival.handle as { rawHeaders?: unknown; headers?: unknown; headersDistinct?: unknown };

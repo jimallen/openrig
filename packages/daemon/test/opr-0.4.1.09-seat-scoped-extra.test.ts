@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 // OPR.0.4.1.09 — the post-compaction restore prompt must NEVER inject another seat's
 // extra ("post-compact-extra"). The 2026-06-20 defect: the SINGLE global
@@ -45,7 +46,7 @@ afterEach(() => { vi.restoreAllMocks(); try { fs.rmSync(home, { recursive: true,
 async function restorePromptFor(messageFilePath: string, seat: string): Promise<string> {
   const settings = makeSettingsStore(policyWithExtra(messageFilePath));
   const { transport, send } = makeSessionTransport();
-  const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,
+  const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles,
     dedupWindowMs: 60_000, postCompactRestoreCooldownMs: 0, openrigHome: home,
     resolveOccupantGeneration: () => "test-generation",
   });

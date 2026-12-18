@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -26,7 +28,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -52,7 +53,7 @@ function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (comm
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
   const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, storage: new SqliteSessionReconcilerStorage(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), clock: systemClock });
   const teardown = new RigTeardownOrchestrator({ platform: process.platform, ...deps, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, composedRigRepo), snapshotCapture: stubOf<SnapshotCapture>({ captureSnapshot: () => stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "private" }) }) });
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => { await Promise.resolve(); } });
+  const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => { await Promise.resolve(); } });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
 }
 function signal() { let release!: () => void; const ready: Promise<void> = new Promise(r => { release = r; }); return { ready, release }; }

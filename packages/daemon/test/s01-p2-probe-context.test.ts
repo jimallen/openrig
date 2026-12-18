@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { probeSessionActivity } from "../src/domain/session-transport.js";
 import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ObservationInput } from "../src/domain/capture-observer.js";
@@ -27,7 +28,7 @@ describe("P2 probe capture uses its entry context", () => {
       });
       const input: Parameters<typeof probeSessionActivity>[0] = {
         sessionName: "original@rig", runtime: "codex", attachmentType: "tmux", now: new Date(0),
-        tmuxAdapter: originalAdapter, host: fixedHostEnvironment(),
+        tmuxAdapter: originalAdapter, host: fixedHostEnvironment(), clock: systemClock,
         captureObserver: enabled ? { record: (r) => { observations.push(r); } } : undefined,
         binding: { nodeId: mintNodeId("n-original"), occupant: "o-original", pane: "%7" },
       };

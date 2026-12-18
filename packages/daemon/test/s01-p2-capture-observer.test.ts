@@ -1,3 +1,6 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
@@ -34,6 +37,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
+import { parseInstant } from "../src/domain/time-values.js";
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
  * Contract: evidence/offline-contract-s01-s02-dev60/CONTRACT.md rev 2.2 §1.5 and
@@ -87,7 +91,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter: adapter, now, sleep: async () => { await Promise.resolve(); }, captureObserver });
+    return new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter: adapter, clock: clockFromDate(now), sleep: async () => { await Promise.resolve(); }, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {
@@ -334,13 +338,58 @@ describe("S01/S02 P2 capture observer", () => {
   });
 
   describe("probe_activity seam", () => {
+    it("timestamps an unbound probe from the supplied clock", async () => {
+      const activity = await probeSessionActivity({ host: fixedHostEnvironment(), sessionName: null, runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal().adapter,
+        clock: { now: () => parseInstant("2001-02-03T04:05:06.000Z") } });
+      expect(activity.sampledAt).toBe("2001-02-03T04:05:06.000Z");
+    });
+
+    it("records the supplied clock time when a pane capture completes", async () => {
+      const o = new CaptureObserver();
+      await probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal().adapter,
+        captureObserver: o, clock: { now: () => parseInstant("2001-02-03T04:05:06.000Z") } });
+      const [obs] = await drainAll(o);
+      expect(must(obs).pre).toMatchObject({ state: "captured", capturedAt: "2001-02-03T04:05:06.000Z" });
+    });
+
+    it("records the supplied clock time when a pane capture fails", async () => {
+      const o = new CaptureObserver();
+      await probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux",
+        tmuxAdapter: terminal({ capture: () => Promise.reject(new Error("gone")) }).adapter,
+        captureObserver: o, clock: { now: () => parseInstant("2001-02-03T04:05:06.000Z") } });
+      const [obs] = await drainAll(o);
+      expect(must(obs).pre).toMatchObject({ state: "unavailable", cause: "capture_error", capturedAt: "2001-02-03T04:05:06.000Z" });
+    });
+
+    it("timestamps the styled Claude recheck when that capture returns", async () => {
+      const o = new CaptureObserver();
+      const border = "─".repeat(60);
+      const layout = (prompt: string) => ["● Ready.", "", border, prompt, border, "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
+      let captures = 0;
+      const adapter = terminal({ capture: () => Promise.resolve(++captures === 1 ? layout("❯\u00a0suggestion") : layout("❯\u00a0\x1b[2msuggestion\x1b[0m")) }).adapter;
+      let tick = 0;
+      await probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter,
+        captureObserver: o, clock: { now: () => parseInstant(`2001-02-03T04:05:0${String(tick++)}.000Z`) } });
+      const [obs] = await drainAll(o);
+      expect(captures).toBe(2);
+      expect(must(obs).pre).toMatchObject({ state: "captured", capturedAt: "2001-02-03T04:05:02.000Z" });
+    });
+
+    it("records the supplied clock time when probe observation completes", async () => {
+      const o = new CaptureObserver();
+      await probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal().adapter,
+        captureObserver: o, clock: { now: () => parseInstant("2001-02-03T04:05:06.000Z") } });
+      const [obs] = await drainAll(o);
+      expect(must(obs).completedAt).toBe("2001-02-03T04:05:06.000Z");
+    });
+
     it("snapshots caller identity before the first await, not after capture", async () => {
       const o = new CaptureObserver();
       let release!: () => void;
       const t = terminal();
       t.adapter.probeSession = () => new Promise<SessionProbe>((r) => { release = () => { r({ state: "present" }); }; });
       const binding = { nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" };
-      const pending = probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: t.adapter, captureObserver: o, binding });
+      const pending = probeSessionActivity({ clock: systemClock, host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: t.adapter, captureObserver: o, binding });
       binding.nodeId = mintNodeId("successor"); binding.occupant = "successor-occupant"; binding.pane = "%99";
       release();
       await pending;
@@ -350,7 +399,7 @@ describe("S01/S02 P2 capture observer", () => {
     it("records captured, null and thrown captures with the classification verdict", async () => {
       const o = new CaptureObserver();
       const probe = (capture: Capture) =>
-        probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal({ capture }).adapter, captureObserver: o });
+        probeSessionActivity({ clock: systemClock, host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal({ capture }).adapter, captureObserver: o });
       const idle = await probe(() => Promise.resolve("x\n❯ "));
       await probe(() => Promise.resolve(null));
       const failed = await probe(() => { return Promise.reject(new Error("gone")); });
@@ -363,8 +412,8 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("with no observer the probe result is unchanged", async () => {
       const args = { sessionName: "s@r", runtime: "codex", attachmentType: "tmux" as const, now: new Date(0) };
-      const plain = await probeSessionActivity({ host: fixedHostEnvironment(), ...args, tmuxAdapter: terminal().adapter });
-      const observed = await probeSessionActivity({ host: fixedHostEnvironment(), ...args, tmuxAdapter: terminal().adapter, captureObserver: { record: () => { throw new Error("x"); } } });
+      const plain = await probeSessionActivity({ clock: systemClock, host: fixedHostEnvironment(), ...args, tmuxAdapter: terminal().adapter });
+      const observed = await probeSessionActivity({ clock: systemClock, host: fixedHostEnvironment(), ...args, tmuxAdapter: terminal().adapter, captureObserver: { record: () => { throw new Error("x"); } } });
       expect(observed).toEqual(plain);
     });
   });

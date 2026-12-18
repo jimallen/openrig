@@ -250,6 +250,8 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 
   const nativeDeps = (d: Database.Database, outbox: OutboxCustody): NativeInboxDeps => ({
+    clock: systemClock,
+    monotonicClock: { nowMs: () => Date.now() },
     endpoints: new SqliteNativeEndpoints(d), sessionNames: new SqliteSessionNameLookup(d), seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
     write: () => Promise.resolve("none"), fileIncludes: () => false, probeBinary: () => Promise.resolve({ version: "0", literal: true, replacedSinceStart: false }),
     liveGeneration: () => null,

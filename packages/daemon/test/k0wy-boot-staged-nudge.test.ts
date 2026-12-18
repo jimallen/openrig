@@ -146,7 +146,7 @@ describe("workspaces-k0wy staged wake", () => {
   it("an empty Claude composer needs exactly one live capture", async () => {
     const capture = vi.fn(() => Promise.resolve("❯ "));
     const tmux = tmuxStub({ probeSession: () => Promise.resolve({ state: "present" as const }), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: capture });
-    const activity = await probeSessionActivity({ sessionName: "worker@test", runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: tmux, host: fixedHostEnvironment() });
+    const activity = await probeSessionActivity({ clock: systemClock, sessionName: "worker@test", runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: tmux, host: fixedHostEnvironment() });
     expect(activity.state).toBe("idle");
     expect(capture).toHaveBeenCalledTimes(1);
   });
@@ -205,7 +205,7 @@ describe("workspaces-k0wy staged wake", () => {
       const fakeOutcome = path === "direct fake outcome"
         ? vi.spyOn(outboxPorts.outbox, "lastTypedOutcome").mockReturnValue(failedStage === "first-fake-failed" ? { detail: "submit_failed" } : null)
         : null;
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+      const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
         seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)), outboxPorts,
         host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
         sessionRecords, agentActivityStore, sleep: () => Promise.resolve() });

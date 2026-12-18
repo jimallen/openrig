@@ -76,7 +76,7 @@ describe("queue routes", () => {
     createWakeContractTable(db);
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory); // W1 MF2: handoff routes need a wake-intent store
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });
@@ -1718,7 +1718,7 @@ describe("queue routes", () => {
         // Topology-backed validator stub: only `@known-rig` is recognized.
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),
       });
-      const strictInbox = new InboxHandler(new SqliteInboxEntries(strictDb, strictBus, strictRepo));
+      const strictInbox = new InboxHandler(new SqliteInboxEntries(strictDb, strictBus, strictRepo), systemClock);
       const strictOutbox = new OutboxHandler(strictDb);
       strictRepo.attachOutbox(strictOutbox, fixtureSeatDirectory); // W1 MF2
       strictApp = buildApp({

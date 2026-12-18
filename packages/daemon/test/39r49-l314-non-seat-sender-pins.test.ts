@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { requirePresent } from "./helpers/require-present.js";
 // 39r49 L314 (workspaces-utzs F1/F2 fix): three pins for non-seat sender attribution that no test reached.
 //  - V10: a far send replayed under its deliveryId is the same message when both senders are non-seat attributions (routes/messages.ts send-far).
@@ -86,7 +88,7 @@ function side(opts: { gated: boolean; far?: FarDaemons }): Side {
     sendText: () => Promise.reject(new Error("no write outside the pump")), sendKeys: () => Promise.reject(new Error("no write outside the pump")),
   });
   tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
+  const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
   const app = new Hono();
   app.use("*", async (c, next) => { setContextValue(c, "sessionTransport", transport); setContextValue(c, "outboxHandler", new OutboxHandler(db)); await next(); });
   app.use("*", createMiddleware<{ Variables: { seatMessages: MessageStore } }>(async (c, next) => { c.set("seatMessages", store); await next(); }));
@@ -159,7 +161,7 @@ describe("39r49 L314 V16: a label equal to a seat's logical id is a known seat",
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRecords = new SqliteSessionRecords(db);
     const sessionRegistry = new SessionRegistry(sessionRecords);
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords, tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")),
     });

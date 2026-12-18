@@ -1826,10 +1826,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const entry = inventoryOfLiveRigs(archivedRigFacts, seatInventory).find((e) => e.canonicalSessionName === seat);
     return entry ? { rigId: entry.rigId, logicalId: entry.logicalId } : null;
   };
-  const seatMessagingHealth = messagePumpEnabled ? [new SeatMessagingHealthSource(seatMessages, seatMessagingPorts, undefined, seatMessagingSeatRef)] : [];
+  const seatMessagingHealth = messagePumpEnabled ? [new SeatMessagingHealthSource(seatMessages, seatMessagingPorts, systemClock, seatMessagingSeatRef)] : [];
   // OF-243: a long message's part the gate stopped resending, because its text never showed on the agent's file.
   const { GateUnconfirmedHealthSource } = await import("./domain/seat-messaging/gate-unconfirmed-health.js");
-  const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME)))] : [];
+  const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), systemClock)] : [];
   // OF-200: a seat whose agent ended its terminal is a finding (read-only; it restarts nothing).
   const seatLostHealth = new SeatLostHealthSource({
     clock: systemClock,
@@ -2362,7 +2362,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     isAgentSeat: (sender: string) => !sender.endsWith("@system") && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
   };
   assertNativeInboxConnections(db, { sessionNames: sessionRecords.sessionNameLookup, eventLog: eventBus.eventLog, outbox: outboxHandlerInstance });
-  const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({
+  const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({ clock: systemClock, monotonicClock: nodeMonotonicClock,
     endpoints: new SqliteNativeEndpoints(db),
     sessionNames: sessionRecords.sessionNameLookup,
     seatDirectory,
@@ -2523,7 +2523,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     runtimeAdapters: runtimeAdapterMap,
     transcriptStore,
     sessionTransport: (() => {
-      const t = composeSessionTransport(composedRigRepo, { seatInventoryFacts, seatWriter, listProcesses: nativeListProcesses,
+      const t = composeSessionTransport(composedRigRepo, { seatInventoryFacts, seatWriter, listProcesses: nativeListProcesses, clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
         outboxPorts,
         sessionRecords,
         tmuxAdapter,
@@ -2563,7 +2563,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     streamStore,
     slowOpRecorder,
     queueRepo: queueRepoInstance,
-    inboxHandler: new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepoInstance)),
+    inboxHandler: new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepoInstance), systemClock),
     outboxHandler: outboxHandlerInstance,
     seatMessages,
     queuedMessages: new SqliteQueuedMessages(db),
@@ -3481,6 +3481,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // into one bounded wake. Wakes/flags only; cooldown via engine throttle.
       additionalPolicies: [
         composeWorkflowKeepalivePolicy({
+          clock: systemClock,
           queueItems: queuePorts.items,
           watchdogJobs: watchdogJobsRepoInstance,
           db,
@@ -3580,6 +3581,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // substrate. The gateway dispatch binds late (the subsystem is built
         // after this engine): the ref below is populated at gateway activation.
         (await import("./domain/policies/delivery-deferral.js")).makeDeliveryDeferralPolicy({
+          clock: systemClock,
           jobsRepo: watchdogJobsRepoInstance,
           queueRepo: queueRepoInstance,
           deliverInterrupt: async (qitemId: QitemId, notificationKey: string) => {
@@ -3842,6 +3844,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // so a stage minted by a retired generation is refused for the successor. null = UNKNOWN → the
         // gate is inert (never compares a stale generation as if live).
         {
+          clock: systemClock,
+          monotonicClock: nodeMonotonicClock,
           resolveOccupantGeneration: (sessionName) =>
             sessionRecords.currentGenerationOfSessionName(sessionName),
           stageStore: new SqliteCompactionStageStore(db),
@@ -3914,7 +3918,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { EventLoopMonitor } = await import("./domain/event-loop-monitor.js");
   const { RouteTimingRecorder } = await import("./domain/route-timing-recorder.js");
   const requestPhaseObserver = slowOpRecorder?.recordDiagnostic
-    ? new RequestPhaseObserver(slowOpRecorder, nodeMonotonicClock)
+    ? new RequestPhaseObserver(slowOpRecorder, nodeMonotonicClock, systemClock)
     : undefined;
   deps.requestPhaseObserver = requestPhaseObserver;
   const eventLoopMonitor = new EventLoopMonitor({

@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -66,8 +67,8 @@ describe("the chain's classes refuse a split bundle at construction", () => {
   it("SessionTransport: control (own db) is built, a split bundle is refused", () => {
     const w = world();
     const deps = { seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), sessionRecords: new SqliteSessionRecords(w.db), tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
-    expect(() => composeSessionTransport(w.composedRigRepo, { ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
-    expect(() => composeSessionTransport(w.composedRigRepo, { ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
+    expect(() => composeSessionTransport(w.composedRigRepo, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
+    expect(() => composeSessionTransport(w.composedRigRepo, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
   });
 
   it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it composes)", () => {

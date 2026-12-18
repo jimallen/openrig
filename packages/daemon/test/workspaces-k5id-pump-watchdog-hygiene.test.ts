@@ -277,7 +277,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     );
     tmux.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     const records = new SqliteSessionRecords(db);
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, registry),

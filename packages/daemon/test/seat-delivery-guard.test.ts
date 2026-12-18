@@ -172,7 +172,7 @@ function transportFixture() {
     const target = f.targets[seat];
     return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
   } } };
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => { await Promise.resolve(); } });
+  const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => { await Promise.resolve(); } });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -404,7 +404,7 @@ function queueFixture() {
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(name=>Promise.resolve([pane(must(guard.target(name).pane))]));
-  const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{ await Promise.resolve(); }});
+  const transport=new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{ await Promise.resolve(); }});
   const bus=new EventBus(new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
@@ -712,7 +712,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
     resolveClaudeCompactionPolicy:()=>({enabled:true,thresholdPercent:80,preCompactInstruction:"prep",compactInstruction:"",messageInline:"",messageFilePath:"",postRestoreAuditInstruction:"audit"}),
     resolveOne:()=>{throw Error("unexpected individual setting read while guarded");},
   });
-  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,openrigHome:process.env["OPENRIG_HOME"]});
+  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), { monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, files: nodeCompactionEnforcerFiles,openrigHome:process.env["OPENRIG_HOME"]});
   const input={sessionName:"worker@test",runtime:"claude-code",usedPercentage:99};
   expect(await enforcer.maybeAutoCompact(input)).toMatchObject({triggered:false,reason:"typing_guard_enabled"});
   expect(await enforcer.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:"typing_guard_enabled"});

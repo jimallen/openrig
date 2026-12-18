@@ -1,3 +1,4 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
@@ -528,7 +529,7 @@ describe("the message pump", () => {
       w.ungated.add(ambiguous);
       accept("ambiguous-health", ambiguous);
       store.recordGateUnavailable(messageId("ambiguous-health"), w.now + 1000, "target_ambiguous");
-      const health = new SeatMessagingHealthSource(store, w.deps(store).ports, () => new Date(Date.now() + MESSAGE_STUCK_AFTER_MS + 60_000));
+      const health = new SeatMessagingHealthSource(store, w.deps(store).ports, clockFromDate(() => new Date(Date.now() + MESSAGE_STUCK_AFTER_MS + 60_000)));
       const notices = JSON.stringify(health.coverage());
       expect(notices).toMatch(/more than one live seat/i);
       expect(notices).not.toContain("declares no gate");

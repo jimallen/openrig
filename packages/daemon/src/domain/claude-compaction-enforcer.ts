@@ -1,3 +1,5 @@
+import type { MonotonicClock } from "./monotonic-clock.js";
+import type { Clock } from "./time-values.js";
 import { DeliveryGuardError } from "./seat-delivery-guard.js";
 import { inertStartupText } from "./packet-text.js";
 import { HANDED_TO_PUMP, type SessionTransport } from "./session-transport.js";
@@ -412,7 +414,9 @@ export class ClaudeCompactionEnforcer {
   // OPR.0.4.3.14 — max time to wait for the manual prep turn to complete (seat
   // idle) before sending /compact. Bounds the two-phase wait-for-idle.
   private readonly manualPrepWaitMs: number;
-  private readonly now: () => number;
+  private readonly clock: Clock;
+  private readonly monotonicClock: MonotonicClock;
+  private now(): number { return Date.parse(this.clock.now()); }
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly postCompactSendWaitMs: number;
   private readonly lastAutoCompactAt: Map<string, number> = new Map();
@@ -453,7 +457,8 @@ export class ClaudeCompactionEnforcer {
       openrigHome?: string | undefined;
       postCompactRestoreCooldownMs?: number;
       manualPrepWaitMs?: number;
-      now?: () => number;
+      clock: Clock;
+      monotonicClock: MonotonicClock;
       sleep?: (ms: number) => Promise<void>;
       postCompactSendWaitMs?: number;
       stageContentHoldLapseMs?: number;
@@ -476,7 +481,8 @@ export class ClaudeCompactionEnforcer {
     this.postCompactRestoreCooldownMs = opts.postCompactRestoreCooldownMs ?? POST_COMPACT_RESTORE_COOLDOWN_MS_DEFAULT;
     this.openrigHome = opts.openrigHome ?? host.openrigHome();
     this.manualPrepWaitMs = opts.manualPrepWaitMs ?? MANUAL_PREP_WAIT_MS_DEFAULT;
-    this.now = opts.now ?? (() => Date.now());
+    this.clock = opts.clock;
+    this.monotonicClock = opts.monotonicClock;
     this.sleep = opts.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
     this.postCompactSendWaitMs = opts.postCompactSendWaitMs ?? POST_COMPACT_SEND_WAIT_MS_DEFAULT;
     this.stageContentHoldLapseMs = opts.stageContentHoldLapseMs ?? STAGE_CONTENT_HOLD_LAPSE_MS_DEFAULT;
@@ -661,7 +667,7 @@ export class ClaudeCompactionEnforcer {
     this.persist(input.sessionName);
     this.postCompactRestoreCooldownUntil.set(
       input.sessionName,
-      this.now() + this.postCompactRestoreCooldownMs,
+      this.monotonicClock.nowMs() + this.postCompactRestoreCooldownMs,
     );
     this.triggeredAboveThreshold.delete(input.sessionName);
     // OPR.0.4.3.14 — terminal manual-trigger stage (no-op for auto seats).
@@ -875,7 +881,7 @@ export class ClaudeCompactionEnforcer {
       return { triggered: false, reason: "disabled" };
     }
 
-    const now = this.now();
+    const now = this.monotonicClock.nowMs();
     const postRestoreCooldownUntil = this.postCompactRestoreCooldownUntil.get(input.sessionName);
     if (postRestoreCooldownUntil !== undefined) {
       if (now < postRestoreCooldownUntil) {
@@ -1157,7 +1163,7 @@ export class ClaudeCompactionEnforcer {
     }
     if (attempt.controller.signal.aborted) { this.releaseContentLane(input.sessionName); return { ok: false, reason: attempt.reason }; }
     attempt.status = "compact-sent";
-    this.lastAutoCompactAt.set(input.sessionName, this.now());
+    this.lastAutoCompactAt.set(input.sessionName, this.monotonicClock.nowMs());
     this.triggeredAboveThreshold.add(input.sessionName);
     this.pendingPostCompactRestore.set(input.sessionName, "turn_boundary");
     this.pendingStageGeneration.set(input.sessionName, attempt.occupantGeneration);

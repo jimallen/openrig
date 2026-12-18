@@ -87,7 +87,7 @@ describe("public human registry -> queue admission journey", () => {
       return parsed.kind === "canonical" && parsed.rig === "known-rig";
     };
     const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig, loadHumanRegistry: registry });
-    const inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+    const inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo), systemClock);
     const outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     app = new Hono<{ Variables: Record<string, unknown> }>();

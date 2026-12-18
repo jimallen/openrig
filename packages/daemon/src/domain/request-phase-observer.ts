@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { BUILD_INFO } from "../build-info.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
+import type { Clock } from "./time-values.js";
 import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 
 export const DIAGNOSTIC_ATTEMPT_HEADER = "x-openrig-diagnostic-attempt";
@@ -63,7 +64,7 @@ export function inventoryAttemptId(headers: readonly (readonly [string, string])
 export class RequestPhaseObserver {
   private readonly sink: SlowOperationInstrumentation;
   private readonly clock: MonotonicClock;
-  private readonly utc: () => string;
+  private readonly utc: Clock;
   private readonly traces: WeakMap<object, Trace> = new WeakMap();
   private readonly active: Set<Trace> = new Set();
   private readonly epoch = randomUUID();
@@ -80,7 +81,7 @@ export class RequestPhaseObserver {
   constructor(
     sink: SlowOperationInstrumentation,
     clock: MonotonicClock,
-    utc: () => string = () => new Date().toISOString(),
+    utc: Clock,
   ) {
     this.sink = sink;
     this.clock = clock;
@@ -92,7 +93,7 @@ export class RequestPhaseObserver {
   private record(phase: string, fields: Record<string, unknown>): void {
     try {
       this.sink.recordDiagnostic?.({ schema: "openrig.request-phase/v1", epoch: this.epoch,
-        seq: ++this.seq, utc: this.utc(), elapsedMs: Math.max(0, this.clock.nowMs() - this.started), phase,
+        seq: ++this.seq, utc: this.utc.now(), elapsedMs: Math.max(0, this.clock.nowMs() - this.started), phase,
         rejected: this.rejected, expired: this.expired, observerErrors: this.observerErrors, ...fields });
     } catch { this.observerErrors++; }
   }

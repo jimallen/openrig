@@ -1,3 +1,6 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { testPumpCustody } from "./helpers/pump-custody.js";
@@ -102,7 +105,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
     sendText: () => { return Promise.reject(new Error("no write outside the pump")); }, sendKeys: () => { return Promise.reject(new Error("no write outside the pump")); },
   });
   if (!opts.pumpOff) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
+  const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
   const app = new Hono();
   app.use("*", async (c, next) => { setContextValue(c, "sessionTransport", transport); setContextValue(c, "outboxHandler", new OutboxHandler(db)); await next(); });
   // typed variable, so the lane port adds no cast to this file
@@ -507,7 +510,7 @@ describe("the sender's daemon", () => {
     await until(() => rowOf(near.db, "old-unbound")?.["message_state"] === "undeliverable", "old unbound row is returned");
     expect(rowOf(near.db, "old-unbound")).toMatchObject({ message_closed_reason: "The original remote node was not recorded; delivery could not be confirmed.", ack_evidence: "far_unbound" });
     expect(new OutboxHandler(near.db).getById("old-unbound")).toMatchObject({ messageClosedReason: "The original remote node was not recorded; delivery could not be confirmed." });
-    expect(JSON.stringify(new SeatMessagingHealthSource(near.store, NO_SEAT_MESSAGING_PORTS).coverage())).toContain("The original remote node was not recorded; delivery could not be confirmed.");
+    expect(JSON.stringify(new SeatMessagingHealthSource(near.store, NO_SEAT_MESSAGING_PORTS, systemClock).coverage())).toContain("The original remote node was not recorded; delivery could not be confirmed.");
     expect(rowOf(farSide.db, FAR_ID("old-unbound"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
   });
@@ -869,7 +872,7 @@ describe("the sender's daemon", () => {
     const request = { seat: farSeatName("sparky", FAR_SEAT), id: "legacy-boundary", operator: "operator@near", sharesRig: () => false };
     expect(readQueuedBody(reader, { ...request, actor: "other@near" })).toEqual({ kind: "forbidden" });
     expect(readQueuedBody(reader, { ...request, actor: "operator@near" })).toEqual({ kind: "body", body: "the text" });
-    expect(new SeatMessagingHealthSource(local.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => oldFar)), () => LOCAL_SENDER)).coverage().map((c) => JSON.stringify(c)).join(" ")).toContain("far_unbound");
+    expect(new SeatMessagingHealthSource(local.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => oldFar)), () => LOCAL_SENDER), systemClock).coverage().map((c) => JSON.stringify(c)).join(" ")).toContain("far_unbound");
     local.pump.start();
     await until(() => requests.includes("POST /api/messages/accept"), "legacy accept attempt");
     expect(acceptedBytes.length).toBeGreaterThan(0);
@@ -1157,7 +1160,7 @@ describe("the sender's daemon reads its far daemon", () => {
     await near.pump.tick();
     expect(rowOf(near.db, "m1")).toMatchObject({ message_state: "attempting", message_pause_reason: "gate_unavailable" });
     const later = new Date(Date.now() + MESSAGE_STUCK_AFTER_MS + 120_000);
-    const reasons = new SeatMessagingHealthSource(near.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER), () => later).coverage().map((row) => (row as { reason: string }).reason);
+    const reasons = new SeatMessagingHealthSource(near.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER), clockFromDate(() => later)).coverage().map((row) => (row as { reason: string }).reason);
     expect(reasons).toEqual([expect.stringContaining(`to ${seat} not received`)]);
     expect(reasons[0]).toContain("paused: gate_unavailable");
   });

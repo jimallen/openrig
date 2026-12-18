@@ -1,3 +1,4 @@
+import type { Clock } from "../time-values.js";
 // PL-004 Phase D: workflow-keepalive policy (TypeScript port of POC
 // `lib/policies/workflow-keepalive.mjs`, adapted to read SQLite
 // workflow_instances directly per audit row 18).
@@ -53,6 +54,7 @@ interface WorkflowKeepaliveContext {
 }
 
 export interface WorkflowKeepaliveDeps {
+  clock: Clock;
   queueItems: Pick<QueueItems, "keepaliveFrontierOf">;
   watchdogJobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts">;
   /** workspaces-pocg.9 U9c-1: the workflow instance store, asked for the instance and its frontier binding. */
@@ -152,7 +154,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
           claimedAt: r.claimedAt?.text ?? null,
           closureRequiredAt: r.closureRequiredAt?.text ?? null,
         })),
-        new Date(),
+        new Date(deps.clock.now()),
       );
       if (context.deadline_gated === true && verdict.state === "healthy") {
         // Quiet skip — not recorded in watchdog history (POC parity for

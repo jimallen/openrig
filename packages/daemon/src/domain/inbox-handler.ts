@@ -1,5 +1,5 @@
 import type { InboxEntries } from "./inbox-entries.js";
-import { instantOf } from "./time-values.js";
+import type { Clock } from "./time-values.js";
 import type { QitemId } from "./qitem-id.js";
 
 export { INBOX_STATES } from "./inbox-entries.js";
@@ -27,8 +27,8 @@ export class InboxHandlerError extends Error {
   }
 }
 
-function newInboxId(): string {
-  const ts = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
+function newInboxId(clock: Clock): string {
+  const ts = clock.now().replace(/[-:T.Z]/g, "").slice(0, 14);
   const hex = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0");
   return `inbox-${ts}-${hex}`;
 }
@@ -66,8 +66,10 @@ function validateCallerInboxId(inboxId: string): string {
  */
 export class InboxHandler {
   private readonly entries: InboxEntries;
-  constructor(entries: InboxEntries) {
+  private readonly clock: Clock;
+  constructor(entries: InboxEntries, clock: Clock) {
     this.entries = entries;
+    this.clock = clock;
   }
 
   drop(input: InboxDropInput): InboxEntry {
@@ -80,10 +82,10 @@ export class InboxHandler {
    * denied), so a caller (the route) can say "already dropped" instead of "created" (workspaces-zppa round 2, verify-qa2).
    */
   dropWithOutcome(input: InboxDropInput): { entry: InboxEntry; created: boolean } {
-    const id = input.inboxId !== undefined ? validateCallerInboxId(input.inboxId) : newInboxId();
+    const id = input.inboxId !== undefined ? validateCallerInboxId(input.inboxId) : newInboxId(this.clock);
     const inserted = this.entries.insertIfAbsent({ inboxId: id, destinationSession: input.destinationSession,
       senderSession: input.senderSession, body: input.body, tags: input.tags ?? null, urgency: input.urgency ?? "routine",
-      tsDropped: instantOf(new Date()), auditPointer: input.auditPointer ?? null, identityProvenance: input.identityProvenance ?? null });
+      tsDropped: this.clock.now(), auditPointer: input.auditPointer ?? null, identityProvenance: input.identityProvenance ?? null });
     const entry = this.getByIdOrThrow(id);
     return { entry, created: inserted };
   }

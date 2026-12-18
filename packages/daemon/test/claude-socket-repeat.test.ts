@@ -1,3 +1,4 @@
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -115,7 +116,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
   const gateRecords = () => { new HookSeenStore(seatGateRoot(home)).markReceived(SEAT, { id: ID, nonce: must(store.nonceOf(ID)) }); };
   /** The pump's own clock, a pass every 15 s (its pause recheck) for `ms`. */
   const run = async (ms: number) => { for (const end = now + ms; now < end;) { now += 15_000; await pump.tick(); } };
-  const health = () => new SeatMessagingHealthSource(store, ports, () => new Date(wall0 + (now - T0))).coverage().flatMap((row) => ("reason" in row ? [row.reason] : []));
+  const health = () => new SeatMessagingHealthSource(store, ports, clockFromDate(() => new Date(wall0 + (now - T0)))).coverage().flatMap((row) => ("reason" in row ? [row.reason] : []));
 
   it("reports and records an absent terminal in the fixture client", async () => {
     await expect(fixtureClient.call("terminal.read")).rejects.toThrow("no such terminal: undefined");

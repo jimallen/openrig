@@ -522,7 +522,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const tmuxAdapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
       capturePaneContent: () => Promise.resolve("› 1. Yes, continue\n  2. No, cancel"), getPaneCommand: () => Promise.resolve(null),
       sendText, sendKeys });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter });
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter });
     expect(await transport.send(seat, "wake")).toMatchObject({ ok: false, reason: "target_needs_input" });
     expect(sendText).not.toHaveBeenCalled(); expect(sendKeys).not.toHaveBeenCalled();
   });

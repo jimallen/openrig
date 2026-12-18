@@ -1,4 +1,7 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-x3cp: agy 1.5.25 seat with a background task renders a framed task tray between
 // the composer box and the footer (`... · N task(s) · /tasks`). An empty composer (`>`) above
 // that tray MUST NOT be read as `prompt_draft`, while a real draft above the tray MUST still
@@ -389,7 +392,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
     const sendMessage = vi.fn<(target: string, text: string, options?: unknown) => void>();
     const submitInput = vi.fn<(target: string, options?: unknown) => void>();
     const tmux = fakeTerminal(paneContent, sendMessage, submitInput);
-    const transport = new SessionTransport({
+    const transport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock,
       seatHistory: testSeatHistory(db),
       seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, registry),
@@ -400,7 +403,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
       tmuxAdapter: tmux,
       agentActivityStore: store,
       paneComposerParsers: AGY_COMPOSER_PARSERS,
-      now: () => now,
+      clock: clockFromDate(() => now),
       sleep: () => Promise.resolve(),
       waitForIdlePollMs: 1,
     });
@@ -414,7 +417,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
     async (hookMode) => {
       const f = setupSeat(AGY_EMPTY_1_TASK_WIDE, hookMode);
       const obs = await f.structural.pollSeat(mintSessionName(f.name), undefined, "agy");
-      const probe = await probeSessionActivity({
+      const probe = await probeSessionActivity({ clock: systemClock,
         sessionName: f.name,
         runtime: "agy",
         attachmentType: "tmux",

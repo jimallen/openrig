@@ -1,5 +1,6 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -161,7 +162,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
     expect(body).toContain("head (urgent, accepted 2031-03-04T09:01:00.000Z)");
     expect(body).not.toContain("oldest (urgent");
     db.prepare("UPDATE outbox_entries SET message_pause_reason = NULL WHERE outbox_id = ?").run("urgent");
-    const health = new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS, () => new Date(T0 + AFTER + 60_000)).coverage();
+    const health = new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS, clockFromDate(() => new Date(T0 + AFTER + 60_000))).coverage();
     expect(health.flatMap((row) => "reason" in row ? [row.reason] : []).join(" ")).toContain("head urgent, 15 min");
   });
 

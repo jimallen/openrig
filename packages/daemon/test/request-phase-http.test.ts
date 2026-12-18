@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { createServer, get } from "node:http";
 import { EventEmitter, once } from "node:events";
@@ -46,7 +47,7 @@ function database(file = ":memory:") {
   cleanups.push(() => { if (db.open) db.close(); }); return db;
 }
 it("observes actual root handler and SQLite boundaries, response finish, and normal close separately", async () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock, systemClock);
   const app: Hono<{ Variables: { rigRepo: RigRepository } }> = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   const db = createFullTestDb();
   cleanups.push(() => { if (db.open) db.close(); });
@@ -72,7 +73,7 @@ it("observes actual root handler and SQLite boundaries, response finish, and nor
 });
 
 it("distinguishes a pre-handler barrier from a handler barrier without changing the returned body", async () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock, systemClock);
   const pre = deferred(), entered = deferred(), handler = deferred(), inHandler = deferred();
   cleanups.push(() => { pre.resolve(); handler.resolve(); });
   const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
@@ -101,7 +102,7 @@ it("places a real private SQLite lock wait inside the root query span", async ()
 });
 
 it("records premature response close then late handler completion without calling it a finished response", async () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock, systemClock);
   const entered = deferred(), release = deferred(); cleanups.push(() => { release.resolve(); });
   const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.get("/api/rigs", observeInventoryHandler, async c => { entered.resolve(); await release.promise; return c.json([]); });
@@ -114,7 +115,7 @@ it("records premature response close then late handler completion without callin
 });
 
 it("observes an abort during the body separately from headers and keeps the original status", async () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, nodeMonotonicClock, systemClock);
   const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.get("/api/rigs", observeInventoryHandler, () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("[")); } }), { status: 202 }));
   const url = await listen(app, observer); const abort = new AbortController();
@@ -125,7 +126,7 @@ it("observes an abort during the body separately from headers and keeps the orig
 });
 
 it("isolates observer exceptions from gate, handler and query outcomes", async () => {
-  const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } }, nodeMonotonicClock);
+  const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } }, nodeMonotonicClock, systemClock);
   const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.use("*", async (c, next) => { if (c.req.query("deny")) return c.json({ denied: true }, 403); await next(); return undefined; });
   app.get("/api/rigs", observeInventoryHandler, () => { throw Error("handler failure"); });

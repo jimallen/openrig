@@ -574,7 +574,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => { assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), telemetry: unknownTelemetry }); }).toThrow(
         "QueueRepository: queuePorts.telemetry must share the repository's database connection",
       );
-      expect(() => composeWorkflowKeepalivePolicy({ db, queueItems, watchdogJobs, workflowInstances: unknownInstances })).toThrow(
+      expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems, watchdogJobs, workflowInstances: unknownInstances })).toThrow(
         "makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db",
       );
       expect(() => new SqliteOperatingPostureRecords(db, { sessionNames, items: queueItems, workflowInstances: unknownInstances })).toThrow(
@@ -673,10 +673,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => composeIdleGateQitemPolicy(stubOf<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: validWatchdog, queueItems: validItems, queueTransitions: unknownTransitions }))).toThrow(
         "makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db",
       );
-      expect(() => composeWorkflowKeepalivePolicy({ db, queueItems: unknownItems, watchdogJobs: validWatchdog, workflowInstances: validInstances })).toThrow(
+      expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: unknownItems, watchdogJobs: validWatchdog, workflowInstances: validInstances })).toThrow(
         "makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db",
       );
-      expect(() => composeWorkflowKeepalivePolicy({ db, queueItems: validItems, watchdogJobs: unknownWatchdog, workflowInstances: validInstances })).toThrow(
+      expect(() => composeWorkflowKeepalivePolicy({ clock: systemClock, db, queueItems: validItems, watchdogJobs: unknownWatchdog, workflowInstances: validInstances })).toThrow(
         "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
       );
       expect(() => composeWatchdogAutoRegistration(db, stubOf<Parameters<typeof composeWatchdogAutoRegistration>[1]>({ jobsRepo: unknownWatchdog }))).toThrow(
@@ -803,10 +803,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         outboxPorts: validOutboxPorts,
         sleep: async () => { await Promise.resolve(); },
       };
-      expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, outbox: unknownOutbox } })).toThrow(
+      expect(() => composeSessionTransport(composedRig, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, outbox: unknownOutbox } })).toThrow(
         "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
       );
-      expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, seatMessages: unknownSeatMessages } })).toThrow(
+      expect(() => composeSessionTransport(composedRig, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, seatMessages: unknownSeatMessages } })).toThrow(
         "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
       );
 
@@ -829,7 +829,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         "createApp: deliveryGuard and outboxHandler must share the same db handle",
       );
 
-      const transportWithUnknownOutbox = new SessionTransport({
+      const transportWithUnknownOutbox = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
         ...baseTransportDeps,
         rigRepo: composedRig.repository,
         outboxPorts: { ...validOutboxPorts, outbox: unknownOutbox },
@@ -840,7 +840,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => createApp({ ...setup.appDependencies, sessionTransport: transportWithUnknownOutbox, outboxHandler: unknownOutbox })).toThrow(
         "createApp: sessionTransport and outboxHandler must share the same db handle",
       );
-      const validTransport = composeSessionTransport(composedRig, baseTransportDeps);
+      const validTransport = composeSessionTransport(composedRig, { ...baseTransportDeps, clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock });
       expect(() => createApp({ ...setup.appDependencies, sessionTransport: validTransport, outboxHandler: unknownOutbox })).toThrow(
         "createApp: sessionTransport and outboxHandler must share the same db handle",
       );
@@ -986,10 +986,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         outboxPorts: validOutboxPorts,
         sleep: async () => { await Promise.resolve(); },
       };
-      expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, sessionRecords: unknownSessionRecords })).toThrow(
+      expect(() => composeSessionTransport(composedRig, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, ...baseTransportDeps, sessionRecords: unknownSessionRecords })).toThrow(
         "SessionTransport: sessionNameLookup must share the same db handle",
       );
-      expect(() => composeSessionTransport(composedRig, {
+      expect(() => composeSessionTransport(composedRig, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
         ...baseTransportDeps,
         sessionRecords: stubOf<SessionRecords>({ sessionNameLookup: validSessionNames }),
       })).toThrow("SessionTransport: sessionRecords must share the same db handle");
@@ -1306,7 +1306,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         seatWriter: unknownSeatWriter,
       }))).toThrow("SessionReconciler: seatWriter must share the same db handle");
 
-      expect(() => composeSessionTransport(composedRig, {
+      expect(() => composeSessionTransport(composedRig, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,
         seatHistory: testSeatHistory(db),
         seatInventoryFacts: unknownSeatInventoryFacts,
         seatWriter: validSeatWriter,

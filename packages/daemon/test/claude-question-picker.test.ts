@@ -1,4 +1,7 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -171,8 +174,8 @@ describe("ordinary transport under current and historical questions", () => {
           getPaneCommand: () => Promise.resolve("claude"), getPanePid: () => Promise.resolve(null), listPanes: () => Promise.resolve([]),
           hasSessionEnv: () => Promise.resolve(false), capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get submitInput() { return submitAlias(this); }, sendKeys: enter,
         });
-        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords, tmuxAdapter: adapter,
-          agentActivityStore: store, now: () => now, sleep: () => Promise.resolve(undefined), activityEndpointFile: () => null });
+        const transport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords, tmuxAdapter: adapter,
+          agentActivityStore: store, clock: clockFromDate(() => now), sleep: () => Promise.resolve(undefined), activityEndpointFile: () => null });
         const result = await transport.send(name, "Ordinary synthetic peer message");
 
         // A latest person-waiting hook keeps an UNREADABLE pane held past the send window (a watchdog

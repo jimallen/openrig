@@ -88,7 +88,7 @@ function db(): Database.Database {
 function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "none" | "all" | "partial"; onWrite?: (content: string) => void; onSettled?: (row: OutboxEntry, outcome: NativeSettlement) => void; deadlineMs?: number }) {
   const procs: ProcessRow[] = [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` }];
   const outbox = new OutboxHandler(d);
-  const inbox = new ClaudeNativeInbox({ seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d),
+  const inbox = new ClaudeNativeInbox({ monotonicClock: { nowMs: () => Date.now() }, clock: systemClock, seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d),
     endpoints: new SqliteNativeEndpoints(d), sessionNames: new SqliteSessionNameLookup(d), outbox, enabled: () => opts?.enabled ?? true, panePid: () => Promise.resolve(100), listProcesses: () => Promise.resolve(procs),
     socketExists: () => true,
     write: (_p, lines) => { opts?.onWrite?.((lines[0] as { message: { content: string } }).message.content); return Promise.resolve(opts?.write ?? "all"); },
@@ -254,7 +254,7 @@ describe("transport: the native branch", () => {
     const commands: string[] = [];
     const exec = (cmd: string): Promise<string> => { commands.push(cmd); return Promise.resolve(""); };
     const tmux = new TmuxAdapter(exec);
-    const t = new SessionTransport({ seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: tmux, nativeInbox: inbox });
+    const t = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: tmux, nativeInbox: inbox });
     const typed = () => commands.filter((c) => /send-keys|paste-buffer|load-buffer|set-buffer/.test(c));
     return { t, typed };
   }
@@ -338,7 +338,7 @@ describe("send route: a native send keeps its one row", () => {
   it("the route does not record a second outbox row for a native send (the native row was claimed before the write)", async () => {
     const d = db(); const { inbox } = inboxFor(d); await registered(inbox);
     const exec = (): Promise<string> => Promise.resolve("");
-    const t = new SessionTransport({ seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: new TmuxAdapter(exec), nativeInbox: inbox });
+    const t = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: new TmuxAdapter(exec), nativeInbox: inbox });
     const app = new Hono();
     app.use("*", async (c, next) => { setContextValue(c, "sessionTransport", t); setContextValue(c, "outboxHandler", new OutboxHandler(d)); await next(); });
     app.route("/api/transport", transportRoutes());
@@ -618,7 +618,7 @@ describe("review F2 through SessionTransport: a repeated delivery id while pendi
     await registered(inbox);
     const commands: string[] = [];
     const tmux = new TmuxAdapter((cmd: string) => { commands.push(cmd); return Promise.resolve(""); });
-    const t = new SessionTransport({ seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: tmux, nativeInbox: inbox });
+    const t = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: tmux, nativeInbox: inbox });
     const first = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1" });
     const second = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1" });
     expect(first).toMatchObject({ ok: true, path: "native", outboxIds: ["guard-watchdog-occ1"] });

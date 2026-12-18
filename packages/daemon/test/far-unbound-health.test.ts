@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -22,7 +23,7 @@ describe("far-unbound health coverage", () => {
             farRequestedSeat: "dev@rig", ...(mode === "unbound" ? { farBindingMode: "far_unbound" as const } : { requireTargetNode: true }) },
           mode === "bound" ? targetNode.node(nodeId("node-one")) : targetNode.noLocalNode());
         }
-        const health = () => new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS).coverage().map((c) => JSON.stringify(c)).filter((s) => s.includes("far_unbound"));
+        const health = () => new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS, systemClock).coverage().map((c) => JSON.stringify(c)).filter((s) => s.includes("far_unbound"));
         expect(health()).toHaveLength(1);
         expect(health()[0]).toContain("1 message(s)");
         const unboundId = `message-${String(order.indexOf("unbound"))}`;
@@ -40,7 +41,7 @@ describe("far-unbound health coverage", () => {
       store.accept({ id: messageId("first"), seat, sender: "qa@rig", body: "bound", messageClass: "content", lane: 2, requireTargetNode: true }, targetNode.node(nodeId("node-one")));
       store.accept({ id: messageId("second"), seat, sender: "qa@rig", body: "unbound", messageClass: "content", lane: 2, farBindingMode: "far_unbound" }, targetNode.noLocalNode());
       db.prepare("UPDATE outbox_entries SET message_pause_reason = 'draft' WHERE outbox_id = 'first'").run();
-      const notices = JSON.stringify(new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS).coverage());
+      const notices = JSON.stringify(new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS, systemClock).coverage());
       expect(notices).toContain("far_unbound");
       expect(notices).toContain("draft");
     } finally { db.close(); }
@@ -52,7 +53,7 @@ describe("far-unbound health coverage", () => {
       const store = new MessageStore(db);
       store.accept({ id: messageId("only"), seat: "far:remote:dev@rig", sender: "qa@rig", body: "only", messageClass: "content", lane: 2,
         farRequestedSeat: "dev@rig", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
-      const notices = new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS).coverage();
+      const notices = new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS, systemClock).coverage();
       expect(JSON.stringify(notices)).toContain("1 message(s)");
       expect(JSON.stringify(notices)).toContain("far_unbound");
     } finally { db.close(); }

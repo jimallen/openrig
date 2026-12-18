@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { parseInstant } from "../src/domain/time-values.js";
 // workspaces-egy6.2: the recorder's behaviour, driven through its own port (ArrivingRequest, InventoryRequestObservation) with plain fakes.
 // No HTTP framework and no HTTP server is imported here; the Hono and Node edges are proved in request-phase-http.test.ts.
 import fs from "node:fs";
@@ -52,16 +54,16 @@ it("accepts one bounded token only on the inventory routes; malformed diagnostic
 });
 
 it("bounds concurrent traces, expires observation only, distinguishes duplicate tokens, and omits private fields", () => {
-  let mono = 100; let wall = "2026-01-01T00:00:00Z";
+  let mono = 100; let wall = "2026-01-01T00:00:00.000Z";
   const clock: MonotonicClock = { nowMs: () => mono };
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, clock, () => wall);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, clock, { now: () => parseInstant(wall) });
   const arrivals = Array.from({ length: 129 }, (_, i) => i === 0
     ? arrival(token, [["Authorization", "private-marker"], ["X-OpenRig-Session", "private-marker"]], "/api/rigs?private=private-marker")
     : arrival());
   for (const a of arrivals) observer.observeArrival(a.request);
   expect(records.filter(r => r["phase"] === "node_arrival")).toHaveLength(128);
   expect(new Set(records.filter(r => r["phase"] === "node_arrival").map(r => r["serverRequestId"])).size).toBe(128);
-  mono += 60_001; wall = "2000-01-01T00:00:00Z"; observer.tick(mono, 100);
+  mono += 60_001; wall = "2000-01-01T00:00:00.000Z"; observer.tick(mono, 100);
   expect(records.filter(r => r["phase"] === "trace_expired")).toHaveLength(128);
   expect(must(arrivals[0]).watching(), "an expired trace stops watching its request").toBe(0);
   expect(records.at(-1)).toMatchObject({ expired: 128, rejected: 1, elapsedMs: 60_001, requestElapsedMs: 60_001 });
@@ -97,7 +99,7 @@ it("uses the existing event-loop tick without changing health snapshot semantics
 });
 
 it("begin answers undefined for a request the edge did not admit, and the admitted one records the phases it is driven through", () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock(), systemClock);
   const a = arrival();
   expect(observer.begin(a.request.handle)).toBeUndefined();
   observer.observeArrival(a.request);
@@ -113,7 +115,7 @@ it("begin answers undefined for a request the edge did not admit, and the admitt
 });
 
 it("an abandoned request and a response that ended before it completed are recorded as such, not as a finished response", () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock(), systemClock);
   const a = arrival(); a.state.headSent = false; a.state.fullyWritten = false;
   observer.observeArrival(a.request);
   a.abandon(); a.end();
@@ -124,7 +126,7 @@ it("an abandoned request and a response that ended before it completed are recor
 });
 
 it("a response that ended before the framework exited retires the trace at exit: nothing is recorded after it", () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock(), systemClock);
   const a = arrival();
   observer.observeArrival(a.request);
   const observation = must(observer.begin(a.request.handle));
@@ -138,7 +140,7 @@ it("a response that ended before the framework exited retires the trace at exit:
 });
 
 it("a sink that throws never reaches the caller of the observation", () => {
-  const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } }, fixedClock());
+  const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } }, fixedClock(), systemClock);
   const a = arrival();
   expect(() => { observer.observeArrival(a.request); }).not.toThrow();
   const observation = observer.begin(a.request.handle);

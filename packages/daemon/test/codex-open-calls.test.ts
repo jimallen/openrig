@@ -1,4 +1,7 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { clockFromDate } from "./helpers/clock-from-date.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -265,8 +268,8 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
       sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
     });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: store, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined), now: () => new Date(T0 + 72 * SEC),
+    const transport = new SessionTransport({ wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: store, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined), clock: clockFromDate(() => new Date(T0 + 72 * SEC)),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });
     const posture = await transport.seatPostureFor(SEAT);

@@ -417,7 +417,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       expect(recorded.ok).toBe(true);
 
       const capturePaneContent = vi.fn(() => Promise.resolve(BANNER));
-      const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
+      const out = await attachAgentActivity(entries(sessionName), {  host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }),
         seatActivity: liveMotion ? await recentMotion(sessionName) : undefined,
         activityStore: store,
@@ -490,7 +490,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
           .toBe(name === "newer idle" ? "agent_idle" : "attention");
         clock = NOW;
         capturePaneContent.mockClear();
-        const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
+        const out = await attachAgentActivity(entries(sessionName), {  host: fixedHostEnvironment(),
           tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }),
           activityStore: store, structuralActivity,
           seatActivity: liveMotion ? await recentMotion(sessionName) : undefined,
@@ -537,7 +537,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         clock = new Date(NOW.getTime() + poll * 1000);
         await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
         expect.soft(store.getLatestForNode({ sessionName })).toMatchObject({ rawEvent: "at_limit", reason: "usage_limit" });
-        const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
+        const out = await attachAgentActivity(entries(sessionName), {  host: fixedHostEnvironment(),
           tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), activityStore: store, structuralActivity,
           seatActivity: await recentMotion(sessionName), clock: { now: () => c1InstantOf(clock) },
         });
@@ -619,7 +619,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
         recordCodexLimitBanner({ store, resolveGeneration: () => generation, sessionName, banner, clock: { now: () => instantOf(at) } });
       });
-      const read = async (seatActivity?: SeatActivityService) => must((await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
+      const read = async (seatActivity?: SeatActivityService) => must((await attachAgentActivity(entries(sessionName), {  host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent }), structuralActivity, seatActivity,
         activityStore: new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }), clock: { now: () => c1InstantOf(clock) },
       }))[0]).agentActivity;
@@ -707,7 +707,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       expect(recorded.ok).toBe(true);
 
       expect(store.getLatestForNode({ sessionName })).toMatchObject({ reason, stale: true });
-      const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
+      const out = await attachAgentActivity(entries(sessionName), {  host: fixedHostEnvironment(),
         tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(BANNER) }),
         activityStore: store,
         seatActivity: liveMotion ? await recentMotion(sessionName) : undefined,

@@ -1392,6 +1392,7 @@ export async function attachAgentActivity(
       runtime: entry.runtime,
       attachmentType: entry.attachmentType,
       tmuxAdapter: deps.tmuxAdapter,
+      clock: deps.clock,
       host: deps.host,
       now: sampledAt,
       captureObserver: deps.captureObserver,

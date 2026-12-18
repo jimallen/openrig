@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-hkrk: a same-id retry after `submit_failed` (the text is already in the pane, Enter failed) must not paste the text
 // again. Driven through the real SessionTransport and MessageLedger on a private in-memory database, with a fake tmux. The
 // control arm (the paste itself failed, `send_failed`) shows the retry instrument can see a second paste when one is allowed.
@@ -40,7 +42,7 @@ async function firstFailureThenRetry(failAt: "enter" | "paste", route: (typeof R
     const tmux = new TmuxAdapter(() => Promise.resolve(""), {
       writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert",
     });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+    const transport = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
       seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
       rigRepo: rigs, sessionRecords: records, sleep: () => Promise.resolve() });
 

@@ -48,6 +48,7 @@ import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
 
+
 const open: Database.Database[] = [];
 const scratch: string[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -108,7 +109,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const queuedMessages = new SqliteQueuedMessages(db);
   const outboxHandler = new OutboxHandler(db);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock })));
+  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock })), systemClock);
   const directory = new DbSeatDirectory(db, records);
   const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
   scratch.push(dir);

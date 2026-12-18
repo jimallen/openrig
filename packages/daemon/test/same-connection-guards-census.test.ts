@@ -344,11 +344,11 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-policy-composition.ts", text: "makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db",
     act: (db, other) => composeIdleGateQitemPolicy(partial<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
   { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db",
-    act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, workflowInstances: on(other).workflowInstances })) },
+    act: (db, other) => composeWorkflowKeepalivePolicy({ ...partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, workflowInstances: on(other).workflowInstances }), clock: systemClock }) },
   { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db",
-    act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(other).items })) },
+    act: (db, other) => composeWorkflowKeepalivePolicy({ ...partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(other).items }), clock: systemClock }) },
   { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
-    act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs })) },
+    act: (db, other) => composeWorkflowKeepalivePolicy({ ...partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs }), clock: systemClock }) },
   { site: "adapters/sqlite-watchdog-registration-facts.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
     act: (db, other) => composeWatchdogAutoRegistration(db, partial<Parameters<typeof composeWatchdogAutoRegistration>[1]>({ jobsRepo: on(other).watchdogJobs })) },
   { site: "adapters/sqlite-custom-views.ts", text: "ViewProjector: Queue items must use the same database connection as db",
@@ -380,17 +380,17 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-wake-resolve-composition.ts", text: "Wake session names must share the database connection",
     act: (db, other) => listWakeSessionsBySeat(db, new SqliteSessionNameLookup(other), "nobody@rig") },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport: sessionNameLookup must share the same db handle",
-    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
+    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), sessionRecords: on(other).sessionRecords }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport: rigRepo must share the same db handle",
-    act: (db, other) => composeSessionTransport(on(other).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db) })) },
+    act: (db, other) => composeSessionTransport(on(other).composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db) }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
-    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), outboxPorts: testOutboxPorts(other) })) },
+    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), outboxPorts: testOutboxPorts(other) }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
-    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), outboxPorts: { ...testOutboxPorts(db), seatMessages: testOutboxPorts(other).seatMessages } })) },
+    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), outboxPorts: { ...testOutboxPorts(db), seatMessages: testOutboxPorts(other).seatMessages } }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport: sessionRecords must share the same db handle",
-    act: (db) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), sessionRecords: partial<Parameters<typeof composeSessionTransport>[1]["sessionRecords"]>({ sessionNameLookup: on(db).sessionNames }) })) },
+    act: (db) => composeSessionTransport(on(db).composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), sessionRecords: partial<Parameters<typeof composeSessionTransport>[1]["sessionRecords"]>({ sessionNameLookup: on(db).sessionNames }) }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport: seatInventoryFacts must share the same db handle",
-    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), seatInventoryFacts: testSeatInventoryFacts(other) })) },
+    act: (db, other) => composeSessionTransport(on(db).composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), seatInventoryFacts: testSeatInventoryFacts(other) }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock }) },
   // ---- seat inventory, launch and sessions ----
   { site: "adapters/sqlite-seat-inventory-facts.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },
@@ -678,7 +678,7 @@ const ROWS: Row[] = [
   { site: "server.ts", text: "createApp: sessionTransport and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
-      const sessionTransport = composeSessionTransport(on(db).composedRigRepo, { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(), tmuxAdapter: tmux,
+      const sessionTransport = composeSessionTransport(on(db).composedRigRepo, { clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(), tmuxAdapter: tmux,
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => { await Promise.resolve(); } });
       return createApp({ ...createTestApp(db, { tmux }).appDependencies, sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },  // workspaces-pocg.9.11: a seat-message lane and a queued-message reader on another connection from the outbox (route behaviour at base:
@@ -1602,7 +1602,7 @@ describe("workspaces-985z slice G2 composer same-db controls, refusal order, and
     const deps = on(db);
     expect(() => new SnapshotCapture(deps)).not.toThrow();
     expect(() => new SqliteSeatRehydrateCapture(deps)).not.toThrow();
-    expect(() => composeSessionTransport(deps.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>(deps))).not.toThrow();
+    expect(() => composeSessionTransport(deps.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>(deps), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock })).not.toThrow();
     expect(() => composeStartupOrchestrator(deps.composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>(deps))).not.toThrow();
   });
 
@@ -1632,26 +1632,26 @@ describe("workspaces-985z slice G2 composer same-db controls, refusal order, and
       sessionNameLookup: base.sessionNames,
     });
     // outbox split-DB branch (rigRepo shares sessionNames, outbox differs) wins over seatInventoryFacts
-    expect(() => composeSessionTransport(base.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({
+    expect(() => composeSessionTransport(base.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({
       ...base, outboxPorts: testOutboxPorts(other), seatInventoryFacts: foreign.seatInventoryFacts,
-    }))).toThrow("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
+    }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock })).toThrow("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
     // rigRepo mismatch wins over foreign sessionNameLookup (when outbox matches db, rigRepo on other, sessionRecords on third/other)
     const third = database();
-    expect(() => composeSessionTransport(foreign.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({
+    expect(() => composeSessionTransport(foreign.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({
       ...base, sessionRecords: on(third).sessionRecords,
-    }))).toThrow("SessionTransport: rigRepo must share the same db handle");
+    }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock })).toThrow("SessionTransport: rigRepo must share the same db handle");
     // sessionNameLookup wins over foreign seatMessages
-    expect(() => composeSessionTransport(base.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({
+    expect(() => composeSessionTransport(base.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({
       ...base, sessionRecords: foreign.sessionRecords, outboxPorts: { ...testOutboxPorts(db), seatMessages: testOutboxPorts(other).seatMessages },
-    }))).toThrow("SessionTransport: sessionNameLookup must share the same db handle");
+    }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock })).toThrow("SessionTransport: sessionNameLookup must share the same db handle");
     // foreign seatMessages wins over foreign sessionRecords (same sessionNames)
-    expect(() => composeSessionTransport(base.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({
+    expect(() => composeSessionTransport(base.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({
       ...base, outboxPorts: { ...testOutboxPorts(db), seatMessages: testOutboxPorts(other).seatMessages }, sessionRecords: foreignSessionRecordsSameNames,
-    }))).toThrow("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
+    }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock })).toThrow("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
     // foreign sessionRecords (same sessionNames) wins over foreign seatInventoryFacts
-    expect(() => composeSessionTransport(base.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({
+    expect(() => composeSessionTransport(base.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>({
       ...base, sessionRecords: foreignSessionRecordsSameNames, seatInventoryFacts: foreign.seatInventoryFacts,
-    }))).toThrow("SessionTransport: sessionRecords must share the same db handle");
+    }), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock })).toThrow("SessionTransport: sessionRecords must share the same db handle");
   });
 
   it("composeStartupOrchestrator preserves refusal order from launchObservations before composed SessionTransport guards", () => {
@@ -1673,7 +1673,7 @@ describe("workspaces-985z slice G2 composer same-db controls, refusal order, and
     expect(Reflect.get(Reflect.get(capture, "rigRepo"), marker)).toBe(true);
     const rehydrate = new SqliteSeatRehydrateCapture(deps);
     expect(Reflect.get(Reflect.get(rehydrate, "rigRepo"), marker)).toBe(true);
-    const transport = composeSessionTransport(deps.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>(deps));
+    const transport = composeSessionTransport(deps.composedRigRepo, { ...partial<Parameters<typeof composeSessionTransport>[1]>(deps), clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock });
     expect(Reflect.get(Reflect.get(transport, "rigRepo"), marker)).toBe(true);
     const startup = composeStartupOrchestrator(deps.composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>(deps));
     expect(Reflect.get(Reflect.get(startup, "rigRepo"), marker)).toBe(true);
