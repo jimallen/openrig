@@ -1,5 +1,6 @@
 import { validateGraph } from "../domain/edg/edg-validator.js";
 import { GRAPH_ID_PATTERN, STEP_ID_PATTERN } from "../domain/edg/edg-types.js";
+import { isFallbackCause } from "../domain/edg/edg-fallback-cause.js";
 import { timeTextOf } from "../domain/time-values.js";
 import type { EdgGraphSnapshot } from "../domain/edg/edg-snapshot.js";
 import type { ExecutionStatus, GraphScope, GraphStatus, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
@@ -52,12 +53,21 @@ function records(v: unknown): unknown[] {
   return v as unknown[];
 }
 const graphFields = ["graphId","graphHash","scope","rigId","ownerSession","workflowInstanceId","rootQitemId","specJson","status","createdAt","updatedAt"];
-const optionalGraphFields = ["codeMode"];
+const optionalGraphFields = ["codeMode","fallbackCause"];
 const executionFields = ["executionId","graphId","nodeId","attempt","status","exitCode","stdoutTail","stderrTail","spillPath","receiptHash","startedAt","finishedAt"];
 const certificateFields = ["certId","graphId","graphHash","nodeId","predReceiptHashesJson","exactArgsHash","receiptHash","bypassedBoundary","selectorKind","selectorTokens","createdAt"];
 const scopes: readonly GraphScope["kind"][] = ["in_seat","workflow","queue_continuation"];
 const graphStatuses: readonly GraphStatus["kind"][] = ["active","completed","aborted_fallback","failed"];
 const executionStatuses: readonly ExecutionStatus["kind"][] = ["running","ok","failed","skipped","timeout"];
+
+/** workspaces-q082e: a fallback cause is admitted only on an "aborted_fallback" graph and only from the known set; absent or null there
+ *  is an older reporter, kept as no cause (read as "unknown"). A cause on any other status is refused, never dropped. */
+function graphStatusOf(status: unknown, cause: unknown): GraphStatus {
+  const kind = choice(status, graphStatuses);
+  if (cause === undefined || cause === null) return { kind };
+  if (kind !== "aborted_fallback" || !isFallbackCause(cause)) return fail();
+  return { kind, cause };
+}
 
 export interface ParsedGraphSnapshotInput {
   readonly snapshot: EdgGraphSnapshot;
@@ -80,7 +90,7 @@ export function parseGraphSnapshotInput(value: unknown): ParsedGraphSnapshotInpu
   if (!checked.ok || (checked.spec.graphId !== undefined && checked.spec.graphId !== graphId) || checked.spec.graphHash !== g["graphHash"]) return fail();
   const graph: StoredEdgGraph = { graphId, graphHash: hash(g["graphHash"]), scope: { kind: choice(g["scope"],scopes) },
     rigId: maybeText(g["rigId"]), ownerSession: maybeText(g["ownerSession"]), workflowInstanceId: maybeText(g["workflowInstanceId"]),
-    rootQitemId: maybeText(g["rootQitemId"]), specJson, status: { kind: choice(g["status"],graphStatuses) },
+    rootQitemId: maybeText(g["rootQitemId"]), specJson, status: graphStatusOf(g["status"], g["fallbackCause"]),
     codeMode,
     createdAt: timeTextOf(text(g["createdAt"],128)), updatedAt: timeTextOf(text(g["updatedAt"],128)) };
   const nodeIds = new Set(checked.spec.steps.map(step => step.id.toString()));

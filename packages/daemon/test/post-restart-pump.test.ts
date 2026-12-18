@@ -9,6 +9,7 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { PostRestartNotifier, postRestartDeliveryId, POST_RESTART_SENDER, type PostRestartDeps } from "../src/domain/post-restart-notifier.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
@@ -51,6 +52,8 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
     directory: { fate: () => ({ kind: "live", occupantGeneration: live.generation }) },
     held: { status: () => "held" },
     senders: { returnToSender: (message) => { returned.push(message.id); return Promise.resolve({ kind: "no_return_path", reason: "none" }); } },
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
   const handOff = new PumpHandOff(store, pump, ports);
   const notifier = new PostRestartNotifier({

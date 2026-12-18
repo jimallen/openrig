@@ -22,7 +22,8 @@ import { SeatStructuralActivityService } from "../src/domain/seat-structural-act
 import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
-import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -285,7 +286,8 @@ describe("SeatIdentityReconciler sweep", () => {
 });
 
 describe("transcript rotation's activity hint (review F2)", () => {
-  afterEach(() => { clearAllTranscriptRotationsForTest(); });
+  const rotator = new TranscriptRotator({ timers: nodeTimerPort });
+  afterEach(() => { rotator.stopAll(); });
 
   it("an empty listing answers nothing: the session is still captured, never recorded as gone", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "of176-hint-"));
@@ -296,7 +298,7 @@ describe("transcript rotation's activity hint (review F2)", () => {
         if (argv[1] === "capture-pane") return Promise.resolve("a@r text\n");
         return Promise.reject(new Error(`unexpected tmux ${argv[1] ?? "undefined"}`));
       });
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      rotator.startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       for (let i = 0; i < 60 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null).toBe("a@r text\n");
     } finally {

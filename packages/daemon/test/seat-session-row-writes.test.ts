@@ -157,13 +157,18 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
     expect(w.writer.detachSessionRow(DEV, must(w.ids[1]))).toEqual({ kind: "noop" });
   });
 
-  it("SEAT-INV-4: stopSessionRow ends an older or current row on purpose; again is a noop; restoreSessionRow is the one way back and clears the intent", () => {
+  it("SEAT-INV-4 + SEAT-INV-1: stopSessionRow ends an older or current row on purpose; again is a noop; restoreSessionRow refuses live restore while another live row exists and succeeds once none is live", () => {
     const w = open("running", "running");
     expect(w.writer.stopSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "done" });
     expect(w.rows()).toEqual(["exited/on-purpose", "running"]);
     expect(w.writer.stopSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "noop" });
+    // SEAT-INV-1 (workspaces-kf3p5, F261): restoring ids[0] to live while ids[1] is still live is refused.
+    expect(refusal(w.writer.restoreSessionRow(DEV, must(w.ids[0]), "running"))).toContain("SEAT-INV-1");
+    expect(w.rows()).toEqual(["exited/on-purpose", "running"]);
+    // Once ids[1] is also stopped, restoreSessionRow puts ids[0] back and clears stop intent.
+    expect(w.writer.stopSessionRow(DEV, must(w.ids[1]))).toEqual({ kind: "done" });
     expect(w.writer.restoreSessionRow(DEV, must(w.ids[0]), "running")).toEqual({ kind: "done" });
-    expect(w.rows()).toEqual(["running", "running"]);
+    expect(w.rows()).toEqual(["running", "exited/on-purpose"]);
   });
 
   it("an on-purpose stop of a detached row is allowed (the table's stop-intent move)", () => {

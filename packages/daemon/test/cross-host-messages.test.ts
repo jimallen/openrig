@@ -30,6 +30,7 @@ import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS, type SeatMessagingPorts, type SenderReturn } from "../src/domain/seat-messaging/pump-ports.js";
 import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
@@ -99,6 +100,8 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
     senders: opts.senders ?? { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST,
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
   const tmuxAdapter = tmuxStub({
     hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -524,7 +527,7 @@ describe("the sender's daemon", () => {
     const attempt = vi.fn(() => Promise.resolve({ kind: "sent" as const }));
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => ({ attempt }) }, directory,
-      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST });
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST, sleep: nodeSleep, timers: nodeTimerPort });
     await pump.tick();
     expect(rowOf(near.db, "old-unbound-hop")).toMatchObject({ message_state: "undeliverable", attempts: 0 });
     expect(attempt).not.toHaveBeenCalled();
@@ -547,7 +550,7 @@ describe("the sender's daemon", () => {
     const directory = new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db)));
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "waiting", reason: "far_held" }) };
     const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => null }, directory,
-      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST });
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: systemClock, timing: FAST, sleep: nodeSleep, timers: nodeTimerPort });
     await pump.tick();
     expect(rowOf(near.db, "old-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });
     expect(rowOf(near.db, "compat-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });

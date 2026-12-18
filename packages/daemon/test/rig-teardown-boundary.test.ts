@@ -19,6 +19,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
+import type { SeatWriteOutcome } from "../src/domain/seat/seat-writer.js";
 import { SqliteSnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -75,10 +76,12 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
 
   isRigArchived(): boolean { return false; }
 
-  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void {
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): SeatWriteOutcome {
     this.stoppedCommits.push(input);
-    sessions.markIntentionallyStopped(input.sessionId);
+    const r = sessions.markIntentionallyStopped(input.sessionId);
+    if (!r.ok) return { kind: "refused", reason: r.reason };
     this.onClearBinding(input.nodeId);
+    return r.noop === true ? { kind: "noop" } : { kind: "done" };
   }
 
   commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: SessionRecords): boolean {
@@ -94,23 +97,29 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
     return false;
   }
 
-  detachAdoptedSession(sessionId: string, sessions: SessionRecords): void {
+  detachAdoptedSession(sessionId: string, sessions: SessionRecords): SeatWriteOutcome {
     this.detachedSessions.push(sessionId);
-    sessions.markDetached(sessionId);
+    const r = sessions.markDetached(sessionId);
+    if (!r.ok) return { kind: "refused", reason: r.reason };
     this.onDetachAdopted(sessionId);
+    return r.noop === true ? { kind: "noop" } : { kind: "done" };
   }
 
   readonly stoppedRows: string[] = [];
   readonly restoredRows: { sessionId: string; status: string }[] = [];
 
-  stopSessionRow(sessionId: string, sessions: SessionRecords): void {
+  stopSessionRow(sessionId: string, sessions: SessionRecords): SeatWriteOutcome {
     this.stoppedRows.push(sessionId);
-    sessions.markIntentionallyStopped(sessionId);
+    const r = sessions.markIntentionallyStopped(sessionId);
+    if (!r.ok) return { kind: "refused", reason: r.reason };
+    return r.noop === true ? { kind: "noop" } : { kind: "done" };
   }
 
-  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void {
+  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): SeatWriteOutcome {
     this.restoredRows.push({ sessionId, status });
-    sessions.restoreStatus(sessionId, status);
+    const r = sessions.restoreStatus(sessionId, status, { allowDuplicateLiveSameName: true });
+    if (!r.ok) return { kind: "refused", reason: r.reason };
+    return r.noop === true ? { kind: "noop" } : { kind: "done" };
   }
 
   unstoppedLatestEndedSessionsOfRig(): { id: string; nodeId: NodeId; sessionName: SessionName }[] {

@@ -304,8 +304,9 @@ export interface SessionRecords {
   transition(session: string, to: SessionStatus, opts?: { stopIntent?: boolean }): StatusTransitionResult;
   /** A supported stop (`rig down`, `rig seat stop`): `transition` onto `exited` with the stop intent. */
   markIntentionallyStopped(session: string): StatusTransitionResult;
-  /** The one BACKWARD write: a compensation that puts a captured status back; status only, and it clears the stop intent. */
-  restoreStatus(session: string, status: string): StatusTransitionResult;
+  /** The one BACKWARD write: a compensation that puts a captured status back; status only, and it clears the stop intent.
+   *  Enforces SEAT-INV-1 unless the narrow OF-68 F8 same-name duplicate kill-failure compensation opts in. */
+  restoreStatus(session: string, status: string, opts?: { readonly allowDuplicateLiveSameName?: boolean }): StatusTransitionResult;
   /** The ONE write of a session row's startup_status, judged by the StartupStatus table; `onlyFrom` is a precondition on the row's own state and a miss returns {ok:false} quietly. */
   transitionStartup(session: string, to: string, opts?: { completedAt?: Instant; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult;
 }

@@ -350,7 +350,7 @@
   "packages/cli/src/commands/up.ts:upCommand:resolveLibrarySpec": 1,
   "packages/cli/src/commands/up.ts:upCommand:runRemoteHttpOp": 2,
   "packages/cli/src/commands/usage.ts:getDeps:realDeps": 1,
-  "packages/cli/src/commands/usage.ts:usageCommand:get": 4,
+  "packages/cli/src/commands/usage.ts:usageCommand:get": 5,
   "packages/cli/src/commands/usage.ts:usageCommand:getDeps": 4,
   "packages/cli/src/commands/view.ts:getDeps:realDeps": 1,
   "packages/cli/src/commands/view.ts:viewCommand:get": 2,

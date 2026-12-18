@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "./node-monotonic-clock.js";
+import { nodeSleep } from "./node-timer.js";
 import type Database from "better-sqlite3";
 import { NodeLauncher } from "../domain/node-launcher.js";
 import type { OutboxPorts } from "../domain/outbox-ports.js";
@@ -37,9 +38,10 @@ type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "co
   projectRigFiles?: NodeLauncherDomainDeps["projectRigFiles"];
   clock?: NodeLauncherDomainDeps["clock"];
 };
-export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext" | "sessionTransport" | "startupFailureRecorder"> {
+export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext" | "sessionTransport" | "startupFailureRecorder" | "sleep"> {
   db: Database.Database;
   startupContext?: StartupOrchestratorDomainDeps["startupContext"];
+  sleep?: StartupOrchestratorDomainDeps["sleep"] | undefined;
   seatHistory: SeatHistory;
   seatInventoryFacts: SeatInventoryFacts;
   seatWriter: SeatWriter;
@@ -101,5 +103,5 @@ export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: Sta
     ...(deps.paneComposerParsers ? { paneComposerParsers: deps.paneComposerParsers } : {}),
     seatHistory: deps.seatHistory,
   });
-  return new StartupOrchestrator({ ...domainDeps, rigRepo: rig.repository, startupContext: resolvedStartupContext, startupFailureRecorder: new SqliteStartupFailureRecorder(db, deps.seatWriter, deps.eventBus), sessionTransport: resolvedSessionTransport, host: deps.host, listProcesses: deps.listProcesses, nativePermissions: deps.nativePermissions, sleep: deps.sleep });
+  return new StartupOrchestrator({ ...domainDeps, rigRepo: rig.repository, startupContext: resolvedStartupContext, startupFailureRecorder: new SqliteStartupFailureRecorder(db, deps.seatWriter, deps.eventBus), sessionTransport: resolvedSessionTransport, host: deps.host, listProcesses: deps.listProcesses, nativePermissions: deps.nativePermissions, sleep: deps.sleep ?? nodeSleep });
 }

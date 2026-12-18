@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 describe("EDG domain import set", () => {
   it("the EDG domain imports no I/O: only its own modules, the domain's time values, and node:crypto (every file in the folder)", () => {
     const files = readdirSync(new URL("../src/domain/edg/", import.meta.url)).filter((f) => f.endsWith(".ts")).sort();
-    expect(files).toEqual(["edg-certificate.ts", "edg-graph-store.ts", "edg-guards.ts", "edg-hash.ts", "edg-receipt-cap.ts", "edg-run.ts", "edg-runner.ts", "edg-scheduler.ts", "edg-snapshot-record.ts", "edg-snapshot.ts",
+    expect(files).toEqual(["edg-certificate.ts", "edg-fallback-cause.ts", "edg-graph-store.ts", "edg-guards.ts", "edg-hash.ts", "edg-receipt-cap.ts", "edg-run.ts", "edg-runner.ts", "edg-scheduler.ts", "edg-snapshot-record.ts", "edg-snapshot.ts",
       "edg-summary.ts", "edg-types.ts", "edg-validator.ts", "in-memory-edg-graph-store.ts", "ports.ts"]);
     for (const file of files) {
       const text = readFileSync(new URL(`../src/domain/edg/${file}`, import.meta.url), "utf8");

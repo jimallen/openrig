@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { applyEdgSnapshot } from "../domain/edg/edg-snapshot-record.js";
 import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "../domain/edg/edg-snapshot.js";
 import { timeTextOf, type TimeText } from "../domain/time-values.js";
+import { isFallbackCause } from "../domain/edg/edg-fallback-cause.js";
 import type { BypassedBoundary, EdgGraphStore, ExecutionStatus, GraphScope, GraphStatus, SelectorKind, StoredEdgCertificate, StoredEdgExecution, StoredEdgGraph } from "../domain/edg/edg-graph-store.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { safeSqliteInteger } from "./sqlite-safe-integer.js";
@@ -41,6 +42,16 @@ function nullableCodeMode(row: Row, key: string): boolean | null {
   if (checked === 0) return false;
   throw new Error(`invalid stored EDG ${key}`);
 }
+/** workspaces-q082e: the cause is stored only on a fallback; NULL elsewhere and for a fallback without one. */
+function encodeFallbackCause(status: GraphStatus): string | null {
+  return status.kind === "aborted_fallback" ? status.cause ?? null : null;
+}
+/** A stored cause outside the known set (a newer build wrote it) reads as no cause, i.e. "unknown": never as a guard miss, never a throw. */
+function graphStatusFromRow(row: Row): GraphStatus {
+  const kind = member(row, "status", graphStatuses);
+  const cause = row["fallback_cause"];
+  return kind === "aborted_fallback" && isFallbackCause(cause) ? { kind, cause } : { kind };
+}
 function encodeCodeMode(value: boolean | null | undefined): number | null {
   if (value === true) return 1;
   if (value === false) return 0;
@@ -73,39 +84,44 @@ export function resolveSessionCodeModeForEdg(db: Database.Database, ownerSession
 export class SqliteEdgGraphStore implements EdgGraphStore {
   private readonly db: Database.Database;
   private readonly hasCodeModeColumn: boolean;
+  private readonly hasFallbackCauseColumn: boolean;
   constructor(db: Database.Database) {
     this.db = db;
     bindSqliteConnection(this, db);
-    this.hasCodeModeColumn = (this.db.prepare("PRAGMA table_info(edg_graphs)").all() as { name: string }[]).some(
-      (col) => col.name === "code_mode",
-    );
+    const columns = new Set((this.db.prepare("PRAGMA table_info(edg_graphs)").all() as { name: string }[]).map((col) => col.name));
+    this.hasCodeModeColumn = columns.has("code_mode");
+    this.hasFallbackCauseColumn = columns.has("fallback_cause");
   }
   recordSnapshot(snapshot: EdgGraphSnapshot, opts?: EdgRecordOptions): EdgRecordResult {
     return this.db.transaction(() => applyEdgSnapshot(this, snapshot, opts)).immediate();
   }
   insertGraph(g: StoredEdgGraph): void {
-    if (this.hasCodeModeColumn) {
-      this.db.prepare(`INSERT INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,code_mode,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,encodeCodeMode(g.codeMode),g.createdAt,g.updatedAt);
-      return;
-    }
-    this.db.prepare(`INSERT INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
+    this.insertGraphRow(g, "INSERT");
   }
   insertGraphIfAbsent(g: StoredEdgGraph): boolean {
-    if (this.hasCodeModeColumn) {
-      const res = this.db.prepare(`INSERT OR IGNORE INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,code_mode,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,encodeCodeMode(g.codeMode),g.createdAt,g.updatedAt);
-      return res.changes > 0;
-    }
-    const res = this.db.prepare(`INSERT OR IGNORE INTO edg_graphs (graph_id,graph_hash,scope,rig_id,owner_session,workflow_instance_id,root_qitem_id,spec_json,status,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind,g.createdAt,g.updatedAt);
-    return res.changes > 0;
+    return this.insertGraphRow(g, "INSERT OR IGNORE") > 0;
+  }
+  /** One insert for both verbs; code_mode and fallback_cause are written only where this database has those columns. */
+  private insertGraphRow(g: StoredEdgGraph, verb: "INSERT" | "INSERT OR IGNORE"): number {
+    const columns = ["graph_id","graph_hash","scope","rig_id","owner_session","workflow_instance_id","root_qitem_id","spec_json","status"];
+    const values: (string | number | null)[] = [g.graphId,g.graphHash,g.scope.kind,g.rigId,g.ownerSession,g.workflowInstanceId,g.rootQitemId,g.specJson,g.status.kind];
+    if (this.hasCodeModeColumn) { columns.push("code_mode"); values.push(encodeCodeMode(g.codeMode)); }
+    if (this.hasFallbackCauseColumn) { columns.push("fallback_cause"); values.push(encodeFallbackCause(g.status)); }
+    columns.push("created_at","updated_at"); values.push(g.createdAt,g.updatedAt);
+    return this.db.prepare(`${verb} INTO edg_graphs (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`).run(...values).changes;
   }
   updateGraphStatus(id: string, status: GraphStatus, updatedAt: TimeText): boolean {
+    if (this.hasFallbackCauseColumn) {
+      return this.db.prepare("UPDATE edg_graphs SET status = ?, fallback_cause = ?, updated_at = ? WHERE graph_id = ?")
+        .run(status.kind, encodeFallbackCause(status), updatedAt, id).changes === 1;
+    }
     return this.db.prepare("UPDATE edg_graphs SET status = ?, updated_at = ? WHERE graph_id = ?").run(status.kind, updatedAt, id).changes === 1;
   }
   compareAndSwapGraphStatus(id: string, expectedStatus: GraphStatus, nextStatus: GraphStatus, updatedAt: TimeText): boolean {
+    if (this.hasFallbackCauseColumn) {
+      return this.db.prepare("UPDATE edg_graphs SET status = ?, fallback_cause = ?, updated_at = ? WHERE graph_id = ? AND status = ?")
+        .run(nextStatus.kind, encodeFallbackCause(nextStatus), updatedAt, id, expectedStatus.kind).changes === 1;
+    }
     return this.db.prepare("UPDATE edg_graphs SET status = ?, updated_at = ? WHERE graph_id = ? AND status = ?")
       .run(nextStatus.kind, updatedAt, id, expectedStatus.kind).changes === 1;
   }
@@ -146,7 +162,7 @@ export class SqliteEdgGraphStore implements EdgGraphStore {
   private graphFromRow(r: Row): StoredEdgGraph {
     return { graphId: text(r,"graph_id"), graphHash: text(r,"graph_hash"), scope: { kind: member(r,"scope",graphScopes) },
       rigId: nullableText(r,"rig_id"), ownerSession: nullableText(r,"owner_session"), workflowInstanceId: nullableText(r,"workflow_instance_id"),
-      rootQitemId: nullableText(r,"root_qitem_id"), specJson: text(r,"spec_json"), status: { kind: member(r,"status",graphStatuses) },
+      rootQitemId: nullableText(r,"root_qitem_id"), specJson: text(r,"spec_json"), status: graphStatusFromRow(r),
       codeMode: nullableCodeMode(r,"code_mode"),
       createdAt: timeTextOf(text(r,"created_at")), updatedAt: timeTextOf(text(r,"updated_at")) };
   }

@@ -13,7 +13,7 @@ export type { SeatEffortReads, SeatIdentityReader, SeatReader } from "./seat-rea
 export { freshStartOffered, runtimeAvailable } from "./seat-start-consent.js";
 export type { ConsentStateReader } from "./seat-start-consent.js";
 export type { SeatStartupEvidence } from "./seat-startup-evidence.js";
-export type { ClaudeRetainedFields, DeclaredRetainedFields, PiRetainedFields, OlderSessionEnd, SeatWriter } from "./seat-writer.js";
+export type { ClaudeRetainedFields, DeclaredRetainedFields, PiRetainedFields, OlderSessionEnd, SeatWriteOutcome, SeatWriter } from "./seat-writer.js";
 export { seatWriteAllowsEvent } from "./seat-writer.js";
 export { identityOfVerdict, seatId } from "./seat.js";
 export type { SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity } from "./seat.js";

@@ -556,7 +556,7 @@ exit 0
     expect(after.status).toBe("waiting");
     const graphs = edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
     expect(graphs).toHaveLength(1);
-    expect(must(graphs[0]).status).toEqual({ kind: "aborted_fallback" });
+    expect(must(graphs[0]).status).toEqual({ kind: "aborted_fallback", cause: "exec_refused" });
     expect(edgGraphStore.listCertificates(must(graphs[0]).graphId)).toHaveLength(0);
 
     // Keep relinkTarget & toolPath used so test proves zero spawn

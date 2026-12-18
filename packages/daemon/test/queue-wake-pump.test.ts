@@ -28,6 +28,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { messageId, type GateRecord, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
@@ -108,6 +109,8 @@ describe("a wake on a seat the pump serves", () => {
       directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat)) },
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("returned-item") }) },
       timing: { backoffMs: [0], pauseRecheckMs: 0 }, log: () => undefined,
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     const handOff = new PumpHandOff(store, pump, ports);
     const tmuxAdapter = tmuxStub({

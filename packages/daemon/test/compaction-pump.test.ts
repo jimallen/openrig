@@ -27,6 +27,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
@@ -95,6 +96,8 @@ describe("compaction through the pump", () => {
     const activePump = new MessagePump({
       store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: generation }) }, held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: { now: () => instantOf(new Date(clock)) }, timing: { backoffMs: [60_000] },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     pump = activePump;
     const tmuxAdapter = tmuxStub({

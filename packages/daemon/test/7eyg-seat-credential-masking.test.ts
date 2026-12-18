@@ -27,11 +27,10 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import {
-  clearAllTranscriptRotationsForTest,
-  startTranscriptRotation,
-  stopTranscriptRotation,
+  TranscriptRotator,
   type TranscriptHost,
 } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { buildOutboundMessage, containsSecret, redactSecrets } from "../src/domain/gateway/slack/message.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -224,13 +223,15 @@ describe("workspaces-7eyg Boundary 2: SessionTransport.capture() (POST /api/tran
 
 describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes to disk", () => {
   let tmpDir: string;
+  let rotator: TranscriptRotator;
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-7eyg-rot-"));
+    rotator = new TranscriptRotator({ timers: nodeTimerPort });
   });
 
   afterEach(() => {
-    clearAllTranscriptRotationsForTest();
+    rotator.stopAll();
     if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -244,7 +245,7 @@ describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes 
         Promise.resolve(`ok line\n${ENV_NAME}=${FAKE_TRUNCATED}\nvalue ${FAKE_INTACT}\n`)),
     } satisfies TranscriptHost;
 
-    startTranscriptRotation(
+    rotator.startTranscriptRotation(
       nodeTranscriptFiles(),
       adapter,
       "verify-ops@eztrack",
@@ -253,7 +254,7 @@ describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes 
       nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() },
      c5MonotonicClock);
     await new Promise((r) => setImmediate(r));
-    stopTranscriptRotation("verify-ops@eztrack");
+    rotator.stop("verify-ops@eztrack");
 
     const rawOnDisk = fs.readFileSync(outputPath, "utf8");
     expect(rawOnDisk).toContain("--- SESSION BOUNDARY: 2026-12-07 restore");

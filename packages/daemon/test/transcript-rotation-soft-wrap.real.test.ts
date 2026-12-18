@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
-import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator, type TranscriptHost } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { redactTranscriptContent } from "../src/domain/transcript-redaction.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
@@ -33,6 +34,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   let base: string | undefined;
   let env: NodeJS.ProcessEnv | undefined;
   let adapter: TmuxAdapter;
+  const rotator = new TranscriptRotator({ timers: nodeTimerPort });
   const tmux = (...args: string[]) => {
     if (!env) throw new Error("no private tmux environment: refusing to run tmux against an inherited server");
     return execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8" });
@@ -64,7 +66,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   });
 
   afterEach(() => {
-    clearAllTranscriptRotationsForTest();
+    rotator.stopAll();
     vi.restoreAllMocks();
   });
 
@@ -75,7 +77,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
 
   const rotateAndRead = async (host: TranscriptHost, sessions: string[]): Promise<string[]> => {
     const files = sessions.map((s) => join(must(base), `${s}.log`));
-    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock); });
+    sessions.forEach((s, i) => { rotator.startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield, transcriptTestClock, undefined, { pid: process.pid, now: () => Date.now() }, c5MonotonicClock); });
     for (let i = 0; i < 100 && !files.every((f) => existsSync(f)); i++) await new Promise((r) => setTimeout(r, 50));
     return files.map((f) => readFileSync(f, "utf8"));
   };

@@ -10,7 +10,7 @@
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
 import type Database from "better-sqlite3";
 import type { Seat, SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
-import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
+import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planRestoreDuplicateAfterFailedKill, planRestoreSessionRow, planSessionRowsWrite, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type {
   DeclaredRetainedFields, FreshLaunchRecord, SpecLaunchConfig, SpecLaunchConfigOutcome, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
   OccupantRegistration, ReconcileClaimedSeatInput, SeatCommandOutcome, SeatRegisterOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
@@ -213,7 +213,27 @@ export class SqliteSeatWriter implements SeatWriter {
   }
 
   restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {
-    return this.rowWrite(id, sessionId, () => this.records.restoreStatus(sessionId, status));
+    return this.db.transaction((): SeatWriteOutcome => {
+      const seat = this.reader.seat(id);
+      if (seat === null) return { kind: "no-seat" };
+      const planned = planRestoreSessionRow(seat, sessionId, status);
+      if (planned.kind === "refused") return planned;
+      const written = this.records.restoreStatus(planned.sessionId, planned.status);
+      if (!written.ok) return { kind: "refused", reason: written.reason };
+      return written.noop === true ? { kind: "noop" } : { kind: "done" };
+    })();
+  }
+
+  restoreDuplicateAfterFailedKill(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {
+    return this.db.transaction((): SeatWriteOutcome => {
+      const seat = this.reader.seat(id);
+      if (seat === null) return { kind: "no-seat" };
+      const planned = planRestoreDuplicateAfterFailedKill(seat, sessionId, status);
+      if (planned.kind === "refused") return planned;
+      const written = this.records.restoreStatus(planned.sessionId, planned.status, { allowDuplicateLiveSameName: true });
+      if (!written.ok) return { kind: "refused", reason: written.reason };
+      return written.noop === true ? { kind: "noop" } : { kind: "done" };
+    })();
   }
 
   supersedeCurrent(id: SeatId): SeatWriteOutcome {
@@ -422,14 +442,15 @@ export class SqliteSeatWriter implements SeatWriter {
 
   recordOlderSessionEnds(id: SeatId, ends: readonly OlderSessionEnd[], cleaned: RigEvent | null): PersistedEvent[] {
     return this.db.transaction((): PersistedEvent[] => {
-      this.requireSeat(id);
+      // SEAT-INV-ROW-OWNERSHIP (workspaces-kf3p5, F260): validate all target rows belong to this seat and require every transition to succeed.
+      this.requireOwnedSessionRows(id, ends.map((end) => end.sessionId));
       const persisted: PersistedEvent[] = [];
       for (const end of ends) {
         if (end.outcome === "stopped") {
-          this.records.markIntentionallyStopped(end.sessionId);
+          this.must(this.records.markIntentionallyStopped(end.sessionId));
           persisted.push(appendEventInTransaction(this.db, end.event));
         } else {
-          this.records.transition(end.sessionId, "exited");
+          this.must(this.records.transition(end.sessionId, "exited"));
         }
       }
       if (cleaned) persisted.push(appendEventInTransaction(this.db, cleaned));
@@ -439,8 +460,8 @@ export class SqliteSeatWriter implements SeatWriter {
 
   cleanStaleOccupants(id: SeatId, sessionIds: readonly string[], event: RigEvent): PersistedEvent {
     return this.db.transaction((): PersistedEvent => {
-      const node = this.requireSeat(id);
-      for (const sessionId of sessionIds) this.records.transition(sessionId, "exited");
+      const node = this.requireOwnedSessionRows(id, sessionIds);
+      for (const sessionId of sessionIds) this.must(this.records.transition(sessionId, "exited"));
       deleteSeatBindingRow(this.db, node);
       return appendEventInTransaction(this.db, event);
     })();
@@ -448,7 +469,7 @@ export class SqliteSeatWriter implements SeatWriter {
 
   recordFreshLaunch(id: SeatId, record: FreshLaunchRecord): { launched: PersistedEvent; drift: PersistedEvent | null } {
     return this.db.transaction(() => {
-      const node = this.requireSeat(id);
+      const node = this.requireOwnedSessionRows(id, [record.sessionId]);
       this.db.prepare(`
         UPDATE nodes SET
           occupant_lifecycle = 'active',
@@ -467,9 +488,9 @@ export class SqliteSeatWriter implements SeatWriter {
 
   recordManagedStop(id: SeatId, sessionId: string, onPurpose: boolean, event: RigEvent): PersistedEvent {
     return this.db.transaction((): PersistedEvent => {
-      const node = this.requireSeat(id);
-      if (onPurpose) this.records.markIntentionallyStopped(sessionId);
-      else this.records.transition(sessionId, "exited"); // an internal replacement stop or an unconfirmed kill must still affect health
+      const node = this.requireOwnedSessionRows(id, [sessionId]);
+      if (onPurpose) this.must(this.records.markIntentionallyStopped(sessionId));
+      else this.must(this.records.transition(sessionId, "exited")); // an internal replacement stop or an unconfirmed kill must still affect health
       deleteSeatBindingRow(this.db, node);
       return appendEventInTransaction(this.db, event);
     })();
@@ -477,13 +498,13 @@ export class SqliteSeatWriter implements SeatWriter {
 
   recordFailedFreshLaunch(id: SeatId, sessionId: string, outcome: "stopped" | "attention", event: RigEvent): PersistedEvent {
     return this.db.transaction((): PersistedEvent => {
-      const node = this.requireSeat(id);
+      const node = this.requireOwnedSessionRows(id, [sessionId]);
       if (outcome === "stopped") {
-        this.records.transition(sessionId, "exited");
+        this.must(this.records.transition(sessionId, "exited"));
         deleteSeatBindingRow(this.db, node);
         this.db.prepare("UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?").run(node);
       } else {
-        this.records.transitionStartup(sessionId, "attention_required");
+        this.must(this.records.transitionStartup(sessionId, "attention_required"));
         this.db.prepare("UPDATE nodes SET occupant_lifecycle = 'active', continuity_outcome = 'fresh' WHERE id = ?").run(node);
       }
       return appendEventInTransaction(this.db, event);
@@ -519,6 +540,15 @@ export class SqliteSeatWriter implements SeatWriter {
     const node = nodeOfSeat(this.db, id);
     if (node === null) throw new Error(`Seat ${id.logicalId} in rig ${id.rig} no longer exists; nothing was written.`);
     return asNodeId(node);
+  }
+
+  private requireOwnedSessionRows(id: SeatId, sessionIds: readonly string[]): NodeId {
+    const node = this.requireSeat(id);
+    const seat = this.reader.seat(id);
+    if (seat === null) throw new Error(`Seat ${id.logicalId} in rig ${id.rig} no longer exists; nothing was written.`);
+    const planned = planSessionRowsWrite(seat, sessionIds);
+    if (planned.kind === "refused") throw new RefusedMove(planned.reason);
+    return node;
   }
 
   private writeRetained(node: NodeId, retained: DeclaredRetainedFields): boolean {

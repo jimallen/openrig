@@ -36,6 +36,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -106,6 +107,8 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     clock: { now: () => instantOf(new Date(now)) },
     log: () => undefined,
     ports: { gateFor: () => (hasGate ? new NeverSeenGate() : null), hopFor: () => (hasGate ? hop : null) },
+    sleep: nodeSleep,
+    timers: nodeTimerPort,
   });
   const accept = (id: string, seat = SEAT) => store.accept(
     { messageClass: "content", id: messageId(id), seat, sender: "exec-cos@openrig", body: `body of ${id}` },
@@ -333,6 +336,8 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
       clock: { now: () => instantOf(new Date(now)) },
       log: () => undefined,
       ports: { gateFor: () => removeDuringMemberGate, hopFor: () => hop },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
 
     await pump.tick();

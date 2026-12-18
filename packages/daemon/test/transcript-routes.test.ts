@@ -24,6 +24,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
 import { filesRoutes } from "../src/routes/files.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
@@ -84,15 +86,18 @@ describe("transcript routes", () => {
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let tmpDir: string;
+  let rotator: TranscriptRotator;
 
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-"));
+    rotator = new TranscriptRotator({ timers: nodeTimerPort });
   });
 
   afterEach(() => {
+    rotator.stopAll();
     db.close();
     rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -103,7 +108,7 @@ describe("transcript routes", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     store.ensureTranscriptDir("my-rig");
     const filePath = store.getTranscriptPath("my-rig", "dev-impl@my-rig");
     writeFileSync(filePath, content);
@@ -189,7 +194,7 @@ describe("transcript routes", () => {
   });
 
   it("GET /tail with unknown session returns 404 with guidance", async () => {
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     const res = await app.request("/api/transcripts/nonexistent-session/tail");
@@ -205,7 +210,7 @@ describe("transcript routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
@@ -216,17 +221,12 @@ describe("transcript routes", () => {
   });
 
   it("GET /tail registers a transcript rotation timer for a tmux-bound session with no transcript file", async () => {
-    const {
-      getActiveRotationCount,
-      clearAllTranscriptRotationsForTest,
-    } = await import("../src/domain/transcript-rotation.js");
-    clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig" });
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
     // V1 pre-release Item 1: capture-pane returns null (no terminal
     // content yet) so the rotation tick is a no-op write — the
@@ -246,22 +246,17 @@ describe("transcript routes", () => {
     expect(res.status).toBe(404);
     const body = await jsonBody(res);
     expect(body.error).toContain("started now");
-    expect(getActiveRotationCount()).toBeGreaterThan(0);
-    clearAllTranscriptRotationsForTest();
+    expect(rotator.getActiveCount()).toBeGreaterThan(0);
+    rotator.stopAll();
   });
 
   it("GET /tail returns warmed content after lazy-start capture when output appears quickly", async () => {
-    const {
-      getActiveRotationCount,
-      clearAllTranscriptRotationsForTest,
-    } = await import("../src/domain/transcript-rotation.js");
-    clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig" });
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
     const capturePaneSpy = vi.fn(() => Promise.resolve("READY\n"));
     const app = createApp({
@@ -276,20 +271,18 @@ describe("transcript routes", () => {
     expect(res.status).toBe(200);
     const body = await jsonBody(res);
     expect(body.content).toBe("READY\n");
-    expect(getActiveRotationCount()).toBeGreaterThan(0);
-    clearAllTranscriptRotationsForTest();
+    expect(rotator.getActiveCount()).toBeGreaterThan(0);
+    rotator.stopAll();
   });
 
   it("GET /tail lazy-starts capture for a seat bound to an hc terminal, and not for one attached through an external CLI", async () => {
-    const { getActiveRotationCount, clearAllTranscriptRotationsForTest } = await import("../src/domain/transcript-rotation.js");
-    clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
     for (const [logical, session, attachmentType] of [["dev-hc", "dev-hc@my-rig", "hc"], ["dev-ex", "dev-ex@my-rig", "external_cli"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, mintSessionName(session));
       seedSeatBinding(sessionRegistry, node.id, { attachmentType, tmuxSession: session });
     }
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
     const capturePaneSpy = vi.fn(() => Promise.resolve("READY\n"));
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store, tmuxAdapter: tmuxStub({ capturePaneContent: capturePaneSpy }) });
@@ -298,13 +291,13 @@ describe("transcript routes", () => {
     expect(hc.status).toBe(200);
     expect((await jsonBody(hc)).content).toBe("READY\n");
     expect(capturePaneSpy).toHaveBeenCalledWith("dev-hc@my-rig", expect.any(Number), { joinWrappedLines: true });
-    expect(getActiveRotationCount()).toBeGreaterThan(0);
+    expect(rotator.getActiveCount()).toBeGreaterThan(0);
 
     capturePaneSpy.mockClear();
     const external = await app.request("/api/transcripts/dev-ex@my-rig/tail");
     expect(external.status).not.toBe(200);
     expect(capturePaneSpy).not.toHaveBeenCalled();
-    clearAllTranscriptRotationsForTest();
+    rotator.stopAll();
   });
 
   it("GET /tail with non-positive lines normalizes to default", async () => {
@@ -320,7 +313,7 @@ describe("transcript routes", () => {
 
   it("GET /tail with transcripts disabled returns 404 with guidance", async () => {
     seedRigWithTranscript("content");
-    const disabledStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
+    const disabledStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: disabledStore });
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
@@ -362,7 +355,7 @@ describe("transcript routes", () => {
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev-impl2"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@my-rig"));
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
@@ -378,7 +371,7 @@ describe("transcript routes", () => {
       sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
       return { rig, node };
     });
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     for (const route of ["tail", "grep?pattern=x", "full"]) {
@@ -440,7 +433,7 @@ describe("transcript routes", () => {
   it("GET /full with unknown session returns 404 (session-resolution failure; reframe per orch)", async () => {
     // Orch reframe: session-scoped denial replaced with session-resolution
     // failure since no caller-identity/session-scope primitive exists.
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     const res = await app.request("/api/transcripts/nonexistent-session/full");
@@ -481,7 +474,7 @@ describe("transcript routes", () => {
 
   it("GET /full with transcripts disabled returns 404 with guidance (disabled case)", async () => {
     seedRigWithTranscript("content");
-    const disabledStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
+    const disabledStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: disabledStore });
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
@@ -496,7 +489,7 @@ describe("transcript routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
@@ -515,7 +508,7 @@ describe("transcript routes", () => {
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev-impl2"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@my-rig"));
 
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
@@ -538,10 +531,11 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-archived-"));
-    store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator: new TranscriptRotator({ timers: nodeTimerPort }) });
   });
 
   afterEach(() => {
+    store.rotator.stopAll();
     db.close();
     rmSync(tmpDir, { recursive: true, force: true });
   });

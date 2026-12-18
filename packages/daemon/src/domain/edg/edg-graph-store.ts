@@ -1,10 +1,20 @@
 import { timeTextOf, type TimeText } from "../time-values.js";
 import type { SubstitutionCertificate } from "./edg-certificate.js";
 import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
+import type { FallbackCause } from "./edg-fallback-cause.js";
 
 /** Durable EDG graph records and receipts. This port owns no storage technology. */
 export interface GraphScope { readonly kind: "in_seat" | "workflow" | "queue_continuation" }
-export interface GraphStatus { readonly kind: "active" | "completed" | "aborted_fallback" | "failed" }
+export interface GraphStatus {
+  readonly kind: "active" | "completed" | "aborted_fallback" | "failed";
+  /** workspaces-q082e: why the graph fell back; meaningful only for "aborted_fallback" (absent there = "unknown"), ignored otherwise. */
+  readonly cause?: FallbackCause | undefined;
+}
+
+/** The fallback cause a status records: null unless the graph fell back; a fallback without a recorded cause is "unknown". */
+export function fallbackCauseOfStatus(status: GraphStatus): FallbackCause | null {
+  return status.kind === "aborted_fallback" ? status.cause ?? "unknown" : null;
+}
 export interface BypassedBoundary { readonly kind: "in_seat_turn" | "daemon_workflow_step" | "seat_wakeup" }
 export interface SelectorKind { readonly kind: "deterministic" | "jev" }
 export interface ExecutionStatus { readonly kind: "running" | "ok" | "failed" | "skipped" | "timeout" }

@@ -12,7 +12,8 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
-import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../src/domain/transcript-rotation.js";
+import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
+import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
@@ -37,6 +38,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
 
   it("30 sessions: byte-identical transcripts, at most one read each per cadence step, a killed session isolated", async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "batched-hc-"));
+    const rotator = new TranscriptRotator({ timers: nodeTimerPort });
     const client = new ReadLogClient(scratch.socketPath);
     // The rotation reads through the counting client; this test's own reads (readiness, convergence) go through a plain one.
     const rotation = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
@@ -65,7 +67,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
         });
       }
       for (const n of names) await expect.poll(async () => (await adapter.capturePaneContent(n, 1000)) ?? "", { timeout: 15_000 }).toContain(`${n} line 39`);
-      for (const n of names) startTranscriptRotation(nodeTranscriptFiles(), rotation, n, file(n), { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
+      for (const n of names) rotator.startTranscriptRotation(nodeTranscriptFiles(), rotation, n, file(n), { lines: 1000, pollIntervalMs: 2000 }, nodeLoopYield, transcriptTestClock, () => ({ lines: 1000, pollIntervalMs: 2000 }), { pid: process.pid, now: () => Date.now() }, c5MonotonicClock);
       expect(await converged(names, 15_000)).toEqual([]);
 
       // Busy rounds: every session prints. A session is read once per 2 s cadence step, so the reads in the window stay within
@@ -91,7 +93,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
       expect(fs.readFileSync(file(killed), "utf8")).toContain(`${killed} line 39`);
       expect(fs.readFileSync(file(killed), "utf8").startsWith(before.trimEnd())).toBe(true);
     } finally {
-      clearAllTranscriptRotationsForTest();
+      rotator.stopAll();
       for (const n of names) await adapter.killSession(n).catch(() => undefined);
       fs.rmSync(home, { recursive: true, force: true });
     }

@@ -28,10 +28,13 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     return (row?.archived_at ?? null) !== null;
   }
 
-  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void {
-    this.db.transaction(() => {
-      this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
-      this.clearNodeBinding(input.nodeId, sessions);
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): SeatWriteOutcome {
+    return this.db.transaction((): SeatWriteOutcome => {
+      const stopOutcome = this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
+      if (stopOutcome.kind === "refused") return stopOutcome;
+      const clearOutcome = this.clearNodeBinding(input.nodeId, sessions);
+      if (clearOutcome.kind === "refused") return clearOutcome;
+      return stopOutcome;
     })();
   }
 
@@ -42,37 +45,40 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
         this.unstoppedLatestEndedSessionsOfRig(input.rigId).some((current) => current.id === input.sessionId)
         && JSON.stringify(sessions.bindingOf(input.nodeId)) === JSON.stringify(input.expectedBinding)
       ) {
-        this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
-        this.clearNodeBinding(input.nodeId, sessions);
-        return true;
+        const stopOutcome = this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
+        if (stopOutcome.kind === "refused") return false;
+        const clearOutcome = this.clearNodeBinding(input.nodeId, sessions);
+        return clearOutcome.kind !== "refused";
       }
       return false;
     })();
   }
 
-  detachAdoptedSession(sessionId: string, sessions: SessionRecords): void {
-    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.detachSessionRow(seat, sessionId));
+  detachAdoptedSession(sessionId: string, sessions: SessionRecords): SeatWriteOutcome {
+    return this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.detachSessionRow(seat, sessionId));
   }
 
-  stopSessionRow(sessionId: string, sessions: SessionRecords): void {
-    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, sessionId));
+  stopSessionRow(sessionId: string, sessions: SessionRecords): SeatWriteOutcome {
+    return this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, sessionId));
   }
 
-  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void {
-    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.restoreSessionRow(seat, sessionId, status));
+  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): SeatWriteOutcome {
+    return this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.restoreDuplicateAfterFailedKill(seat, sessionId, status));
   }
 
-  /** workspaces-3lrr: the row's write goes through the seat writer over the orchestrator's own records (same instance, same connection: the
-   *  writer refuses another). The outcome is not read, as the registry's answer never was; a row with no seat writes nothing, as before. */
-  private onSeatOfRow(sessionId: string, sessions: SessionRecords, write: (writer: SqliteSeatWriter, seat: NonNullable<ReturnType<typeof seatOfSession>>) => SeatWriteOutcome): void {
+  /** workspaces-3lrr + workspaces-kf3p5 (R142 F1): route every row write through SeatWriter over the orchestrator's
+   *  own records and surface the full SeatWriteOutcome so refused compensations or stops are never silently discarded. */
+  private onSeatOfRow(sessionId: string, sessions: SessionRecords, write: (writer: SqliteSeatWriter, seat: NonNullable<ReturnType<typeof seatOfSession>>) => SeatWriteOutcome): SeatWriteOutcome {
     const seat = seatOfSession(this.db, sessionId);
-    if (seat !== null) write(new SqliteSeatWriter(this.db, new SessionRegistry(sessions)), seat);
+    if (seat === null) return { kind: "no-seat" };
+    return write(new SqliteSeatWriter(this.db, new SessionRegistry(sessions)), seat);
   }
 
   /** workspaces-43k2.25 (F134): binding clears go through SeatWriter.clearBinding, never raw SQL bypass. */
-  private clearNodeBinding(nodeId: NodeId, sessions: SessionRecords): void {
+  private clearNodeBinding(nodeId: NodeId, sessions: SessionRecords): SeatWriteOutcome {
     const seat = seatOfNode(this.db, nodeId);
-    if (seat !== null) new SqliteSeatWriter(this.db, new SessionRegistry(sessions)).clearBinding(seat);
+    if (seat === null) return { kind: "no-seat" };
+    return new SqliteSeatWriter(this.db, new SessionRegistry(sessions)).clearBinding(seat);
   }
 
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): { id: string; nodeId: NodeId; sessionName: SessionName }[] {

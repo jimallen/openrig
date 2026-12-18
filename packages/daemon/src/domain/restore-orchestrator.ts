@@ -968,7 +968,10 @@ export class RestoreOrchestrator {
     const failures: string[] = [];
     for (const sess of priorState.sessions) {
       try {
-        this.seatWriter.restoreSessionRow(id, sess.id, sess.status); // SEAT-INV-4's compensation, through the seat (workspaces-3lrr)
+        const restored = this.seatWriter.restoreSessionRow(id, sess.id, sess.status); // SEAT-INV-1 + SEAT-INV-4 compensation (workspaces-3lrr, kf3p5)
+        if (restored.kind === "refused") {
+          failures.push(`session ${sess.id}: ${restored.reason}`);
+        }
       } catch (err) {
         failures.push(`session ${sess.id}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -1562,7 +1565,12 @@ export class RestoreOrchestrator {
       await this.tmuxAdapter.killSession(sessionName);
     } catch { /* best-effort — the row + projection rollback below is the source of truth */ }
     if (launchedSessionId) {
-      try { this.seatWriter.supersedeCurrent(seatId(rigId, logicalId)); } catch { /* best-effort */ }
+      // workspaces-kf3p5 (F261): fail loudly if superseding the launched session fails or is refused,
+      // rather than swallowing the error and letting restoreNodeState attempt to restore a second live row.
+      const superseded = this.seatWriter.supersedeCurrent(seatId(rigId, logicalId));
+      if (superseded.kind === "refused") {
+        throw new Error(`rollbackToZeroSession could not supersede launched session ${launchedSessionId} for ${logicalId}: ${superseded.reason}`);
+      }
     }
     // workspaces-mo3k: the launch recorded its continuity outcome; no session runs now, so none is left describing one.
     try { this.rigRepo.recordNodeContinuityOutcome(nodeId, null); } catch { /* best-effort */ }

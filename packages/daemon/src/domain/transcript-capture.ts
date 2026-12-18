@@ -1,9 +1,5 @@
 import type { SessionRecords } from "./session-records.js";
 import type { TranscriptStore } from "./transcript-store.js";
-import {
-  startTranscriptRotation,
-  getTranscriptRotationOptionsFromEnv,
-} from "./transcript-rotation.js";
 import type { PaneObservation } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: PaneObservation (domain/seat-terminal.ts). */
@@ -29,15 +25,15 @@ export function startTmuxTranscriptCapture(
   // line / 2s baseline; failure inside rotation is best-effort silent
   // and never blocks launch (the prior pipe-pane site treated failure
   // as launch-warning, not launch-blocker, so behavior stays).
-  startTranscriptRotation(
+  transcriptStore.rotator.startTranscriptRotation(
     transcriptStore.files,
     tmuxAdapter,
     sessionName,
     transcriptPath,
-    getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
+    transcriptStore.rotator.getOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
     transcriptStore.loopYield,
     transcriptStore.clock,
-    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
+    () => transcriptStore.rotator.getOptionsFromEnv(transcriptStore.settings, transcriptStore.monotonicClock),
     transcriptStore.rotationIdentity,
     transcriptStore.monotonicClock,
   );

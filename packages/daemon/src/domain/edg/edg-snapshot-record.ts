@@ -1,5 +1,5 @@
 import { canonicalJson } from "./edg-hash.js";
-import type { EdgGraphStore, StoredEdgCertificate, StoredEdgExecution } from "./edg-graph-store.js";
+import { fallbackCauseOfStatus, type EdgGraphStore, type StoredEdgCertificate, type StoredEdgExecution } from "./edg-graph-store.js";
 import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
 
 const equal = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
@@ -17,9 +17,13 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
       effectiveCodeMode = opts.resolveSessionCodeMode(graph.ownerSession);
     }
   }
-  const effectiveGraph = effectiveCodeMode === (graph.codeMode ?? null)
+  // workspaces-q082e: the in-seat reporter cannot name its rig, so a new graph recorded without one takes the rig its owner session names
+  // (opts.resolveSessionRig: member@rig, the rule the continuation already uses; none for an external or human session). An existing record keeps
+  // the rig it has, so a graph recorded before this rule keeps null instead of conflicting on a resume.
+  const effectiveRigId = graph.rigId ?? (oldGraph ? oldGraph.rigId : graph.ownerSession === null || !opts?.resolveSessionRig ? null : opts.resolveSessionRig(graph.ownerSession));
+  const effectiveGraph = effectiveCodeMode === (graph.codeMode ?? null) && effectiveRigId === graph.rigId
     ? graph
-    : { ...graph, codeMode: effectiveCodeMode };
+    : { ...graph, codeMode: effectiveCodeMode, rigId: effectiveRigId };
   if (oldGraph && (oldGraph.graphHash !== effectiveGraph.graphHash || oldGraph.specJson !== effectiveGraph.specJson || oldGraph.scope.kind !== effectiveGraph.scope.kind
     || oldGraph.rigId !== effectiveGraph.rigId || oldGraph.ownerSession !== effectiveGraph.ownerSession
     || oldGraph.workflowInstanceId !== effectiveGraph.workflowInstanceId || oldGraph.rootQitemId !== effectiveGraph.rootQitemId
@@ -69,7 +73,8 @@ export function applyEdgSnapshot(store: EdgGraphStore, snapshot: EdgGraphSnapsho
     }
   }
   let changeStatus = false;
-  if (oldGraph && oldGraph.status.kind !== graph.status.kind) {
+  // workspaces-q082e: a graph that halts again for another cause changes status too, so its recorded cause is the latest one.
+  if (oldGraph && (oldGraph.status.kind !== graph.status.kind || fallbackCauseOfStatus(oldGraph.status) !== fallbackCauseOfStatus(graph.status))) {
     if (oldGraph.status.kind === "active") changeStatus = graph.status.kind !== "active";
     else if (inserts.length === 0) stale = true;
     else changeStatus = true;

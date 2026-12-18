@@ -166,9 +166,12 @@ export interface SeatWriter {
   detachSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome;
   /** SEAT-INV-4: one named row of the seat ended on purpose (`exited`, stop intent recorded): teardown's stop of a seat's row, older or duplicate. */
   stopSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome;
-  /** SEAT-INV-4: the one backward write, a compensation: one named row of the seat back to `status`, stop intent cleared (restore's rollback,
-   *  teardown putting back a row it ended early when the kill failed). */
+  /** SEAT-INV-1 + SEAT-INV-4: the one backward write, a compensation: one named row of the seat back to `status`, stop intent cleared
+   *  (restore's rollback). Refuses restoring to a live status when the seat already holds another live session. */
   restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome;
+  /** OF-68 F8 narrow teardown compensation: restore a duplicate live row that `rig down` ended early for snapshot readability after
+   *  its tmux kill failed. Still enforces seat-row ownership, valid status, and same-sessionName duplication only. */
+  restoreDuplicateAfterFailedKill(id: SeatId, sessionId: string, status: string): SeatWriteOutcome;
   /** Retire the current occupant without a successor. */
   supersedeCurrent(id: SeatId): SeatWriteOutcome;
   /** SEAT-INV-5: move the current occupant's startup status along StartupStatus's table. */

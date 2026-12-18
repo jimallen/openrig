@@ -27,7 +27,7 @@ describe("EDG graph persistence migration", () => {
     const dir = mkdtempSync(join(tmpdir(), "edg-upgrade-"));
     let db = createDb(join(dir, "history.sqlite"));
     try {
-      const edgMigrationNames = new Set(["154_edg_graphs_and_certificates.sql", "156_edg_graphs_code_mode.sql"]);
+      const edgMigrationNames = new Set(["154_edg_graphs_and_certificates.sql", "156_edg_graphs_code_mode.sql", "157_edg_graphs_fallback_cause.sql"]);
       migrate(db, ALL_MIGRATIONS.filter(m => !edgMigrationNames.has(m.name)));
       db.exec("INSERT INTO rigs(id,name) VALUES ('rig','private'); INSERT INTO nodes(id,rig_id,logical_id) VALUES ('seat','rig','worker'); INSERT INTO events(rig_id,node_id,type,payload) VALUES ('rig','seat','historical','{}')");
       const schema = db.prepare("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").all();
@@ -41,6 +41,7 @@ describe("EDG graph persistence migration", () => {
       expect(migrate(db, ALL_MIGRATIONS)).toEqual([
         "154_edg_graphs_and_certificates.sql",
         "156_edg_graphs_code_mode.sql",
+        "157_edg_graphs_fallback_cause.sql",
       ]);
       const after = db.prepare("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT GLOB 'edg_*' AND name NOT GLOB 'idx_edg_*' ORDER BY type,name").all();
       expect(after).toEqual(schema);

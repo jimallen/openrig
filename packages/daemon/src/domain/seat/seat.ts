@@ -7,19 +7,23 @@
 // A Seat value is an immutable SNAPSHOT, reconstituted from one node row, its session rows and its binding row. The rules that span
 // them are named here, once:
 //   SEAT-INV-1  single current session: at most one session row is LIVE; the current occupant is that row, else the most recent.
+//               Applies to registration AND backward restoration (`planRestoreSessionRow`); the narrow OF-68 F8 failed-kill
+//               rollback (`planRestoreDuplicateAfterFailedKill`) only permits restoring a duplicate of the SAME session name.
 //   SEAT-INV-2  binding tracks the current session: the binding never names a closed (superseded/exited) session, and where it names one of
 //               the seat's sessions at all, that one is the current occupant (a live row's binding is not left on a parked one).
 //   SEAT-INV-3  supersede-before-launch: a fresh launch first supersedes the live and the parked (detached) rows, leaves closed rows alone.
 //   SEAT-INV-4  stop intent is preserved: a row marked stopped on purpose is an exited row; only a restore (SeatWriter.restoreSessionRow, the
 //               store's restoreStatus) rewrites it.
 //   SEAT-INV-5  startup status follows its lifecycle: delegated to StartupStatus; this root never invents a move.
+//   SEAT-INV-ROW-OWNERSHIP  every command naming one or more session rows checks ownership through `planSessionRowWrite` /
+//               `planSessionRowsWrite` before mutating rows, bindings, nodes, or appending events.
 // Per-field moves belong to the value objects (SessionStatus, StartupStatus); the Seat composes them and never re-implements them.
 
 import type { RigId } from "../rig-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Runtime } from "../runtime.js";
-import { canTransition, isClosedSessionStatus, isLiveSessionStatus, type SessionStatus, type TransitionVerdict } from "../session-status.js";
+import { canTransition, isClosedSessionStatus, isLiveSessionStatus, isSessionStatus, type SessionStatus, type TransitionVerdict } from "../session-status.js";
 import type { SeatIdentityVerdict } from "./seat-identity-verdict.js";
 import { canTransitionStartup, type StartupStatus, type StartupVerdict } from "../startup-status.js";
 
@@ -242,6 +246,67 @@ export function planSessionRowWrite(seat: Seat, sessionId: string): SeatRowPlan 
   return seat.sessions.some((s) => s.sessionId === sessionId)
     ? { kind: "row", sessionId }
     : { kind: "refused", reason: `session ${sessionId} is not a session of seat ${seat.id.logicalId}` };
+}
+
+export type SeatRowsPlan =
+  | { readonly kind: "rows"; readonly sessionIds: readonly string[] }
+  | { readonly kind: "refused"; readonly reason: string };
+
+/** SEAT-INV-ROW-OWNERSHIP (workspaces-kf3p5, F260): every named session row targeted by a seat command must belong
+ *  to this seat. Fails closed on the first foreign or unknown session id before any write occurs. */
+export function planSessionRowsWrite(seat: Seat, sessionIds: readonly string[]): SeatRowsPlan {
+  for (const sessionId of sessionIds) {
+    const verdict = planSessionRowWrite(seat, sessionId);
+    if (verdict.kind === "refused") return verdict;
+  }
+  return { kind: "rows", sessionIds };
+}
+
+export type SeatRestorePlan =
+  | { readonly kind: "restore"; readonly sessionId: string; readonly status: SessionStatus }
+  | { readonly kind: "refused"; readonly reason: string };
+
+/** SEAT-INV-1 + SEAT-INV-4 (workspaces-kf3p5, F261): backward restoration of a named session row requires seat-row
+ *  ownership, a valid SessionStatus, and — when restoring to a live status — refuses whenever another live session
+ *  already exists on the seat. */
+export function planRestoreSessionRow(seat: Seat, sessionId: string, status: string): SeatRestorePlan {
+  const owned = planSessionRowWrite(seat, sessionId);
+  if (owned.kind === "refused") return owned;
+  if (!isSessionStatus(status)) {
+    return { kind: "refused", reason: `"${status}" is not a session status` };
+  }
+  if (isLiveSessionStatus(status)) {
+    const otherLive = liveSessions(seat).filter((s) => s.sessionId !== sessionId);
+    if (otherLive.length > 0) {
+      return {
+        kind: "refused",
+        reason: `SEAT-INV-1: cannot restore session ${sessionId} to ${status} while seat ${seat.id.logicalId} already has live session (${otherLive.map((s) => s.sessionId).join(", ")})`,
+      };
+    }
+  }
+  return { kind: "restore", sessionId, status };
+}
+
+/** OF-68 F8 narrow teardown compensation (workspaces-kf3p5, F261): restores a duplicate live row that `rig down`
+ *  ended early for snapshot readability after its tmux kill failed. Still enforces seat-row ownership, valid status,
+ *  and permits live-beside-live ONLY when an existing live row on the seat already shares the target's tmux session name. */
+export function planRestoreDuplicateAfterFailedKill(seat: Seat, sessionId: string, status: string): SeatRestorePlan {
+  const owned = planSessionRowWrite(seat, sessionId);
+  if (owned.kind === "refused") return owned;
+  if (!isSessionStatus(status)) {
+    return { kind: "refused", reason: `"${status}" is not a session status` };
+  }
+  if (isLiveSessionStatus(status)) {
+    const target = seat.sessions.find((s) => s.sessionId === sessionId);
+    const otherLive = liveSessions(seat).filter((s) => s.sessionId !== sessionId);
+    if (target && otherLive.length > 0 && !otherLive.some((s) => s.sessionName === target.sessionName)) {
+      return {
+        kind: "refused",
+        reason: `SEAT-INV-1: cannot restore duplicate session ${sessionId} (${target.sessionName}) to ${status} while seat ${seat.id.logicalId} holds no live session of that name (${otherLive.map((s) => `${s.sessionId}:${s.sessionName}`).join(", ")})`,
+      };
+    }
+  }
+  return { kind: "restore", sessionId, status };
 }
 
 /** SEAT-INV-1 and SEAT-INV-3: a new occupant row is registered only on a seat with no live row, and with no parked (detached) row left

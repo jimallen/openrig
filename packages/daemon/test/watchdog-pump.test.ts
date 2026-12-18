@@ -12,6 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { HANDED_TO_PUMP } from "../src/domain/session-transport.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
@@ -228,6 +229,8 @@ describe("the pump with the wake's obligation", () => {
       store: f.messages, ports: { gateFor: () => gate, hopFor: () => hop }, obligations, clock: systemClock, log: () => undefined, timing: { pauseRecheckMs: 0 },
       directory: { fate: () => ({ kind: "live", occupantGeneration: null }) }, held: { status: () => "held" },
       senders: { returnToSender: (message) => { returned.push(message.id); return Promise.resolve({ kind: "no_return_path", reason: "none" }); } },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
     await pump.tick();
     f.accept("guard-watchdog-a", "job-1");

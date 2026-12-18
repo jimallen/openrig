@@ -4,7 +4,7 @@
 // judgments belong to the consumer (the oversight detector). --json is
 // verbatim route payload for the scripted detector.
 import { Command } from "commander";
-import type { EdgCodeModeSummaryBucket, EdgSummaryBucket, EdgSummaryReport } from "@openrig/daemon/edg";
+import type { EdgCodeModeSummaryBucket, EdgGraphListing, EdgSummaryBucket, EdgSummaryReport } from "@openrig/daemon/edg";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import {
@@ -129,11 +129,38 @@ export function costLine(seat: CostPayload["seats"][number]): string {
 
 export type EdgSummaryPayload = EdgSummaryReport;
 
+/** workspaces-q082e: one line per listed graph (GET /api/graphs): the census view, ids and causes, no run-folder read. */
+export function formatEdgGraphListLines(listing: EdgGraphListing): string[] {
+  if (listing.graphs.length === 0) return ["no EDG graphs recorded for this filter/window"];
+  return listing.graphs.map((g) => [
+    g.graphId,
+    `status=${g.status}`,
+    `fallback_cause=${g.fallbackCause ?? "-"}`,
+    `seat=${g.ownerSession ?? "(unassigned)"}`,
+    `code_mode=${g.codeMode}`,
+    `executions=${String(g.executions)}`,
+    `updated=${g.updatedAt}`,
+  ].join("  "));
+}
+
 function formatBoundarySplit(bypassesByBoundary: Readonly<Record<string, number>>): string {
   const inSeat = bypassesByBoundary["in_seat_turn"] ?? 0;
   const workflow = bypassesByBoundary["daemon_workflow_step"] ?? 0;
   const wakeup = bypassesByBoundary["seat_wakeup"] ?? 0;
   return `in_seat_turn=${String(inSeat)}, daemon_workflow_step=${String(workflow)}, seat_wakeup=${String(wakeup)}`;
+}
+
+/** workspaces-q082e: what a summary bucket says about fallbacks. The cause fields are optional here because an older daemon does not send them. */
+type EdgFallbackCounts = Pick<EdgSummaryBucket, "fallbackGraphs"> & Partial<Pick<EdgSummaryBucket, "guardMissFallbacks" | "fallbacksByCause">>;
+
+/** Every fallback once, split by its recorded cause; guard_miss_fallbacks counts only guard misses. Never shows a cause it was not sent. */
+export function formatEdgFallbacks(counts: EdgFallbackCounts): string {
+  const byCause = counts.fallbacksByCause;
+  if (byCause === undefined || counts.guardMissFallbacks === undefined) {
+    return `fallbacks=${String(counts.fallbackGraphs)} (causes not recorded by this daemon)  guard_miss_fallbacks=unknown`;
+  }
+  const split = Object.entries(byCause).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([cause, n]) => `${cause}=${String(n)}`).join(", ");
+  return `fallbacks=${String(counts.fallbackGraphs)} (${split === "" ? "none" : split})  guard_miss_fallbacks=${String(counts.guardMissFallbacks)}`;
 }
 
 function formatJevTokens(
@@ -155,7 +182,7 @@ function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
     `graphs=${String(bucket.graphs)}`,
     `executions=${String(bucket.executions)}`,
     `certified_bypasses=${String(bucket.certificates)} (${formatBoundarySplit(bucket.bypassesByBoundary)})`,
-    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
   ].join("  ");
@@ -170,7 +197,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     `graphs=${String(bucket.graphs)}`,
     `executions=${String(bucket.executions)}`,
     `certified_bypasses=${String(bucket.certificates)} (${formatBoundarySplit(bucket.bypassesByBoundary)})`,
-    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
   ].join("  ");
@@ -204,7 +231,7 @@ export function formatEdgSummaryLines(
 
   const lines: string[] = [
     `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
-    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
+    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  ${formatEdgFallbacks(summary)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
   const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");
   if (summary.byCodeMode.length > 0 && (summary.filters.codeMode !== null || hasRecordedCodeMode)) {
@@ -406,8 +433,9 @@ outcomes recorded while it was on stay visible.
     .option("--window <duration>", "look-back window (90m, 1h, 2d, or bare hours)")
     .option("--since <iso>", "absolute lower bound (inclusive ISO timestamp)")
     .option("--until <iso>", "absolute upper bound (exclusive ISO timestamp)")
-    .option("--json", "machine-readable (verbatim GET /api/graphs/summary payload)")
-    .action(async (opts: { rig?: string; seat?: string; codeMode?: string; window?: string; since?: string; until?: string; json?: boolean }) => {
+    .option("--graphs", "list each graph (id, status, fallback cause) instead of counts (GET /api/graphs)")
+    .option("--json", "machine-readable (verbatim GET /api/graphs/summary payload, or GET /api/graphs with --graphs)")
+    .action(async (opts: { rig?: string; seat?: string; codeMode?: string; window?: string; since?: string; until?: string; graphs?: boolean; json?: boolean }) => {
       if (opts.window !== undefined && (opts.since !== undefined || opts.until !== undefined)) {
         console.error("cannot combine --window with --since or --until — pass --window alone, or --since/--until");
         process.exitCode = 1;
@@ -447,6 +475,16 @@ outcomes recorded while it was on stay visible.
       const client = await getClient(deps, opts.json);
       if (!client) return;
       const qs = params.toString();
+      if (opts.graphs === true) {
+        const listed = await client.get<EdgGraphListing>(`/api/graphs${qs ? `?${qs}` : ""}`);
+        if (handleHttpError(listed, "usage edg --graphs", opts.json)) return;
+        if (opts.json) {
+          console.log(JSON.stringify(listed.data, null, 2));
+          return;
+        }
+        for (const line of formatEdgGraphListLines(listed.data)) console.log(line);
+        return;
+      }
       const res = await client.get<EdgSummaryReport>(`/api/graphs/summary${qs ? `?${qs}` : ""}`);
       if (handleHttpError(res, "usage edg", opts.json)) return;
       if (opts.json) {

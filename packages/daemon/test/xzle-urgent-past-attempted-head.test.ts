@@ -14,6 +14,7 @@ import { CodexSeatHop, PASTE_LIMIT, type HopGuard } from "../src/adapters/seat-h
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ATTEMPT_BACKOFF_MS, MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { nodeSleep, nodeTimerPort } from "../src/adapters/node-timer.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { LastHop, SeatGate, SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -74,6 +75,8 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     return new MessagePump({
       store, ports: { gateFor: () => gateMode === "absent" ? null : gate, hopFor: () => hopAvailable() ? wrap(hop) : null }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: { now: () => instantOf(new Date(now)) },
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => { return; },
+      sleep: nodeSleep,
+      timers: nodeTimerPort,
     });
   }
   const accept = (id: string, urgency?: SeatMessageUrgency) =>
