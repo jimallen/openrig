@@ -60,7 +60,10 @@ export class StartupController {
     this.interacted();
     this.local?.close(); this.local = undefined; this.state.local = undefined;
     this.state.open = true; this.state.consent = undefined;
-    this.changed(); await this.refresh(origin);
+    // workspaces-0xmq9: the read below draws its own busy frame first. Drawing here too would show the last rig list as actionable for a
+    // moment while keys are still dropped by the read (G185 pressed Enter into it). Draw here only when no read will start.
+    if (this.state.busy || this.state.recoveryRefused) this.changed();
+    await this.refresh(origin);
   }
   async refresh(origin: "ambient" | "action" = "ambient"): Promise<unknown> {
     if (this.state.recoveryRefused) return;
