@@ -7,12 +7,12 @@ import { resolveSeatName } from "../../src/domain/seat-name-resolution.js";
 import type { SessionName } from "../../src/domain/session-name.js";
 import { sessionName as mintSessionName, validateSessionName } from "../../src/domain/session-name.js";
 import type { StartupStatus } from "../../src/domain/startup-status.js";
-import { isSessionStatus, type SessionStatus } from "../../src/domain/session-status.js";
+import type { SessionStatus } from "../../src/domain/session-status.js";
 import { canTransition } from "../../src/domain/session-status.js";
 import type { Session } from "../../src/domain/types.js";
 import { timeTextOf } from "../../src/domain/time-values.js";
 import {
-  currentOccupant, liveSessions, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent, seatKey,
+  currentOccupant, liveSessions, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planRestoreDuplicateAfterFailedKill, planRestoreSessionRow, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent, seatKey,
   bindingCarriesPane, type Seat, type SeatBinding, type SeatBindingExact, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
@@ -227,12 +227,27 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {
-    return this.rowWrite(id, sessionId, (s) => {
-      if (!isSessionStatus(status)) return { kind: "refused", reason: `"${status}" is not a session status` };
-      s.status = status;
-      s.stoppedOnPurpose = false;
-      return { kind: "done" };
-    });
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    const planned = planRestoreSessionRow(seat, sessionId, status);
+    if (planned.kind === "refused") return planned;
+    const row = must(held.sessions.find((s) => s.sessionId === planned.sessionId));
+    row.status = planned.status;
+    row.stoppedOnPurpose = false;
+    return { kind: "done" };
+  }
+
+  restoreDuplicateAfterFailedKill(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    const planned = planRestoreDuplicateAfterFailedKill(seat, sessionId, status);
+    if (planned.kind === "refused") return planned;
+    const row = must(held.sessions.find((s) => s.sessionId === planned.sessionId));
+    row.status = planned.status;
+    row.stoppedOnPurpose = false;
+    return { kind: "done" };
   }
 
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome {

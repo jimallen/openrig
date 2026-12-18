@@ -31,7 +31,7 @@ function recordingWriter() {
   const unused = () => { throw new Error("the pane check uses only bindTo and recordIdentityVerdict"); };
   const writer: SeatWriter = {
     launchFreshSession: unused, supersedeForFreshLaunch: unused, reconcileClaimedSeat: unused, recordStop: unused, recordDetached: unused, supersedeCurrent: unused, markStartup: unused,
-    registerOccupant: unused, detachSessionRow: unused, stopSessionRow: unused, restoreSessionRow: unused,
+    registerOccupant: unused, detachSessionRow: unused, stopSessionRow: unused, restoreSessionRow: unused, restoreDuplicateAfterFailedKill: unused,
     bindTo: (id, binding) => { bindings.push({ id, binding }); return DONE; },
     clearBinding: unused, replaceBinding: unused,
     // workspaces-pocg.9.25b2: the lifecycle commands, unused here.

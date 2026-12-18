@@ -58,8 +58,8 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, sessionId));
   }
 
-  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void {
-    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.restoreSessionRow(seat, sessionId, status));
+  restoreDuplicateAfterFailedKill(sessionId: string, status: string, sessions: SessionRecords): void {
+    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.restoreDuplicateAfterFailedKill(seat, sessionId, status));
   }
 
   /** workspaces-3lrr: the row's write goes through the seat writer over the orchestrator's own records (same instance, same connection: the

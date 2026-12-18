@@ -16,7 +16,7 @@ import type { ClaimedSession, FallbackSession, LatestRestoreSession, MintTenureO
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { LogicalId } from "../domain/logical-id.js";
-import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
+import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isLiveSessionStatus, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
 import { hasTerminalAddress, registeredPaneSql } from "./sqlite-binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
@@ -339,9 +339,28 @@ export class SqliteSessionRecords implements SessionRecords {
     return this.transition(sessionId, "exited", { stopIntent: true });
   }
 
-  /** U12c-6a: SessionRegistry.restoreStatus, moved verbatim: the one BACKWARD write (a compensation), status only, clearing the stop intent. */
-  restoreStatus(sessionId: string, status: string): StatusTransitionResult {
+  /** U12c-6a + workspaces-kf3p5 (F261): the one BACKWARD write (a compensation), status only, clearing stop intent.
+   *  Enforces SEAT-INV-1 (single live session per seat) unless the narrow OF-68 F8 failed-kill duplicate rollback opts in
+   *  and every existing live row on the node carries the exact same tmux session_name. */
+  restoreStatus(sessionId: string, status: string, opts?: { readonly allowDuplicateLiveSameName?: boolean }): StatusTransitionResult {
     if (!isSessionStatus(status)) return this.refuseStatusWrite(sessionId, `"${status}" is not a session status`);
+    const target = this.db.prepare<[string], { node_id: string; session_name: string }>("SELECT node_id, session_name FROM sessions WHERE id = ?").get(sessionId);
+    if (!target) return this.refuseStatusWrite(sessionId, `no session row ${sessionId}`);
+    if (isLiveSessionStatus(status)) {
+      const otherLive = this.db.prepare<[string, string], { id: string; session_name: string }>(
+        `SELECT id, session_name FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})`,
+      ).all(target.node_id, sessionId);
+      if (otherLive.length > 0) {
+        const permittedDuplicate = opts?.allowDuplicateLiveSameName === true
+          && otherLive.every((row) => row.session_name === target.session_name);
+        if (!permittedDuplicate) {
+          return this.refuseStatusWrite(
+            sessionId,
+            `SEAT-INV-1: cannot restore session ${sessionId} to ${status} while node ${target.node_id} already has live session (${otherLive.map((r) => r.id).join(", ")})`,
+          );
+        }
+      }
+    }
     const written = this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?").run(status, sessionId);
     return written.changes === 0 ? this.refuseStatusWrite(sessionId, `no session row ${sessionId}`) : { ok: true };
   }

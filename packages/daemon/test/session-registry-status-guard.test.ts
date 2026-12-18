@@ -150,11 +150,19 @@ describe("SessionRegistry.transition / restoreStatus", () => {
     expect(!out.ok && out.reason).toContain("no-such-row");
   });
 
-  it("restoreStatus is the one backward path: it puts a captured live status back whatever the row is now (a compensation), clearing a stop intent as the old setter did", () => {
+  it("restoreStatus is the one backward path: it puts a captured status back while enforcing SEAT-INV-1 (single live session per seat), clearing a stop intent", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const id = row("exited", 1);
     expect(registry.restoreStatus(id, "running")).toEqual({ ok: true });
     expect(read(id)).toMatchObject({ status: "running", intent: 0 });
     const superseded = row("superseded");
+    // SEAT-INV-1 (workspaces-kf3p5, F261): cannot restore a second live row while `id` is still running.
+    const refused = registry.restoreStatus(superseded, "running");
+    expect(refused.ok).toBe(false);
+    expect(!refused.ok && refused.reason).toContain("SEAT-INV-1");
+    expect(read(superseded).status).toBe("superseded");
+    // Once `id` is closed, a compensation may un-supersede `superseded` back to running.
+    expect(registry.transition(id, "superseded")).toEqual({ ok: true });
     expect(registry.restoreStatus(superseded, "running"), "a compensation may un-supersede").toEqual({ ok: true });
     expect(read(superseded)).toMatchObject({ status: "running", intent: 0 });
     expect(read(superseded).seen, "last_seen_at is stamped").not.toBe("2001-01-01 00:00:00");
