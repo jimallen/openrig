@@ -19,6 +19,9 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
+import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -190,6 +193,26 @@ describe("workspaces-kf3p5: Seat Aggregate invariants (F260, F261)", () => {
       ], cleaned)).toThrow(/injected older-end refusal/);
       expect(f.sessionRow(f.sA.id)).toMatchObject({ status: "running", intentionally_stopped: 0 });
       expect(f.sessionRow(sA2.id).status).toBe("running");
+      expect(f.events()).toEqual([]);
+    });
+
+    it("F260b-stopped-refused: recordOlderSessionEnds rolls back when markIntentionallyStopped refuses on the stopped branch", () => {
+      const f = createTwoSeatFixture();
+      const sA2 = f.registry.registerSession(f.nodeA.id, mintSessionName("dev-impl2@kf3p5-rig"));
+      forceSessionStatus(f.registry, sA2.id, "running");
+      vi.spyOn(f.sessionRecords, "markIntentionallyStopped").mockReturnValue({ ok: false, reason: "injected stopped-branch refusal" });
+      const ev1: RigEvent = {
+        type: "session.stopped",
+        rigId: f.rig.id,
+        nodeId: f.nodeA.id,
+        sessionName: "dev-impl@kf3p5-rig",
+        reason: "older-1",
+        operator: null,
+      };
+      expect(() => f.writer.recordOlderSessionEnds(f.seatA, [
+        { sessionId: f.sA.id, outcome: "stopped", event: ev1 },
+      ], null)).toThrow(/injected stopped-branch refusal/);
+      expect(f.sessionRow(f.sA.id)).toMatchObject({ status: "running", intentionally_stopped: 0 });
       expect(f.events()).toEqual([]);
     });
 
@@ -475,6 +498,115 @@ describe("workspaces-kf3p5: Seat Aggregate invariants (F260, F261)", () => {
       expect(nodeRes.error).toContain("injected supersede failure");
       const seatAfter = must(reader.seat(seatId(rig.id, logical)));
       expect(seatViolations(seatAfter)).toEqual([]);
+    });
+
+    it("F261e (R142 F1): mixed-name rig down with both kills failing restores same-name duplicate row to running (no silent exit)", async () => {
+      const f = createTwoSeatFixture();
+      const sDup = f.sA; // oldest, dev-impl@kf3p5-rig
+      const sOther = f.registry.registerSession(f.nodeA.id, mintSessionName("dev-impl-other@kf3p5-rig"));
+      forceSessionStatus(f.registry, sOther.id, "running");
+      const sKept = f.registry.registerSession(f.nodeA.id, mintSessionName("dev-impl@kf3p5-rig"));
+      forceSessionStatus(f.registry, sKept.id, "running");
+      // Ensure explicit creation ordering sDup < sOther < sKept
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:00:00.000Z' WHERE id = ?").run(sDup.id);
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:01:00.000Z' WHERE id = ?").run(sOther.id);
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:02:00.000Z' WHERE id = ?").run(sKept.id);
+
+      const composedRig = composeRigRepository(f.db);
+      const eventBus = new EventBus(new SqliteRigEventLog(f.db));
+      const snapshotCapture = new SqliteSnapshotCapture({
+        db: f.db,
+        composedRigRepo: composedRig,
+        sessionRegistry: f.registry,
+        sessionRecords: f.sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(f.db),
+        checkpointStore: new SqliteCheckpointStore(f.db),
+        continuityStates: new SqliteContinuityStates(f.db),
+        podRepo: new SqlitePodRepository(f.db),
+      });
+      const failingTmux = stubOf<TmuxAdapter>({
+        hasSession: vi.fn(() => Promise.resolve(true)),
+        probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+        killSession: vi.fn(() => Promise.resolve({ ok: false, code: "kill_failed", message: "tmux unreachable" })),
+      });
+      const orchestrator = new RigTeardownOrchestrator({
+        storage: new SqliteRigTeardownStorage(f.db),
+        files: nodeRigTeardownFiles,
+        rigRepo: composedRig.repository,
+        sessionRecords: f.sessionRecords,
+        tmuxAdapter: failingTmux,
+        snapshotCapture,
+        eventBus,
+        rigRecords: new SqliteRigRecords(f.db, composedRig),
+        platform: process.platform,
+      });
+
+      const res = await orchestrator.teardown(f.rig.id);
+      expect(res.errors.length).toBeGreaterThan(0);
+      // Both kills failed: sDup (same tmux name as sKept) MUST be restored to running with stop intent cleared.
+      expect(f.sessionRow(sDup.id)).toMatchObject({ status: "running", intentionally_stopped: 0 });
+      expect(f.sessionRow(sKept.id)).toMatchObject({ status: "running", intentionally_stopped: 0 });
+      expect(f.sessionRow(sOther.id)).toMatchObject({ status: "running", intentionally_stopped: 0 });
+    });
+
+    it("F261f (R142 F1): SqliteRigTeardownStorage surfaces SeatWriteOutcome and RigTeardownOrchestrator reports refused compensation explicitly", async () => {
+      const f = createTwoSeatFixture();
+      const diffNameRow = f.registry.registerSession(f.nodeA.id, mintSessionName("dev-impl-other@kf3p5-rig"));
+      f.db.prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = 1 WHERE id = ?").run(diffNameRow.id);
+
+      const storage = new SqliteRigTeardownStorage(f.db);
+      // Direct adapter boundary check: different-name-only live seat refuses compensation and MUST surface SeatWriteOutcome (not discard).
+      const directOutcome = storage.restoreDuplicateAfterFailedKill(diffNameRow.id, "running", f.sessionRecords);
+      expect(directOutcome.kind).toBe("refused");
+      if (directOutcome.kind === "refused") expect(directOutcome.reason).toContain("SEAT-INV-1");
+
+      // Teardown orchestrator check: if compensation returns refused, teardown MUST record it in result.errors and block deletion.
+      const sDup = f.sA;
+      const sKept = f.registry.registerSession(f.nodeA.id, mintSessionName("dev-impl@kf3p5-rig"));
+      forceSessionStatus(f.registry, sKept.id, "running");
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:00:00.000Z' WHERE id = ?").run(sDup.id);
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:02:00.000Z' WHERE id = ?").run(sKept.id);
+
+      const composedRig = composeRigRepository(f.db);
+      const eventBus = new EventBus(new SqliteRigEventLog(f.db));
+      const snapshotCapture = new SqliteSnapshotCapture({
+        db: f.db,
+        composedRigRepo: composedRig,
+        sessionRegistry: f.registry,
+        sessionRecords: f.sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(f.db),
+        checkpointStore: new SqliteCheckpointStore(f.db),
+        continuityStates: new SqliteContinuityStates(f.db),
+        podRepo: new SqlitePodRepository(f.db),
+      });
+      const failingTmux = stubOf<TmuxAdapter>({
+        hasSession: vi.fn(() => Promise.resolve(true)),
+        probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+        killSession: vi.fn(() => Promise.resolve({ ok: false, code: "kill_failed", message: "tmux unreachable" })),
+      });
+      const spyStorage = new SqliteRigTeardownStorage(f.db);
+      vi.spyOn(spyStorage, "restoreDuplicateAfterFailedKill").mockReturnValue({
+        kind: "refused",
+        reason: "SEAT-INV-1: injected compensation refusal",
+      });
+
+      const orchestrator = new RigTeardownOrchestrator({
+        storage: spyStorage,
+        files: nodeRigTeardownFiles,
+        rigRepo: composedRig.repository,
+        sessionRecords: f.sessionRecords,
+        tmuxAdapter: failingTmux,
+        snapshotCapture,
+        eventBus,
+        rigRecords: new SqliteRigRecords(f.db, composedRig),
+        platform: process.platform,
+      });
+
+      const res = await orchestrator.teardown(f.rig.id, { delete: true });
+      expect(res.deleteBlocked).toBe(true);
+      expect(res.errors.some((e) => e.includes("SEAT-INV-1: injected compensation refusal"))).toBe(true);
     });
   });
 });
