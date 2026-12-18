@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 import { systemClock } from "../src/adapters/system-clock.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";

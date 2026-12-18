@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/test/helpers/lifecycle-ops-daemon.ts
 // OF-241, closing OF-235's F4: the lifecycle leases of the operations that end or replace a seat's terminal, measured end to end rather than read from source text.
 // Each row runs one real operation through its real route on a real daemon (createDaemon) and a private hc core, with the real delivery guard and the
 // daemon's own SeatIdentityReconciler (helpers/lifecycle-ops-daemon.ts). Boundary: the seat's runtime is a stub that types `sleep` into the shell the real launcher

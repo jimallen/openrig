@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // hc cutover (Jim, 2026-11-01): the Herdr app updates hc by itself, so a core can be swapped for another release under a running
 // daemon. A fake core can only assume what a real one does across that swap, so this runs REAL cores of three real releases, each
 // unpacked from its published archive (sha256 checked against releases.herdr.dev/core/<version>/manifest.json) into a folder of the

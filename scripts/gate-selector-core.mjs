@@ -383,6 +383,184 @@ function stripComments(source) {
   return out;
 }
 
+function isLeadingLineComment(source, offset) {
+  let lineStart = offset;
+  while (lineStart > 0 && source[lineStart - 1] !== "\n" && source[lineStart - 1] !== "\r") {
+    lineStart -= 1;
+  }
+  const lead = skipWs(source, lineStart);
+  return source[lead] === "/" && source[lead + 1] === "/";
+}
+
+/**
+ * Strip comments AND single/double-quoted string bodies AND template-literal text
+ * bodies (while preserving `${...}` template expressions and exact offsets). Used by
+ * identifier-level dynamic-eval rules so string literals like `"eval"` or fish shell
+ * templates do not false-positive while `${eval(code)}` and bare `eval(...)` still hit.
+ */
+function stripStringsAndComments(source) {
+  const clean = stripComments(source);
+  let out = "";
+  let i = 0;
+  const n = clean.length;
+  const templateExprDepths = [];
+
+  const blankTemplateText = () => {
+    while (i < n) {
+      const c = clean[i];
+      if (c === "\\" && i + 1 < n) {
+        out += "  ";
+        i += 2;
+        continue;
+      }
+      if (c === "`") {
+        out += "`";
+        i += 1;
+        return;
+      }
+      if (c === "$" && i + 1 < n && clean[i + 1] === "{") {
+        out += "${";
+        i += 2;
+        templateExprDepths.push(0);
+        return;
+      }
+      out += c === "\n" || c === "\r" ? c : " ";
+      i += 1;
+    }
+  };
+
+  while (i < n) {
+    const ch = clean[i];
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      out += quote;
+      i += 1;
+      while (i < n) {
+        const c = clean[i];
+        if (c === "\\" && i + 1 < n) {
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        if (c === quote || c === "\n" || c === "\r") {
+          out += c;
+          i += 1;
+          break;
+        }
+        out += " ";
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "`") {
+      out += "`";
+      i += 1;
+      blankTemplateText();
+      continue;
+    }
+    if (ch === "{" && templateExprDepths.length > 0) {
+      templateExprDepths[templateExprDepths.length - 1] += 1;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" && templateExprDepths.length > 0) {
+      out += ch;
+      i += 1;
+      if (templateExprDepths[templateExprDepths.length - 1] === 0) {
+        templateExprDepths.pop();
+        blankTemplateText();
+      } else {
+        templateExprDepths[templateExprDepths.length - 1] -= 1;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+export const SUBPROCESS_TARGET_DIRECTIVE = "@gate-subprocess-targets";
+const REPO_REL_TARGET_PATH_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
+
+/**
+ * Parse `// @gate-subprocess-targets: <repo-rel-path>, ...` or `// @gate-subprocess-targets: none`
+ * declarations from a slow test file (workspaces-qfr4f). Pure and fail-closed: any
+ * malformed directive, empty value, mixing `none` with paths, or invalid/escaping path
+ * returns `{ present: true, valid: false, error }`.
+ */
+export function parseSubprocessTargetDeclaration(source) {
+  if (!source || !source.includes(SUBPROCESS_TARGET_DIRECTIVE)) {
+    return { present: false, valid: false, none: false, targets: [], error: null };
+  }
+  const lines = source.split(/\r?\n/);
+  let present = false;
+  let sawNone = false;
+  const targets = [];
+  const seen = new Set();
+
+  for (const line of lines) {
+    if (!line.includes(SUBPROCESS_TARGET_DIRECTIVE)) continue;
+    present = true;
+    const m = /^\s*\/\/\s*@gate-subprocess-targets\s*:(.*)$/.exec(line);
+    if (!m) {
+      return {
+        present: true,
+        valid: false,
+        none: false,
+        targets: [],
+        error: "directive must be a `// @gate-subprocess-targets: <targets|none>` line comment",
+      };
+    }
+    const rawBody = m[1].trim();
+    if (!rawBody) {
+      return { present: true, valid: false, none: false, targets: [], error: "empty target list" };
+    }
+    const items = rawBody.split(",").map((part) => part.trim());
+    for (const item of items) {
+      if (!item) {
+        return { present: true, valid: false, none: false, targets: [], error: "empty entry in target list" };
+      }
+      if (item === "none") {
+        sawNone = true;
+        continue;
+      }
+      if (item.startsWith("/") || item.includes("..") || !REPO_REL_TARGET_PATH_RE.test(item)) {
+        return {
+          present: true,
+          valid: false,
+          none: false,
+          targets: [],
+          error: `invalid target path: ${item}`,
+        };
+      }
+      const norm = normalizeRelPath(item);
+      if (!seen.has(norm)) {
+        seen.add(norm);
+        targets.push(norm);
+      }
+    }
+  }
+
+  if (!present) {
+    return { present: false, valid: false, none: false, targets: [], error: null };
+  }
+  if (sawNone && targets.length > 0) {
+    return {
+      present: true,
+      valid: false,
+      none: false,
+      targets: [],
+      error: "cannot combine `none` with explicit target paths",
+    };
+  }
+  if (!sawNone && targets.length === 0) {
+    return { present: true, valid: false, none: false, targets: [], error: "no targets declared" };
+  }
+  return { present: true, valid: true, none: sawNone, targets: targets.sort(), error: null };
+}
+
 const VI_LOADER_METHOD_SET = new Set(["importActual", "importMock", "mock", "doMock"]);
 const VI_UNIQUE_LOADER_METHOD_SET = new Set(["importActual", "importMock", "doMock"]);
 
@@ -876,6 +1054,7 @@ export function extractVitestLoaderCalls(source) {
     let rm;
     while ((rm = mockRawRe.exec(source)) !== null) {
       if (accountedOffsets.has(rm.index)) continue;
+      if (isLeadingLineComment(source, rm.index)) continue;
       const start = rm.index;
       const end = start + 4;
       if (hasCallAfter(source, end) || hasCallAfter(clean, end)) {
@@ -946,18 +1125,19 @@ export function extractImportSpecifiers(source) {
 }
 
 const IDENTIFIER_STOPWORDS = new Set([
-  "abstract", "afterall", "aftereach", "array", "async", "await", "before", "beforeall",
+  "abstract", "afterall", "aftereach", "array", "async", "await", "awaited", "before", "beforeall",
   "beforeeach", "boolean", "break", "case", "catch", "class", "client", "config", "const",
-  "continue", "daemon", "default", "delete", "describe", "detail", "else", "enum", "error",
-  "expect", "export", "extends", "false", "finally", "from", "function", "header", "implements",
-  "import", "index", "input", "interface", "json", "length", "logger", "message", "module",
-  "never", "null", "number", "object", "openrig_db", "openrig_home", "openrig_url", "options",
-  "output", "override", "package", "params", "payload", "port", "private", "promise",
-  "protected", "public", "readonly", "record", "request", "require", "response", "result",
-  "return", "server", "session", "static", "status", "stderr", "stdout", "string", "super",
-  "switch", "target", "test", "this", "throw", "tobe", "tocontain", "toequal", "tomatch",
-  "tomatchobject", "tothrow", "true", "type", "typeof", "undefined", "unknown", "value",
-  "void", "while",
+  "constructorparameters", "continue", "daemon", "default", "delete", "describe", "detail", "else",
+  "enum", "error", "exclude", "expect", "export", "extends", "extract", "false", "finally", "from",
+  "function", "header", "implements", "import", "index", "input", "instancetype", "interface",
+  "json", "length", "logger", "message", "module", "never", "nonnullable", "null", "number",
+  "object", "omit", "openrig_db", "openrig_home", "openrig_url", "options", "output", "override",
+  "package", "parameters", "params", "partial", "payload", "pick", "port", "private", "promise",
+  "protected", "public", "readonly", "readonlyarray", "record", "request", "require", "required",
+  "response", "result", "return", "returntype", "server", "session", "static", "status", "stderr",
+  "stdout", "string", "super", "switch", "target", "test", "this", "throw", "tobe", "tocontain",
+  "toequal", "tomatch", "tomatchobject", "tothrow", "true", "type", "typeof", "undefined",
+  "unknown", "value", "void", "while",
 ]);
 
 function isTestFilePath(filePath) {
@@ -1083,7 +1263,18 @@ export function isAllowedExternalImport(spec) {
   return typeof spec === "string" && SAFE_STATIC_EXTERNAL_IMPORT_SET.has(spec);
 }
 
-const DYNAMIC_REACH_RULES = Object.freeze([
+const SUBPROCESS_DYNAMIC_INDICATOR_SET = new Set([
+  "process-spawn-call",
+  "node-or-tsx-exec",
+  "built-dist-or-cli",
+]);
+
+/** Return true iff an indicator is a subprocess/dist-exec construct discharged by `@gate-subprocess-targets`. */
+export function isSubprocessDynamicIndicator(kind) {
+  return typeof kind === "string" && SUBPROCESS_DYNAMIC_INDICATOR_SET.has(kind);
+}
+
+const SUBPROCESS_REACH_RULES = Object.freeze([
   Object.freeze({
     kind: "process-spawn-call",
     patterns: Object.freeze([
@@ -1095,7 +1286,7 @@ const DYNAMIC_REACH_RULES = Object.freeze([
   Object.freeze({
     kind: "node-or-tsx-exec",
     patterns: Object.freeze([
-      /\bprocess\.(?:execPath|getBuiltinModule|dlopen|binding)\b/,
+      /\bprocess\.execPath\b/,
       /["'`]\s*(?:[^"'`\n]*\/)?(?:tsx|ts-node)\b/,
     ]),
   }),
@@ -1107,53 +1298,104 @@ const DYNAMIC_REACH_RULES = Object.freeze([
       /["'`](?:[^"'`\n]*\/)?(?:bin\/rig|rig\.mjs|cli\.mjs|openrig\.mjs)\b[^"'`\n]*["'`]/,
     ]),
   }),
-  Object.freeze({
-    kind: "dynamic-eval",
-    patterns: Object.freeze([
-      /(?<![.\w$])eval\b/,
-      /(?:\.\s*eval\b|\[\s*["'`]eval["'`]\s*\])/,
-      /(?<![.\w$])Function\s*\(/,
-      /(?:\.\s*Function\b|\[\s*["'`]Function["'`]\s*\])/,
-      /\.constructor\s*\(/,
-    ]),
-  }),
+]);
+
+const HARD_DYNAMIC_MODULE_PATTERNS = Object.freeze([
+  /\bprocess\.(?:getBuiltinModule|dlopen|binding)\b/,
+]);
+
+const HARD_EVAL_CLEAN_PATTERNS = Object.freeze([
+  /\[\s*["'`]eval["'`]\s*\]/,
+  /\[\s*["'`]Function["'`]\s*\]/,
+]);
+
+const HARD_EVAL_CODE_PATTERNS = Object.freeze([
+  /(?<![.\w$])eval\b(?!\s*:)/,
+  /\.\s*eval\b(?!\s*:)/,
+  /(?<![.\w$])Function\s*\(/,
+  /\.\s*Function\b(?!\s*:)/,
+  /\.constructor\s*\(/,
 ]);
 
 /**
  * Pure detector for syntax/runtime-level subprocess, runner, built-dist/CLI, or
  * dynamic module-loading constructs whose reach cannot be proven statically
- * (workspaces-w0jx7 R156/R161). External package safety is enforced separately
- * by the explicit SAFE_STATIC_EXTERNAL_IMPORTS allowlist in makeReachAnalyzer.
+ * (workspaces-w0jx7 R156/R161/R169/R180, workspaces-qfr4f).
+ *
+ * Returns `{ subprocess, hard }` where `subprocess` can be discharged by a valid,
+ * resolving `@gate-subprocess-targets` declaration on the slow test file while `hard`
+ * (eval, Function, dynamic import/require, process.getBuiltinModule/dlopen/binding,
+ * unaccounted Vitest loader) ALWAYS fails closed.
+ */
+export function classifyDynamicReachIndicators(source) {
+  if (!source) return { subprocess: null, hard: null };
+  const clean = stripComments(source);
+  const codeOnly = stripStringsAndComments(source);
+
+  let subprocess = null;
+  for (const rule of SUBPROCESS_REACH_RULES) {
+    if (rule.patterns.some((re) => re.test(clean))) {
+      subprocess = rule.kind;
+      break;
+    }
+  }
+
+  let hard = null;
+  if (HARD_DYNAMIC_MODULE_PATTERNS.some((re) => re.test(clean))) {
+    hard = "dynamic-module-load";
+  } else if (
+    HARD_EVAL_CLEAN_PATTERNS.some((re) => re.test(clean)) ||
+    HARD_EVAL_CODE_PATTERNS.some((re) => re.test(codeOnly))
+  ) {
+    hard = "dynamic-eval";
+  }
+
+  if (hard === null) {
+    const dynImportRe = /\bimport\s*\(([^)]+)\)/g;
+    let m;
+    while ((m = dynImportRe.exec(codeOnly)) !== null) {
+      if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
+        hard = "dynamic-import";
+        break;
+      }
+    }
+  }
+  if (hard === null) {
+    const dynRequireRe = /\brequire\s*\(([^)]+)\)/g;
+    let m;
+    while ((m = dynRequireRe.exec(codeOnly)) !== null) {
+      if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
+        hard = "dynamic-require";
+        break;
+      }
+    }
+  }
+  if (hard === null && extractVitestLoaderCalls(source).hasDynamicTarget) {
+    hard = "vi-loader-dynamic";
+  }
+
+  return { subprocess, hard };
+}
+
+/**
+ * Pure detector returning the first dynamic-reach indicator (subprocess or hard) for a file.
  */
 export function detectDynamicReachIndicator(source) {
-  if (!source) return null;
-  const clean = stripComments(source);
-  for (const rule of DYNAMIC_REACH_RULES) {
-    if (rule.patterns.some((re) => re.test(clean))) {
-      return rule.kind;
-    }
-  }
-  const dynImportRe = /\bimport\s*\(([^)]+)\)/g;
-  let m;
-  while ((m = dynImportRe.exec(clean)) !== null) {
-    if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
-      return "dynamic-import";
-    }
-  }
-  const dynRequireRe = /\brequire\s*\(([^)]+)\)/g;
-  while ((m = dynRequireRe.exec(clean)) !== null) {
-    if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
-      return "dynamic-require";
-    }
-  }
-  if (extractVitestLoaderCalls(source).hasDynamicTarget) {
-    return "vi-loader-dynamic";
-  }
-  return null;
+  const { subprocess, hard } = classifyDynamicReachIndicators(source);
+  return subprocess ?? hard;
 }
 
 function isLocalOrWorkspaceSpec(spec) {
   return spec.startsWith(".") || spec.startsWith("@openrig/");
+}
+
+function resolveDeclaredTarget(fromFile, target, fileSources, resolveImport) {
+  const viaResolver = resolveImport(fromFile, target);
+  if (viaResolver) return normalizeRelPath(viaResolver);
+  const norm = normalizeRelPath(target);
+  const src = fileSources.get(norm);
+  if (typeof src === "string" && src.length > 0) return norm;
+  return null;
 }
 
 function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
@@ -1162,9 +1404,10 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
   // single parse per file.
   const nodeCache = new Map();
   const resolveCache = new Map();
-  // Set of files proven to belong to a closed static component with zero changed files,
-  // zero unresolved/unallowed imports, and zero dynamic-reach indicators.
-  const cleanMemo = new Set();
+  // Separate memos so a declared test's discharged subprocess/external closure NEVER
+  // pollutes strict fail-closed analysis for an undeclared slow test.
+  const strictCleanMemo = new Set();
+  const declaredCleanMemo = new Set();
 
   const inspectFile = (file) => {
     if (nodeCache.has(file)) return nodeCache.get(file);
@@ -1172,7 +1415,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
     const targets = [];
     let unresolvedLocalSpec = null;
     let unallowedExternalSpec = null;
-    const dynamicIndicator = src ? detectDynamicReachIndicator(src) : null;
+    const indicators = src ? classifyDynamicReachIndicators(src) : { subprocess: null, hard: null };
     if (src) {
       for (const spec of extractImportSpecifiers(src)) {
         const key = `${file}\0${spec}`;
@@ -1193,27 +1436,68 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
         }
       }
     }
-    const info = { targets, unresolvedLocalSpec, unallowedExternalSpec, dynamicIndicator };
+    const info = {
+      targets,
+      unresolvedLocalSpec,
+      unallowedExternalSpec,
+      subprocessIndicator: indicators.subprocess,
+      hardIndicator: indicators.hard,
+    };
     nodeCache.set(file, info);
     return info;
   };
 
   return (startFile) => {
-    if (cleanMemo.has(startFile)) return null;
+    const startSrc = fileSources.get(startFile) ?? "";
+    const decl = parseSubprocessTargetDeclaration(startSrc);
+    if (decl.present && !decl.valid) {
+      return {
+        kind: "uncertain-dynamic-reach",
+        detail: `invalid-subprocess-declaration:${startFile}:${decl.error}`,
+      };
+    }
+    const hasValidDecl = decl.present && decl.valid;
+    const cleanMemo = hasValidDecl ? declaredCleanMemo : strictCleanMemo;
+
     const visited = new Set([startFile]);
     const queue = [startFile];
     let uncertain = null;
+
+    if (hasValidDecl) {
+      for (const declaredTarget of decl.targets) {
+        const resolved = resolveDeclaredTarget(startFile, declaredTarget, fileSources, resolveImport);
+        if (!resolved) {
+          return {
+            kind: "uncertain-dynamic-reach",
+            detail: `unresolved-subprocess-target:${startFile}:${declaredTarget}`,
+          };
+        }
+        if (changedSet.has(resolved)) {
+          return { kind: "import-graph", detail: resolved };
+        }
+        if (!cleanMemo.has(resolved) && !visited.has(resolved)) {
+          visited.add(resolved);
+          queue.push(resolved);
+        }
+      }
+    } else if (cleanMemo.has(startFile)) {
+      return null;
+    }
 
     while (queue.length > 0) {
       const current = queue.shift();
       const info = inspectFile(current);
       if (uncertain === null) {
-        if (info.dynamicIndicator) {
-          uncertain = `${info.dynamicIndicator}:${current}`;
+        if (info.hardIndicator) {
+          uncertain = `${info.hardIndicator}:${current}`;
         } else if (info.unresolvedLocalSpec) {
           uncertain = `unresolved-import:${current}:${info.unresolvedLocalSpec}`;
-        } else if (info.unallowedExternalSpec) {
-          uncertain = `unallowed-external-import:${current}:${info.unallowedExternalSpec}`;
+        } else if (!hasValidDecl) {
+          if (info.subprocessIndicator) {
+            uncertain = `${info.subprocessIndicator}:${current}`;
+          } else if (info.unallowedExternalSpec) {
+            uncertain = `unallowed-external-import:${current}:${info.unallowedExternalSpec}`;
+          }
         }
       }
       for (const target of info.targets) {
@@ -1229,9 +1513,6 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
     if (uncertain !== null) {
       return { kind: "uncertain-dynamic-reach", detail: uncertain };
     }
-    // Every node reached in this closed static component has no path to changedSet,
-    // zero unresolved local/workspace imports, only allowlisted external imports, and
-    // zero dynamic-reach indicators.
     for (const node of visited) cleanMemo.add(node);
     return null;
   };

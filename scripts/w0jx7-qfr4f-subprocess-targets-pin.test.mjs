@@ -1,0 +1,383 @@
+// workspaces-qfr4f (behavioural RED/GREEN pin):
+// Drives selection ONLY through the public run-merge-gate.sh entrypoint and
+// selectGatePlan() — zero imports of newly added internal helpers — so this file
+// runs unmodified at 814b7b1704 (RED: declared @gate-subprocess-targets are ignored,
+// forcing unrelated declared subprocess tests to RUN and failing to resolve declared
+// targets into the reach graph) and GREEN at the qfr4f fix.
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { selectGatePlan } from "./gate-selector-core.mjs";
+
+scrubInheritedGitEnv();
+
+const REPO_ROOT = resolve(import.meta.dirname, "..");
+const GATE_SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
+const VITEST_BIN = join(REPO_ROOT, "node_modules", ".bin", "vitest");
+
+function makeStubNpxBin(binDir, logFile) {
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(
+    join(binDir, "npx"),
+    [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const path = require("node:path");',
+      `fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ cwd: path.basename(process.cwd()), args: process.argv.slice(2) }) + "\\n");`,
+      'const testDir = path.join(process.cwd(), "test");',
+      'const excluded = new Set();',
+      'for (let i = 0; i < process.argv.length; i++) if (process.argv[i] === "--exclude" && process.argv[i + 1]) excluded.add(process.argv[i + 1]);',
+      'if (fs.existsSync(testDir)) {',
+      '  for (const name of fs.readdirSync(testDir).sort()) {',
+      '    if (name.includes("census") && name.endsWith(".test.ts") && !excluded.has("test/" + name)) {',
+      '      console.log(" ✓ test/" + name + " (1 test) 1ms");',
+      "    }",
+      "  }",
+      "}",
+      'console.log(" Test Files  1 passed (1)");',
+      'console.log("      Tests  1 passed (1)");',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return binDir;
+}
+
+function makeSubprocessFixture(root, changeFile, changeBody, { verifyRealVitestTest = null } = {}) {
+  const wt = join(root, "wt");
+  const nightlyDir = join(root, "nightly");
+  mkdirSync(join(wt, "packages", "daemon", "src", "domain"), { recursive: true });
+  mkdirSync(join(wt, "packages", "daemon", "test"), { recursive: true });
+  mkdirSync(join(wt, "packages", "cli", "test"), { recursive: true });
+  mkdirSync(join(wt, "packages", "tui", "test"), { recursive: true });
+  mkdirSync(nightlyDir, { recursive: true });
+
+  writeFileSync(join(wt, ".gitignore"), "node_modules/\n.vitest/\n");
+  writeFileSync(join(wt, "package.json"), JSON.stringify({ name: "fixture-qfr4f", type: "module" }));
+  writeFileSync(join(wt, "packages", "daemon", "src", "domain", "sub-leaf.mjs"), "export default 1;\n");
+  writeFileSync(
+    join(wt, "packages", "daemon", "src", "domain", "sub-entry.mjs"),
+    'import leaf from "./sub-leaf.mjs";\nconsole.log(String(leaf));\n',
+  );
+  writeFileSync(join(wt, "packages", "daemon", "src", "domain", "other-leaf.mjs"), "export default 10;\n");
+  writeFileSync(join(wt, "packages", "daemon", "test", "alpha-census.test.ts"), "// census\n");
+
+  // 1. Declared subprocess test targeting sub-entry.mjs (which imports sub-leaf.mjs)
+  writeFileSync(
+    join(wt, "packages", "daemon", "test", "sub-declared.real.test.ts"),
+    [
+      "// @gate-subprocess-targets: packages/daemon/src/domain/sub-entry.mjs",
+      'import { execFileSync } from "node:child_process";',
+      'import { resolve } from "node:path";',
+      'import { describe, expect, it } from "vitest";',
+      'describe("declared subprocess target", () => {',
+      '  it("executes sub-entry.mjs in a node subprocess", () => {',
+      '    const entry = resolve(import.meta.dirname, "../src/domain/sub-entry.mjs");',
+      '    const out = execFileSync(process.execPath, [entry], { encoding: "utf8" }).trim();',
+      '    expect(out).toBe("1");',
+      "  });",
+      "});",
+      "",
+    ].join("\n"),
+  );
+
+  // 2. Declared external-only subprocess test (`none`) that spawns `node -e` + reads fs
+  writeFileSync(
+    join(wt, "packages", "daemon", "test", "ext-only-declared.real.test.ts"),
+    [
+      "// @gate-subprocess-targets: none",
+      'import { execFileSync } from "node:child_process";',
+      'import { existsSync } from "node:fs";',
+      'import { describe, expect, it } from "vitest";',
+      'describe("external-only subprocess test", () => {',
+      '  it("runs node without loading repo files", () => {',
+      '    const out = execFileSync("node", ["-e", "console.log(7)"], { encoding: "utf8" }).trim();',
+      '    expect(out).toBe("7");',
+      '    expect(existsSync(import.meta.dirname)).toBe(true);',
+      "  });",
+      "});",
+      "",
+    ].join("\n"),
+  );
+
+  // 3. Undeclared subprocess test (MUST always fail closed and RUN)
+  writeFileSync(
+    join(wt, "packages", "daemon", "test", "undeclared-sub.real.test.ts"),
+    [
+      'import { execFileSync } from "node:child_process";',
+      'import { describe, expect, it } from "vitest";',
+      'describe("undeclared subprocess test", () => {',
+      '  it("runs without a declaration", () => {',
+      '    const out = execFileSync("node", ["-e", "console.log(9)"], { encoding: "utf8" }).trim();',
+      '    expect(out).toBe("9");',
+      "  });",
+      "});",
+      "",
+    ].join("\n"),
+  );
+
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  writeFileSync(
+    join(nightlyDir, "2026-12-18.md"),
+    `# Nightly full gate, 2026-12-18\n\n- **Verdict: GREEN**\n- release-7: \`814b7b1704fd0972781fefcdd55bb07117d2a7d8\`\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n`,
+  );
+
+  execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["config", "user.name", "Test"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "base"], { env: hermeticGitEnv(), cwd: wt });
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: wt, encoding: "utf8" }).trim();
+
+  if (verifyRealVitestTest) {
+    const baseRun = spawnSync("node", [VITEST_BIN, "run", "--root", wt, verifyRealVitestTest], { encoding: "utf8" });
+    assert.equal(baseRun.status, 0, `real vitest must pass at base:\n${baseRun.stdout}\n${baseRun.stderr}`);
+  }
+
+  writeFileSync(join(wt, changeFile), changeBody);
+  execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "change target"], { env: hermeticGitEnv(), cwd: wt });
+
+  if (verifyRealVitestTest) {
+    const headRun = spawnSync("node", [VITEST_BIN, "run", "--root", wt, verifyRealVitestTest], { encoding: "utf8" });
+    assert.notEqual(headRun.status, 0, `real vitest must fail at head:\n${headRun.stdout}\n${headRun.stderr}`);
+  }
+
+  return { wt, nightlyDir, baseSha };
+}
+
+test("qfr4f-pin-1: declared subprocess slow tests are SKIPPED on an unrelated diff under default shell and staged graph gates while undeclared subprocess test still RUNS (RED at 814b7b1704)", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-qfr4f-p1-"));
+  try {
+    const { wt, nightlyDir, baseSha } = makeSubprocessFixture(
+      root,
+      "packages/daemon/src/domain/other-leaf.mjs",
+      "export default 20;\n",
+    );
+
+    const npxLog = join(root, "npx-sh.jsonl");
+    const npxBin = makeStubNpxBin(join(root, "bin-sh"), npxLog);
+    const r = spawnSync(
+      "bash",
+      [GATE_SCRIPT, "--worktree", wt, "--log-dir", join(root, "logs-sh"), "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+        },
+      },
+    );
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /gate-selector: mode=reach-only/);
+    assert.match(r.stdout, /NOT RUN \[daemon\]: test\/sub-declared\.real\.test\.ts/);
+    assert.match(r.stdout, /NOT RUN \[daemon\]: test\/ext-only-declared\.real\.test\.ts/);
+    assert.match(r.stdout, /SELECTED slow \[daemon\]: test\/undeclared-sub\.real\.test\.ts/);
+
+    const daemonInv = readFileSync(npxLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((e) => e.cwd === "daemon");
+    assert.deepEqual(daemonInv, {
+      cwd: "daemon",
+      args: [
+        "vitest",
+        "run",
+        "--maxWorkers=2",
+        "--exclude",
+        "test/ext-only-declared.real.test.ts",
+        "--exclude",
+        "test/sub-declared.real.test.ts",
+      ],
+    });
+
+    // Staged graph path parity
+    const stageLogs = join(root, "logs-stage");
+    const stageNpxLog = join(root, "npx-stage.jsonl");
+    const stageBin = makeStubNpxBin(join(root, "bin-stage"), stageNpxLog);
+    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const rSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
+    assert.equal(rSel.status, 0, rSel.stdout + rSel.stderr);
+    const rD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
+    assert.equal(rD1.status, 0, rD1.stdout + rD1.stderr);
+    const stageInv = readFileSync(stageNpxLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(stageInv, [
+      {
+        cwd: "daemon",
+        args: [
+          "vitest",
+          "run",
+          "--maxWorkers=2",
+          "--shard=1/2",
+          "--exclude",
+          "test/ext-only-declared.real.test.ts",
+          "--exclude",
+          "test/sub-declared.real.test.ts",
+        ],
+      },
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("qfr4f-pin-2: a declared subprocess test reaching a changed transitive leaf is SELECTED by declared target while unrelated declared test stays NOT RUN (RED at 814b7b1704)", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-qfr4f-p2-"));
+  try {
+    const { wt, nightlyDir, baseSha } = makeSubprocessFixture(
+      root,
+      "packages/daemon/src/domain/sub-leaf.mjs",
+      "export default 2;\n",
+      { verifyRealVitestTest: "packages/daemon/test/sub-declared.real.test.ts" },
+    );
+
+    const npxLog = join(root, "npx-sh.jsonl");
+    const npxBin = makeStubNpxBin(join(root, "bin-sh"), npxLog);
+    const r = spawnSync(
+      "bash",
+      [GATE_SCRIPT, "--worktree", wt, "--log-dir", join(root, "logs-sh"), "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+        },
+      },
+    );
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /SELECTED slow \[daemon\]: test\/sub-declared\.real\.test\.ts \(import-graph:.*sub-leaf\.mjs/);
+    assert.match(r.stdout, /NOT RUN \[daemon\]: test\/ext-only-declared\.real\.test\.ts/);
+    assert.match(r.stdout, /SELECTED slow \[daemon\]: test\/undeclared-sub\.real\.test\.ts \(uncertain-dynamic-reach:/);
+
+    const daemonInv = readFileSync(npxLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((e) => e.cwd === "daemon");
+    assert.deepEqual(daemonInv, {
+      cwd: "daemon",
+      args: ["vitest", "run", "--maxWorkers=2", "--exclude", "test/ext-only-declared.real.test.ts"],
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("qfr4f-pin-3: selectGatePlan resolves declared subprocess targets into import graph, skips non-reaching declared tests, and fails closed on missing/unresolved/malformed declarations or hard dynamic code loads (RED at 814b7b1704)", () => {
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const nightly = [{ filename: "2026-12-18.md", content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n` }];
+  const fileSources = new Map([
+    ["packages/daemon/src/domain/changed.ts", "export default 2;\n"],
+    ["packages/daemon/src/domain/entry-reaches.ts", 'import v from "./changed.js";\nexport const out = v;\n'],
+    ["packages/daemon/src/domain/entry-pure.ts", "export const ok = 1;\n"],
+    [
+      "packages/daemon/test/declared-reaches-direct.real.test.ts",
+      '// @gate-subprocess-targets: packages/daemon/src/domain/changed.ts\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/declared-reaches-transitive.real.test.ts",
+      '// @gate-subprocess-targets: packages/daemon/src/domain/entry-reaches.ts\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/declared-pure-target.real.test.ts",
+      '// @gate-subprocess-targets: packages/daemon/src/domain/entry-pure.ts\nimport { spawnSync } from "node:child_process";\nimport { readFileSync } from "node:fs";\nspawnSync("node", ["-v"]);\nvoid readFileSync;\n',
+    ],
+    [
+      "packages/daemon/test/declared-none-pure.real.test.ts",
+      '// @gate-subprocess-targets: none\nimport { spawnSync } from "node:child_process";\nimport entry from "../src/domain/entry-pure.js";\nspawnSync("tmux", ["-V"]);\nvoid entry;\n',
+    ],
+    [
+      "packages/daemon/test/declared-none-reaches-static.real.test.ts",
+      '// @gate-subprocess-targets: none\nimport { spawnSync } from "node:child_process";\nimport v from "../src/domain/changed.js";\nspawnSync("tmux", ["-V"]);\nvoid v;\n',
+    ],
+    [
+      "packages/daemon/test/missing-decl.real.test.ts",
+      'import { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/unresolved-decl.real.test.ts",
+      '// @gate-subprocess-targets: packages/daemon/src/domain/does-not-exist.ts\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/malformed-empty-decl.real.test.ts",
+      '// @gate-subprocess-targets:\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/malformed-mixed-none.real.test.ts",
+      '// @gate-subprocess-targets: none, packages/daemon/src/domain/entry-pure.ts\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/malformed-traversal.real.test.ts",
+      '// @gate-subprocess-targets: ../secret.ts\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\n',
+    ],
+    [
+      "packages/daemon/test/declared-but-uses-eval.real.test.ts",
+      '// @gate-subprocess-targets: none\nimport { spawnSync } from "node:child_process";\nspawnSync("node", ["-v"]);\neval("1+1");\n',
+    ],
+    [
+      "packages/daemon/test/declared-but-uses-vi-dynamic.real.test.ts",
+      '// @gate-subprocess-targets: none\nimport { vi } from "vitest";\nexport const load = (p: string) => vi.importActual(p);\n',
+    ],
+    [
+      "packages/daemon/test/declared-but-unresolved-import.real.test.ts",
+      '// @gate-subprocess-targets: none\nimport { x } from "./missing-helper.js";\nvoid x;\n',
+    ],
+  ]);
+  const resolveImport = (fromFile, spec) => {
+    if (fromFile === "packages/daemon/src/domain/entry-reaches.ts" && spec === "./changed.js") {
+      return "packages/daemon/src/domain/changed.ts";
+    }
+    if (spec === "../src/domain/entry-pure.js") return "packages/daemon/src/domain/entry-pure.ts";
+    if (spec === "../src/domain/changed.js") return "packages/daemon/src/domain/changed.ts";
+    return null;
+  };
+  const expectedSelected = [
+    "packages/daemon/test/declared-but-unresolved-import.real.test.ts",
+    "packages/daemon/test/declared-but-uses-eval.real.test.ts",
+    "packages/daemon/test/declared-but-uses-vi-dynamic.real.test.ts",
+    "packages/daemon/test/declared-none-reaches-static.real.test.ts",
+    "packages/daemon/test/declared-reaches-direct.real.test.ts",
+    "packages/daemon/test/declared-reaches-transitive.real.test.ts",
+    "packages/daemon/test/malformed-empty-decl.real.test.ts",
+    "packages/daemon/test/malformed-mixed-none.real.test.ts",
+    "packages/daemon/test/malformed-traversal.real.test.ts",
+    "packages/daemon/test/missing-decl.real.test.ts",
+    "packages/daemon/test/unresolved-decl.real.test.ts",
+  ];
+  const expectedExcluded = [
+    "packages/daemon/test/declared-none-pure.real.test.ts",
+    "packages/daemon/test/declared-pure-target.real.test.ts",
+  ];
+  const plan = selectGatePlan({
+    baseRef: "a".repeat(40),
+    headRef: "b".repeat(40),
+    changedFiles: ["packages/daemon/src/domain/changed.ts"],
+    diffText: "diff --git a/packages/daemon/src/domain/changed.ts b/packages/daemon/src/domain/changed.ts\n-export default 1;\n+export default 2;\n",
+    packageTests: { daemon: [...expectedSelected, ...expectedExcluded], cli: [], tui: [] },
+    fileSources,
+    resolveImport,
+    nightlyEntries: nightly,
+    nowMs: Date.now(),
+  });
+  assert.equal(plan.mode, "reach-only");
+  assert.deepEqual(
+    plan.packages.daemon.selectedSlow.map((s) => s.pkgRel),
+    expectedSelected.map((p) => p.slice("packages/daemon/".length)),
+  );
+  assert.deepEqual(
+    plan.packages.daemon.excludedSlow.map((s) => s.pkgRel),
+    expectedExcluded.map((p) => p.slice("packages/daemon/".length)),
+  );
+  // Specifically verify declared-reaches-direct & transitive were selected via import-graph (NOT uncertain-dynamic-reach),
+  // and malformed declarations fail closed specifically with invalid-subprocess-declaration.
+  const direct = plan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/declared-reaches-direct.real.test.ts");
+  const trans = plan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/declared-reaches-transitive.real.test.ts");
+  const malformedEmpty = plan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/malformed-empty-decl.real.test.ts");
+  assert.match(direct?.reason ?? "", /^import-graph:/);
+  assert.match(trans?.reason ?? "", /^import-graph:/);
+  assert.match(malformedEmpty?.reason ?? "", /invalid-subprocess-declaration:/);
+});

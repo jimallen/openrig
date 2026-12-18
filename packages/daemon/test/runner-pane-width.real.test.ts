@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-231: the console's character widths against a PRIVATE hc core (helpers/hc-scratch.ts; the host's core is never contacted).
 // The symptom (release 55 review of the Pi console, N2): `charWidth` counted U+1F680 and the rest of the Transport and Map Symbols block as one
 // cell where the core draws two, so 60 🚀 typed at 200 columns and resized to 31 left one stale rule row; widening the table moves the input

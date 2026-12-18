@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/delivery-daemon.ts
 // Combined delivery-review split: long-message hook/spool, OF-229/OF-243 body confirmation, and multi-part suites.
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";

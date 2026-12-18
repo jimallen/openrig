@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/tui/src/main.ts
 import { expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";

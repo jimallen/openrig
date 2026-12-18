@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/delivery-daemon.ts
 import { mkdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HC } from "./hc-private-core.js";

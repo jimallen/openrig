@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // workspaces-hfdb.3, defining test 4: a socket seat's wrapper with REAL Codex in a terminal of a private hc core (own HOME and XDG paths
 // via helpers/hc-scratch.ts; the host's core is never contacted). No login and no model call: measured on Codex 0.166.0 (evidence
 // hfdb3/m35), the app-server listens and answers `initialize` with no auth.json, and the remote TUI starts against it.

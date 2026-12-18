@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // OF-200 shell-paste-race split: codex and managed launch shapes on a private hc core.
 import { describe } from "vitest";
 import { HC } from "./hc-private-core.js";

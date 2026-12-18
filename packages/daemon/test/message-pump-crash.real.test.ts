@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/test/helpers/message-pump-daemon.ts
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S3: a real daemon process killed mid-attempt, on a private core. The daemon is the real createDaemon on a database file

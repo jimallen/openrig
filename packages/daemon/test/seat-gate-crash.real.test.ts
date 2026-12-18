@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/seat-gate-crash-preload.mjs
 // Delivery redesign stage S2, the Pi and OMP gate (census-delivery-guarantees-20261101.md, "What each runtime needs"): REAL
 // runner process as the pane's program on a PRIVATE herdr-core (own HOME, HC_SESSION and XDG paths via helpers/hc-scratch.ts), with
 // an offline fake `pi` over RPC. No real agent, no daemon, no retry of ours: each resend below is the test's.

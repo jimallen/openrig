@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // workspaces-oqvx: the Codex self-report reader against a REAL herdr-core and a REAL HcCoreWatch (private core: own HOME,
 // HC_SESSION and XDG paths via helpers/hc-scratch.ts; the host's core and the app are never contacted). The unit rows build the
 // watch's view by hand; these prove the reader finds a seat's terminal in the view the watch actually reduces from the core's

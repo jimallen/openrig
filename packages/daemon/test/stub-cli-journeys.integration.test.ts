@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";

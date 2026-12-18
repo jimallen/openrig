@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

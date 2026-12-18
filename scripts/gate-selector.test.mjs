@@ -22,6 +22,7 @@ import {
   isSlowTestFile,
   matchSharedArteries,
   parseNightlyReport,
+  parseSubprocessTargetDeclaration,
   selectGatePlan,
 } from "./gate-selector-core.mjs";
 
@@ -660,7 +661,9 @@ test("SAFE_STATIC_EXTERNAL_IMPORTS allowlist and detectDynamicReachIndicator rej
   }
   assert.equal(detectDynamicReachIndicator('const m = /foo/.exec("foo"); const evaluate = (x) => x + 1; db.exec("SELECT 1");'), null);
   assert.equal(detectDynamicReachIndicator("const r = process.execPath;"), "node-or-tsx-exec");
-  assert.equal(detectDynamicReachIndicator('const m = process.getBuiltinModule("node:fs");'), "node-or-tsx-exec");
+  assert.equal(detectDynamicReachIndicator('const m = process.getBuiltinModule("node:fs");'), "dynamic-module-load");
+  assert.equal(detectDynamicReachIndicator('const deny = ["awk", "eval", "sudo"]; const fish = `if eval foo; end`;'), null);
+  assert.equal(detectDynamicReachIndicator('const s = `${eval("1")}`;'), "dynamic-eval");
   assert.equal(detectDynamicReachIndicator('const cmd = "tsx";'), "node-or-tsx-exec");
   assert.equal(detectDynamicReachIndicator('const cli = join(root, "dist", "index.js");'), "built-dist-or-cli");
   assert.equal(detectDynamicReachIndicator('const cli = "bin/rig";'), "built-dist-or-cli");
@@ -703,4 +706,34 @@ test("SAFE_STATIC_EXTERNAL_IMPORTS allowlist and detectDynamicReachIndicator rej
     extractVitestLoaderCalls('import { vi } from "vitest"; const spy = vi.fn(); spy.mock.calls.length;'),
     { literalSpecifiers: [], hasDynamicTarget: false },
   );
+  // @gate-subprocess-targets parser (workspaces-qfr4f)
+  assert.deepEqual(parseSubprocessTargetDeclaration('import { x } from "./a.js";'), {
+    present: false,
+    valid: false,
+    none: false,
+    targets: [],
+    error: null,
+  });
+  assert.deepEqual(parseSubprocessTargetDeclaration("// @gate-subprocess-targets: none\n"), {
+    present: true,
+    valid: true,
+    none: true,
+    targets: [],
+    error: null,
+  });
+  assert.deepEqual(
+    parseSubprocessTargetDeclaration(
+      "// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/cli/src/bin-wrapper.ts\n",
+    ),
+    {
+      present: true,
+      valid: true,
+      none: false,
+      targets: ["packages/cli/src/bin-wrapper.ts", "packages/daemon/src/adapters/pi-runner.ts"],
+      error: null,
+    },
+  );
+  assert.equal(parseSubprocessTargetDeclaration("// @gate-subprocess-targets:\n").valid, false);
+  assert.equal(parseSubprocessTargetDeclaration("// @gate-subprocess-targets: none, packages/cli/src/index.ts\n").valid, false);
+  assert.equal(parseSubprocessTargetDeclaration("// @gate-subprocess-targets: ../escape.ts\n").valid, false);
 });

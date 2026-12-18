@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 import { systemClock as c1CaptureClock } from "../src/adapters/system-clock.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";

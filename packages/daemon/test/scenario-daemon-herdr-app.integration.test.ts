@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 // A scenario daemon never reaches the host's Herdr app. The daemon drives the app through `herdr-app` on its PATH (`rig terminal open`,
 // `rig terminal status`, and the names a relaunch puts back, hc-placement-names.ts), and a scenario daemon is started with the host's PATH:
 // on a Mac that runs the app (stu: `herdr-app` beside `hc` in ~/.local/bin) that is the person's own window. spawnScenarioDaemon hides

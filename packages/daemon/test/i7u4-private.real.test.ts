@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/index.ts, packages/daemon/test/helpers/lifecycle-ops-daemon.ts
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HC, PrivateCore } from "./hc-private-core.js";
 import { runLifecycleOp } from "./helpers/lifecycle-ops-run.js";

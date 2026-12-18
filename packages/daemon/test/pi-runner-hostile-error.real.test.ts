@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-217: an error line the Pi runner prints is sanitized, through a PRIVATE hc core (own HOME, HC_SESSION and XDG paths via
 // helpers/hc-scratch.ts; the host's core is never contacted).
 //
