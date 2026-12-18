@@ -155,7 +155,7 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy({ sharesConnectionWith: () => true })).toBe(false);
     // Same fail-closed rule for SqliteSeatStartupFacts.
     const ownFacts = new SqliteSeatStartupFacts(own);
-    const fakeFacts: SeatStartupFacts = { contextPollingCandidates: () => [], latestSessionNamed: () => undefined };
+    const fakeFacts: SeatStartupFacts = { latestSeatSessions: () => [], latestSessionNamed: () => undefined };
     expect(sqliteConnectionForSeatStartupFacts(ownFacts).sharesConnectionWith(own)).toBe(true);
     expect(sqliteConnectionForSeatStartupFacts(ownFacts).sharesConnectionWith(other)).toBe(false);
     expect(sqliteConnectionForSeatStartupFacts(ownFacts).sharesConnectionWith(undefined)).toBe(false);

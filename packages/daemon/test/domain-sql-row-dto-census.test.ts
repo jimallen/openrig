@@ -466,10 +466,11 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
       ]);
 
       const startupFacts = new SqliteSeatStartupFacts(db);
-      const candidates = startupFacts.contextPollingCandidates(nodeA);
+      const candidates = startupFacts.latestSeatSessions(nodeA);
       expect(candidates).toHaveLength(1);
       expect(candidates[0]).toMatchObject({
         nodeId: nodeA,
+        rigArchived: false,
         sessionId: "sess-r3-a2",
         sessionName: sessA,
         runtime: "claude-code",

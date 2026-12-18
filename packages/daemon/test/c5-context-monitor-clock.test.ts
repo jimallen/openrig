@@ -6,7 +6,7 @@ import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
-import type { EligibleSession } from "../src/domain/seat-startup-facts.js";
+import type { LatestSeatSessionSnapshot } from "../src/domain/seat-startup-facts.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { RigEventLog } from "../src/domain/rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -15,8 +15,8 @@ import { stubOf } from "./helpers/tmux-stub.js";
 it("marks startup completion with the injected wall clock", async () => {
   const markStartup = vi.fn<SeatWriter["markStartup"]>(() => ({ kind: "done" }));
   const seat = seatId(rigId("rig-c5"), logicalId("dev.impl"));
-  const candidate: EligibleSession = {
-    nodeId: nodeId("node-c5"), rigId: seat.rig, logicalId: seat.logicalId,
+  const candidate: LatestSeatSessionSnapshot = {
+    nodeId: nodeId("node-c5"), rigId: seat.rig, rigArchived: false, logicalId: seat.logicalId,
     sessionId: "sess-c5", sessionName: sessionName("dev-impl@rig-c5"), runtime: "claude-code",
     resumeToken: null, cwd: "/tmp", startupStatus: "failed", status: "running",
     startupCompletedAt: null, bindingId: "b-c5", bindingAttachmentType: "tmux",
@@ -34,7 +34,7 @@ it("marks startup completion with the injected wall clock", async () => {
     stubOf<ContextUsageStore>({ readAndNormalize: () => usage }),
     stubOf<SeatWriter>({ markStartup }),
     stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-    { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },
+    { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined },
     { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) },
     { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) },
   );

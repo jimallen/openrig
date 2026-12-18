@@ -26,7 +26,7 @@ import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
-import type { EligibleSession } from "../src/domain/seat-startup-facts.js";
+import type { LatestSeatSessionSnapshot } from "../src/domain/seat-startup-facts.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { RigEventLog } from "../src/domain/rig-event-log.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -303,7 +303,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
   it("domain fake pins: ContextMonitor routes ready and attention_required transitions through SeatWriter.markStartup", async () => {
     const markStartup = vi.fn<SeatWriter["markStartup"]>(() => ({ kind: "done" }));
     const seat = seatId(mintRigId("rig-cm"), mintLogicalId("dev.impl"));
-    const candidate: EligibleSession = {
+    const candidate: LatestSeatSessionSnapshot = {
       nodeId: mintNodeId("node-cm"),
       rigId: seat.rig,
       logicalId: seat.logicalId,
@@ -314,6 +314,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       cwd: "/tmp",
       startupStatus: "failed",
       status: "running",
+      rigArchived: false,
       startupCompletedAt: null,
       bindingId: "b-cm",
       bindingAttachmentType: "tmux",
@@ -347,7 +348,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<ContextUsageStore>({ readAndNormalize: () => emptyUsage }),
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-      { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined }, { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) },
+      { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) },
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) },
     );
     await monitorReady.pollOnce();
@@ -363,7 +364,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<ContextUsageStore>({ readAndNormalize: () => emptyUsage }),
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-      { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock,
+      { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock,
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: false, code: "trust_gate", detail: "prompt" }) },
     );
     await monitorAttn.pollOnce();

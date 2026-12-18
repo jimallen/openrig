@@ -4,6 +4,31 @@ import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
 import type { TimeText } from "./time-values.js";
 
+/** Raw latest-session snapshot per node returned by storage (no context-monitoring eligibility filter). */
+export interface LatestSeatSessionSnapshot {
+  nodeId: NodeId;
+  rigId: RigId;
+  rigArchived: boolean;
+  logicalId: LogicalId;
+  sessionId: string;
+  sessionName: SessionName | null;
+  runtime: string | null;
+  resumeToken: string | null;
+  cwd: string | null;
+  startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
+  status: string;
+  startupCompletedAt: TimeText | null;
+  bindingId: string | null;
+  /** Raw binding attachment type as stored (null when no binding row exists). */
+  bindingAttachmentType: string | null;
+  bindingSession: string | null;
+  bindingPane: string | null;
+  bindingWindow: string | null;
+  bindingUpdatedAt: TimeText | null;
+  generationUuid: string | null;
+  startupEventSeq: number | null;
+}
+
 export interface EligibleSession {
   nodeId: NodeId;
   rigId: RigId;
@@ -17,7 +42,7 @@ export interface EligibleSession {
   status: string;
   startupCompletedAt: TimeText | null;
   bindingId: string | null;
-  /** The query admits only these two; a missing binding reads as tmux. */
+  /** Domain eligibility admits only tmux/hc; a missing binding defaults to tmux. */
   bindingAttachmentType: "tmux" | "hc";
   bindingSession: string | null;
   bindingPane: string | null;
@@ -39,7 +64,8 @@ export interface SessionStartupRow {
   tmuxPane: string | null;
   latestErrorPayload: string | null;
 }
+
 export interface SeatStartupFacts {
-  contextPollingCandidates(nodeId?: NodeId): EligibleSession[];
+  latestSeatSessions(nodeId?: NodeId): LatestSeatSessionSnapshot[];
   latestSessionNamed(name: string): SessionStartupRow | undefined;
 }

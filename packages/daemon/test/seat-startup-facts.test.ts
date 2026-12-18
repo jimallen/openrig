@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
+import { selectEligibleContextSessions } from "../src/domain/context-monitor.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { registeredPaneSql } from "../src/adapters/sqlite-binding-pane.js";
 import { findLatestSessionNameMatch } from "./helpers/legacy-latest-session-name-match.js";
@@ -88,7 +89,7 @@ describe("seat startup facts", () => {
     seedSeatBinding(registry, node.id, { tmuxSession: "dev-impl@numeric", tmuxPane: "%1" });
     db.prepare("INSERT INTO events(seq,rig_id,node_id,type,payload) VALUES (?, ?, ?, 'node.startup_failed', '{}')")
       .run(9007199254740993n, rig.id, node.id);
-    expect(() => new SqliteSeatStartupFacts(db).contextPollingCandidates(node.id)).toThrow("stored_numeric_unavailable");
+    expect(() => new SqliteSeatStartupFacts(db).latestSeatSessions(node.id)).toThrow("stored_numeric_unavailable");
   });
 
   it("retains the latest session, hc pane, and damaged startup error as stored", () => {
@@ -105,7 +106,7 @@ describe("seat startup facts", () => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, '{"error":"older"}');
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, "{damaged");
     const facts = new SqliteSeatStartupFacts(db);
-    const candidates = facts.contextPollingCandidates(node.id);
+    const candidates = selectEligibleContextSessions(facts.latestSeatSessions(node.id));
     expect(candidates).toHaveLength(1);
     expect(candidates[0]).toMatchObject({ nodeId: node.id, sessionId: latest.id, bindingAttachmentType: "hc", bindingPane: "terminal-7" });
     const latestEvent = db.prepare<[string], { seq: number }>("SELECT MAX(seq) AS seq FROM events WHERE node_id = ?").get(node.id);
@@ -164,20 +165,51 @@ describe("seat startup facts", () => {
     const expected = baseCandidates(db).map((row) => toCandidateDomain(row as Record<string, unknown>));
     expect(expected).toHaveLength(3);
     expect(expected.every(row => Object.values(row).every(value => value !== null))).toBe(true);
-    expect(facts.contextPollingCandidates()).toEqual(expected);
-    expect(JSON.stringify(facts.contextPollingCandidates())).toBe(JSON.stringify(expected));
+    const actualAll = selectEligibleContextSessions(facts.latestSeatSessions());
+    expect(actualAll).toEqual(expected);
+    expect(JSON.stringify(actualAll)).toBe(JSON.stringify(expected));
     const expectedNamed = nodes.map(({ name }) => toLatestDomain(baseLatestNamed(db, name)));
     const actualNamed = nodes.map(({ name }) => facts.latestSessionNamed(name));
     expect(actualNamed).toEqual(expectedNamed);
     expect(JSON.stringify(actualNamed)).toBe(JSON.stringify(expectedNamed));
     expect(expectedNamed[1]?.latestErrorPayload).toBe("{damaged");
     for (const { node, name } of nodes) {
-      expect(facts.contextPollingCandidates(node.id)).toEqual(baseCandidates(db, node.id).map((row) => toCandidateDomain(row as Record<string, unknown>)));
+      expect(selectEligibleContextSessions(facts.latestSeatSessions(node.id))).toEqual(baseCandidates(db, node.id).map((row) => toCandidateDomain(row as Record<string, unknown>)));
       const expectedLatest = toLatestDomain(baseLatestNamed(db, name));
       expect(expectedLatest).toBeDefined();
       expect(Object.values(must(expectedLatest)).every(value => value !== null)).toBe(true);
       expect(facts.latestSessionNamed(name)).toEqual(expectedLatest);
     }
+  });
+
+  it("returns raw unfiltered latest-session rows from SQLite while ContextMonitor domain selects eligible sessions (F211)", () => {
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
+    const activeRig = rigs.createRig("active-raw");
+    const archivedRig = rigs.createRig("archived-raw");
+    db.prepare("UPDATE rigs SET archived_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(archivedRig.id);
+
+    const stoppedClaude = rigs.addNode(activeRig.id, logicalId("dev.stopped"), { runtime: "claude-code" });
+    const stoppedSess = registry.registerSession(stoppedClaude.id, sessionName("dev-stopped@active-raw"));
+    db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(stoppedSess.id);
+
+    const archivedStoppedCodex = rigs.addNode(archivedRig.id, logicalId("dev.arch"), { runtime: "codex" });
+    const archSess = registry.registerSession(archivedStoppedCodex.id, sessionName("dev-arch@archived-raw"));
+    db.prepare("UPDATE sessions SET status = 'exited', resume_token = 'tok-1' WHERE id = ?").run(archSess.id);
+
+    const runningClaude = rigs.addNode(activeRig.id, logicalId("dev.run"), { runtime: "claude-code" });
+    const runSess = registry.registerSession(runningClaude.id, sessionName("dev-run@active-raw"));
+    db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(runSess.id);
+
+    const facts = new SqliteSeatStartupFacts(db);
+    const raw = facts.latestSeatSessions();
+    expect(raw).toHaveLength(3);
+    expect(raw.find((r) => r.nodeId === archivedStoppedCodex.id)?.rigArchived).toBe(true);
+    expect(raw.find((r) => r.nodeId === stoppedClaude.id)?.bindingAttachmentType).toBeNull();
+
+    const eligible = selectEligibleContextSessions(raw);
+    expect(eligible.map((e) => e.nodeId)).toEqual([runningClaude.id]);
+    expect(eligible[0]?.bindingAttachmentType).toBe("tmux");
   });
 
 });
