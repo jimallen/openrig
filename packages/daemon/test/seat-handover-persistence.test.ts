@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -35,7 +37,7 @@ describe("handover persistence connection", () => {
         discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment() };
       const queueOn = (handle: typeof db) => {
         const bus = new EventBus(new SqliteRigEventLog(handle));
-        const queue = composeQueueRepository(handle, bus);
+        const queue = composeQueueRepository(handle, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
         return occupantInvalidatorQueue(queue);
       };
       const invalidate = vi.fn();
@@ -54,7 +56,7 @@ describe("handover persistence connection", () => {
   it("the queue participant forwards generation release and park-timer reads to its repository", () => {
     const db = createFullTestDb();
     try {
-      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const release = vi.spyOn(queue, "releaseClaimsByGeneration").mockReturnValue(3);
       const timers = vi.spyOn(queue, "currentParkTimerIds").mockReturnValue(["park-timer"]);
       const participant = occupantInvalidatorQueue(queue);

@@ -1,3 +1,5 @@
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../../daemon/src/adapters/node-monotonic-clock.js";
 // OF-146: a queue item whose saved tags cannot be read is served flagged `unreadable: ["tags"]` with `tags: null` (OF-117).
 // The CLI and UI show it as damaged (OF-136); the TUI's Pulse lists, seat table and delivered-updates feed used to read the
 // null as "no tags" and show an ordinary row. These rows run the REAL daemon queue routes over an in-memory database with
@@ -36,7 +38,7 @@ const SEAT = "dev.worker";
 
 function fixture() {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());

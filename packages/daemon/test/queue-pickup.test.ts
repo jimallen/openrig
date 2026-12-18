@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { createDb } from "../src/db/connection.js";
 // S04 (OPR.0.5.5.4) — PICKUP RECEIPTS, RED-first. "A durable row nobody woke is
@@ -26,7 +28,6 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 
 interface PickupShape {
@@ -46,7 +47,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(), validateRig: () => true });
     priorEnv = process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"];
     delete process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"];
   });

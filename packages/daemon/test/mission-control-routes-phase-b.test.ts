@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -39,7 +41,6 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { objectOf, objectsOf } from "./helpers/json-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -59,7 +60,7 @@ function buildApp(opts: {
 }): { app: Hono<{ Variables: Record<string, unknown> }>; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
   const { db } = opts;
   const viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
-  const streamStore = new StreamStore(new SqliteStreamItems(db, opts.bus), opts.bus);
+  const streamStore = new StreamStore(new SqliteStreamItems(db, opts.bus, nodeMonotonicClock), opts.bus);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const fleetCli = composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
@@ -119,7 +120,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
 
   afterEach(() => db.close());

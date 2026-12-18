@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -2039,7 +2041,7 @@ describe("SeatHandoverService", () => {
   it("a successful fresh handover keeps the seat's blocked row's park timer live (real invalidator and repositories)", async () => {
     seedSeat();
     const gen = (session: string) => sessionRegistry.currentOccupantGenerationForSession(session);
-    const queue = composeQueueRepository(db, eventBus, { validateRig: () => true, resolveOccupantGeneration: gen });
+    const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration: gen });
     const jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     const row = await queue.create(stubOf<Parameters<QueueRepository["create"]>[0]>({ sourceSession: mintSessionName("orch-lead@seat-rig"), destinationSession: mintSessionName("dev-impl@seat-rig"), body: "work" }));

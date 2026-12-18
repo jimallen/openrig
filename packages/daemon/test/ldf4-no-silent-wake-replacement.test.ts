@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-ldf4.3: end-to-end S4 split-brain regression + planned-handover positive control +
 // maybeNudge expectedNodeId guard pin across all 5 consumers:
@@ -121,7 +123,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const outboxPorts = testOutboxPorts(db);
     queueRepo.attachOutbox(outboxPorts.outbox, outboxPorts.seatDirectory);
     queueRepo.attachTransport({

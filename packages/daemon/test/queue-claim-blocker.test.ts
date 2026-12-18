@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
@@ -27,7 +29,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     db = createDb();
     migrate(db, schema === "current" ? ALL_MIGRATIONS : ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql"));
     const bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
     jobs = new WatchdogJobsRepository(db);
     app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
@@ -50,7 +52,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
 
   it("only resolves generation identity when the store can retain it", async () => {
     const resolveOccupantGeneration = vi.fn(() => "owned-generation");
-    const subject = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, resolveOccupantGeneration });
+    const subject = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration });
     const row = await subject.create({ sourceSession: "orch@rig", destinationSession: "worker@rig", body: "work", nudge: false });
     subject.claim({ qitemId: row.qitemId, destinationSession: "worker@rig" });
     expect(resolveOccupantGeneration.mock.calls).toEqual(schema === "current" ? [["orch@rig"], ["worker@rig"]] : []);

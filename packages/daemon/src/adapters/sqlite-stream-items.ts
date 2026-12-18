@@ -5,7 +5,6 @@ import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { StreamEmitInput, StreamListQuery, StreamItems, StoredStreamItem } from "../domain/stream-store.js";
 import { readStoredJsonStrings } from "../domain/stored-json.js";
 import { namedRows, nameRowsThrottled } from "../domain/named-rows.js";
-import { nodeMonotonicClock } from "./node-monotonic-clock.js";
 import type { MonotonicClock } from "../domain/monotonic-clock.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
@@ -40,10 +39,10 @@ export class SqliteStreamItems implements StreamItems {
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
   private readonly hasIdentityProvenanceColumn: boolean;
 
-  /** Elapsed time for the damaged-row naming throttle (the adapter wires the real monotonic clock unless a caller injects one). */
+  /** Elapsed time for the damaged-row naming throttle (required; the composition root passes nodeMonotonicClock). */
   private readonly monotonicClock: MonotonicClock;
 
-  constructor(db: Database.Database, eventBus: StreamEventConnection, monotonicClock: MonotonicClock = nodeMonotonicClock) {
+  constructor(db: Database.Database, eventBus: StreamEventConnection, monotonicClock: MonotonicClock) {
     this.monotonicClock = monotonicClock;
     if (!sqliteConnectionForEventBus(eventBus).sharesConnectionWith(db)) throw new Error("SqliteStreamItems: event bus must use the same database connection");
     this.db = db;

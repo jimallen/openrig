@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -23,7 +25,7 @@ describe("retired target integration", () => {
   it("settles a retired row when its sender's rig is unknown", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: (seat) => seat.endsWith("@live") });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: (seat) => seat.endsWith("@live") });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue);
     store.accept({ id: messageId("archived-sender"), seat: "sec@live", sender: "lead@archived", body: "text", messageClass: "content" }, targetNode.node(nodeId("old-node")));
@@ -34,7 +36,7 @@ describe("retired target integration", () => {
   it("sweeps past an unroutable sender and seals later cohorts", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: (seat) => seat.endsWith("@live") });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: (seat) => seat.endsWith("@live") });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue);
     for (const [seat, sender] of [["a@live", "lead@archived"], ["z@live", "lead@live"]] as const) {
@@ -68,7 +70,7 @@ describe("retired target integration", () => {
   it("refuses a return aggregate on a different SQLite connection", () => {
     const first = createDb(); const second = createDb(); databases.push(first, second);
     migrate(first, ALL_MIGRATIONS); migrate(second, ALL_MIGRATIONS);
-    const queue = composeQueueRepository(first, new EventBus(new SqliteRigEventLog(first)), { validateRig: () => true });
+    const queue = composeQueueRepository(first, new EventBus(new SqliteRigEventLog(first)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const returns = new SqliteReplacementReturns(second);
     expect(() => { queue.attachReplacementReturns(returns); }).toThrow(/same|share/i);
     expect(() => new ComposedRetiredTargetHandler(new MessageStore(first), { receiptOf: () => ({ kind: "unknown", cause: "test" }) }, returns, queue)).toThrow(/shared database/);
@@ -76,7 +78,7 @@ describe("retired target integration", () => {
   it("records unknown without calling it undelivered and creates one durable return with both texts", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: (row) => row.id === "maybe" ? { kind: "unknown", cause: "no proof" } : { kind: "absent" } }, new SqliteReplacementReturns(db), queue);
     for (const [id, body] of [["maybe", "uncertain text"], ["absent", "absent text"]] as const) {
@@ -99,7 +101,7 @@ describe("retired target integration", () => {
   it("keeps unknown evidence unknown for a foreign sender", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     store.accept({ id: messageId("foreign"), seat: "old@rig", sender: "lead@other@host", body: "text", messageClass: "content" }, targetNode.node(nodeId("old-node")));
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "no proof" }) }, new SqliteReplacementReturns(db), queue);
     expect(handler.settle(must(store.headOf("old@rig")), null, { kind: "removed", reason: "replaced" })).toBe("settled");
@@ -110,7 +112,7 @@ describe("retired target integration", () => {
   it("seals with the last received row and rolls that receipt back if item creation fails", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: (row) => row.id === "received"
       ? { kind: "received", family: "hook", record: { id: row.id, nonce: row.nonce, recordedAt: null, recordedAtText: "2026-12-12T00:00:00Z" } }

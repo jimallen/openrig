@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-43k2.13: the human-attention rule has one owner (domain isHumanAttention) and the attention listing runs it in
 // SQL. The oracle below is written out by hand, not called, so a change to the rule fails here instead of moving both sides.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -32,7 +34,7 @@ describe("workspaces-43k2.13: the human-attention rule", () => {
   let repo: ComposedQueueRepository;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const insert = db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,body,priority,blocked_on,human_intent)
       VALUES (?, '2026-01-01T10:00:00.000Z', '2026-01-01T10:00:00.000Z', 'sender@rig', ?, ?, '[]', 'b', 'routine', ?, ?)`);
     for (const r of GRID) insert.run(r.id, r.destinationSession, r.state, r.blockedOn, r.humanIntent);

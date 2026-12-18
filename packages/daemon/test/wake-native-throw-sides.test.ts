@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // 43k2.54 (F422): a throw in the native wake path is answered by the transport in its typed vocabulary, by the side of the
 // native write it fell on. Harness from zylv-native-committed-wake.test.ts (the recorded node is the newest, its endpoint
 // registered). Before the write: a typed refusal, nothing settled, the row stays pending for its next delivery. After a
@@ -50,7 +52,7 @@ const db=createDb(); migrate(db,ALL_MIGRATIONS); open.push(db);
  const inbox=new ClaudeNativeInbox({endpoints:new SqliteNativeEndpoints(db),sessionNames:records.sessionNameLookup,seatDirectory:ports.seatDirectory,eventLog:new SqliteRigEventLog(db),outbox:ports.outbox,enabled:()=>true,panePid:()=>Promise.resolve(100),listProcesses:()=>Promise.resolve([{pid:100,ppid:1,args:"shell"},{pid:4242,ppid:100,args:ACCEPT_SETTING_ARGV_FRAGMENT}]),socketExists:()=>true,write:()=>{nativeWrites.push("write");return Promise.resolve("all" as const)},fileIncludes:()=>false,probeBinary:()=>Promise.resolve({version:null,literal:false,replacedSinceStart:false}),liveGeneration:()=>null});
  const lifecycle=vi.spyOn(guard,"outsideLifecycle");
  const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
- const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
+ const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
  const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
  repo.attachOutbox(ports.outbox,ports.seatDirectory);repo.attachTransport(transport);

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
 import { Hono } from "hono";
@@ -101,7 +103,7 @@ function world(enforce: string, answer: SeatCredentialAnswer = { kind: "absent" 
   databases.push(db);
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()),
     ...workflowStores(db),
     hostRegistryPath: testHostRegistryPath,

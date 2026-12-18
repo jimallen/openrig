@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // workspaces-gy8r PR-C (Jim, 2026-11-30: "Act: prompt the CoS"): a live seat no open task represents for `seat_tasks.prompt_minutes` is reported, by
 // one queue item, to its rig's Chief of Staff; OpenRig removes nothing. End to end with a REAL database, RigRepository, SessionRegistry and
@@ -51,7 +53,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   open.push(db);
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(new SqliteSessionRecords(db));
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
   const cosSession = sessions.registerSession(cos.id, mintSessionName("exec-cos@openrig"));

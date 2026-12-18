@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -127,7 +129,7 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
   });
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {
-    const repo = composeQueueRepository(db, createTestApp(db).eventBus, { validateRig: () => true });
+    const repo = composeQueueRepository(db, createTestApp(db).eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     expect(() => { repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(db).seatDirectory); }).toThrow(QueueRepositoryError);
     expect(() => { repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory); }).not.toThrow();
   });

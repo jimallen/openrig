@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 // OF-128 N6 (review-u14): restoring a one-seat rig whose only seat was removed ended in `restore_error` ("Snapshot intended
 // roster must contain unique node ids belonging to the target rig") instead of reporting the seat failed.
@@ -41,7 +43,7 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
     const lifecycle = composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus,
-      queueRepo: composeQueueRepository(h.db, eventBus, { validateRig: () => true }),
+      queueRepo: composeQueueRepository(h.db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }),
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)) }),
     });
     expect(await lifecycle.removeNode(mintRigId(seat.rigId), SEAT)).toMatchObject({ ok: true });

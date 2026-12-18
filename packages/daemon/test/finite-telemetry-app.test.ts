@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
@@ -170,7 +172,7 @@ describe("finite telemetry app registration", () => {
     const db = createDb(); const other = createDb();
     migrate(db, ALL_MIGRATIONS); migrate(other, ALL_MIGRATIONS);
     try {
-      const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+      const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo, telemetryHistory: (queue) => new SqliteTelemetryHistoryFacts(other, queue) } });
       expect((await app.request("/api/telemetry/v1/queue-transitions?start=retained")).status).toBe(503);
       expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
@@ -181,7 +183,7 @@ describe("finite telemetry app registration", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     try {
-      const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+      const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo } });
       const response = await app.request("/api/telemetry/v1/queue-transitions");
       expect(response.status).toBe(200);

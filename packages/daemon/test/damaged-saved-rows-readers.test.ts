@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -62,7 +64,7 @@ beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  queueRepo = composeQueueRepository(db, setup.eventBus);
+  queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
 });
 afterEach(() => db.close());
 
@@ -278,7 +280,7 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
   });
 
   it("stream: hint_tags", () => {
-    const stream = new StreamStore(new SqliteStreamItems(db, setup.eventBus), setup.eventBus);
+    const stream = new StreamStore(new SqliteStreamItems(db, setup.eventBus, nodeMonotonicClock), setup.eventBus);
     const good = stream.emit({ sourceSession: "a@r", body: "x", hintTags: ["t"] });
     const bad = stream.emit({ sourceSession: "a@r", body: "y", hintTags: ["t"] });
     db.prepare("UPDATE stream_items SET hint_tags = ? WHERE stream_item_id = ?").run(NOT_JSON, bad.streamItemId);

@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-ktio: domain-wide hexagonal boundary rule forbidding hono imports and Response/Request construction
@@ -105,7 +106,6 @@ import {
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
 import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
@@ -343,7 +343,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const watchdogHistoryLog = new SqliteWatchdogHistory(db);
     const queuePorts = sqliteQueuePorts(db);
     const viewProjector = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { clock: systemClock });
-    const streamStore = new StreamStore(new SqliteStreamItems(db, h.eventBus), h.eventBus);
+    const streamStore = new StreamStore(new SqliteStreamItems(db, h.eventBus, nodeMonotonicClock), h.eventBus);
     const missionControlReadLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),
       queueRepo: h.queueRepo,
       viewProjector,

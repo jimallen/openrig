@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -55,7 +57,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   afterEach(() => db.close());
 
   function app(): (item?: string) => Promise<AttentionRead> {
-    const queue = composeQueueRepository(db, eventBus);
+    const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const a: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     a.use("*", async (c, next) => {
       c.set("queueRepo", queue);

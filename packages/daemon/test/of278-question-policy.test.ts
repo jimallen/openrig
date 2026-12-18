@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -525,7 +527,7 @@ describe("the note to the human, over the real queue", () => {
     db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);   // every migration: the summary column is one the test helper's subset lacks
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
   });
   afterEach(() => db.close());
   const note = { qitemId: mintQitemId("qa-0123456789abcdef"), seat: "dev-impl@qrig", summary: "dev-impl@qrig: unanswered question took its recommended answer", body: "dev-impl@qrig asked a question ..." };

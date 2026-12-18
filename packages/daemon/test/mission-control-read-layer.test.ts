@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -27,7 +29,6 @@ import {
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
   let db: Database.Database;
@@ -45,9 +46,9 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
-    streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    streamStore = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const fleetCli = composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     readLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),

@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -49,7 +51,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
   const writeBacklog = (entries: number) => { writeRecords("slack-inbound-deadletter.jsonl", entries); };
   const writeActionBacklog = (entries: number) => { writeRecords("slack-inbound-action-deadletter.jsonl", entries); };
   const build = () => {
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     return buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });
   };
 

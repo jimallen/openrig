@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -37,7 +39,7 @@ describe("echo registration for every post", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-echo-reg-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 

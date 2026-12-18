@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { readFileSync } from "node:fs";
@@ -144,7 +146,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
       migrate(db, ALL_MIGRATIONS);
       db.exec("DROP TABLE queue_transitions;");
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const repo = composeQueueRepository(db, eventBus);
+      const repo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const id = qitemId("qitem-legacy-s2b");
       db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, claimed_at, closure_required_at)
         VALUES (?, '2026-01-01T09:00:00.000Z', '2026-01-01T09:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'normal', 'work', ?, '2026-01-01T09:45:00.000Z')`)
@@ -168,7 +170,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
     migrate(db, ALL_MIGRATIONS);
     db.exec("DROP TABLE queue_transitions;");
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const repo = composeQueueRepository(db, eventBus);
+    const repo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const id = qitemId("qitem-legacy-offset-ticks");
     db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, claimed_at, closure_required_at)
       VALUES (?, '2026-01-01T09:00:00.000Z', '2026-01-01T09:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'normal', 'work', '2026-01-01T11:30:00+02:00', '2026-01-01T09:45:00.000Z')`)

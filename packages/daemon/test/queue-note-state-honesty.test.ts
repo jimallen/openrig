@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -36,7 +38,7 @@ describe("S8a — a note is not a state write", () => {
       i3IdentityProvenanceSchema,
     ]);
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, eventBus);
+    repo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     app = new Hono();
     app.use("*", async (c, next) => {
       setContextValue(c, "eventBus", eventBus);

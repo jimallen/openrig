@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { createDb } from "../src/db/connection.js";
@@ -45,7 +47,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     sends = []; worker = "working"; owner = "working"; failed = false;
     bus = new EventBus(new SqliteRigEventLog(db));
-    queue = composeQueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true, transport: { send: (target, message) => {
+    queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(), validateRig: () => true, transport: { send: (target, message) => {
       sends.push({ target, message, cause: "queue" }); return Promise.resolve({ ok: true, verified: true });
     } } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
@@ -197,7 +199,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
   });
 
   it("restart drains only current pending intents and retains superseded history without claiming delivery", async () => {
-    const offline = composeQueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true });
+    const offline = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(), validateRig: () => true });
     offline.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const source = await offline.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Old assignment", nudge: false });
     const returned = await offline.handoff({ qitemId: source.qitemId, fromSession: "worker@rig", toSession: "owner@rig", body: "Result", nudge: true });

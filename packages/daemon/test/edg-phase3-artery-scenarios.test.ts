@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.6 (EDG P3f Part 2): Mandatory RFC §6.3 end-to-end artery conformance suite.
 // Exercises real HTTP routes (/api/workflow/*, /api/queue/*, /api/graphs/*), real SQLite DBs
@@ -250,7 +252,7 @@ function bootDaemonStack(opts: {
     },
   });
 
-  const queueRepo = composeQueueRepository(db, bus, {
+  const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: (s) => s.endsWith("@openrig") || s === "human@kernel",
     loadHumanRegistry: () => ({ ok: true, entities: [] }),
     transport,

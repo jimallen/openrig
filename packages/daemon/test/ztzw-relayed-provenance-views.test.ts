@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-ztzw: Mission Control action & queue transition view models carry identityProvenance so CLI and TUI
@@ -41,7 +43,6 @@ import { projectRecentTransitions, type RecentQueueTransitionFact } from "../src
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const dbs: Database.Database[] = [];
 const dirs: string[] = [];
@@ -265,7 +266,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     const db = fullDb();
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig-a')`).run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()),
       store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),

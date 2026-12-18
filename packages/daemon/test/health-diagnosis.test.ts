@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
@@ -46,7 +47,7 @@ function setup() {
   // Receipt tests need migration 076; the shared "full" fixture intentionally omits it.
   migrate(db, ALL_MIGRATIONS);
   cleanup.push(() => db.close());
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";

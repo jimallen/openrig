@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -94,7 +96,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("a rolled-back queue read cannot advance in-memory activity or persist its event", async () => {
-    const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus);
+    const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT)); const eventSeq = f.log.latestSeq(); f.seen.length = 0; f.clock.now += 2_000;
     expect(() => f.db.transaction(() => { queue.getById(item.qitemId); throw new Error("rollback"); })()).toThrow("rollback");
@@ -104,7 +106,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("queue GET does not emit activity events before or after the timer's transition", async () => {
-    vi.useFakeTimers(); const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus);
+    vi.useFakeTimers(); const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT));
     const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();

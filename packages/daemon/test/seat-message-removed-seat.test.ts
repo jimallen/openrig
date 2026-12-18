@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -181,7 +183,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-      queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }),
+      queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }),
     });
   });
   afterEach(() => db.close());
@@ -215,7 +217,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   it("seals a cohort on the next pass when another path closed its last sibling", async () => {
     send("cohort-first"); send("cohort-last");
     removeSeat();
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const retired = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue, () => now);
     expect(retired.settle(must(store.headOf(SEAT)), null, { kind: "removed", reason: "replaced" })).toBe("settled");
@@ -230,7 +232,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     gate.record("received-before-replacement");
     removeSeat();
     addSuccessor();
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const retired = new ComposedRetiredTargetHandler(store, { receiptOf: (query) => {
       const record = gate.seen.get(query.id);
       return record ? { kind: "received", family: "hook", record } : { kind: "unknown", cause: "missing" };
@@ -283,7 +285,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   describe("its fate", () => {
     it("records an adopted foreign wake's return reason on its queue item", async () => {
-      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       const item = await queue.create({ sourceSession: "lead@eztrack@foreign", destinationSession: SEAT, body: "work", nudge: false });
       accept({ id: messageId(`wake-intent-${item.qitemId}`), seat: SEAT, sender: "lead@eztrack@foreign", body: "old wake", auditPointer: item.qitemId, messageClass: "nudge" });
       removeSeat(); addSuccessor();
@@ -928,7 +930,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const partial = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-        queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }), tmuxAdapter: stuck });
+        queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });
     });

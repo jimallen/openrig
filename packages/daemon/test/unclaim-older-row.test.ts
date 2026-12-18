@@ -1,4 +1,6 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 // OF-144: `rig unclaim <session>` on an adopted row that is NOT its seat's latest one. Before the fix it cleared the seat's
 // binding, cleared the seat marks of the session that binding named, and released every discovery record the
@@ -40,7 +42,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
     return composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: composeQueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: composeQueueRepository(h.db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }), tmuxAdapter: h.tmux,
     });
   }
   /** A discovery record for one tmux session, claimed by the node (as `rig claim` leaves it). */

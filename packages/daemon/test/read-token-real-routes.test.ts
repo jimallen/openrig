@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { describe, expect, it } from "vitest";
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +20,7 @@ describe("daemon read routes", () => {
     writeFileSync(file, "fixture content");
     try {
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const queueRepo = composeQueueRepository(db, bus);
+      const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const { app } = createTestApp(db, { appDeps: { queueRepo, filesAllowlist: [{ name: "work", canonicalPath: root }] } });
       for (const path of ["/api/queue/list", "/api/files/read?root=work&path=entry.txt", "/api/events?since=latest"]) {
         const res = await app.request(path, {}, peer(address));

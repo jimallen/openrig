@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -93,7 +95,7 @@ describe("workflow step advance honours the injected transaction hold", () => {
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(tmp, { recursive: true, force: true }); });
 
   async function advanceOnce(ambient?: { txnHoldMs?: number }): Promise<void> {
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
     const inst = await runtime.instantiate({ specPath, rootObjective: "hold", createdBySession: "orchestrator@rig-orch" });
@@ -115,7 +117,7 @@ describe("workflow step advance honours the injected transaction hold", () => {
   });
 
   async function runtimeWith(ambient?: { openrigHome?: string }): Promise<{ runtime: WorkflowRuntime; instanceId: string }> {
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, ...(ambient ? { ambient } : {}) });
     const inst = await runtime.instantiate({ specPath, rootObjective: "guidance", createdBySession: "orchestrator@rig-orch" });

@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -38,7 +40,6 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 // The owner gains a terminal member. Everything else in the module is the real one.
 vi.mock("../src/domain/queue-repository.js", async (importOriginal) => {
@@ -64,13 +65,13 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     readLayer = new MissionControlReadLayer({ clock: clockReading(() => new Date()),
       queueRepo,
       viewProjector: composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock }),
-      streamStore: new StreamStore(new SqliteStreamItems(db, bus), bus),
+      streamStore: new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus),
       fleetCliCapability: composeMissionControlFleetCliCapability({ clock: clockReading(() => new Date()), queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
       defaultOperatorSession: "human-operator@kernel",
     });

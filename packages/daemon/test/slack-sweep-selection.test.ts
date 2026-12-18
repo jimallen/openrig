@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,7 +33,7 @@ describe("Slack sweep selection", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-selection-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
     serial = 0;
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -125,7 +127,7 @@ describe("Slack sweep selection", () => {
     for (const table of ["queue_transitions", "queue_transitions_archive"]) {
       db.exec(`ALTER TABLE ${table} DROP COLUMN owner_notification_level; ALTER TABLE ${table} DROP COLUMN owner_notification_kind`);
     }
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
     expect(await ports().listHumanAlerts({})).toEqual([]);
   });
 

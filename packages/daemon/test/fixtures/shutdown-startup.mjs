@@ -22,7 +22,7 @@ export async function createDaemon({ dbPath }) {
   const db = createDb(dbPath); migrate(db, ALL_MIGRATIONS);
   const store = new SqliteDaemonLifecycle(db);
   const epoch = `fixture-${process.pid}`; store.recordBoot(epoch, new Date().toISOString());
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   if (!queue.getById('private-pending')) await queue.create({ qitemId: 'private-pending',
     sourceSession: 'owner@fixture', destinationSession: 'analyst@fixture', body: 'durable uncompleted work', priority: 'routine' });
   const mode = process.env.S15_CASE;

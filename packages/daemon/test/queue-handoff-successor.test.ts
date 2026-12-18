@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-egy6.11: the handoff successor and the cross-host custody decision, in the queue domain and testable without
 // HTTP. Rows: the one inheritance rule (inheritHandoffSuccessor), the custody decision (planCrossHostHandoff: prospective key,
 // legacy key kept on re-drive, conflict before any forward), and the use case's order (QueueRepository.handoffAcrossHosts:
@@ -112,7 +114,7 @@ describe("QueueRepository.handoffAcrossHosts: successor first, source close seco
     const db = createDb();
     dbs.push(db);
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     await repo.create({ qitemId: qitemId("qitem-src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "the work", tier: "", nudge: false });
     return repo;
   }

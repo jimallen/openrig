@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
@@ -97,7 +99,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     save(); db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('r','rig')").run();
     bus = new EventBus(new SqliteRigEventLog(db)); sends = [];
-    queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: (_to, message) => { sends.push(message); return Promise.resolve({ ok: true, verified: true }); } } });
+    queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport: { send: (_to, message) => { sends.push(message); return Promise.resolve({ ok: true, verified: true }); } } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
   });

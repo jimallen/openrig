@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -94,7 +96,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     // The PRODUCTION wiring shape: predicate INJECTED at construction
     // (startup.ts does exactly this).
-    queueRepo = composeQueueRepository(db, bus, {
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       workflowFrontierPredicate: createWorkflowFrontierPredicate(new SqliteWorkflowInstances(db)),
     });
@@ -196,7 +198,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     expect(closed.state).toBe("done");
 
     // Repo WITHOUT any predicate (legacy shape) — same fields, same result.
-    const bareRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const bareRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     bareRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);

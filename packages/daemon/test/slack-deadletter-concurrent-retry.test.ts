@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
@@ -24,7 +26,7 @@ it("retains new and still-failing events across overlapping retries while succes
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
   let unavailable = true;
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
   const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, clockReading(() => new Date()));

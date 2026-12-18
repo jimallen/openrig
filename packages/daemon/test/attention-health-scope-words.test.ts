@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { requirePresent } from "./helpers/require-present.js";
 // workspaces-9cx (1) — the Feed's health update scope is daemon prose the TUI prints as served. It named a seat by its rig and node
 // ULIDs ("instance health · seat / 01M7WME0… / 01M7WME0…"); an operator reads names. Each scope kind is worded from the records the
@@ -54,7 +55,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 }
 
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${String(i)}`)) }], undefined, undefined, systemClock);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
@@ -90,7 +91,7 @@ it("a rig's health scope names the rig", async () => {
 });
 
 it("keeps informational health records out of the attention feed", async () => {
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const service = new HealthProjectionService([{ read: () => [observation({ type: "rig", rigId: mintRigId(RIG) }, "material")] }], undefined, undefined, systemClock);
   const material = requirePresent(service.records()[0]);
   vi.spyOn(service, "records").mockReturnValue([material, { ...material, id: "informational", severity: "info" }]);

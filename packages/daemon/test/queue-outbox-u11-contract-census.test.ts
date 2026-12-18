@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -770,7 +771,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       const ownPorts = sqliteQueuePorts(db);
       const foreignPorts = sqliteQueuePorts(other);
       expect(
-        () => composeQueueRepositoryFromPorts(db, bus, { ...ownPorts, [member]: foreignPorts[member] }),
+        () => composeQueueRepositoryFromPorts(db, bus, { ...ownPorts, [member]: foreignPorts[member] }, { clock: systemClock, monotonicClock: nodeMonotonicClock }),
         `single foreign member ${member}`,
       ).toThrow(expectedText);
 
@@ -784,14 +785,14 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
               ...ownPorts,
               [member]: foreignPorts[member],
               [nextMember]: foreignPorts[nextMember],
-            }),
+            }, { clock: systemClock, monotonicClock: nodeMonotonicClock }),
           `order pin ${member} before ${nextMember}`,
         ).toThrow(expectedText);
       }
     }
 
     // 2. ComposedQueueRepository preserves instanceof QueueRepository + attachOutbox / attachWatchdogJobsRepository guards.
-    const composed = composeQueueRepository(db, bus, { validateRig: () => true });
+    const composed = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     expect(composed).toBeInstanceOf(QueueRepository);
     expect(composed.sharesConnectionWith(db)).toBe(true);
     expect(composed.sharesConnectionWith(other)).toBe(false);
@@ -903,7 +904,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
 
     //    (c) recordForeignWakeReturn & recordNativeTargetReplaced deliver after commit in ascending seq order and emit 0 on outer rollback.
     const freshBus = new EventBus(new SqliteRigEventLog(other));
-    const freshRepo = composeQueueRepository(other, freshBus, { validateRig: () => true });
+    const freshRepo = composeQueueRepository(other, freshBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const wakeItem = await freshRepo.create({
       sourceSession: "exec-cos@u11",
       destinationSession: "build-impl2@u11",
@@ -968,7 +969,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     // 7. Best-effort stageWakeIntent savepoint inside create(): a mid-staging SQLite failure rolls back ONLY the wake intent.
     const savepointDb = openDb();
     const savepointBus = new EventBus(new SqliteRigEventLog(savepointDb));
-    const savepointRepo = composeQueueRepository(savepointDb, savepointBus, { validateRig: () => true });
+    const savepointRepo = composeQueueRepository(savepointDb, savepointBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     class PartialFailOutbox extends OutboxHandler {
       override record(
         input: Parameters<OutboxHandler["record"]>[0],
@@ -1041,7 +1042,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       composeQueueRepositoryFromPorts(db, bus, {
         ...sqliteQueuePorts(db),
         transitions: new SqliteQueueTransitions(other),
-      }),
+      }, { clock: systemClock, monotonicClock: nodeMonotonicClock }),
     ).toThrow("QueueRepository: queuePorts.transitions must share the repository's database connection");
 
     // Mint check to ensure mintQitemId stays exercised cleanly without unused import warnings.
@@ -1076,7 +1077,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
   it("S30 (workspaces-pocg.9 Path A) INVARIANT (committed-before-heard, seq order, & zero-notification rollback) across recordInTransaction, recordAutoRegisteredInTransaction, and runWithEventEnvelope", async () => {
     const db = openDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     interface Seen {
       type: string;
       qitemId: string | null;

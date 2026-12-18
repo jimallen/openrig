@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH3 guard fixback (review of 86ba8b42, Finding 1) — PL-007
 // target_repo validation must run on the SOURCE host BEFORE any cross-host
@@ -38,7 +40,7 @@ function makeHarness() {
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const composedRigRepo = composeRigRepository(db);
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true, sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) });
   const rigA = composedRigRepo.repository.createRig("rig-a");
   composedRigRepo.connection.setRigWorkspace(rigA.id, {
     workspaceRoot: "/tmp/ws",

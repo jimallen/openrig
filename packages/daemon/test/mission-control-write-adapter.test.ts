@@ -1,4 +1,5 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-pocg.18: the mission-control write contract holds no Database and no transaction. Its RULES are pure decisions over facts
@@ -22,7 +23,7 @@ import { missionControlActionsSchema } from "../src/db/migrations/037_mission_co
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, type QueueItem, type QueueRepositoryOptions } from "../src/domain/queue-repository.js";
+import { QueueRepository, type QueueItem, type QueueRepositoryDomainOptions } from "../src/domain/queue-repository.js";
 import {
   composeQueueRepository,
   SqliteQueueEventJournal,
@@ -45,7 +46,7 @@ const DAEMON = resolve(import.meta.dirname, "..");
 class StagingSpyQueue extends QueueRepository {
   private readonly backingDb: Database.Database;
   readonly staged: Parameters<QueueRepository["stageWakeIntent"]>[] = [];
-  constructor(backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
+  constructor(backingDb: Database.Database, eventBus: EventBus, opts?: Partial<QueueRepositoryDomainOptions>) {
     super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), { ...opts, clock: opts?.clock ?? queueClock(() => Date.now()), monotonicClock: opts?.monotonicClock ?? nodeMonotonicClock });
     this.backingDb = backingDb;
   }
@@ -470,7 +471,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
 
     it("a queue repository on another connection is refused at construction too", () => {
       const other = anotherConnection();
-      const stray = composeQueueRepository(other, new EventBus(new SqliteRigEventLog(other)), { validateRig: () => true });
+      const stray = composeQueueRepository(other, new EventBus(new SqliteRigEventLog(other)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       const refused = (() => { try { build({ queueRepo: stray }); return null; } catch (e) { return e; } })();
       expect(refused).toBeInstanceOf(MissionControlWriteContractError);
       expect(refused).toMatchObject({ code: "queue_other_connection" });

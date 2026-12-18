@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // a5 review F1: OF-169 reaches the system senders that go through SessionTransport.send. `send` itself is unchanged (it
 // is the `rig send` entry), so each sender strips C0/C1 controls except TAB/LF/CR from the text it composes. The
@@ -18,7 +20,6 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 function hasControl(s: string): boolean {
   for (let i = 0; i < s.length; i += 1) {
@@ -70,7 +71,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
     migrate(db, ALL_MIGRATIONS);
     const calls: { session: string; text: string }[] = [];
     const transport: QueueNudgeTransport = { send(session: string, text: string) { calls.push({ session, text }); return Promise.resolve({ ok: true, verified: true }); } };
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachTransport(transport);
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     return { db, repo, calls };

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -14,7 +16,7 @@ describe("bounded queue creation-time reads", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   });
   afterEach(() => db.close());
 
@@ -97,7 +99,7 @@ describe("bounded queue creation-time reads", () => {
     const old = createDb();
     try {
       migrate(old, ALL_MIGRATIONS.filter((migration) => migration.name !== "138_queue_items_created_index.sql"));
-      const legacy = composeQueueRepository(old, new EventBus(new SqliteRigEventLog(old)));
+      const legacy = composeQueueRepository(old, new EventBus(new SqliteRigEventLog(old)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       old.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','s@r','human@kernel','pending','test')").run();
       expect(legacy.list({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);
       expect(legacy.listAttention({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);

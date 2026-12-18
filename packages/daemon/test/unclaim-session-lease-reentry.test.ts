@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -66,7 +68,7 @@ describe("RigLifecycleService.unclaimSession lease re-entry by sessionId (39r49 
       rigDirectory: new SqliteRigDirectory(database),
       discoveryRepo: new SqliteDiscoveryRepository(database),
       eventBus,
-      queueRepo: composeQueueRepository(database, eventBus),
+      queueRepo: composeQueueRepository(database, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }),
       tmuxAdapter: tmux,
     });
 

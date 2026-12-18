@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.5.6.14 — gateway external routing: the fresh base-scoped REDs.
@@ -71,7 +73,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
   ]);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const sends: { session: string; text: string }[] = [];
-  const repo = composeQueueRepository(db, bus, {
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     transport: {
       send: (sessionName: string, text: string) => {
         sends.push({ session: sessionName, text });

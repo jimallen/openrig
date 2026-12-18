@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeSimulatorLifecycle } from "../src/adapters/sqlite-simulator-lifecycle-composition.js";
 import { instantOf } from "../src/domain/time-values.js";
 // OF-221: when OpenRig erases simulators of a rig's seats, the rig's Chief of Staff is told, in its queue. Jim's decisions (2026-11-04): one notice per rig per erase
@@ -51,7 +52,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     db = createFullTestDb();
     rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db)); eventBus = new EventBus(new SqliteRigEventLog(db));
     // The destination check (`validateRig`) is the daemon's topology-backed one: member@rig of a rig that exists.
-    queue = composeQueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
+    queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     log = []; created = [];
   });
   afterEach(() => db.close());

@@ -18,6 +18,7 @@ const { InboundRouter } = await load("domain/gateway/slack/inbound");
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore, DeadLetterStore, InboundReceiptStore } = await load("domain/gateway/slack/state-store");
 const { systemClock } = await load("adapters/system-clock");
+const { nodeMonotonicClock } = await load("adapters/node-monotonic-clock");
 const { makeQueuePorts } = await load("domain/gateway/slack/queue-access");
 const { createDb } = await load("db/connection");
 const { migrate } = await load("db/migrate");
@@ -31,7 +32,7 @@ const dead = new DeadLetterStore(join(deadDir, "letters.jsonl"), nodeStateFs, sy
 const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, systemClock);
 const db = createDb(join(home, "state.sqlite"));
 migrate(db, ALL_MIGRATIONS);
-const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
 const router = new InboundRouter({
   queue: makeQueuePorts(repo), seen, deadLetter: dead, destination: "operator-agent@kernel",
   resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),

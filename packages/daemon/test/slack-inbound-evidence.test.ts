@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +34,7 @@ describe("Slack inbound evidence on external human routes", () => {
     onCreateFailure = undefined;
     home = mkdtempSync(join(tmpdir(), "slack-evidence-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // Test double for the pending external-human guard. Original writer still persists real rows.
     const create = repo.create.bind(repo);
     vi.spyOn(repo, "create").mockImplementation((input) => {

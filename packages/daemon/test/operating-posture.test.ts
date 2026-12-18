@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
@@ -55,7 +56,7 @@ async function setup() {
   const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigs.createRig("demo");
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true })); queue.attachTransport({ send });
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db), systemClock), service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
@@ -359,7 +360,7 @@ function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(new SqliteSessionRecords(db));
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))); queue.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock }); queue.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);
   for (const project of ["bundle", "mine"]) {

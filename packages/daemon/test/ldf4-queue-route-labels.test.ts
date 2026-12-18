@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-ldf4.4: HTTP queue read surfaces (GET /api/queue/list, GET /api/queue/:qitemId,
 // GET /api/queue/whoami) surface destinationNodeId & destinationNodeStatus across all 5 states,
 // exclude prior-seat rows from a replacement seat's unlabelled next/held/recent/currentWork,
@@ -76,7 +78,7 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
     rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const outboxPorts = testOutboxPorts(db);
     queueRepo.attachOutbox(outboxPorts.outbox, outboxPorts.seatDirectory);
     const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepo));

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-1ozn: proactive rig CoS escalation when a Pi runner holds messages behind a hung tool call (pauseReason === "runner_held").
 // Pins:
 //   1. End-to-end with real MessagePump + MessageStore + RuntimeSeatPorts + SeatGateStore (fake Pi runner) + QueueRepository + rigChiefOfStaff:
@@ -192,7 +194,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       clock: () => now,
       log: () => undefined,
     });
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: (s: string) => s.endsWith("@eztrack") || s === HUMAN,
       transport: {
         send: (session: string) => {

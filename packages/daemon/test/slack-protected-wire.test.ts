@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // Real queue and Slack wire, with private canaries and a fake Slack transport.
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -43,7 +45,7 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "vs-tagr-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
     uploaded = null; completes = 0; posts = 0; logs = [];
     const secrets = join(home, "fake.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-token\n", { mode: 0o600 });

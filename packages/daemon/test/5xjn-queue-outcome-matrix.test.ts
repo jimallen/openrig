@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createDb } from "../src/db/connection.js";
@@ -39,7 +41,7 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
         ...(current ? [queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema, occupantGenerationStampsSchema,
           humanNotificationIntentSchema, humanReplyToSchema, humanQuestionsSchema] : [])]);
       const calls: string[] = [];
-      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: () => true, resolveOccupantGeneration: (session) => { calls.push(session); return "generation"; },
       });
       const common = { sourceSession: "source@rig", destinationSession: "human-founder@external", body: "work", summary: "Choose", evidenceRef: "proof.md", nudge: false };
@@ -59,7 +61,7 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
       const unclaim = repo.unclaim(claim.qitemId, "third@rig", "release");
       repo.claim({ qitemId: claim.qitemId, destinationSession: "third@rig" });
       const released = repo.releaseClaimsByGeneration("generation");
-      const throwing = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      const throwing = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: () => true, resolveOccupantGeneration: (session) => { if (session === "throw@rig") throw new Error("resolver failed"); return "generation"; },
       });
       const throwRow = await throwing.create({ qitemId: qitemId("throwing"), sourceSession: "source@rig", destinationSession: "throw@rig", body: "work", nudge: false });
@@ -76,7 +78,7 @@ it("preserves the reply-threading refusal on a partially migrated store", async 
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, humanNotificationIntentSchema]);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const result = await outcome(() => repo.create({ qitemId: qitemId("partial"), sourceSession: "source@rig", destinationSession: "human-founder@external",
       body: "work", summary: "Choose", evidenceRef: "proof.md", nudge: false, humanIntent: "update", replyTo: qitemId("absent") }));
     expect(JSON.stringify(result)).toBe(baseline["partialReply"]);

@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-1kzs3 (43k2 G19): slice, rig, and seat reference resolution.
 // Pins F503 (slice ambiguity in /api/review/agents & ReviewGatherer/SliceIndexer),
 // F509 (down route rigAdviceHandle uniqueness),
@@ -44,7 +46,6 @@ import { createRestoreCheckService } from "../src/adapters/restore-check-composi
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { setContextValue } from "./helpers/context.js";
 import { must } from "./helpers/must.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const cleanups: (() => void)[] = [];
@@ -77,7 +78,7 @@ describe("workspaces-1kzs3 F503: slice ambiguity in SliceIndexer, ReviewGatherer
       dogfoodEvidenceRoot: path.join(root, "dogfood"),
       clock: nodeMonotonicClock,
     });
-    const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const gatherer = new ReviewGatherer({
       files: nodeReviewFiles,
       records: new SqliteReviewRecords(db),
@@ -271,7 +272,7 @@ describe("workspaces-1kzs3 F511: GET /api/activity/parked uses canonical rig & s
       clock: { now: () => c1InstantOf((() => new Date(clock.now))()) },
     });
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const { app, rigRepo, sessionRegistry } = createTestApp(db, {
       appDeps: { seatActivityService: oracle, queueRepo },
     });

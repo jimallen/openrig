@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH3 C1 — cross-host queue CREATE (forward-then-strip) + origin-side
 // PK identity handling. The load-bearing pins:
@@ -52,7 +54,7 @@ function makeApp(opts: {
   fetchImpl?: typeof fetch;
   registry?: HostRegistry;
 }): Hono {
-  const queueRepo = composeQueueRepository(opts.db, opts.bus, { validateRig: () => true });
+  const queueRepo = composeQueueRepository(opts.db, opts.bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.bus);
@@ -320,7 +322,7 @@ describe("MH-3 C1 — origin-side PK identity handling (repo)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => db.close());
 

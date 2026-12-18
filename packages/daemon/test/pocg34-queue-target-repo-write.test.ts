@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-pocg.34 F602: PL-007 (an explicit target_repo names a repo the SOURCE rig's workspace declares) is the queue's rule, applied to every
 // write that authors a target_repo, not only to the HTTP route. A target_repo a row inherits from its predecessor was admitted on the chain and is
 // not re-decided.
@@ -17,7 +19,7 @@ const workspaces: SourceWorkspaces = { declaredRepos: (rig) => (rig === "openrig
 function harness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, sourceWorkspaces: workspaces });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, sourceWorkspaces: workspaces });
   return { db, repo };
 }
 

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
@@ -45,8 +47,6 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const open: Database.Database[] = [];
 const scratch: string[] = [];
@@ -108,7 +108,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const queuedMessages = new SqliteQueuedMessages(db);
   const outboxHandler = new OutboxHandler(db);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus)));
+  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock })));
   const directory = new DbSeatDirectory(db, records);
   const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
   scratch.push(dir);

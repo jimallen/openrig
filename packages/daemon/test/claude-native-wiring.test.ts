@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -355,7 +357,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const bus = new EventBus(new SqliteRigEventLog(d));
     const events: { type: string; qitemId?: string }[] = [];
     bus.subscribe((event) => { if (event.type === "queue.updated") events.push(event); });
-    const repo = composeQueueRepository(d, bus, { validateRig: () => true });
+    const repo = composeQueueRepository(d, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     events.length = 0;
     let writes = 0; const notices: string[] = [];
@@ -397,7 +399,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
 
   it.each(["guard_target_changed", "target_replaced"])("n6u6: %s after a live fallback check settles unconfirmed without a resend", async (reason) => {
     const d = db();
-    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     let writes = 0; let attempts = 0;
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
@@ -424,7 +426,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
 
   it("n6u6: target replaced between sweep and fallback records unconfirmed without fallback input", async () => {
     const d = db();
-    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     let writes = 0; let fallbackSends = 0;
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
@@ -457,7 +459,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
 
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(d).seatDirectory);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig1", toSession: SEAT, body: "y" });
@@ -833,7 +835,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
   it.each(["removed", "guard_target_changed"])("continues after one settlement handler throws on %s", async (reason) => {
     const x = io({ ok: false, reason });
     const d = db();
-    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
     const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });
     const deps = { ...x.deps, recordNativeTargetReplaced: (id: string) => {
@@ -857,7 +859,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const x = io({ ok: false, reason });
     const d = db();
     const outbox = new OutboxHandler(d);
-    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
     const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });
     const deps = { ...x.deps, recordNativeTargetReplaced: (id: string) => {

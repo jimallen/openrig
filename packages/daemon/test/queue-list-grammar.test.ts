@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -69,7 +71,7 @@ describe("OPR.0.4.0.32 — queue list grammar revision", () => {
 
   beforeEach(() => {
     db = createTestDb();
-    repo = composeQueueRepository(db, stubOf<EventBus>({}));
+    repo = composeQueueRepository(db, stubOf<EventBus>({}), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   });
   afterEach(() => { db.close(); });
 

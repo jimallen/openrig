@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,7 +131,7 @@ describe("workspaces-43k2.76.10 (C9): fake-clock tests for the 4 F108 no-seam si
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     cleanup.push(() => { db.close(); });
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const mem = makeMemoryPolicyFiles();
     const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), mem.files, fakeClock);
     const basePolicy = policy.read().policy;

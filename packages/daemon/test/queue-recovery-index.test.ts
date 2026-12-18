@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { createDb } from "../src/db/connection.js";
 // Migration 099: the recovery and dedup lookups read idx_queue_items_recovery_tags instead of scanning
@@ -44,7 +46,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 

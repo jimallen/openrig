@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -26,7 +27,7 @@ describe("StreamStore", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });

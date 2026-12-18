@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +76,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     ]);
     createWakeContractTable(db);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus);
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     repo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     sent = [];
     transportResult = { ok: true, verified: true };
@@ -1295,7 +1297,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "continuation: resume after gate closes",
     });
 
-    const recovering = composeQueueRepository(db, bus);
+    const recovering = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     recovering.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     recovering.update({
       qitemId: blocker.qitemId,

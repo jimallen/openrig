@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-286 acceptance on the recorded night (verify-qa / verify-sec@eztrack, 2026-11-10): the REAL notifier and a REAL QueueRepository are driven over the flag
 // timeline the real tracker produced from the recorded sessions (flag raised/cleared times from the replay; relaunches at the session-file boundaries), polled
@@ -57,7 +59,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
   const db = createFullTestDb();
   try {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db)); const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const queue = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(cos.id, mintSessionName("exec-cos@eztrack")).id, "running");

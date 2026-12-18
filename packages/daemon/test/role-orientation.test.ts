@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -43,7 +45,7 @@ describe("queue whoami role binding", () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "role-binding-"));
     const db = createFullTestDb();
-    f = createTestApp(db, { appDeps: { queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))) } });
+    f = createTestApp(db, { appDeps: { queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock }) } });
     const rig = f.rigRepo.createRig("roles");
     a = f.rigRepo.addNode(rig.id, mintLogicalId("a"), { runtime: "codex", cwd: root }).id;
     b = f.rigRepo.addNode(rig.id, mintLogicalId("b"), { runtime: "claude-code", cwd: root }).id;

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.FAC2 C1 — the single-rig RSI factory MVP workflow spec.
@@ -75,7 +77,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     ]);
     eventBus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-factory-rsi', 'factory-rsi')`).run();
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);

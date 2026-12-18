@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // S28 (workspaces-pocg.9, Path A / U7): replaces the retired W2b notify-envelope characterization
 // with the named committed-before-heard & atomic-rollback invariant pin for StreamStore.emit.
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -16,7 +17,7 @@ it("INVARIANT (committed-before-heard & atomic rollback): stream.emit never noti
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    const stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
 
     const heard: { type: string; inTransaction: boolean; rowVisible: boolean }[] = [];
     bus.subscribe((event) => {

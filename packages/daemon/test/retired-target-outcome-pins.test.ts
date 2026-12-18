@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-43k2.20: pins for the retired-target and held-message retirement outcomes that no test observed before the
 // decisions moved from the adapters into the domain (base battery at 8c64f2eb2: 14 mutants survived the 32 reaching files).
 // Each case names the mutant it kills. They drive the composed handler, the receipt reader and OutboxHandler, so the same
@@ -46,7 +48,7 @@ const NOW = Date.parse("2026-12-12T00:00:00.000Z");
 function fixture(receipts: RetiredTargetReceipts) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const store = new MessageStore(db);
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const handler = new ComposedRetiredTargetHandler(store, receipts, new SqliteReplacementReturns(db), queue, () => NOW);
   const accept = (id: string, sender: string, auditPointer?: string) =>

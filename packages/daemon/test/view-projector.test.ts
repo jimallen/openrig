@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { composeViewProjector, SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -24,7 +26,6 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   let db: Database.Database;
@@ -36,7 +37,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus);
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     // Seed live qitems for the views to project over.
     await queueRepo.create({

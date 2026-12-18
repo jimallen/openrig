@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -55,7 +57,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     home = mkdtempSync(join(tmpdir(), "reply-to-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 

@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -43,7 +45,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
@@ -224,7 +226,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   });
 
   it("ATOMIC ROLLBACK: handoff with invalid destination rolls back source close + audit + new qitem", async () => {
-    const failingRepo = composeQueueRepository(db, bus, { validateRig: () => false });
+    const failingRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => false });
     const failingContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
@@ -273,7 +275,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     bus = new EventBus(new SqliteRigEventLog(db));
     sentNudges = [];
     failTransport = false;
-    queueRepo = composeQueueRepository(db, bus, {
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       transport: {
         send: (session: string, text: string) => {

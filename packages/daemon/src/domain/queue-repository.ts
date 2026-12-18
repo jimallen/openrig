@@ -701,9 +701,6 @@ function destinationValidationError(
 }
 
 export interface QueueRepositoryOptions {
-  clock?: Clock;
-  /** Elapsed-only intervals (the damaged-row naming throttle). */
-  monotonicClock?: MonotonicClock;
   validateRig?: (sessionRef: string) => boolean;
   destinationAdvisory?: ((sessionRef: string) => UnmatchedDestinationSeat | null) | undefined;
   /**
@@ -745,6 +742,7 @@ export interface QueueRepositoryOptions {
 /** Domain construction requires a clock; composition may supply its real-clock default. */
 export interface QueueRepositoryDomainOptions extends QueueRepositoryOptions {
   clock: Clock;
+  /** Elapsed-only intervals (the damaged-row naming throttle). */
   monotonicClock: MonotonicClock;
   settings?: SettingsReader;
 }

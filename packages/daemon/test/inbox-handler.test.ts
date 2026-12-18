@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -35,7 +37,7 @@ describe("InboxHandler", () => {
       inboxEntriesSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus);
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     captured = [];
     bus.subscribe((e) => captured.push(e));
@@ -180,7 +182,7 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, {
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: (sessionRef) => sessionRef === "human@kernel" || sessionRef === "founder@external" || sessionRef === "slack:U012AB3CD@external",
       loadHumanRegistry: () => registeredFounder,
     });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // Browser boundary on the real route table (createApp via createTestApp): refused requests
 // reach no handler and no remote forward; admitted requests reach the inert handler once.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -57,7 +59,7 @@ describe("browser boundary on the real route table", () => {
     const { app } = createTestApp(db, {
       appDeps: {
         sessionTransport: inertTransport(calls),
-        queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true }),
+        queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }),
         terminalService: stubOf<TerminalService>({ previewView: (req) => { previews.push(req); return Promise.resolve(stubOf<Awaited<ReturnType<TerminalService["previewView"]>>>({ ok: false, error: "inert" })); } }),
         browserBoundaryObserver: (d) => decisions.push(d),
         ...extra,

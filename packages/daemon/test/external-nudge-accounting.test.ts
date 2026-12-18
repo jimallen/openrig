@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -33,7 +35,7 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
     sends = [];
-    repo = composeQueueRepository(db, bus, {
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       transport: {
         // The live specimens' exact transport behavior for the class: tmux cannot hold it.
         send: (sessionName: string, text: string) => {

@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -49,7 +50,7 @@ describe("classification adapters (real SQLite)", () => {
     leases = new SqliteClassifierLeases(db, bus);
     attempts = new SqliteClassificationAttempts(db, leases);
     classifications = new SqliteProjectClassifications(db, bus, leases, attempts);
-    stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
   });
   afterEach(() => db.close());
 

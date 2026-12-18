@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 // workspaces-k5id — Pump and watchdog hygiene (Jim's 2026-12-07 ruling: "Return at once"):
 // 1. Messages to a seat removed from a live rig (rig remove / rig shrink) end undeliverable immediately on the next
@@ -118,7 +120,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
       rigDirectory: new SqliteRigDirectory(db),
       discoveryRepo: new SqliteDiscoveryRepository(db),
       eventBus,
-      queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }),
+      queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }),
     });
   };
 

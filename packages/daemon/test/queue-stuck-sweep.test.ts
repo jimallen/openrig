@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { readFileSync } from "node:fs";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
@@ -50,7 +52,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -445,7 +447,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
     const sent: string[] = [];
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: { send: (destination) => { sent.push(destination); return Promise.resolve({ ok: true, verified: true }); } },
@@ -485,7 +487,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // A real topology (so the repository's empty-topology shortcut is off) and an empty human registry.
       db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
         transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
@@ -514,7 +516,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
       const registered: HumanFragment = { entityId: "human", class: "human", displayName: "Registered", address: "human@external",
         connectorBindings: [{ kind: "slack", connectorRef: "slack-main", secretsRef: "vault:slack-main", role: "primary" }], prefs: { deliveryClass: "A" } };
-      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [registered] }),
         transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
@@ -527,7 +529,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // And a real pane bound to human@kernel.
       db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES ('sess-h', 'fixture-node', 'human@kernel')").run();
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session) VALUES ('binding-h', 'fixture-node', 'tmux', 'human@kernel')").run();
-      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
         transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
@@ -1161,7 +1163,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -1659,7 +1661,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true as const, entities: [OWNER, ALPHA, BETA, PLAIN] }),
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },

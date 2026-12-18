@@ -1,5 +1,6 @@
-import { clockFrom } from "./helpers/clock-from.js";
 import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { clockFrom } from "./helpers/clock-from.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { seatAttachCommand } from "../src/adapters/tmux-server.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -287,7 +288,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
   const workflowParts = () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
     const bus = new EventBus(new SqliteRigEventLog(a));
-    const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const queueRepo = composeQueueRepository(a, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionNames: new SqliteSessionNameLookup(a), db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
     return { a, b, bus, queueRepo, deps };
   };

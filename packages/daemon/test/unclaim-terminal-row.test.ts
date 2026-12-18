@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 // workspaces-pocg.6 (build-arch D1, traced to a live caller): `rig unclaim <session>` finds an adopted row by id or name with no status
 // filter (RigLifecycleService.unclaimSession), then wrote `detached` onto whatever row it found. So unclaiming a row that is already
@@ -31,7 +33,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
     return composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: composeQueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: composeQueueRepository(h.db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }), tmuxAdapter: h.tmux,
     });
   }
   const row = (id: string) => h.db.prepare("SELECT status, intentionally_stopped AS intent FROM sessions WHERE id = ?").get(id) as { status: string; intent: number };

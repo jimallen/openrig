@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-pocg.35: RED->GREEN tests for workflow bounded-context architecture debt:
 // - F605 (DDD-006): workflow rig binding resolves through canonical resolveRigReference (id first, archived refused, ambiguity refused)
@@ -166,7 +168,7 @@ describe("workspaces-pocg.35: workflow bounded-context architecture debt", () =>
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, {
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });

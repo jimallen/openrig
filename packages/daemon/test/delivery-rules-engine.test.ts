@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -292,7 +294,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     bus = new EventBus(new SqliteRigEventLog(db));
     // Classify the park at write time against the same private human identity
     // used by the gateway reader. Delivery preferences are selected per test.
-    repo = composeQueueRepository(db, bus, {
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -424,7 +426,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -803,7 +805,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     jobs = new WatchdogJobsRepository(db);
   });
   afterEach(() => db.close());
@@ -868,7 +870,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -1014,7 +1016,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "s01-prod-"));
   });
   afterEach(() => {

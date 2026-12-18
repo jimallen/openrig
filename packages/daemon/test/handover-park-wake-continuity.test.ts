@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // A seat swap stops the watchdog jobs the retiring occupant registered, so a stale wake doesn't reach the successor.
 // A blocked row's current park timer is different: it wakes the seat that still owns the row, and the successor
@@ -59,7 +61,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     }
     gen = (session) => sessionRegistry.currentOccupantGenerationForSession(session);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queue = composeQueueRepository(db, bus, { validateRig: () => true, resolveOccupantGeneration: gen });
+    queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, resolveOccupantGeneration: gen });
     jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     invalidator = new DefaultOccupantInvalidator({

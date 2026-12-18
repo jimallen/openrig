@@ -1,7 +1,8 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { instantOf } from "../src/domain/time-values.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { SqliteSeatRotationStore, composeSeatAttentionReconciler, rebindAndVerifyPaneIdentityOverSqlite } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
@@ -201,7 +202,7 @@ function on(db: DB) {
     outboxPorts: testOutboxPorts(db),
     seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
-    queueRepo: composeQueueRepository(db, eventBus),
+    queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }),
     launchGenerations: testLaunchGenerations(db),
     nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
     launchObservations: new SqliteAppliedLaunchObservations(db),
@@ -256,11 +257,11 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
     act: (db, other) => composeQueueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
-    act: (db, other) => composeReadWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
+    act: (db, other) => composeReadWakeLadderBackstop(db, new Date(), sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery owner must share the wake ladder database connection",
-    act: (db, other) => composeReadWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
+    act: (db, other) => composeReadWakeLadderBackstop(db, new Date(), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery session names must share the wake ladder database connection",
-    act: (db, other) => composeReadWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(other), qitemId("source")) },
+    act: (db, other) => composeReadWakeLadderBackstop(db, new Date(), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(other), qitemId("source")) },
   { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Prompt state session names must share the database connection",
     act: (db, other) => composePromptStateReader({ db, sessionNames: new SqliteSessionNameLookup(other) }) },
   { site: "adapters/sqlite-snapshot-capturer-composition.ts", text: "SnapshotCapturer: session names must share the same database connection",
@@ -305,7 +306,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-inbox-entries.ts", text: "SqliteInboxEntries: event bus must use the same database connection",
     act: (db, other) => new SqliteInboxEntries(db, on(other).eventBus, on(db).queueRepo) },
   { site: "adapters/sqlite-stream-items.ts", text: "SqliteStreamItems: event bus must use the same database connection",
-    act: (db, other) => new SqliteStreamItems(db, on(other).eventBus) },
+    act: (db, other) => new SqliteStreamItems(db, on(other).eventBus, nodeMonotonicClock) },
   { site: "adapters/sqlite-seat-writer.ts", text: "SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction",
     act: (db, other) => new SqliteSeatWriter(db, on(other).sessionRegistry) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverService: rigRepo must share the same db handle",
@@ -1744,7 +1745,7 @@ describe("a guard no construction can reach stays unreachable", () => {
   it("and the SQLite composer refuses that foreign port first, with its own text", () => {
     const db = database();
     const other = database();
-    expect(() => composeQueueRepositoryFromPorts(db, on(db).eventBus, { ...sqliteQueuePorts(db), transitions: new SqliteQueueTransitions(other) }))
+    expect(() => composeQueueRepositoryFromPorts(db, on(db).eventBus, { ...sqliteQueuePorts(db), transitions: new SqliteQueueTransitions(other) }, { clock: systemClock, monotonicClock: nodeMonotonicClock }))
       .toThrow("QueueRepository: queuePorts.transitions must share the repository's database connection");
   });
 });

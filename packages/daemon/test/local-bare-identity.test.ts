@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // FOUNDER ROOT INVARIANT (L2 row, transitions 10816/10817, superseding ruling cb19867f Q2):
@@ -36,7 +38,7 @@ describe("local bare identity — no self-host suffix on any intra-instance surf
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     priorSelfId = getSelfHostId();

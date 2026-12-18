@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
@@ -38,7 +39,7 @@ async function setup() {
   const workspace = join(home, "workspace"); mkdirSync(workspace);
   cleanups.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home), systemClock);
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // #141: a YAML re-import archives the stopped earlier generation, whose pod members keep the session names the
@@ -61,7 +63,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
@@ -142,7 +144,7 @@ describe("#141 shrink target members sharing a session name", () => {
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,

@@ -1,3 +1,5 @@
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../../daemon/src/adapters/node-monotonic-clock.js";
 // workspaces-o9o.4 — the reported symptom (verify-sec@eztrack diagnosis, 2026-11-16): the seat read "working" through a 20-minute tool call,
 // with nothing to tell a hung tool from a long one. The daemon's seat posture now names an open tool call (`tool`, and `at` its start).
 // These rows feed that served shape through the TUI's real hydrate path (a fake daemon on the node route) and render it the way the TUI does,
@@ -39,7 +41,7 @@ const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());

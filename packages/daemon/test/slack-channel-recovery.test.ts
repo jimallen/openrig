@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -32,7 +34,7 @@ function fixture() {
   };
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => !queueDown });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => !queueDown });
   const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops, clockReading(() => new Date()));
   const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops, clockReading(() => new Date()));
   const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead", fsops, clockReading(() => new Date()));

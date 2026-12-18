@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtureNumberText } from "./helpers/fixture-number-text.js";
 import { Hono, type Context } from "hono";
@@ -28,7 +30,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); setSelfHostI
 async function destination(enforce: boolean) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const queue = composeQueueRepository(db, bus, { validateRig: () => true });
+  const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()), store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: queue, actionLog }), queueRepo: queue });
   const item = await queue.create({ sourceSession: "sender@rig", destinationSession: "worker@rig", body: "private fixture" });

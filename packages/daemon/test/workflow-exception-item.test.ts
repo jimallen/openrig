@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF5 FR-2 class (a): the born-in-transaction exception item.
@@ -103,7 +105,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = composeQueueRepository(db, bus, {
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: opts?.validateRig ?? (() => true),
     });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

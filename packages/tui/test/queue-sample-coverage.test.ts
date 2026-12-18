@@ -1,3 +1,5 @@
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../../daemon/src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createDb } from "../../daemon/src/db/connection.js";
@@ -21,7 +23,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(rig = "selected", seat = "dev.worker") {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());

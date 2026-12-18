@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -69,7 +71,7 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
   beforeEach(() => {
     db = createTestDb();
-    repo = composeQueueRepository(db, stubOf<EventBus>({}));
+    repo = composeQueueRepository(db, stubOf<EventBus>({}), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   });
 
   afterEach(() => {
@@ -300,7 +302,7 @@ describe("Slice 15 — findOverdue rig-scoped + bounded + compact (finding 2)", 
     ).run(id, PAST, PAST, `src@${rig}`, `dst@${rig}`, opts.state ?? "in-progress", opts.body ?? `long body for ${id} `.repeat(20), "sum", "ev", opts.due ?? PAST);
   }
 
-  beforeEach(() => { db = createTestDb(); repo = composeQueueRepository(db, stubOf<EventBus>({})); });
+  beforeEach(() => { db = createTestDb(); repo = composeQueueRepository(db, stubOf<EventBus>({}), { clock: systemClock, monotonicClock: nodeMonotonicClock }); });
   afterEach(() => { db.close(); });
 
   it("unscoped returns all overdue in-progress items (watchdog behavior preserved)", () => {

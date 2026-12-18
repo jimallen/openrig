@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-pocg.27 (Slice 8d): PumpedNudge.at is StoredTime, minted via storedTimeOf in
 // SqliteOutboxEntries.pumpedNudgesFor, and read as an Instant in QueueRepository.pumpedWake.
 import { readFileSync } from "node:fs";
@@ -111,7 +113,7 @@ describe("workspaces-pocg.27 Slice 8d: PumpedNudge.at uses StoredTime", () => {
     insertNudge("n-utc", "q-utc", "2026-11-26 11:00:00");
     insertNudge("n-bad", "q-bad", "corrupt-time");
 
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const handOff: MessageHandOff = {
       takes: () => true,
       targetAtAdmission: (seat) => targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat),

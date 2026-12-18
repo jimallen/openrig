@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createDb } from "../src/db/connection.js";
@@ -33,7 +35,7 @@ describe("b6ur waiting-view composition", () => {
       const fakeRecoveryOwner = { resolve: recoveryOwner };
       bindSqliteConnection(fakeRecoveryOwner, db);
       const ports = { ...sqliteQueuePorts(db), recoveryOwner: fakeRecoveryOwner };
-      const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
+      const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       const view = repo.waitingView(item.qitemId);
       expect(recoveryOwner).toHaveBeenCalledWith("worker@r");
@@ -47,7 +49,7 @@ describe("b6ur waiting-view composition", () => {
       const ports = sqliteQueuePorts(db);
       const timer = vi.spyOn(ports.watchdogJobs, "getById").mockReturnValue(null);
       vi.spyOn(ports.wakes, "armedWakeRefsOf").mockReturnValue(["b6ur-timer"]);
-      const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
+      const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(item.qitemId);
       repo.waitingView(item.qitemId);

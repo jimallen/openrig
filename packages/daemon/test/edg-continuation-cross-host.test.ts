@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.4 (EDG P3e): cross-host --on-receipt continuations — origin polls far daemon via RemoteDaemonClient,
 // fail-closed author wake on every indeterminate/timeout/unreachable/auth/redirect/spoofed/not-found/TTL outcome,
@@ -78,7 +80,7 @@ function makeHarness(opts: HarnessOpts = {}) {
       return Promise.resolve({ ok: true, sessionName, sent: true, verified: true });
     },
   });
-  const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, {
+  const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: (session) => session.endsWith("@openrig"),
     transport,
   });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { createDb } from "../src/db/connection.js";
@@ -64,7 +66,7 @@ describe("findDamagedTagRows", () => {
   let repo: ComposedQueueRepository;
   beforeEach(() => {
     db = memoryDb();
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => db.close());
   const make = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "s@r", destinationSession: "d@r", body: id, nudge: false, tags });
@@ -98,7 +100,7 @@ describe("OF-159: workflow runtime exception items", () => {
   beforeEach(() => {
     db = memoryDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo });
     errors = [];
@@ -273,7 +275,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     db = memoryDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
@@ -420,7 +422,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
   let wakes: string[];
   beforeEach(() => {
     db = memoryDb();
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     lines = [];
     wakes = [];
   });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
@@ -145,7 +147,7 @@ function makeHarness(): Harness {
       return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   repo.attachTransport(transport);
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox
@@ -459,7 +461,7 @@ describe("P34 — THE FALLBACK CONTROL: no intent store ⇒ the wake still happe
     const h = makeHarness();
     try {
       const sends: string[] = [];
-      const repoNoOutbox = composeQueueRepository(h.db, h.bus, { validateRig: () => true });
+      const repoNoOutbox = composeQueueRepository(h.db, h.bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       repoNoOutbox.attachTransport({
         send(session: string) {
           sends.push(session);

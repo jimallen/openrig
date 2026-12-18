@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -73,7 +74,7 @@ describe.each(["memory", "sqlite"] as const)("stream contract: %s", (kind) => {
       const bus = new EventBus(new SqliteRigEventLog(db));
       const seen: PersistedEvent[] = [];
       bus.subscribe((event) => seen.push(event));
-      const items = kind === "sqlite" ? new SqliteStreamItems(db, bus) : new MemoryStreamItems();
+      const items = kind === "sqlite" ? new SqliteStreamItems(db, bus, nodeMonotonicClock) : new MemoryStreamItems();
       const store = new StreamStore(items, { notifySubscribers: (event) => { if (kind === "sqlite") bus.notifySubscribers(event); else seen.push(event); } });
       const first = store.emit({ streamItemId: "one", sourceSession: "alice", body: "first", hintTags: ["red"], hintDestination: "bob" });
       expect(store.emit({ streamItemId: "one", sourceSession: "other", body: "ignored" }).body).toBe("first");
@@ -102,7 +103,7 @@ it("refuses an event bus on another connection", () => {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     migrate(other, [coreSchema, eventsSchema, streamItemsSchema]);
     const bus = new EventBus(new SqliteRigEventLog(other));
-    expect(() => new SqliteStreamItems(db, bus)).toThrow(/same database connection/);
+    expect(() => new SqliteStreamItems(db, bus, nodeMonotonicClock)).toThrow(/same database connection/);
   } finally { db.close(); other.close(); }
 });
 
@@ -113,7 +114,7 @@ it("rolls back the stream row when its event insert fails", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     const seen: PersistedEvent[] = [];
     bus.subscribe((event) => seen.push(event));
-    const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    const store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     db.exec("CREATE TRIGGER reject_stream_event BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'event rejected'); END");
     expect(() => store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" })).toThrow(/event rejected/);
     expect(store.getById("one")).toBeNull();
@@ -127,7 +128,7 @@ it("retains damaged stored timestamp values at the public boundary", () => {
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    const store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
     db.prepare("UPDATE stream_items SET ts_emitted = ?, archived_at = ? WHERE stream_item_id = ?")
       .run("broken time", "bad archive", "one");
@@ -146,7 +147,7 @@ it("stores provenance when the column exists and accepts older schemas without i
       migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
       if (withColumn) db.exec("ALTER TABLE stream_items ADD COLUMN identity_provenance TEXT");
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+      const store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
       store.emit({ streamItemId: "one", sourceSession: "alice", body: "first", identityProvenance: "transport:v1" });
       expect(store.getById("one")?.body).toBe("first");
       if (withColumn) expect(db.prepare("SELECT identity_provenance FROM stream_items WHERE stream_item_id = ?").get("one"))
@@ -160,7 +161,7 @@ it("returns the persisted row as it stands after subscriber notification", () =>
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    const store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     bus.subscribe((event) => { if (event.type === "stream.emitted") store.archive(event.streamItemId); });
     const item = store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
     expect(item.archivedAt).not.toBeNull();
@@ -189,7 +190,7 @@ it("retains the lexical behavior of malformed time filter bounds", () => {
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    const store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
     expect(store.list({ since: timeTextOf("not-a-date") })).toEqual([]);
     expect(store.list({ until: timeTextOf("not-a-date") })).toHaveLength(1);

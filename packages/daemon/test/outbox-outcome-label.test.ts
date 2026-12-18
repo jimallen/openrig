@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // Native comms step 1 (design-native-comms-20261030 §5.6): every settled outbox row says HOW it was settled — the
@@ -189,7 +191,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
   function harness(mode: Mode) {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const transport: QueueNudgeTransport = {
       send() {
@@ -242,7 +244,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   async function drainWith(classify: ReturnType<QueueRepository["classifyDestinationOf"]>) {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
@@ -274,7 +276,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   it("a wake whose qitem vanished after its claim → failed, none / no_qitem, nothing typed", async () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });

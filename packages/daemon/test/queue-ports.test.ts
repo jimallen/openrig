@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // pocg.9.10 Q1: the Queue aggregate's transition and park-wake ports. The pure projections are driven with plain facts, the
 // SQLite adapters over a real migrated database, and the same-connection guard with a port built over another handle.
 import { readFileSync } from "node:fs";
@@ -765,26 +767,26 @@ describe("the queue ports' same-connection guard", () => {
     expect(() => { assertSqliteQueuePortsShare(a, queuePortsMixedWatchdog); }).toThrow("watchdog jobs must use the same database connection as db");
     expect(() => { assertSqliteQueuePortsShare(a, queuePortsMixedNames); }).toThrow("queuePorts.sessionNames must share the repository's database connection");
     const bus = new EventBus(new SqliteRigEventLog(a));
-    const own = composeQueueRepository(a, bus);
+    const own = composeQueueRepository(a, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     expect(() => { own.attachWatchdogJobsRepository(sqliteQueuePorts(b).watchdogJobs); }).toThrow("watchdog jobs must use the same database connection as db");
-    expect(() => composeQueueRepositoryFromPorts(a, bus, queuePortsMixedTransitions)).toThrow("queuePorts.transitions");
-    expect(() => composeQueueRepositoryFromPorts(a, bus, queuePortsMixedWakes)).toThrow("queuePorts.wakes");
-    expect(() => composeQueueRepositoryFromPorts(a, bus, queuePortsMixedItems)).toThrow("queuePorts.items");
-    expect(() => composeQueueRepository(a, bus)).not.toThrow();
+    expect(() => composeQueueRepositoryFromPorts(a, bus, queuePortsMixedTransitions, { clock: systemClock, monotonicClock: nodeMonotonicClock })).toThrow("queuePorts.transitions");
+    expect(() => composeQueueRepositoryFromPorts(a, bus, queuePortsMixedWakes, { clock: systemClock, monotonicClock: nodeMonotonicClock })).toThrow("queuePorts.wakes");
+    expect(() => composeQueueRepositoryFromPorts(a, bus, queuePortsMixedItems, { clock: systemClock, monotonicClock: nodeMonotonicClock })).toThrow("queuePorts.items");
+    expect(() => composeQueueRepository(a, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock })).not.toThrow();
   });
 
   it("Q2c-1: the production bundle carries the telemetry reader over the repository's own connection, the repository exposes it, and a reader over another handle is refused", () => {
     const a = database();
     const b = database();
     const bus = new EventBus(new SqliteRigEventLog(a));
-    const production = composeQueueRepository(a, bus);
+    const production = composeQueueRepository(a, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     expect(production.transitionTelemetry).toBeInstanceOf(SqliteQueueTransitionTelemetry);
     expect(production.transitionTelemetry && sqliteConnectionOf(production.transitionTelemetry).sharesConnectionWith(a)).toBe(true);
     const bare = sqliteQueuePorts(a);
-    expect(composeQueueRepositoryFromPorts(a, bus, { ...bare, telemetry: undefined }).transitionTelemetry).toBeUndefined();
+    expect(composeQueueRepositoryFromPorts(a, bus, { ...bare, telemetry: undefined }, { clock: systemClock, monotonicClock: nodeMonotonicClock }).transitionTelemetry).toBeUndefined();
     const mixed = { ...sqliteQueuePorts(a), telemetry: new SqliteQueueTransitionTelemetry(b) };
     expect(() => { assertSqliteQueuePortsShare(a, mixed); }).toThrow("queuePorts.telemetry must share the repository's database connection");
-    expect(() => composeQueueRepositoryFromPorts(a, bus, mixed)).toThrow("queuePorts.telemetry");
+    expect(() => composeQueueRepositoryFromPorts(a, bus, mixed, { clock: systemClock, monotonicClock: nodeMonotonicClock })).toThrow("queuePorts.telemetry");
   });
 });
 
@@ -962,7 +964,7 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
 
   it.each(["whoami", "delivered"] as const)("orders %s queue rows by stored instant before the limit", (view) => {
     const db = database();
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const insert = db.prepare(`INSERT INTO queue_items
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, human_intent)
       VALUES (?, ?, ?, 'sender@rig-a', 'human@kernel', 'pending', 'ordering', 'update')`);

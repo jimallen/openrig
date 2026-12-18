@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // OF-44: `rig up --existing <rig> --plan` must not forecast a different outcome than the restore it previews.
@@ -74,7 +76,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     const bus = new EventBus(new SqliteRigEventLog(h.db));
     const lifecycle = composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
-      queueRepo: composeQueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
+      queueRepo: composeQueueRepository(h.db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }), tmuxAdapter: h.tmux,
     });
     const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);

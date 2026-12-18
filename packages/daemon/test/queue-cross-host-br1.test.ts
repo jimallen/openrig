@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH3 C4 — the consolidated BR-1 negative (plan §4 C4, QA2 note 10
 // unit-tier twin): after a FULL cross-host walk (local create, cross-host
@@ -51,7 +53,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     db = openDb;
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("eventBus", bus);

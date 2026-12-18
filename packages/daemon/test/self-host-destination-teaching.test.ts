@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // 51-09 increment 4b — destination-host TEACHING refusal (arch ruling c9964404,
 // mechanism ii). 3-part destinations ALREADY refuse loudly (BR-1); 4b adds
 // ADDITIVE structured teaching to that existing refusal — it does NOT change the
@@ -40,7 +42,7 @@ function setup(): { repo: QueueRepository; db: Database.Database } {
     if (parsed.kind !== "canonical") return false;
     return rigRepo.findRigsByName(parsed.rig).length > 0;
   };
-  const repo = composeQueueRepository(db, bus, { validateRig: topologyValidateRig });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: topologyValidateRig });
   return { repo, db };
 }
 

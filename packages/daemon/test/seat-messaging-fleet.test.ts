@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // Seat Messaging S3: the pump's production answers about the fleet (rig records, the typing guard, the sender's queue), and its `rig
 // health` rows. Real database, real RigRepository, real SeatDeliveryGuard, real QueueRepository. Times are far from wall clock.
 import { beforeEach, describe, expect, it } from "vitest";
@@ -119,7 +121,7 @@ describe("the fleet, as the pump reads it", () => {
   });
 
   describe("back to the sender", () => {
-    const queue = () => composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), stubOf<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>>({ validateRig: (s: string) => s.endsWith("@ok") }));
+    const queue = () => composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { ...(stubOf<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>>({ validateRig: (s: string) => s.endsWith("@ok") })), clock: systemClock, monotonicClock: nodeMonotonicClock });
 
     it("returns multiple undelivered messages for the same replacement in one item", () => {
       seat("ok", "lead");

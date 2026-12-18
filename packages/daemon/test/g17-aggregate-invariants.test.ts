@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-d8uw2 (43k2 G17): messaging and queue aggregate invariants enforced in domain authorities.
 // Pins:
 // - F501: admitSteeredWake enforced inside QueueRepository.create / createWithinTransaction / handoff / handoffAndComplete / stageWakeIntent.
@@ -67,7 +69,7 @@ describe("workspaces-d8uw2 F501: QueueRepository enforces admitSteeredWake on ev
     cleanups.push(() => db.close());
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     repo.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });
     return { db, repo };

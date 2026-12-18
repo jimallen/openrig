@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import Database from "better-sqlite3";
@@ -38,7 +40,7 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const queueRepo = composeQueueRepository(db, setup.eventBus);
+  const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
   queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = stubOf<SettingsStore>({ resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: operatorSeat }) });

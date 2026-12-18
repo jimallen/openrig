@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { createDb } from "../src/db/connection.js";
 // workspaces-j4r2 (m0u9 F002 follow-up): the queue's grace decisions read the Instant of a stored time, not its text. A store may hold
@@ -35,7 +37,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     process.env["TZ"] = "America/New_York";
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => {
     db.close();

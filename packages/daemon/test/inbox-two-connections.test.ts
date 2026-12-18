@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 // workspaces-zppa round 2 (verify-qa2): the writers of the inbox claim under TWO real connections to ONE database file.
 // The same-process trigger rows do not model that schedule: a writer whose read snapshot went stale before its write loses with SQLITE_BUSY_SNAPSHOT, and
@@ -32,7 +34,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
 
   const handlerOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository) => InboxHandler): InboxHandler => {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    return make(db, bus, composeQueueRepository(db, bus));
+    return make(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock }));
   };
   /** A handler on connection A whose first read of an entry is followed, once, by `other` running on connection B: A's snapshot is stale at its write. */
   const staleOnce = (other: (id: string) => void) => (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository): InboxHandler => {
@@ -108,7 +110,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   describe("through the public routes", () => {
     const appOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository) => InboxHandler) => {
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const repo = composeQueueRepository(db, bus);
+      const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const inbox = make(db, bus, repo);
       const app: Hono<{ Variables: { eventBus: EventBus; queueRepo: ComposedQueueRepository; inboxHandler: InboxHandler } }> = new Hono();
       app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); c.set("inboxHandler", inbox); await next(); });

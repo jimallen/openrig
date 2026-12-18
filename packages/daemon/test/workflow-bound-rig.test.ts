@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -101,7 +103,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     // name so the no-advisory assertions test what they always meant to.
     db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('n-w', 'r-1', 'dev.worker', 'claude-code')`).run();
     db.prepare(`INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-w', 'n-w', 'dev-worker@rig', 'running')`).run();
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     tmp = mkdtempSync(join(tmpdir(), "wf-boundrig-"));
     defaultSpecPath = join(tmp, "default-rig.yaml");
     writeFileSync(defaultSpecPath, SPEC_WITH_DEFAULT);

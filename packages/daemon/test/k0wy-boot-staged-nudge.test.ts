@@ -1,6 +1,7 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -208,7 +209,7 @@ describe("workspaces-k0wy staged wake", () => {
         seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)), outboxPorts,
         host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
         sessionRecords, agentActivityStore, sleep: () => Promise.resolve() });
-      const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport,
+      const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport,
         loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
       queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const watchdogJobsRepo = new SqliteWatchdogJobs(db);

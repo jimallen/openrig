@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -252,7 +254,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
     const missions = tree();
     const db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const SEAT = "dev-driver@rig";
 
     const claim = async (mission: string, slice: string) => {

@@ -1,4 +1,6 @@
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-pocg.9.56 (S13, U12d Slice 2): AST/source census pinning ZERO raw-transaction or
 // persistWithinTransaction seams in domain/rig-lifecycle-service.ts, pure in-memory
 // RigLifecycleService.unclaimSession contract (bound, unbound, sharedLiveName, post-commit notify,
@@ -169,7 +171,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     const closedDb = createLifecycleDb();
     const composedRigRepo = composeRigRepository(closedDb);
     const closedEventBus = new EventBus(new SqliteRigEventLog(closedDb));
-    const queueRepo = composeQueueRepository(closedDb, closedEventBus);
+    const queueRepo = composeQueueRepository(closedDb, closedEventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const rigRecords = new SqliteRigRecords(closedDb, composedRigRepo);
     const rigDirectory = new SqliteRigDirectory(closedDb);
     closedDb.close();
@@ -594,7 +596,7 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
       eventBus,
       rigRecords: new SqliteRigRecords(db, composedRigRepo),
       rigDirectory: new SqliteRigDirectory(db),
-      queueRepo: composeQueueRepository(db, eventBus),
+      queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }),
       host: fixedHostEnvironment(),
     });
 

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -103,7 +105,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -318,7 +320,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
     outbox = new OutboxHandler(db);
-    repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   });
   afterEach(() => db.close());
@@ -383,7 +385,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const db = createDb();
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const repo = composeQueueRepository(db, bus);
+      const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
       const created = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -528,7 +530,7 @@ describe("workflow readers", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");

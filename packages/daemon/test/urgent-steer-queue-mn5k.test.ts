@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
@@ -37,7 +39,7 @@ function harness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
   repo.attachTransport({ send });

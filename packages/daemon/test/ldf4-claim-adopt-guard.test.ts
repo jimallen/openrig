@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-ldf4.5 (Option 3b): explicit adoption guard (--adopt) on QueueRepository.claim
 // and QueueRepository.update (and POST /api/queue/:id/claim, /update) for prior-node qitems.
@@ -59,7 +61,7 @@ function setupWorld() {
   const sessionRecords = new SqliteSessionRecords(db);
   const sessions = new SessionRegistry(sessionRecords);
   const directory = new DbSeatDirectory(db, sessionRecords);
-  const queue = composeQueueRepository(db, bus, {
+  const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: () => true,
     resolveOccupantGeneration: (s) => sessionRecords.currentGenerationOfSessionName(s),
   });

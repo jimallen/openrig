@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -90,7 +92,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db); // final test bytes can run against the pristine pre-076 base
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
     home = mkdtempSync(join(tmpdir(), "s14-owner-notify-"));
   });
 
@@ -560,7 +562,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
 
   it("resolves a direct human-owned request and wakes its originating seat exactly once", async () => {
     let nudges = 0;
-    const directRepo = composeQueueRepository(db, bus, {
+    const directRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       loadHumanRegistry: () => registry,
       transport: {

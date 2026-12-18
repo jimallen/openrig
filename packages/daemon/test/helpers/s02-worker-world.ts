@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../../src/adapters/sqlite-stream-items.js";
 import type Database from "better-sqlite3";
 // Leaf-only fixture: no daemon startup, disk DB, terminal, scheduler or network.
@@ -49,7 +50,7 @@ export function world(): WorkerWorld {
   const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus,{now,ttlMs:90_000});
   const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leases,{now,baseBackoffMs:1_000,maxBackoffMs:2_000,inFlightTimeoutMs:4_000});
   const classifier = new ProjectClassifier(classificationsOn(db, bus), bus,leases,{now});
-  const stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
+  const stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
   const seed = (id: string) => stream.emit({streamItemId:id,sourceSession:"emitter@rig",body:"does this need a change?"});
   const worker = (overrides: Partial<WorkerOptions> = {}) => new StreamClassificationWorker({
     ...V,session:"worker@rig",candidates:C,now,leases:workerLeasesOf(leases),attempts:workerAttemptsOf(attempts),classifier,stream,pageSize:3,leaseBackoffMs:1_000,

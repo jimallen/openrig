@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // workspaces-pocg.8 F5, verify-sec's finding and the CoS ruling (2026-11-23): `targetRepo` is absent, null, or a non-empty string. Anything else (0, false, "",
 // an object, an array) is refused with 400 at request validation, on every path that takes a target_repo: create, handoff, handoff-and-complete, and the
@@ -25,7 +27,7 @@ function harness() {
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const composedRigRepo = composeRigRepository(db);
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true, sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) });
   const rigA = composedRigRepo.repository.createRig("rig-a");
   composedRigRepo.connection.setRigWorkspace(rigA.id, {
     workspaceRoot: "/tmp/ws",

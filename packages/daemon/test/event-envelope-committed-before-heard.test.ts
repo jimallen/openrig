@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -92,7 +94,7 @@ describe("committed-before-heard", () => {
     ]);
   });
   it("P7 queue foreign wake return commits when an injected activity report emits during the read", async () => {
-    const queue = composeQueueRepository(db, bus);
+    const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", nudge: false });
     let now = 1_000_000;
     const seat = nodeId("activity-node");

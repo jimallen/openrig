@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-kxaj (ldf4 gaps A & D):
 // - Gap A: rig remove and rig shrink must include composeSeatName(logicalId, rigName) in the
@@ -70,7 +72,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
     rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, {
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       resolveOccupantGeneration: (sn) => generations.get(sn) ?? null,
     });
@@ -340,7 +342,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
       try {
         migrate(pre063, ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql"));
         const bus = new EventBus(new SqliteRigEventLog(pre063));
-        const repo = composeQueueRepository(pre063, bus, { validateRig: () => true });
+        const repo = composeQueueRepository(pre063, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
         const item = await repo.create({ sourceSession: FALLBACK_SEAT, destinationSession: WORKER_SEAT, body: "pre-063 work", tier: "fast", nudge: false });
         repo.claim({ qitemId: item.qitemId, destinationSession: WORKER_SEAT });
 

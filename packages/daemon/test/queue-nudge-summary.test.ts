@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // The queue wake nudge carries the item's stored summary, bounded to one safe line,
 // so a recipient knows what arrived without a second queue read. The durable row
@@ -30,7 +32,7 @@ function makeHarness() {
       return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   repo.attachTransport(transport);
   repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   return { db, repo, calls };

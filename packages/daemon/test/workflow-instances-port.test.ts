@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-pocg.9 U9a: the WorkflowInstances and WorkflowStepTrails ports. The SQLite adapters are driven on the full schema and on the legacy one (no version,
@@ -601,7 +603,7 @@ describe("the runtime and the stores' connection", () => {
   it("WorkflowRuntime refuses an instance store or a trail store built on another connection (it runs their writes inside its own transaction)", () => {
     const a = createDb(); const b = createDb(); migrate(a, ALL_MIGRATIONS); migrate(b, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(a));
-    const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const queueRepo = composeQueueRepository(a, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
     const deps = { clock: clockFrom(() => new Date()), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo, ...own };
     expect(() => composeWorkflowRuntime(deps)).not.toThrow();

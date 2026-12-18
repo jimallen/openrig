@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,7 +66,7 @@ describe("workflow exception Queue reads", () => {
   it("drives obligation, reconciliation and occurrence closure through injected Queue facts", async () => {
     const { db } = fixture(); migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const item = await queueRepo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "injected", nudge: false });
     const obligations = vi.spyOn(queueRepo.itemReads, "workflowExceptionObligationCandidates").mockReturnValue([{ qitemId: item.qitemId, createdAt: storedTimeOf("2026-01-01T10:00:00Z") }]);

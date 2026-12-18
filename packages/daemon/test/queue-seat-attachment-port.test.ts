@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-egy6.14 (egy6 F016): the queue context asks the seat context's query port which seat answers a destination name and
 // whether it is pane-bound, instead of running SQL over the seat context's tables. These rows drive the queue through a seat port
 // with NO bindings table in the database: only the port can answer.
@@ -14,7 +16,7 @@ function queueAnsweredBy(answers: Record<string, Answer>) {
   const seats = { attachmentAnswering: (name: string): Answer => { asked.push(name); return answers[name] ?? { kind: "unanswered" }; } };
   const db = createFullTestDb();
   db.exec("DROP TABLE bindings");
-  const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), { ...sqliteQueuePorts(db), seats }, {
+  const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), { ...sqliteQueuePorts(db), seats }, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: () => true,
     loadHumanRegistry: () => ({ ok: true, entities: [] }),
   });

@@ -58,7 +58,7 @@ describe("Queue recovery item reads", () => {
     migrate(db, ALL_MIGRATIONS); migrate(other, ALL_MIGRATIONS);
     const history = sqliteQueuePorts(db).transitions, items = sqliteQueuePorts(other).items;
     expect(() => queueRecoveryOwnsWake(db, history, items, null)).toThrow("must share the wake ladder database connection");
-    expect(() => readWakeLadderBackstop(db, history, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source"))).toThrow("must share the wake ladder database connection");
+    expect(() => readWakeLadderBackstop(db, new Date(), history, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source"))).toThrow("must share the wake ladder database connection");
   });
 
 });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -65,7 +67,7 @@ beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  repo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
+  repo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   inboxHandler = new InboxHandler(new SqliteInboxEntries(db, setup.eventBus, repo));
   outboxHandler = new OutboxHandler(db);
   repo.attachOutbox(outboxHandler, testOutboxPorts(db).seatDirectory);
@@ -496,7 +498,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("drainPendingWakeIntents delivers the readable intent, leaves the damaged one pending and names it (it used to end the drain)", async () => {
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
-    const drainRepo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
+    const drainRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const source = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const first = (await drainRepo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" })).created;
@@ -524,7 +526,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("a wake intent is delivered even when a pending peer to the same destination has tags that are not JSON (the correlation scan skips it)", async () => {
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
-    const drainRepo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
+    const drainRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const target = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
     outbox.record({ messageClass: "content", outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
@@ -594,7 +596,7 @@ describe("SQL filters over saved JSON columns skip a damaged row instead of endi
   });
 
   it("the stream's hint-tag filter (json_each of hint_tags) skips a damaged row; the readable match is served", () => {
-    const stream = new StreamStore(new SqliteStreamItems(db, setup.eventBus), setup.eventBus);
+    const stream = new StreamStore(new SqliteStreamItems(db, setup.eventBus, nodeMonotonicClock), setup.eventBus);
     const good = stream.emit({ sourceSession: "a@r", body: "x", hintTags: ["t"] });
     const bad = stream.emit({ sourceSession: "a@r", body: "y", hintTags: ["t"] });
     db.prepare("UPDATE stream_items SET hint_tags = ? WHERE stream_item_id = ?").run(NOT_JSON, bad.streamItemId);

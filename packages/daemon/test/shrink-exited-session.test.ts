@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { join } from "node:path";
@@ -45,7 +47,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
-        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: composeQueueRepository(db, eventBus), tmuxAdapter: hc });
+        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }), tmuxAdapter: hc });
       const seats: Map<string, { node: { id: string }; session: { id: string }; name: string }> = new Map();
       for (const member of ["a", "b", "c", "sibling"]) {
         const name = `${member}@shrink-fixture`;

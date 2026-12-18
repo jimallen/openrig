@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createDb } from "../src/db/connection.js";
 // F1 (error-honesty, desk-approved light path): an ERROR payload must never carry a
 // SUCCESS-SHAPED field. The three blocker refusals carried `blockedOn` in their meta — the
@@ -19,7 +21,7 @@ describe("F1 — blocker refusal payloads carry rejectedBlocker, never the succe
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => db.close());
 

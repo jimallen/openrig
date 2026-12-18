@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.4.15 FR-4 — remote action forwarding on POST /api/mission-control/action.
 //
@@ -55,7 +57,7 @@ function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: S
   databases.push(db);
   migrate(db, ALL_MIGRATIONS);
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+  const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({ clock: clockReading(() => new Date()),
     store: new SqliteMissionControlWriteStore({ db, eventBus, queueRepo, actionLog }),

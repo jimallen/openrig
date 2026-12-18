@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -27,7 +29,7 @@ afterEach(()=>{for(const c of cleanup.splice(0))c();vi.unstubAllEnvs();});
 it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves cached coverage without scanning the dispatch buffer or Slack", async subtype=>{
   const home=mkdtempSync(join(tmpdir(),"slack-status-"));const db=createFullTestDb();
   cleanup.push(()=>{db.close();rmSync(home,{recursive:true,force:true});});
-  const queueRepo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
+  const queueRepo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true});
   saveConfig({...DEFAULT_CONFIG,enabled:true,channel:"C1",inboundDestination:"owner@test"},home);
   vi.stubEnv("SLACK_BOT_TOKEN","fixture-bot");vi.stubEnv("SLACK_APP_TOKEN","fixture-app");
   new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs, clockReading(() => new Date())).mark("C1:1000.000001","landed");

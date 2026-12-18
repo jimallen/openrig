@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
@@ -52,7 +53,7 @@ describe("stream routes", () => {
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on stream_items (+ the other spine stores)
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     app = buildApp({ eventBus: bus, streamStore: store });
   });
 

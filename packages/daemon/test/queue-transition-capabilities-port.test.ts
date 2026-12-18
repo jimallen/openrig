@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -60,7 +62,7 @@ function makeSchemaDb(kind: "pre-transition" | "pre-provenance" | "current") {
   }
   const bus = new EventBus(new SqliteRigEventLog(db));
   const ports = sqliteQueuePorts(db);
-  const repo = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => humanRegistry });
+  const repo = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => humanRegistry });
   return { db, bus, ports, repo };
 }
 
@@ -126,7 +128,7 @@ describe("Queue transition features (workspaces-qbgv / 5xjn)", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     const ports = sqliteQueuePorts(db);
     const offersSpy = vi.spyOn(ports.transitions, "offers");
-    composeQueueRepositoryFromPorts(db, bus, ports);
+    composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     expect(offersSpy).not.toHaveBeenCalled();
   });
 

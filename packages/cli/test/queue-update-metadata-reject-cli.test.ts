@@ -1,3 +1,5 @@
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../../daemon/src/adapters/node-monotonic-clock.js";
 // 51-06 D2, narrowed — REAL CLI acceptance boundary. A genuine `queueCommand` invocation talks over
 // LOOPBACK HTTP to the real candidate queueRoutes + QueueRepository, backed by a migration-faithful test DB
 // (incl. 044 summary + 048 evidence_ref). No pre-baked response. A state change that carries --summary or
@@ -63,7 +65,7 @@ beforeAll(async () => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
   bus = new EventBus(new SqliteRigEventLog(db));
-  repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());

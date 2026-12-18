@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +49,7 @@ describe("index wake ladder delivery config", () => {
     const { sqliteConnectionOf } = await import("../src/adapters/sqlite-connection-identity.js");
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const dispatch = vi.fn(() => ({ ok: true as const, decisionId: "decision" }));
     const scheduler = startWakeLadderScheduler(db, { queueRepo, gatewaySubsystem: { dispatch } });
     try {

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // workspaces-xmly (the census of workspaces-pocg.4, build-arch D3, same class): the queue's terminal state set {done, handed-off} is owned ONCE, in queue-states.ts
 // (TERMINAL_QUEUE_STATES / isTerminalState, re-exported by queue-repository and published to the CLI as @openrig/daemon/queue-states). Two places still re-typed the pair:
@@ -47,7 +49,7 @@ describe("the cross-host handoff re-drive guard follows the queue's terminal-sta
     dbs.push(db);
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     let forwards = 0;
     const app = new Hono();
     app.use("*", async (c, next) => {

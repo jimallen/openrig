@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
@@ -69,7 +71,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   beforeEach(() => {
     state = "blocked"; episodeRows = []; acceptedAtSink.length = 0;
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "prompt-alert-"));
   });
   afterEach(() => { for (const w of wires.splice(0)) w.stop(); db.close(); rmSync(home, { recursive: true, force: true }); });

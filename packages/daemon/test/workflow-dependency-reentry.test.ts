@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -89,7 +91,7 @@ describe("dependency graph re-entry through a routed exit", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: {
+    const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, transport: {
       send: () => Promise.resolve({ ok: false, reason: "controlled terminal is stopped" }),
     } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);

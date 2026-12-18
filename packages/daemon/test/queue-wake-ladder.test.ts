@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
@@ -57,7 +59,6 @@ import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -92,7 +93,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     calls = [];
     outcomes = {};
     delete process.env["OPENRIG_WAKE_SUSPEND"];

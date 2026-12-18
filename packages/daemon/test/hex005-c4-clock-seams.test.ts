@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-43k2.76 C4: the queue files read no ambient clock, pid or stdio and declare no raw time callback; every no-seam site
 // stamps the time of the Clock the queue is given, not the host's.
 import { describe, expect, it, vi } from "vitest";
@@ -48,7 +49,7 @@ describe("the queue stamps the injected clock's moment at every no-seam site", (
   function setup() {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo = composeQueueRepository(db, bus, { clock: fixedClock, validateRig: () => true });
+    const repo = composeQueueRepository(db, bus, { monotonicClock: nodeMonotonicClock, clock: fixedClock, validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     return { db, repo };
   }
@@ -151,5 +152,24 @@ describe("the stream list's damaged-row naming throttle reads elapsed time, not 
       stream.list({ hintTag: "r111-stream" });
       expect(lines.filter((l) => l.includes("r111-stream") && l.includes("not listed"))).toHaveLength(2);
     } finally { vi.useRealTimers(); spy.mockRestore(); db.close(); }
+  });
+});
+
+// R111b: the queue and stream adapters take both clocks as required inputs; no adapter falls back to a real clock of its own.
+const ADAPTERS = join(DOMAIN, "../adapters");
+const HIDDEN_CLOCK_DEFAULT = /\?\?\s*(?:systemClock|nodeMonotonicClock)\b|(?:clock|monotonicClock)\s*:\s*(?:Clock|MonotonicClock)\s*=\s*\w/g;
+describe("the queue and stream adapters hold no hidden clock default (R111b)", () => {
+  it("the detector finds both default shapes (positive control)", () => {
+    expect(found(HIDDEN_CLOCK_DEFAULT, "clock: opts?.clock ?? systemClock, x: y ?? nodeMonotonicClock; f(monotonicClock: MonotonicClock = nodeMonotonicClock)")).toEqual(["?? systemClock", "?? nodeMonotonicClock", "monotonicClock: MonotonicClock = n"]);
+  });
+  it.each(["sqlite-queue-ports.ts", "sqlite-stream-items.ts"])("%s defaults no clock", (file) => {
+    expect(found(HIDDEN_CLOCK_DEFAULT, readFileSync(join(ADAPTERS, file), "utf8"))).toEqual([]);
+  });
+});
+
+// R111b sweep: the wake-ladder composer reads no clock of its own; its caller passes the moment.
+describe("the wake-ladder backstop composer takes its moment from the caller (R111b)", () => {
+  it("sqlite-wake-ladder-composition.ts holds no ambient read", () => {
+    expect(found(AMBIENT, readFileSync(join(ADAPTERS, "sqlite-wake-ladder-composition.ts"), "utf8"))).toEqual([]);
   });
 });

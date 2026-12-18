@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-h5yos.2: the daemon's seat-messaging notices to a sender carry a truthful summary and a stable evidence_ref, so the h5yos
 // enforcer (which widens the human class to *@external) admits them. Three producers, each over the real QueueRepository:
 // - QueueSenderReturn (a message that can never arrive goes back to its sender): evidence is the exact stored message id.
@@ -32,7 +34,7 @@ function world() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   open.push(db);
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const rows = (destination: string) => db.prepare("SELECT qitem_id AS id, summary, evidence_ref AS evidenceRef, body FROM queue_items WHERE destination_session = ?")
     .all(destination) as { id: string; summary: string | null; evidenceRef: string | null; body: string }[];

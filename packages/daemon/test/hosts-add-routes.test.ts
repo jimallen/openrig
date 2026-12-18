@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // OPR.0.4.6.MH1 FR-5 — the narrow named host add route (arch pins P1–P4) + the daemon writer twin.
 // workspaces-06u5 D4: pairing is deleted (a host is added by URL alone); its FR-6 handshake and pair-client suites went with it.
 //
@@ -122,7 +124,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     app = buildApp(repo);
   });
   afterEach(() => {

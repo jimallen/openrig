@@ -1,5 +1,6 @@
 import { systemClock } from "../../src/adapters/system-clock.js";
 import { transcriptTestClock } from "./transcript-test-clock.js";
+import { nodeMonotonicClock } from "../../src/adapters/node-monotonic-clock.js";
 import { nodeRequirementsProbe } from "../../src/adapters/node-requirements-probe.js";
 import { nodeLoopYield } from "../../src/adapters/node-loop-yield.js";
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
@@ -465,7 +466,7 @@ export function createTestApp(
   const sessionRecords = new SqliteSessionRecords(db);
   const launchGenerations = testLaunchGenerations(db);
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const queueRepo = composeQueueRepository(db, eventBus, { sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo) });
+  const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo) });
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, processId: process.pid, now: () => Date.now(), files: nodeTranscriptFiles(), loopYield: nodeLoopYield, transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set

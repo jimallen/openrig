@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-pocg.9.54 (S11): AST/source census pinning ZERO SQLite driver error codes or SQLite constraint
 // message strings inside packages/daemon/src/domain/**, plus shared SqliteQueueItems/fake QueueItemDuplicateIdError
 // contract and full QueueRepository.create() path & error/event/nudge-order pins.
@@ -390,7 +392,7 @@ describe("QueueRepository.create() paths, idempotency, reuse, and error/event/nu
       return Promise.resolve({ ok: true, sent: true });
     });
     const ports = sqliteQueuePorts(db);
-    const repo = composeQueueRepositoryFromPorts(db, bus, ports, {
+    const repo = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       transport: { send },
     });
@@ -503,7 +505,7 @@ describe("QueueRepository.create() paths, idempotency, reuse, and error/event/nu
     const db = createQueueDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
     const ports = sqliteQueuePorts(db);
-    const repo = composeQueueRepositoryFromPorts(db, bus, ports, { validateRig: () => true });
+    const repo = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const id = mintQitemId("qitem-s11-pure-port");
     await repo.create({
       qitemId: id,

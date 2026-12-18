@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { migrate } from "../src/db/migrate.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { describe, expect, it } from "vitest";
@@ -19,7 +21,7 @@ const cases: [string, () => Fixture][] = [
   ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => { entries.close(); }, drop: () => { entries.dropTable(); }, failPromotion: () => { entries.failPromotion(); } }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]); const bus = new EventBus(new SqliteRigEventLog(db));
     let allowPromotion = true;
-    const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { validateRig: () => allowPromotion }));
+    const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => allowPromotion }));
     return { entries, close: () => db.close(), drop: () => { db.exec("DROP TABLE inbox_entries"); }, failPromotion: () => { allowPromotion = false; } }; }],
 ];
 describe.each(cases)("InboxEntries contract: %s", (_name, make) => {
@@ -64,7 +66,7 @@ describe("SQLite inbox damaged and legacy rows", () => {
   it("preserves unreadable time text and marks malformed tags in listings while refusing by-id", () => {
     const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]);
     try {
-      const bus = new EventBus(new SqliteRigEventLog(db)); const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus));
+      const bus = new EventBus(new SqliteRigEventLog(db)); const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock }));
       db.prepare("INSERT INTO inbox_entries (inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run("broken", "owner@rig", "sender@rig", "work", "{bad", "routine", "legacy-time");
       expect(entries.listPending("owner@rig")).toMatchObject([{ inboxId: "broken", tags: null, unreadable: ["tags"], tsDropped: "legacy-time" }]);

@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../../daemon/src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
@@ -60,7 +61,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = composeQueueRepository(db, bus, {
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });

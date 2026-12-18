@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -44,7 +46,7 @@ describe("audit browse scope filters", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     qitemId = (await repo.create({ sourceSession: A, destinationSession: B, body: "audited", nudge: false })).qitemId;
     log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
@@ -151,7 +153,7 @@ describe("queue list --tag", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     elapsedMs = 0;
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, monotonicClock: { nowMs: () => elapsedMs } });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, validateRig: () => true, monotonicClock: { nowMs: () => elapsedMs } });
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -380,7 +382,7 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     migrate(db, ALL_MIGRATIONS);
     resetNamedRowThrottle();
     outbox = new OutboxHandler(db);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     sent = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };

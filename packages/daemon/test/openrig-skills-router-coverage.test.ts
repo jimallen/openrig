@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -25,7 +27,6 @@ import { buildProductionPackage } from "./helpers/eval-ref-resolution.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const PLUGIN_ROOT = join(REPO_ROOT, "packages/daemon/assets/plugins/openrig-core");
@@ -188,7 +189,7 @@ describe("S22 OpenRig skill router coverage", () => {
 
     const db: Database.Database = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
     const home = mkdtempSync(join(tmpdir(), "s22-human-route-"));
     scratchHomes.push(home);
     try {

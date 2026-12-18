@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-ja6y: QueueRepository.countOpenFor, "does this seat own open work", the one definition the idle-seat alert reads. A seat is not idle while a
 // queue row addressed to it is pending (not yet claimed), in progress (claimed) or blocked (parked, still owned). A settled row is not work.
 
@@ -15,7 +17,7 @@ describe("QueueRepository.countOpenFor", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => { db.close(); });
 

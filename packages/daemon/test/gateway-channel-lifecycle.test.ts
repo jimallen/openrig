@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -38,7 +40,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   const db = createDb();
   databases.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const prepare = vi.spyOn(db, "prepare");
   const selectionCount = () => prepare.mock.calls.filter(([sql]) => sql.includes('SELECT qitem_id FROM queue_items')).length;
   const alert = (id: string) => {

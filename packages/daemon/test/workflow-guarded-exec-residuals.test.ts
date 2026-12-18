@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.7 (P3c follow-up): RED-first runtime pins for guarded_exec process-lifetime
 // and safety residuals:
@@ -250,7 +252,7 @@ function setupRuntimeHarness(opts: {
 
   const bus = new EventBus(new SqliteRigEventLog(db));
   const sentNudges: { destination: string; text: string }[] = [];
-  const queueRepo = composeQueueRepository(db, bus, {
+  const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: (s) => s.endsWith(`@${rigName}`) || s === "human@kernel",
     loadHumanRegistry: () => ({ ok: true, entities: [] }),
     transport: stubOf<SessionTransport>({

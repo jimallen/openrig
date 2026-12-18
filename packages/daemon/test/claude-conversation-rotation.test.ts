@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -204,7 +206,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     let wakeClassified: string | null = null;
     if (consumer === "send") await transport.send(name, "isolated rotation message");
     else {
-      const queue = composeQueueRepository(db, eventBus, { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+      const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
       if (consumer === "wake") {
         const performWakeSend = Reflect.get(queue, "performWakeSend") as (id: string, destination: string, sender: string) => Promise<{ classified: string }>;
         const wake = await performWakeSend.call(queue, "fixture-q596", name, "fixture-sender@rotation");

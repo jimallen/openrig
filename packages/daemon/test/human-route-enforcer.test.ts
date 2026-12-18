@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // OPR.0.4.4.19 FR-4/FR-5 — human-route enforcement (conventions C6 + C3).
 //
 // The §5 scoping predicate is the COMPLETE trigger list (BR-1): tier
@@ -73,7 +75,7 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   });
 
   afterEach(() => db.close());
@@ -195,7 +197,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   });
 
   afterEach(() => db.close());
@@ -296,7 +298,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
 
   it("queue.updated event carries the park-time summary (FR-1 x FR-6, the P2 refresh contract)", async () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo2 = composeQueueRepository(db, bus);
+    const repo2 = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const captured: Parameters<Parameters<EventBus["subscribe"]>[0]>[0][] = [];
     bus.subscribe((e) => captured.push(e));
     const item = await repo2.create({ sourceSession: "a@rig", destinationSession: "d@rig", body: "b", nudge: false });

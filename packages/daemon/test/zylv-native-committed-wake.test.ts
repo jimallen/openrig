@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -50,7 +52,7 @@ try {
  const lifecycle=vi.spyOn(guard,"outsideLifecycle");
  const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
  const send = vi.spyOn(transport, "send");
- const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
+ const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
  const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
  repo.attachOutbox(ports.outbox,ports.seatDirectory);repo.attachTransport(transport);

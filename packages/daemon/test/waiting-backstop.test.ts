@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
@@ -36,7 +38,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   // The wake-suspend override is a value the composition root hands the repository and the ladder (workspaces-egy6.13), not an environment read.
   let suspendOverride: string | undefined;
   function makeQueue() {
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: target => {
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: target => {
       sends.push(target); return Promise.resolve(target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" });
     } } });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
@@ -65,12 +67,12 @@ describe("waiting face names the next action the existing ladder can actually ta
     expect(row).not.toBeNull();
     const before = sqliteQueuePorts(db).transitions;
     expect(queueRecoveryOwnsWake(db, before, sqliteQueuePorts(db).items, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, before, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), before, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toBeNull();
     db.exec("DROP TABLE queue_transitions");
     const transitions = order === "missing at construction" ? sqliteQueuePorts(db).transitions : before;
     const read = consumer === "ownership"
       ? () => queueRecoveryOwnsWake(db, transitions, sqliteQueuePorts(db).items, row)
-      : () => readWakeLadderBackstop(db, transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
+      : () => readWakeLadderBackstop(db, new Date(), transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
     expect(read).toThrow(/no such table: queue_transitions/);
   });
 
@@ -80,14 +82,14 @@ describe("waiting face names the next action the existing ladder can actually ta
     const facts: WakeBackstopItem = { qitemId: id, state: "pending", sourceSession: "owner@rig", destinationSession: "worker@rig", claimedAt: null, handedOffFrom: "source", lastHeartbeat: null, lastNudgeResult: "failed:synthetic", lastNudgeAttempt: storedTimeOf("2026-09-07T23:59:00Z"), tsCreated: storedTimeOf("2026-09-07T23:00:00Z") };
     const read = vi.fn((): WakeBackstopItem | null => null);
     Reflect.set(items, "wakeBackstopItemOf", read);
-    expect(readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
     expect(read).toHaveBeenCalledWith(id);
     read.mockReturnValue(facts);
-    expect(readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toMatchObject({ owner: "worker@rig", mechanism: "queue-wake-ladder:retry" });
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toMatchObject({ owner: "worker@rig", mechanism: "queue-wake-ladder:retry" });
     read.mockReturnValue({ ...facts, claimedAt: storedTimeOf("bad-claim") });
-    expect(readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
     read.mockImplementation(() => { throw new Error("backstop item read failed"); });
-    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("backstop item read failed");
+    expect(() => readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("backstop item read failed");
   });
 
   it("treats a damaged non-empty heartbeat as pickup evidence in the waiting backstop", async () => {
@@ -95,7 +97,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     queue.recordNudgeAttempt(id, "delivered-ack-pending");
     const readBackstop = () => readWakeLadderBackstop(
       db,
-      queue.transitionLog,
+      new Date(), queue.transitionLog,
       sqliteQueuePorts(db).items,
       sqliteQueuePorts(db).recoveryOwner,
       new SqliteSessionNameLookup(db),
@@ -119,14 +121,14 @@ describe("waiting face names the next action the existing ladder can actually ta
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
       transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), hasParkedOwnerWakeFailure };
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(true);
-    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     expect(hasParkedOwnerWakeFailure).toHaveBeenCalledWith(id);
     hasParkedOwnerWakeFailure.mockReturnValue(false);
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toBeNull();
     hasParkedOwnerWakeFailure.mockImplementation(() => { throw new Error("park failure read failed"); });
     expect(() => queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toThrow("park failure read failed");
-    expect(() => readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toThrow("park failure read failed");
+    expect(() => readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toThrow("park failure read failed");
   });
 
   it("uses injected pickup notes for ownership and backstop and propagates a failed read", async () => {
@@ -139,11 +141,11 @@ describe("waiting face names the next action the existing ladder can actually ta
       hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
       transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), pickupNotesOf };
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(true);
-    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).not.toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).not.toBeNull();
     expect(pickupNotesOf).toHaveBeenCalledWith(id);
     pickupNotesOf.mockReturnValue([""]);
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toBeNull();
     pickupNotesOf.mockImplementation(() => { throw new Error("pickup notes failed"); });
     expect(() => queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toThrow("pickup notes failed");
   });
@@ -162,7 +164,7 @@ describe("waiting face names the next action the existing ladder can actually ta
       pickupNotesOf,
     };
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
     expect(pickupNotesOf).not.toHaveBeenCalled();
     advance(1900);
     expect((await tick()).actions).toEqual([]);
@@ -174,13 +176,13 @@ describe("waiting face names the next action the existing ladder can actually ta
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), ladderHistoryAfter };
     const recoveryOwner = sqliteQueuePorts(db).recoveryOwner;
     const resolveOwner = vi.spyOn(recoveryOwner, "resolve").mockReturnValue("injected-lead@rig");
-    const backstop = readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
+    const backstop = readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
     expect(backstop?.owner).toBe("injected-lead@rig");
     expect(backstop?.mechanism).toContain("queue-wake-ladder:exhausted");
     expect(resolveOwner).toHaveBeenCalledWith("worker@rig");
     expect(ladderHistoryAfter).toHaveBeenCalledWith(id, expect.any(Number));
     const failed = { ...history, ladderHistoryAfter: () => { throw new Error("ladder history failed"); } };
-    expect(() => readWakeLadderBackstop(db, failed, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toThrow("ladder history failed");
+    expect(() => readWakeLadderBackstop(db, new Date(), failed, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).toThrow("ladder history failed");
   });
 
   it("uses the recovery-owner port for the next orchestrator rung", async () => {
@@ -194,7 +196,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     };
     const recoveryOwner = sqliteQueuePorts(db).recoveryOwner;
     const resolveOwner = vi.spyOn(recoveryOwner, "resolve").mockReturnValue("injected-lead@rig");
-    const backstop = readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
+    const backstop = readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
     expect(backstop?.owner).toBe("injected-lead@rig");
     expect(backstop?.mechanism).toBe("queue-wake-ladder:orchestrator");
     expect(resolveOwner).toHaveBeenCalledWith("worker@rig");
@@ -241,7 +243,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     db.prepare("INSERT INTO sessions (id,node_id,session_name,status) VALUES ('old-worker-session','old-worker-node','worker@rig','running')").run();
     const id = await handoff();
     // Non-vacuity: while old-worker-node is live, both backstop readers promise queue-wake-ladder:retry.
-    expect(readWakeLadderBackstop(db, queue.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     expect(view(id).nextBackstop.mechanism).toBe("queue-wake-ladder:retry");
 
     // Replace old-worker-node with a new node reusing the same session name.
@@ -253,7 +255,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     db.prepare("INSERT INTO sessions (id,node_id,session_name,status) VALUES ('new-worker-session','new-worker-node','worker@rig','running')").run();
 
     // Both composeReadWakeLadderBackstop and readWaitingView agree with runWakeLadderTick: no retry promised.
-    expect(readWakeLadderBackstop(db, queue.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
     expect(view(id).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     const count = sends.length;
     advance(600);
@@ -266,18 +268,18 @@ describe("waiting face names the next action the existing ladder can actually ta
     const items = sqliteQueuePorts(db).items;
     const read = vi.fn((): { destinationSession: string; tags: string | null } | null => ({ destinationSession: "injected@rig", tags: '["wake-prompt-refusal"]' }));
     Reflect.set(items, "recoveryDispositionOf", read);
-    expect(readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     expect(read).not.toHaveBeenCalled();
     const recovery = await queue.create({ sourceSession: "owner@rig", destinationSession: "orch@rig", body: "Inspect", tags: [recoveryTag(id)], nudge: false });
-    expect(readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toMatchObject({ owner: "injected@rig", mechanism: "queue-recovery:delegated" });
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toMatchObject({ owner: "injected@rig", mechanism: "queue-recovery:delegated" });
     expect(read).toHaveBeenCalledWith(recovery.qitemId);
     read.mockReturnValue({ destinationSession: "injected@rig", tags: "[]" });
-    expect(readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     read.mockImplementation(() => { throw new Error("disposition read failed"); });
-    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("disposition read failed");
+    expect(() => readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("disposition read failed");
     queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on" });
     read.mockReturnValue(null);
-    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("Cannot read properties of undefined (reading 'destination_session')");
+    expect(() => readWakeLadderBackstop(db, new Date(), queue.transitionLog, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toThrow("Cannot read properties of undefined (reading 'destination_session')");
   });
 
   it("honors a closed recovery and exposes retry again only after a new meaningful source event", async () => {
@@ -369,7 +371,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("counts a typing-guard refusal after a closed recovery as fresh evidence, reopening the retry path (#344)", async () => {
     // Every wake this episode is refused by the typing guard: no pane input is
     // written, and the nudge records the retained vocabulary.
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(),
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
@@ -391,7 +393,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   });
 
   it("keeps an unclaimed baton whose wake was guard-refused inside the retry ladder (#344)", async () => {
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(),
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
@@ -414,7 +416,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     // whose last wake was retained must stay not-owned: the ladder's claimed-row
     // retry readback selects `failed:%` only, so owning it here would let the
     // parked-owner watchdog skip a row that nothing retries.
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(),
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });

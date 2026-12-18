@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -73,7 +75,7 @@ describe("queue routes", () => {
     ]);
     createWakeContractTable(db);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus);
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory); // W1 MF2: handoff routes need a wake-intent store
@@ -101,7 +103,7 @@ describe("queue routes", () => {
   });
 
   it.each(["create", "handoff", "handoff-and-complete"])("keeps committed %s successful when the destination advisory throws", async (verb) => {
-    queueRepo = composeQueueRepository(db, bus, {
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
     });
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
@@ -1712,7 +1714,7 @@ describe("queue routes", () => {
         i3IdentityProvenanceSchema, // P21 §4 era-stamp column (last: needs all 4 tables)
       ]);
       strictBus = new EventBus(new SqliteRigEventLog(strictDb));
-      strictRepo = composeQueueRepository(strictDb, strictBus, {
+      strictRepo = composeQueueRepository(strictDb, strictBus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
         // Topology-backed validator stub: only `@known-rig` is recognized.
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),
       });

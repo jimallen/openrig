@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -28,7 +30,6 @@ import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 /**
  * View event bridge tests (PL-004 Phase B R1; closes guard BLOCKER 2).
@@ -57,9 +58,9 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema, viewsCustomSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus);
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
-    streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    streamStore = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);

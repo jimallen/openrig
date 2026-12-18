@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.3 (EDG P3d): RED-first & regression suite for local queue handoff --on-receipt continuations.
 // Covers:
@@ -66,7 +68,7 @@ function makeHarness(opts: {
       return Promise.resolve({ ok: true, sessionName, sent: true, verified: true });
     },
   });
-  const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, {
+  const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: (session) => session.endsWith("@openrig") || session.endsWith("@kernel"),
     transport,
     ...(opts.sourceWorkspaces ? { sourceWorkspaces: opts.sourceWorkspaces } : {}),

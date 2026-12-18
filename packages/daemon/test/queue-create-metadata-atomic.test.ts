@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -16,7 +18,7 @@ afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
   const counts = () => ({
     items: (db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n,
     transitions: (db.prepare("SELECT count(*) AS n FROM queue_transitions").get() as { n: number }).n,

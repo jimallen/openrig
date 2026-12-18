@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import ts from "typescript";
@@ -91,7 +92,7 @@ describe("workspaces-pocg.27 Slice 6: Query Bounds (Chat, Stream, Audit Browse)"
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    const store = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
 
     store.emit({ streamItemId: "s-1", sourceSession: "a@rig", body: "one" });
     store.emit({ streamItemId: "s-2", sourceSession: "a@rig", body: "two" });

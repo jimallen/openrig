@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { submitThrough } from "./helpers/sender-alias.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -333,7 +335,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
       Promise.resolve(claudeProcesses(`--resume ${identity === "matching" ? nativeToken : "other"}`).map(row =>
         identity === "different-runtime" && row.pid === 1205
           ? { ...row, executableName: "codex", command: "codex resume other" } : row))));
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       transport, loadHumanRegistry: () => ({ ok: true, entities: [] }),
     });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);

@@ -1,6 +1,7 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 // workspaces-pocg.30: Mechanical AST census pinning that ZERO domain types, ports, or services
 // declare or forward a database connection/store-identity predicate (HEX-002 class).
 // Retired to zero across Slices P1..P5; no ratchet or allowlist remains.
@@ -515,8 +516,8 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(sqliteConnectionForSeatInventory(refusingSeatInventory(dbA)).sharesConnectionWith(dbA)).toBe(true);
 
       // sqliteConnectionForOccupantInvalidator checks all present durable participants and fails closed on split or unknown ones.
-      const queueA = composeQueueRepository(dbA, new EventBus(new SqliteRigEventLog(dbA)));
-      const queueB = composeQueueRepository(dbB, new EventBus(new SqliteRigEventLog(dbB)));
+      const queueA = composeQueueRepository(dbA, new EventBus(new SqliteRigEventLog(dbA)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
+      const queueB = composeQueueRepository(dbB, new EventBus(new SqliteRigEventLog(dbB)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const invDeps = { enforcer: { invalidateOccupant() { return; } }, contextUsage: { invalidateOccupantSidecar() { return; } } };
       const validInvA = new DefaultOccupantInvalidator({
         ...invDeps,
@@ -564,7 +565,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const queueItems = new SqliteQueueItems(db);
       const watchdogJobs = new SqliteWatchdogJobs(db);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const queueRepo = composeQueueRepository(db, eventBus);
+      const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const validSpecs = new SqliteWorkflowSpecs(db);
       const validInstances = new SqliteWorkflowInstances(db);
       const validTrails = new SqliteWorkflowStepTrails(db);
@@ -629,7 +630,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const validWatchdog = new SqliteWatchdogJobs(db);
       const validInstances = new SqliteWorkflowInstances(db);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const queueRepo = composeQueueRepository(db, eventBus);
+      const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const validPorts = sqliteQueuePorts(db);
 
       expect(() => { assertSqliteQueuePortsShare(db, { ...validPorts, items: unknownItems }); }).toThrow(
@@ -702,10 +703,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => composeQueueRecoveryOwnsWake(db, validTransitions, unknownItems, null)).toThrow(
         "Queue recovery items must share the wake ladder database connection",
       );
-      expect(() => composeReadWakeLadderBackstop(db, validTransitions, unknownItems, validPorts.recoveryOwner, sessionNames, mintQitemId("q"))).toThrow(
+      expect(() => composeReadWakeLadderBackstop(db, new Date(), validTransitions, unknownItems, validPorts.recoveryOwner, sessionNames, mintQitemId("q"))).toThrow(
         "Queue recovery items must share the wake ladder database connection",
       );
-      expect(() => composeReadWakeLadderBackstop(db, validTransitions, validItems, unknownRecovery, sessionNames, mintQitemId("q"))).toThrow(
+      expect(() => composeReadWakeLadderBackstop(db, new Date(), validTransitions, validItems, unknownRecovery, sessionNames, mintQitemId("q"))).toThrow(
         "Queue recovery owner must share the wake ladder database connection",
       );
       const settleStubSpy = vi.fn();
@@ -729,7 +730,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const splitWakeDb = createDb();
       migrate(splitWakeDb, ALL_MIGRATIONS);
       try {
-        const splitQueueRepo = composeQueueRepository(splitWakeDb, new EventBus(new SqliteRigEventLog(splitWakeDb)));
+        const splitQueueRepo = composeQueueRepository(splitWakeDb, new EventBus(new SqliteRigEventLog(splitWakeDb)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
         const splitSettleSpy = vi.spyOn(splitQueueRepo, "settlePumpedWakes");
         const splitTickResult = await composeRunWakeLadderTick({ clock: queueClock(() => new Date()),
           db,
@@ -770,7 +771,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const validEventLog = new SqliteRigEventLog(db);
       const validSessionNames = new SqliteSessionNameLookup(db);
       const eventBus = new EventBus(validEventLog);
-      const queueRepo = composeQueueRepository(db, eventBus);
+      const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const composedRig = composeRigRepository(db);
       const sessionRecords = new SqliteSessionRecords(db);
       const sessionRegistry = new SessionRegistry(sessionRecords);
@@ -1191,7 +1192,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const validSessionNames = new SqliteSessionNameLookup(db);
       const validSeatWriter = new SqliteSeatWriter(db, sessionRegistry);
       const validOutboxPorts = testOutboxPorts(db);
-      const queueRepo = composeQueueRepository(db, eventBus);
+      const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const validSpecs = new SqliteWorkflowSpecs(db);
       const validInstances = new SqliteWorkflowInstances(db);
       const validTrails = new SqliteWorkflowStepTrails(db);

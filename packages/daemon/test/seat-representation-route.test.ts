@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-gy8r: the open queue rows that represent a seat (sqliteOpenQueueRows, real SQL) and GET /api/seat/representation.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -20,7 +22,7 @@ describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
   let rows: OpenQueueRows;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     rows = sqliteOpenQueueRows(db);
   });
   afterEach(() => db.close());

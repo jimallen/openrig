@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 // workspaces-zppa: two absorbs of one inbox id must create ONE queue item.
 // Before: absorb() read the entry as pending, awaited queueRepo.create() (which commits the queue item before it first yields), and only then
@@ -30,7 +32,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
   let captured: PersistedEvent[];
 
   const build = (validateRig?: (ref: string) => boolean) => {
-    const queueRepo = composeQueueRepository(db, bus, validateRig ? { validateRig } : undefined);
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, ...(validateRig ? { validateRig } : undefined) });
     return new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
   };
   const drop = (inbox: InboxHandler, body = "async work") =>
@@ -109,7 +111,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
         return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
       }
     }
-    const stale = new InboxHandler(new StaleReader(db, bus, composeQueueRepository(db, bus)));
+    const stale = new InboxHandler(new StaleReader(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock })));
     captured.length = 0;
     await expect(stale.absorb(id, "bob@rig")).rejects.toMatchObject({ code: "inbox_absorb_lost" });
     expect(queueItemCount(), "still the first item only").toBe(1);
@@ -155,7 +157,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
         return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
       }
     }
-    const stale = new InboxHandler(new StaleReader(db, bus, composeQueueRepository(db, bus)));
+    const stale = new InboxHandler(new StaleReader(db, bus, composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock })));
     captured.length = 0;
     expect(() => stale.deny(id, "bob@rig", "stale")).toThrow(expect.objectContaining({ code: "inbox_deny_lost" }));
     expect(inbox.getById(id)).toMatchObject({ state: "absorbed", absorbedQitemId: first.qitemId });
@@ -191,7 +193,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const full = createDb();
     migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, i3IdentityProvenanceSchema]);
     const fullBus = new EventBus(new SqliteRigEventLog(full));
-    const inbox = new InboxHandler(new SqliteInboxEntries(full, fullBus, composeQueueRepository(full, fullBus)));
+    const inbox = new InboxHandler(new SqliteInboxEntries(full, fullBus, composeQueueRepository(full, fullBus, { clock: systemClock, monotonicClock: nodeMonotonicClock })));
     const db = full;
     const a = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first", identityProvenance: "transport:v1" });
     const b = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "second, ignored", identityProvenance: "claimed:v1" });

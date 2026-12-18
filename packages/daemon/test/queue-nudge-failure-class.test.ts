@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-tb12y (43k2 F507): a failed wake's class is decided once, when the failure is written, from the transport's typed
 // reason, and the attention route shows that stored class. Before, the route read words out of the error text, so a session
 // named "timeout-…" read transient, a reworded error moved classes, and refusals whose text lacked the words read unknown.
@@ -31,7 +33,7 @@ describe("workspaces-tb12y: the stored nudge failure class", () => {
   beforeEach(() => {
     db = createFullTestDb();
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { transport: { send: () => Promise.resolve(next) } });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, transport: { send: () => Promise.resolve(next) } });
     app = new Hono();
     app.use("*", async (c, n) => {
       setContextValue(c, "eventBus", bus);
@@ -93,7 +95,7 @@ describe("workspaces-tb12y: the stored nudge failure class", () => {
     const stagedDb = createDb();
     try {
       migrate(stagedDb, ALL_MIGRATIONS);
-      const stagedRepo = composeQueueRepository(stagedDb, new EventBus(new SqliteRigEventLog(stagedDb)), {
+      const stagedRepo = composeQueueRepository(stagedDb, new EventBus(new SqliteRigEventLog(stagedDb)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         transport: { send: () => Promise.resolve({ ok: false, sent: false, reason: "session_missing", error: "gone" }) },
       });
       const outbox = new OutboxHandler(stagedDb);

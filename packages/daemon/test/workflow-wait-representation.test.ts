@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -45,7 +47,7 @@ describe("workflow authored waiting re-presentation", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
@@ -98,7 +100,7 @@ describe("workflow authored waiting re-presentation", () => {
     const qitemsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM queue_items`).get() as { n: number }).n;
     const jobsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM watchdog_jobs`).get() as { n: number }).n;
     const reconstructedBus = new EventBus(new SqliteRigEventLog(db));
-    const reconstructedQueue = composeQueueRepository(db, reconstructedBus, { validateRig: () => true });
+    const reconstructedQueue = composeQueueRepository(db, reconstructedBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     reconstructedQueue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const reconstructed = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),

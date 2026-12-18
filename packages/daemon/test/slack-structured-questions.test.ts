@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -58,7 +60,7 @@ describe("structured human questions (#193)", () => {
     home = mkdtempSync(join(tmpdir(), "human-questions-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -68,7 +70,7 @@ describe("structured human questions (#193)", () => {
       const intent = vi.spyOn(ports.items, "setHumanIntent");
       const reply = vi.spyOn(ports.items, "setReplyTo");
       const writeQuestions = vi.spyOn(ports.items, "setHumanQuestions");
-      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
       const original = await subject.create({ ...request, humanIntent: "decision", humanDetail: "detail", humanQuestions: questions });
       expect(intent).toHaveBeenCalledWith(original.qitemId, "decision", "detail");
       expect(writeQuestions).toHaveBeenCalledWith(original.qitemId, questions);
@@ -86,7 +88,7 @@ describe("structured human questions (#193)", () => {
     it("rolls creation back if a metadata writer fails", async () => {
       const ports = sqliteQueuePorts(db);
       vi.spyOn(ports.items, "setHumanQuestions").mockImplementation(() => { throw new Error("questions write failed"); });
-      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
       await expect(subject.create({ ...request, humanIntent: "decision", humanQuestions: questions })).rejects.toThrow("questions write failed");
       expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
     });
@@ -99,7 +101,7 @@ describe("structured human questions (#193)", () => {
         originalSet(id, answers);
         throw new Error("button answer write failed");
       });
-      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
       expect(() => subject.recordHumanAnswer({ qitemId: created.qitemId, actorSession: human, questionId: "db", optionId: "pg" }))
         .toThrow("button answer write failed");
       expect(writeSpy).toHaveBeenCalledOnce();
@@ -109,7 +111,7 @@ describe("structured human questions (#193)", () => {
 
     it("keeps creation metadata in the caller's outer transaction", () => {
       const ports = sqliteQueuePorts(db);
-      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => registry });
       expect(() => db.transaction(() => {
         const created = subject.createWithinTransaction({ ...request, humanIntent: "decision", humanQuestions: questions });
         expect(db.prepare("SELECT human_intent, human_questions FROM queue_items WHERE qitem_id = ?").get(created.qitemId))

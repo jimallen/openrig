@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES, TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -96,7 +98,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -200,7 +202,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
   });
 
   it("POST /instantiate surfaces queue destination validation as 400", async () => {
-    const rejectingQueueRepo = composeQueueRepository(db, bus, { validateRig: () => false });
+    const rejectingQueueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => false });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     rejectingQueueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -425,7 +427,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
     ]);
     const bus2 = new EventBus(new SqliteRigEventLog(db2));
     db2.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo2 = composeQueueRepository(db2, bus2, { validateRig: () => true });
+    const queueRepo2 = composeQueueRepository(db2, bus2, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo2.attachOutbox(new OutboxHandler(db2), noSeatRecordsDirectory);
@@ -512,7 +514,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     ]);
     const bus3 = new EventBus(new SqliteRigEventLog(db3));
     db3.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo3 = composeQueueRepository(db3, bus3, { validateRig: () => true });
+    const queueRepo3 = composeQueueRepository(db3, bus3, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo3.attachOutbox(new OutboxHandler(db3), noSeatRecordsDirectory);
@@ -601,7 +603,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -739,7 +741,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
       workflowInstanceBoundRigSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);

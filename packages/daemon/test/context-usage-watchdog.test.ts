@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -309,7 +311,7 @@ describe("context-usage-threshold watchdog", () => {
     migrate(db, ALL_MIGRATIONS);
     writeFileSync(transcript, "1234567890");
     let destinationExists = false;
-    const queue = composeQueueRepository(db, bus, {
+    const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: (sessionRef) => sessionRef === "mechanic@missing-rig" && destinationExists,
     });
     const job = repo.register({
@@ -384,7 +386,7 @@ describe("context-usage-threshold watchdog", () => {
   it("manual continuity_action to an admitted @external human records truthful summary and watchdog evidence_ref (workspaces-h5yos.4)", async () => {
     migrate(db, ALL_MIGRATIONS);
     writeFileSync(transcript, "1234567890");
-    const queue = composeQueueRepository(db, bus, {
+    const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: (sessionRef) => sessionRef === "founder@external",
     });
     const job = repo.register({

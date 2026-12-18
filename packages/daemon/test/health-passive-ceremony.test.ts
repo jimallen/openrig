@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
@@ -48,7 +49,7 @@ async function setup(count = 30) {
   const proof = join(slice, "proof", "outcome.md");
   writeFileSync(proof, "# Outcome proof\nThe public product journey works. Corrections belong to this same outcome.");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T12:00:00.000Z";

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // A row a human closed by a direct Slack reply read deliveryOutcome=never-posted although its
@@ -35,7 +37,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
       queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   });
@@ -80,7 +82,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     const id = await askHuman();
     db.prepare("UPDATE queue_transitions SET ts = ?").run("2001-02-03T00:00:00.000Z");
     let now = Date.parse("2001-02-03T00:02:00.000Z");
-    const fixed = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    const fixed = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { monotonicClock: nodeMonotonicClock,
       clock: queueClock(() => now),
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }),
     });

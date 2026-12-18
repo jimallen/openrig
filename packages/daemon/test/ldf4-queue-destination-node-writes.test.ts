@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-ldf4.2: write-side TargetNode provenance on queue_items, Gap D fallback re-stamp + wake,
 // Gap A node-aware removeNode / shrinkPod, and AST boundary census of sqlite-queue-items.ts.
 // Threat line: A queue write or fallback path that omits destination_node_id/destination_node_recorded
@@ -145,7 +147,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const ports = testOutboxPorts(db);
     outbox = ports.outbox;
     queueRepo.attachOutbox(outbox, ports.seatDirectory);
@@ -412,7 +414,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
 
   it("3b. unattached SeatDirectory records unrecorded (never faking noLocalNode), and ambiguous live seats throw TargetNodeAdmissionError on routeToFallback / createWithinTransaction / handoff", async () => {
     // Unattached SeatDirectory -> destination_node_recorded = 0, destinationTarget.kind = "unrecorded"
-    const noDirRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const noDirRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const noDirItem = await noDirRepo.create({
       sourceSession: FALLBACK_SEAT,
       destinationSession: ABSENT_SEAT,
@@ -469,7 +471,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     const nodeC = createRunningSeat(rig.id, "seat.c", "seat-c@double-fb-rig");
 
     // Detach transport during the two fallbacks so both wake intents stay pending in outbox, then drain once.
-    const noTransportRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const noTransportRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const ports = testOutboxPorts(db);
     noTransportRepo.attachOutbox(ports.outbox, ports.seatDirectory);
 
@@ -504,7 +506,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     createRunningSeat(rig.id, "seat.a", "seat-a@initial-fb-rig");
     const nodeB = createRunningSeat(rig.id, "seat.b", "seat-b@initial-fb-rig");
 
-    const noTransportRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const noTransportRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const ports = testOutboxPorts(db);
     noTransportRepo.attachOutbox(ports.outbox, ports.seatDirectory);
 
@@ -539,7 +541,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
       partialDb.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'partial-rig')").run();
       partialDb.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'dev.impl')").run();
       const partialPorts = testOutboxPorts(partialDb);
-      const partialRepo = composeQueueRepository(partialDb, new EventBus(new SqliteRigEventLog(partialDb)), { validateRig: () => true });
+      const partialRepo = composeQueueRepository(partialDb, new EventBus(new SqliteRigEventLog(partialDb)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       partialRepo.attachOutbox(partialPorts.outbox, partialPorts.seatDirectory);
 
       // Absent external destination (exercises SqliteSeatHistoryFacts.liveRigsNamedBy without rigs.archived_at)

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.MH3 C2 — cross-host queue HANDOFF choreography (message-passing,
@@ -70,7 +72,7 @@ function makeHarness(opts?: { fetchImpl?: typeof fetch; registry?: HostRegistry;
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", bus);
@@ -572,7 +574,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
     const sends: string[] = [];
     // The PL-007 authority: real RigRepository over the migrated DB (mutable workspace to model edits), given to the queue as startup does.
     const composedRigRepo = composeRigRepository(db);
-    const repo = composeQueueRepository(db, bus, {
+    const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository),
       loadHumanRegistry: () => ({ ok: true, entities: [] }),

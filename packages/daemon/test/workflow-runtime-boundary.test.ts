@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-pocg.9.66 (S20, U9 Slice 3): WorkflowRuntime boundary and commit-port tests.
 // Pins:
@@ -81,7 +83,7 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id, name) VALUES('rig', 'rig')").run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queue = composeQueueRepository(db, bus, {
+    queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
@@ -176,7 +178,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     // Two children of one shim are two runtimes, not a chain.
     if (mode === "launcher-shim-siblings") expect(sent.error).toContain("Multiple Claude processes");
     reads = 0; paneReads = 0;
-    const queue = composeQueueRepository(db, eventBus, { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
     // Exercise the actual wake consumer without an API, scheduler, or native process.
     const performWakeSend = Reflect.get(queue, "performWakeSend") as (id: string, destination: string, sender: string) => Promise<{ classified: string }>;
     const wake = await performWakeSend.call(queue, "fixture-q197", name, "fixture-sender@native-test");

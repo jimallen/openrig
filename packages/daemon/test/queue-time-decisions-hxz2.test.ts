@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
@@ -37,7 +39,6 @@ import { instantOf } from "../src/domain/time-values.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { must } from "./helpers/must.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const NOW = "2026-11-26T12:30:00.000Z";
 
@@ -56,7 +57,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queue = composeQueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true,
+    queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     queue.attachActivityReader(() => ({ activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));

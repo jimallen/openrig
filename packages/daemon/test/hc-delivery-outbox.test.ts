@@ -1,4 +1,6 @@
 import { instantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: what the outbox and the queue do with a send to an hc seat that the core may still deliver.
@@ -38,7 +40,7 @@ function harness() {
   const calls: string[] = [];
   const next: { result: HcResult } = { result: { ok: true, verified: true } };
   const transport: QueueNudgeTransport = { send(session) { calls.push(session); return Promise.resolve(next.result); } };
-  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   repo.attachTransport(transport);
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   async function handoff() {

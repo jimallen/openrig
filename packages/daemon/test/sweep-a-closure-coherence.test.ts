@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // SWEEP-a (shape f2576102) — closure/blocked-field coherence: an accept-path either
 // takes effect or fails LOUD; incoherent fields NEVER silently persist.
 // Admits-map (CORRECTED from live schema use — the workflow park writers pass
@@ -33,7 +35,7 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     id = (await repo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "x" })).qitemId;
   });
   afterEach(() => db.close());

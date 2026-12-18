@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { clockReading } from "./helpers/clock-reading.js";
 // workspaces-gukv1: MessageStore.recordHopPause and every sibling read-then-write transaction in
@@ -452,7 +454,7 @@ describe("workspaces-gukv1: outbox read-then-write transactions hold BEGIN IMMED
 
   function makeQueueWithOutbox(db: Database.Database) {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus);
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, new DbSeatDirectory(db, { nodeOfGeneration: () => null }));
     return { bus, queueRepo, outbox };

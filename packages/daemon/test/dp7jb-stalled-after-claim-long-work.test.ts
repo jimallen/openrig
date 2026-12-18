@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -22,7 +24,6 @@ import type { QitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-after-claim recoveries", () => {
   let db: Database.Database;
@@ -57,7 +58,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-ez', 'eztrack')").run();
     ownerState = "idle-at-prompt";
     const bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, {
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },

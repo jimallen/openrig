@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // OPR.0.4.6.MH1 FR-8 — the session-name parse contract, parity-pinned
 // across all three packages (arch B2 ruling: workspaces do not
 // cross-import, so daemon/cli/ui each carry a copy; THIS shared vector
@@ -252,7 +254,7 @@ describe("session-name contract — the queue-destination gate teeth", () => {
     it("rejects the three-part destination; accepts the same member@rig when the rig exists", async () => {
       const known = new Set(["rig"]);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const queueRepo = composeQueueRepository(db, eventBus, {
+      const queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: gateWith((rigName) => (known.has(rigName) ? [{ id: "r-1" }] : [])),
       });
 

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -114,7 +116,7 @@ describe("a wake on a seat the pump serves", () => {
     });
     tmuxAdapter.messageHandOff = handOff;
     transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
-    repo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    repo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     repo.attachTransport(transport);
     repo.attachMessagePump(handOff, obligations, () => new OutboxHandler(db));
@@ -330,7 +332,7 @@ describe("a wake on a seat the pump serves", () => {
 
     it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
       const { qitemId } = await baton();
-      const bare = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+      const bare = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       bare.attachMessagePump(pumpHandOff, new MessageObligations(), () => new OutboxHandler(db));
       const reference = repo.pumpedWake(mintQitemId(qitemId));
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
@@ -555,7 +557,7 @@ describe("a wake on a seat the pump serves", () => {
     });
 
     it("a queue with no pump attached reads no row", async () => {
-      const bare = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+      const bare = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       const { qitemId } = await baton();
       expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
     });

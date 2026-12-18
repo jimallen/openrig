@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-h54l (qygj follow-up): the four remaining active queue_items readers by
 // destination_session must apply the ldf4 domain rule (classifyDestinationNode /
 // classifyDestinationNodeViaDirectory / isPriorNodeDestination) so a replacement seat is
@@ -50,7 +52,6 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const T0 = Date.parse("2026-12-08T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -189,7 +190,7 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
     const db = freshDb();
     const { rigs, sessions, directory, rig, cos, oldNode } = seedReplacedSeat(db);
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const queue = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    const queue = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), directory);
 
     // Predecessor receives an active queue row (recorded with destination_node_id = oldNode.id) and a closed row.

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -231,7 +233,7 @@ describe("Rig lifecycle routes", () => {
     expect(sessionName).toBeTruthy();
     if (!sessionName) return;
 
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-active-qitem-rig",
       destinationSession: sessionName,
@@ -282,7 +284,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-fallback-rig",
       destinationSession: targetSession,
@@ -333,7 +335,7 @@ describe("Rig lifecycle routes", () => {
     if (!targetSession || !fallbackNode?.sessionName) return;
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = ?").run(fallbackNode.sessionName);
 
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-stopped-fallback-rig",
       destinationSession: targetSession,
@@ -380,7 +382,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-stale-fallback-rig",
       destinationSession: targetSession,
@@ -430,7 +432,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-dark-fallback-rig",
       destinationSession: targetSession,
@@ -585,7 +587,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!fallbackSession) return;
 
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitems = await Promise.all(dev.nodes.map((node) => queueRepo.create({
       sourceSession: "source@shrink-fallback-rig",
       destinationSession: must(node.sessionName),
@@ -643,7 +645,7 @@ describe("Rig lifecycle routes", () => {
     const qaSession = expanded.nodes.find((node) => node.logicalId === "dev.qa")?.sessionName;
     expect(qaSession).toBeTruthy();
     if (!qaSession) return;
-    const queueRepo = composeQueueRepository(db, setup.eventBus);
+    const queueRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const qitem = await queueRepo.create({
       sourceSession: "source@shrink-active-qitem-rig",
       destinationSession: qaSession,

@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -79,7 +80,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
 
   const lifecycle = (host: TmuxAdapter) => composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db),
     db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-    queueRepo: composeQueueRepository(db, eventBus), tmuxAdapter: host, host: hostOfAdapter(host),
+    queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock }), tmuxAdapter: host, host: hostOfAdapter(host),
   });
 
   /** A seat re-bound by the real reconciler: its latest row is a claimed session and its binding names the hc terminal. */

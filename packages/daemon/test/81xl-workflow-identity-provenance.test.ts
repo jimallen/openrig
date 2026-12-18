@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-81xl: End-to-end tests for workflow identity provenance (build-arch ruling Y1–Y5).
 // Covers all 7 workflow mutation routes in label & enforcing mode, pre-148 migration & legacy NULL,
@@ -123,7 +125,7 @@ function setupWorld(options?: { migrations?: typeof ALL_MIGRATIONS; now?: () => 
   const db = createDb();
   migrate(db, options?.migrations ?? ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const queue = composeQueueRepository(db, bus, { validateRig: () => true });
+  const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   queue.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
   const jobs = new SqliteWatchdogJobs(db);
   queue.attachWatchdogJobsRepository(jobs);

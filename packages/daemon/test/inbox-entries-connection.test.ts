@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { migrate } from "../src/db/migrate.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { parseInstant } from "../src/domain/time-values.js";
@@ -14,7 +16,7 @@ describe("inbox claim shares the queue and event transaction", () => {
     try {
       const bus = new EventBus(new SqliteRigEventLog(db));
       const otherBus = new EventBus(new SqliteRigEventLog(other));
-      const queue = composeQueueRepository(other, otherBus);
+      const queue = composeQueueRepository(other, otherBus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(() => new SqliteInboxEntries(db, bus, queue)).toThrow("queue repository must use the same database connection");
     } finally { db.close(); other.close(); }
   });
@@ -23,7 +25,7 @@ describe("inbox claim shares the queue and event transaction", () => {
     try {
       const bus = new EventBus(new SqliteRigEventLog(db));
       const otherBus = new EventBus(new SqliteRigEventLog(other));
-      const queue = composeQueueRepository(db, bus);
+      const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       expect(() => new SqliteInboxEntries(db, otherBus, queue)).toThrow("event bus must use the same database connection");
     } finally { db.close(); other.close(); }
   });
@@ -31,7 +33,7 @@ describe("inbox claim shares the queue and event transaction", () => {
     const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]);
     try {
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const queue = composeQueueRepository(db, bus);
+      const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
       const entries = new SqliteInboxEntries(db, bus, queue);
       expect(entries.insertIfAbsent({ inboxId: "valid", destinationSession: "owner@rig", senderSession: "sender@rig", body: "work", tags: null, urgency: "routine", tsDropped: parseInstant("2000-01-01T00:00:00.000Z"), auditPointer: null, identityProvenance: null })).toBe(true);
       expect(entries.getById("valid")?.body).toBe("work");

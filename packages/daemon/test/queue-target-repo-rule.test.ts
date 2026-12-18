@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-pocg.8 F5: the PL-007 rule "an explicit target_repo must name a repo declared by the SOURCE rig's workspace", pinned through the
 // three route paths that apply it directly (create, handoff, handoff-and-complete) BEFORE it moves into the domain. queue-cross-host-target-repo.test.ts
 // pins the order against the cross-host forward and queue-cross-host-handoff.test.ts the self-forward retry; these rows pin the exact refusal, every
@@ -23,7 +25,7 @@ function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}
   const bus = new EventBus(new SqliteRigEventLog(db));
   const composedRigRepo = composeRigRepository(db);
   // workspaces-pocg.34 F602: the rule is the queue's, so the queue gets the rigs' workspaces (as startup wires it); without them nothing is declared.
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true, ...(opts.withoutRigRepo ? {} : { sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) }) });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, ...(opts.withoutRigRepo ? {} : { sourceWorkspaces: sourceWorkspacesFromRigs(composedRigRepo.repository) }) });
   if (!opts.withoutRigRepo) {
     for (const [name, list] of Object.entries(workspaces)) {
       for (const entry of list) {

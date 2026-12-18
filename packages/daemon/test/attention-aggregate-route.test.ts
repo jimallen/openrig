@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // OPR.0.4.4.15 S15-3 — GET /api/queue/attention-aggregate (FR-1 route leg).
 //
 // The zero-config negative is the load-bearing pin here (arch ruling 3):
@@ -33,7 +35,7 @@ async function makeApp(opts: { subscriptions?: { hostId: string; enabled: boolea
   databases.push(db);
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+  const repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   await repo.create({
     qitemId: qitemId("q-1"),
     sourceSession: "worker@rig",

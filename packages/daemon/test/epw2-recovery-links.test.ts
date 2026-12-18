@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-epw2: a recovery lookup reads the rows that carry the tag, not every recovery row ever written.
 // Migration 150 keeps queue_recovery_links (decoded recovery tag -> holder row) in step with queue_items through triggers,
 // and bounds the damaged-tags lookup by its own partial index. Every lookup must still choose exactly what the
@@ -49,7 +51,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 

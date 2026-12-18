@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -301,7 +303,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
       workflowInstanceBoundRigSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);
     const buildRig = rigRepo.createRig("acme-build");
@@ -402,7 +404,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     // for that class remains the shipped rig-exists transport gate at
     // queue-write. Simulated with a validateRig that mirrors the real
     // topologyValidateRig's rig-exists answer for this fixture.
-    const transportRepo = composeQueueRepository(db, bus, {
+    const transportRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: (session) => !session.endsWith("@ghost-rig"),
     });
     let thrown: unknown;
@@ -541,7 +543,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     // passes) — and the probe then errors on the missing snapshots table.
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
     const minimalBus = new EventBus(new SqliteRigEventLog(minimalDb));
-    const minimalRepo = composeQueueRepository(minimalDb, minimalBus, { validateRig: () => true });
+    const minimalRepo = composeQueueRepository(minimalDb, minimalBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const minimalRuntime = composeWorkflowRuntime({ clock: clockFrom(() => new Date()), ...workflowStores(minimalDb), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that
     // makes this regression meaningful — if it ever stops throwing, the

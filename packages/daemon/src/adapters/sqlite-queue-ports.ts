@@ -1,10 +1,8 @@
-import { nodeMonotonicClock } from "./node-monotonic-clock.js";
-import { systemClock } from "./system-clock.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
 import type { QueueEventJournal, QueuePorts } from "../domain/queue-ports.js";
-import { QueueRepository, QueueRepositoryError, isHumanAttention, type QueueRepositoryOptions } from "../domain/queue-repository.js";
+import { QueueRepository, QueueRepositoryError, isHumanAttention, type QueueRepositoryDomainOptions } from "../domain/queue-repository.js";
 import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
@@ -149,10 +147,10 @@ export function composeQueueRepositoryFromPorts(
   db: Database.Database,
   eventBus: EventBus,
   queuePorts: QueuePorts,
-  opts?: QueueRepositoryOptions,
+  opts: QueueRepositoryDomainOptions,
 ): ComposedQueueRepository {
   assertSqliteQueuePortsShare(db, queuePorts);
-  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, { ...opts, clock: opts?.clock ?? systemClock, monotonicClock: opts?.monotonicClock ?? nodeMonotonicClock });
+  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, opts);
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
   const baseAttachReplacementReturns = repo.attachReplacementReturns.bind(repo);
@@ -191,7 +189,7 @@ export function composeQueueRepositoryFromPorts(
 export function composeQueueRepository(
   db: Database.Database,
   eventBus: EventBus,
-  opts?: QueueRepositoryOptions,
+  opts: QueueRepositoryDomainOptions,
 ): ComposedQueueRepository {
   return composeQueueRepositoryFromPorts(db, eventBus, sqliteQueuePorts(db), opts);
 }

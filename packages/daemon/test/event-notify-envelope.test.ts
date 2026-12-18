@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -62,7 +64,7 @@ describe("EventBus committed-before-heard, watermark drain, and poison isolation
   });
 
   it("INVARIANT (committed-before-heard & atomic rollback with 0 notifications) for QueueRepository.updateWithinTransaction", async () => {
-    const queueRepo = composeQueueRepository(db, bus);
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const item = await queueRepo.create({
       sourceSession: "source@w2b-rig",
       destinationSession: "owner@w2b-rig",

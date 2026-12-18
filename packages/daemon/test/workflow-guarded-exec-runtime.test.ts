@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.5 (EDG P3c, lane irreversible): RED-first & security/transactional runtime suite for
 // workflow `guarded_exec` steps — Txn 1 / Async / Txn 2 transactional scribe, zero seat wakeups on bounce,
@@ -212,7 +214,7 @@ function setupHarness(opts: {
 
   const bus = new EventBus(new SqliteRigEventLog(db));
   const sentNudges: { destination: string; text: string }[] = [];
-  const queueRepo = composeQueueRepository(db, bus, {
+  const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
     validateRig: (s) => s.endsWith(`@${rigName}`) || s === "human@kernel",
     loadHumanRegistry: () => ({ ok: true, entities: [] }),
     transport: stubOf<SessionTransport>({
@@ -477,7 +479,7 @@ exit 0
       repos: [{ name: "openrig", path: ws.repoDir, kind: "project" }],
     });
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const edgGraphStore = new SqliteEdgGraphStore(db);
     const settingsStore = new SettingsStore(memorySettingsFile(path.join(ws.openrigHome, "config.json")), ws.openrigHome, {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");

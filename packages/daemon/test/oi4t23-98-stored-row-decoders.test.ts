@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-oi4t.23.98: corrupt-but-valid JSON shape pins for every RowColumnReader site
 // that dropped an unchecked `<T>` generic in favour of typed domain decoders.
@@ -36,7 +38,6 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON shapes", () => {
   let db: Database.Database;
@@ -45,7 +46,7 @@ describe("workspaces-oi4t.23.98: typed stored-row decoders reject corrupt JSON s
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
 
   afterEach(() => {

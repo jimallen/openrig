@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
@@ -404,7 +406,7 @@ function queueFixture() {
   vi.spyOn(tmux,"listPanes").mockImplementation(name=>Promise.resolve([pane(must(guard.target(name).pane))]));
   const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{ await Promise.resolve(); }});
   const bus=new EventBus(new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
-  const repo=composeQueueRepository(db, bus, {validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
+  const repo=composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,composedRigRepo,sessionRegistry};
 }
@@ -736,4 +738,3 @@ it("automatic reminder records retained custody and no delivered fire or input",
  });
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";

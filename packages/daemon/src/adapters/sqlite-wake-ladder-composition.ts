@@ -68,6 +68,7 @@ export function composeQueueRecoveryOwnsWake(
 
 export function composeReadWakeLadderBackstop(
   db: Database.Database,
+  now: Date,
   transitions: WakeLadderHistory,
   items: WakeLadderBackstopItems & Partial<Pick<QueueItems, "destinationTargetsByIds">>,
   recoveryOwner: WaitingRecoveryOwner,
@@ -86,7 +87,7 @@ export function composeReadWakeLadderBackstop(
     return isPriorNodeDestination(classifyDestinationNodeViaDirectory(seatDirectory, dest, target));
   };
   return readWakeLadderBackstop(
-    new Date(),
+    now,
     sqliteNodeHandoverAt(db),
     transitions,
     items,

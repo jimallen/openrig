@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
@@ -41,7 +43,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     process.env["TZ"] = "America/New_York";
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -360,7 +362,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         .run(opts.created, opts.result, opts.attempt, created.qitemId);
       return created.qitemId;
     }
-    const dueAt = (id: string): number => Date.parse(must(must(readWakeLadderBackstop(db, repo.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), toQitemId(id))).dueAt));
+    const dueAt = (id: string): number => Date.parse(must(must(readWakeLadderBackstop(db, new Date(), repo.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), toQitemId(id))).dueAt));
 
     it("S12: the next retry of a failed wake is one interval after its last attempt, stored as SQLite text", async () => {
       const last = ago(2);

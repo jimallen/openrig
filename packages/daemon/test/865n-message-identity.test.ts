@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-865n (nzmp F009): the Message aggregate's idempotency rule, written once in seat-messaging/message-identity.ts and asked
 // by every entry path. The rule's rows run against the pure predicate; the entry rows run each path with the same offending field, so
 // one difference gets one answer everywhere.
@@ -187,7 +189,7 @@ describe("the outbox adapter's entry paths ask the rule (workspaces-865n)", () =
   // workspaces-39r49 (L499, 865n): POST /api/queue/outbox/record declares messageClass "content".
   it("POST /api/queue/outbox/record records messageClass content on the stored outbox row", async () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = composeQueueRepository(db, bus);
+    const queueRepo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock });
     queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) });
     const app = new Hono();
     app.use("*", async (c, next) => {

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-2kk9 U1: `rig remove` and `rig shrink` (removeNode, shrinkPod) carry the seat's worktree warnings: the trees it leaves behind, listed
@@ -47,7 +49,7 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     return composeRigLifecycleService(composedRigRepo, { host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-      queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }), worktreeWarnings });
+      queueRepo: composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true }), worktreeWarnings });
   }
   function seat(rigId: RigId, logical: string, session: string, podId?: string) {
     const node = rigRepo.addNode(rigId, mintLogicalId(logical), { runtime: "codex", ...(podId ? { podId } : {}) });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { setContextValue } from "./helpers/context.js";
@@ -57,7 +59,7 @@ describe("archived audit identity — real migration, writer and history readers
     const db = database();
     const log = seed(db, "archived");
     seed(db, "child", "handed-off", "archived");
-    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock });
     const before = repo.listTransitions(mintQitemId("archived"));
     const actorBefore = log.listForActor("owner@rig-a");
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });

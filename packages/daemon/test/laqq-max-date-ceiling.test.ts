@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -27,7 +29,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
-import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 
 const LAST_DAY = instantOf(new Date("9999-12-31T00:00:00.000Z"));
 const DAY_BEFORE = instantOf(new Date("9999-12-30T00:00:00.000Z"));
@@ -60,7 +61,7 @@ describe("workspaces-laqq: callers through real SQLite", () => {
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queue = composeQueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true,
+    queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
   });
   afterEach(() => { db.close(); });

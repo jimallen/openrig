@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-gw1w: a full queue listing (GET /api/queue/list?limit=10000) slowed after ldf4.4 because each row's destination label read
 // the seat directory twice. Rows that share a destination seat and a recorded target node share one verdict, so one listing reads the
 // directory once per distinct (seat, target), however many rows it returns. The labels themselves are unchanged (ldf4-queue-route-labels).
@@ -90,7 +92,7 @@ describe("workspaces-gw1w — one queue listing reads the seat directory once pe
     rigRepo = composeRigRepository(db).repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     const outboxPorts = testOutboxPorts(db);
     fateCalls = 0;
     const counting: SeatDirectory = {

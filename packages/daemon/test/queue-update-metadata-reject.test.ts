@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // 51-06 D2, narrowed — summary/evidence_ref given with a state change are STORED and the transition applies:
 // optional metadata never holds finished work at pending. A blank summary is the one value not stored (it would
 // erase the row's subject); the route reports it, so a caller never believes it was saved.
@@ -44,7 +46,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     app = buildApp(bus, repo);
   });
   afterEach(() => db.close());
@@ -131,7 +133,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     const person = { entityId: "sarah", class: "human" as const, displayName: "Sarah", address: "sarah@external",
       connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "USARAH" }],
       prefs: { deliveryClass: "A" as const } };
-    const people = composeQueueRepository(db, bus, { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
+    const people = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
     const id = await mkItem();
     const res = people.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn, summary: "Which layout?", evidenceRef: "/proof/layout.md" });
     expect(res).toMatchObject({ state: "blocked", blockedOn, summary: "Which layout?", evidenceRef: "/proof/layout.md" });
@@ -148,7 +150,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
   it.each(["", "   "])("a blank summary and evidence ref (%j) on a park on a registered person aren't stored: the row keeps its own", async (blank) => {
     const person = { entityId: "sarah", class: "human" as const, displayName: "Sarah", address: "sarah@external", connectorBindings: [],
       prefs: { deliveryClass: "A" as const } };
-    const people = composeQueueRepository(db, bus, { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
+    const people = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
     const id = await mkItem();
     setSummary(id, "Which layout?"); setEvidence(id, "/proof/layout.md");
     expect(people.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn: "sarah@external", summary: blank, evidenceRef: blank }))
@@ -173,7 +175,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
   });
 
   it("a park on an unregistered name on another daemon's domain stores its summary too", async () => {
-    const nobody = composeQueueRepository(db, bus, { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    const nobody = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
     const id = await mkItem();
     expect(nobody.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn: "sarah@host", summary: "S" }))
       .toMatchObject({ state: "blocked", blockedOn: "sarah@host", summary: "S" });

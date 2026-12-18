@@ -1,3 +1,4 @@
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -83,7 +84,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, projectClassificationsSchema, classifierLeasesSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
+    stream = new StreamStore(new SqliteStreamItems(db, bus, nodeMonotonicClock), bus);
     leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now });
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now });
     ledger = new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now });
@@ -632,7 +633,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
       return { db, bus, leases, ledger: new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now }), classifier: new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now }) };
     };
     let s1 = open();
-    new StreamStore(new SqliteStreamItems(s1.db, s1.bus), s1.bus).emit({ streamItemId: "d-1", sourceSession: "obs@rig", body: "durable" });
+    new StreamStore(new SqliteStreamItems(s1.db, s1.bus, nodeMonotonicClock), s1.bus).emit({ streamItemId: "d-1", sourceSession: "obs@rig", body: "durable" });
     const leaseId = s1.leases.acquire("occ@rig").leaseId;
     const a = s1.ledger.begin({ streamItemId: "d-1", ...V, leaseId, classifierSession: "occ@rig" });
     s1.ledger.fail({ attemptId: a.attemptId, executionId: a.executionId, leaseId, classifierSession: "occ@rig", reason: "provider 503" });

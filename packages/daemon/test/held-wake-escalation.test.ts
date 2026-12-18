@@ -1,4 +1,6 @@
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -95,7 +97,7 @@ function fixture(runtime = "claude-code") {
 
 async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unknown") {
   await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
-  const repo = composeQueueRepository(f.db, f.bus, { validateRig: () => true });
+  const repo = composeQueueRepository(f.db, f.bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
   const row = await repo.create({ sourceSession: "planner@r1001", destinationSession: f.name,
     body: "finish synthetic assigned work", summary: "synthetic obligation", nudge: false });
   repo.claim({ qitemId: row.qitemId, destinationSession: f.name });

@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
 // workspaces-q0ygw.3.2 (EDG P3b): RED-first & regression suite for workflow guarded_exec spec schema,
 // YAML parser, semantic/cycle validator, step-0 ruling, tracked-spec provenance adapter, and
@@ -698,7 +700,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id, name) VALUES('openrig', 'openrig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queue = composeQueueRepository(db, bus, {
+    const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });

@@ -1,4 +1,6 @@
 import { clockReading } from "./helpers/clock-reading.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -80,7 +82,7 @@ describe("a refused secrets file disables Slack only (o9o.151, CoS decision 3)",
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const lines: string[] = [];
-    const wire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, home, queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true as const, entities: [] }) }), credentialFiles: reader, env: {}, transport: noSlackHttp, log: (l: string) => lines.push(l) });
+    const wire = buildSlackGatewayWire({ clock: clockReading(() => new Date()), bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, home, queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, loadHumanRegistry: () => ({ ok: true as const, entities: [] }) }), credentialFiles: reader, env: {}, transport: noSlackHttp, log: (l: string) => lines.push(l) });
     return { status: wire.status?.() ?? {}, log: lines.join("\n"), secrets };
   }
 

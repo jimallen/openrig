@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-qygj (ldf4 follow-up): sqliteOpenQueueRows / queueSeatTasks must apply the
 // ldf4 destination-node domain rule (classifyDestinationNode / isPriorNodeDestination) so
 // GET /api/seat/representation and UnrepresentedSeatPromptNotifier never treat a replaced
@@ -184,7 +186,7 @@ describe("workspaces-qygj: seat representation excludes prior-node open queue ro
     const sessionRecords = new SqliteSessionRecords(db);
     const sessions = new SessionRegistry(sessionRecords);
     const directory = new DbSeatDirectory(db, sessionRecords);
-    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
       validateRig: () => true,
     });
     queue.attachOutbox(new OutboxHandler(db), directory);

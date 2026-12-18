@@ -1,3 +1,5 @@
+import { systemClock } from "../src/adapters/system-clock.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { createDb } from "../src/db/connection.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,7 +21,6 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { must } from "./helpers/must.js";
-import { systemClock } from "../src/adapters/system-clock.js";
 
 const CLAUDE_SEAT = {
   compactionStrategy: "apprentice-handover" as const,
@@ -270,7 +271,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
       const action = {
         type: "create-cutover-baton" as const,
         jobId: "cutover-job",
@@ -302,7 +303,7 @@ describe("continuity policy materializer (S20 P4)", () => {
       const db = createDb();
       try {
         migrate(db, ALL_MIGRATIONS);
-        const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+        const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
           validateRig: () => true,
         });
         const action = {
@@ -332,7 +333,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,
         validateRig: () => true,
       });
       const longBaton = await createContinuityCutoverBaton({
