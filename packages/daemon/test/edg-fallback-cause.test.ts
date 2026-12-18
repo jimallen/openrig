@@ -104,10 +104,25 @@ describe("workspaces-q082e: the recorded fallback cause", () => {
 
 describe("workspaces-q082e: a graph recorded without a rig is owned by its seat's rig", () => {
 
-  it.each([["an external session", "mike@external"], ["a daemon actor", "daemon:edg"]])("%s names no rig", async (_label, ownerSession) => {
+  it.each([
+    ["an external session", "mike@external"],
+    ["a daemon actor", "daemon:edg"],
+    // R147 F1: a human-class owner parses like member@rig but is no seat of that rig.
+    ["the kernel human seat", "human@kernel"],
+    ["the host human seat", "human@host"],
+    ["a named host human seat", "human-ops@host"],
+  ])("%s names no rig", async (_label, ownerSession) => {
     const { app, store } = setup();
     expect(await post(app, body("q-norig", "completed", { ownerSession }))).toBe(200);
     expect(store.getGraph("q-norig")?.rigId).toBeNull();
+    const { json } = await getJson(app, `/api/graphs/summary?rig=${ownerSession.slice(ownerSession.indexOf("@") + 1)}`);
+    expect(json).toMatchObject({ graphs: 0 });
+  });
+
+  it("control: an agent seat owner in the same rig name is owned by it", async () => {
+    const { app, store } = setup();
+    expect(await post(app, body("q-seat", "completed", { ownerSession: "ops@kernel" }))).toBe(200);
+    expect(store.getGraph("q-seat")?.rigId).toBe("kernel");
   });
 
   it("an explicit rig is kept as sent", async () => {

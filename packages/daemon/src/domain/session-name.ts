@@ -238,3 +238,9 @@ export function sessionRigOf(session: string): string | undefined {
   const parsed = parseSessionName(session);
   return parsed.kind === "canonical" ? parsed.rig : undefined;
 }
+
+/** workspaces-q082e (R147 F1): the rig a seat owner belongs to, for a record that names none. A human-class or virtual-domain reference
+ *  (human@kernel, human-ops@host, mike@external) is not a seat of any rig, so it owns none, even where its text parses like member@rig. */
+export function seatOwnerRigOf(session: string): string | undefined {
+  return isHumanSeatSessionRef(session) ? undefined : sessionRigOf(session);
+}

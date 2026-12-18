@@ -5,7 +5,7 @@ import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
 import { EdgSummaryFilterError, listEdgGraphs, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
 import type { Clock } from "../domain/time-values.js";
-import { sessionRigOf } from "../domain/session-name.js";
+import { seatOwnerRigOf } from "../domain/session-name.js";
 
 async function readBody(c: Context): Promise<{ value: unknown } | { error: Response }> {
   const tooLarge = () => ({ error: c.json({ code: "graph_body_too_large", error: "Graph snapshot exceeds the body limit." }, 413) });
@@ -43,8 +43,9 @@ export function graphRoutes(
       const result = store.recordSnapshot(snapshot, {
         codeModeExplicit,
         ...(resolveSessionCodeMode ? { resolveSessionCodeMode } : {}),
-        // workspaces-q082e: an in-seat graph recorded without a rig is owned by the rig its canonical owner session names (member@rig).
-        resolveSessionRig: (ownerSession: string) => sessionRigOf(ownerSession) ?? null,
+        // workspaces-q082e: an in-seat graph recorded without a rig is owned by the rig of its seat owner (member@rig); a human-class or
+        // external owner is no seat and gets no rig (R147 F1).
+        resolveSessionRig: (ownerSession: string) => seatOwnerRigOf(ownerSession) ?? null,
       });
       if (result.kind === "conflict") return c.json({ code: "graph_snapshot_conflict", reason: result.reason }, 409);
       return c.json({ ok: true, outcome: result.kind }, 200);
