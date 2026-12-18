@@ -18,14 +18,11 @@
 
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import type { AgentImageLibraryService, ImageRootChoice, PendingImageInstall } from "../domain/agent-images/agent-image-library-service.js";
+import type { ImageRootChoice } from "../domain/agent-images/agent-image-library-service.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
-import { chooseForkImageNames, decideForkImageRetention, decideForkImageTarget } from "../domain/agent-images/ports.js";
+import { SeatForkService, type SeatForkOutcome } from "../domain/agent-images/ports.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
-import { admitSeat, noAdmissionWired, type SeatAdmissionVerdict } from "../domain/seat-tasks/seat-admission.js";
-import { qualifyLogicalId } from "../domain/logical-id.js";
-import { deriveCanonicalSessionName } from "../domain/session-name.js";
 import { taskRef } from "../domain/seat-tasks/seat-tasks.js";
 import type { AddMemberOutcome } from "../domain/rigspec-instantiator.js";
 import { AgentImageError, type AgentImageEntry } from "../domain/agent-images/agent-image-types.js";
@@ -90,14 +87,12 @@ export interface AgentImageRoutesDeps {
 
 type ForkStatus = 201 | 400 | 404 | 409 | 500 | 503;
 
-/** How one fork attempt ended: the status and body it answers with, and the add_member outcome when convergence returned one. */
-interface ForkResult {
+interface ForkHttpResponse {
   status: ForkStatus;
-  body: Record<string, unknown> & Partial<Record<"ok" | "message", unknown>>;
-  outcome?: AddMemberOutcome;
+  body: Record<string, unknown>;
 }
 
-/** The status an add_member outcome answers with. */
+/** The HTTP status an add_member outcome answers with. */
 function addMemberStatus(outcome: AddMemberOutcome): ForkStatus {
   if (outcome.ok) return 201;
   switch (outcome.code) {
@@ -120,49 +115,106 @@ function addMemberStatus(outcome: AddMemberOutcome): ForkStatus {
   }
 }
 
-/** The image a --keep-image fork installed and its pending cleanup capability. */
-interface KeptImage {
-  dir: string;
-  receipt: PendingImageInstall;
-  image: { id: string; name: string; version: string; pinned: boolean };
+function snapshotErrorStatus(code: string): ForkStatus {
+  if (code === "image_not_found") return 404;
+  if (code === "runtime_mismatch") return 400;
+  if (code === "image_referenced") return 409;
+  return 500;
 }
 
-/** Why a kept image could not be removed: the removal's own failure, and the unpin's when that failed first. */
-interface KeptImageCleanup {
-  discardFailed: string;
-  unpinFailed?: string;
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-/** Unpin, then remove, only the image this fork installed. Never throws: undefined when it is gone, else what failed. */
-function discardKeptImage(lib: AgentImageLibraryService, kept: KeptImage): KeptImageCleanup | undefined {
-  let unpinFailed: string | undefined;
-  if (kept.image.pinned) {
-    try {
-      lib.unpinPending(kept.receipt);
-      kept.image.pinned = false;
-    } catch (err) {
-      unpinFailed = errorMessage(err);
+/** Project a domain SeatForkOutcome onto the HTTP wire status and JSON body. */
+function forkOutcomeToHttp(outcome: SeatForkOutcome): ForkHttpResponse {
+  switch (outcome.kind) {
+    case "forked":
+      return {
+        status: 201,
+        body: { ...outcome.outcome, ...(outcome.image ? { image: outcome.image } : {}) },
+      };
+    case "source_not_found":
+      return { status: 404, body: { error: "session_not_found", message: outcome.message } };
+    case "task_required":
+      return { status: 400, body: { ok: false, code: "task_required", message: outcome.message } };
+    case "resume_discovery_failed":
+      return {
+        status: outcome.code === "session_not_found" ? 404 : 400,
+        body: { error: outcome.code, message: outcome.message },
+      };
+    case "resume_token_unavailable":
+      return { status: 409, body: { error: "resume_token_unavailable", message: outcome.message } };
+    case "target_unavailable":
+      return { status: 503, body: { error: "fork_composer_unavailable", message: outcome.message } };
+    case "rig_not_found":
+      return { status: 404, body: { ok: false, code: "rig_not_found", message: outcome.message } };
+    case "member_conflict":
+      return { status: 409, body: { ok: false, code: "member_conflict", message: outcome.message } };
+    case "admission_refused": {
+      const status: ForkStatus = outcome.code === "task_not_open" ? 409 : outcome.code === "task_unknown" ? 503 : 400;
+      return { status, body: { ok: false, code: outcome.code, message: outcome.message } };
     }
+    case "snapshot_capturer_unavailable":
+      return { status: 503, body: { error: "snapshot_capturer_unavailable" } };
+    case "image_ambiguous":
+      return {
+        status: 409,
+        body: { ok: false, error: outcome.code, message: outcome.message, details: outcome.details },
+      };
+    case "snapshot_failed":
+      return {
+        status: snapshotErrorStatus(outcome.code),
+        body: {
+          ...(outcome.okFalse ? { ok: false } : {}),
+          error: outcome.code,
+          message: outcome.message,
+          ...(outcome.details !== undefined ? { details: outcome.details } : {}),
+          ...(outcome.retainedSeat ? { retainedSeat: outcome.retainedSeat } : {}),
+          ...(outcome.image ? { image: outcome.image } : {}),
+        },
+      };
+    case "fork_launch_failed":
+      return {
+        status: 500,
+        body: {
+          ok: false,
+          code: "fork_launch_failed",
+          message: outcome.message,
+          result: outcome.result,
+          ...(outcome.retainedSeat ? { retainedSeat: outcome.retainedSeat } : {}),
+          ...(outcome.image ? { image: outcome.image } : {}),
+        },
+      };
+    case "add_member_refused":
+      return {
+        status: addMemberStatus(outcome.outcome),
+        body: {
+          ...outcome.outcome,
+          ...(outcome.retainedSeat ? { ok: false, retainedSeat: outcome.retainedSeat } : {}),
+          ...(outcome.message !== undefined ? { message: outcome.message } : {}),
+          ...(outcome.image ? { image: outcome.image } : {}),
+        },
+      };
+    case "fork_failed":
+      return {
+        status: 500,
+        body: {
+          ...(outcome.okFalse ? { ok: false } : {}),
+          error: "fork_failed",
+          message: outcome.message,
+          ...(outcome.retainedSeat ? { retainedSeat: outcome.retainedSeat } : {}),
+          ...(outcome.image ? { image: outcome.image } : {}),
+        },
+      };
+    case "seat_state_unknown":
+      return {
+        status: 500,
+        body: {
+          ...(outcome.priorOutcome ? forkOutcomeToHttp(outcome.priorOutcome).body : {}),
+          ok: false,
+          error: "fork_failed",
+          message: outcome.message,
+          ...(outcome.image ? { image: outcome.image } : {}),
+        },
+      };
   }
-  try {
-    lib.discardPending(kept.receipt);
-    return undefined;
-  } catch (err) {
-    return { discardFailed: errorMessage(err), ...(unpinFailed !== undefined ? { unpinFailed } : {}) };
-  }
-}
-
-/** A snapshot or pin that threw, as the fork's answer. */
-function snapshotFailure(err: unknown): ForkResult {
-  if (err instanceof AgentImageError) {
-    const status = err.code === "image_not_found" ? 404 : err.code === "runtime_mismatch" ? 400 : err.code === "image_referenced" ? 409 : 500;
-    return { status, body: { error: err.code, message: err.message, details: err.details ?? null } };
-  }
-  return { status: 500, body: { error: "fork_snapshot_failed", message: errorMessage(err) } };
 }
 
 export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
@@ -240,176 +292,47 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     if (!sources || !podInstantiator) return c.json({ error: "fork_composer_unavailable" }, 503);
 
     const body = (await c.req.json<ForkBody>().catch(() => ({}))) as ForkBody;
-    const sourceSession = body.sourceSession;
-    const rigId = body.rigId;
-    const pod = body.pod;
-    const member = body.member;
+    const { sourceSession, rigId, pod, member } = body;
     if (!sourceSession || !rigId || !pod || !member) {
       return c.json({
         error: "missing_required_fields",
         hint: "POST body must include { sourceSession, rigId, pod, member }",
       }, 400);
     }
-    const rigRoot = typeof body.rigRoot === "string" ? body.rigRoot : ".";
-    // Resolve the source seat's launch shape so the successor mirrors it
-    // (agent_ref / profile / cwd / codex profile). The native resume id is
-    // NOT read here — it is resolved separately below and kept daemon-local.
-    const source = sources.source(sourceSession);
-    if (!source) {
-      return c.json({
-        error: "session_not_found",
-        message: `Source session '${sourceSession}' not found. Run 'rig ps --nodes' to see what's running.`,
-      }, 404);
-    }
 
-    // workspaces-gy8r: refuse a fork with no well-formed task after the read-only source lookup and BEFORE any snapshot or image pin,
-    // so a refused fork leaves nothing behind and an unknown source is still session_not_found. The
-    // admission gate in the converge op makes the full check (the tracker); this is only its first rule, applied early.
-    if (taskRef(body.task) === null) {
-      return c.json({
-        ok: false,
-        code: "task_required",
-        message: "A seat is forked only for a task: name it with --task <ref> (an open task id: letters, digits and . _ : / # -, at most 200 characters). Nothing was created.",
-      }, 400);
-    }
-
-    const logicalId = qualifyLogicalId(pod, member);
-    // Resolve the source seat's launch shape so the successor mirrors it; the session source says how it starts (a native id or an image).
-    const memberFragment = (sessionSource: Record<string, unknown>): Record<string, unknown> => ({
-      id: member,
-      runtime: source.runtime,
-      ...(source.agentRef ? { agent_ref: source.agentRef } : {}),
-      ...(source.profile ? { profile: source.profile } : {}),
-      ...(source.cwd ? { cwd: source.cwd } : {}),
-      ...(source.codexConfigProfile ? { codex_config_profile: source.codexConfigProfile } : {}),
-      ...(source.permissionPolicy ? { permission_policy: source.permissionPolicy } : {}),
-      // OPR.0.5.6.23 member (b): every node-carried optional rides the fork.
-      ...(source.model ? { model: source.model } : {}),
-      ...(source.role ? { role: source.role } : {}),
-      ...(source.restorePolicy ? { restore_policy: source.restorePolicy } : {}),
-      ...(source.label ? { label: source.label } : {}),
-      session_source: sessionSource,
+    const seatAdmission = c.get("seatAdmission");
+    const service = new SeatForkService({
+      forkSources: sources,
+      validateTaskRef: taskRef,
+      targetRig: deps.targetRig,
+      seatAdmission,
+      snapshotCapturer: c.get("snapshotCapturer"),
+      agentImageLibrary: c.get("agentImageLibrary"),
+      addMember: async (req) => {
+        const converged = await convergeOp(
+          { instantiator: podInstantiator, ...(seatAdmission ? { seatAdmission } : {}) },
+          req.rigId,
+          { kind: "add_member", pod: req.pod, member: req.member, edges: req.edges, task: req.task },
+          req.rigRoot,
+        );
+        if (converged.kind !== "add_member" || !converged.supported) return { supported: false };
+        return { supported: true, outcome: converged.outcome };
+      },
     });
-    // The add_member converge every fork ends in. The outcome never carries the native id (add_member persists no session_source;
-    // RigRepository.addNode stores no agent-image reference).
-    const addForkedSeat = async (sessionSource: Record<string, unknown>): Promise<ForkResult> => {
-      const seatAdmission = c.get("seatAdmission");
-      const converged = await convergeOp(
-        { instantiator: podInstantiator, ...(seatAdmission ? { seatAdmission } : {}) },
-        rigId,
-        { kind: "add_member", pod, member: memberFragment(sessionSource), edges: body.edges, task: body.task },
-        rigRoot,
-      );
-      if (converged.kind !== "add_member" || !converged.supported) {
-        return { status: 500, body: { error: "fork_failed", message: "Unexpected converge result for fork add_member" } };
-      }
-      if (converged.outcome.ok && converged.outcome.result.node.status === "failed") {
-        const node = converged.outcome.result.node;
-        return { status: 500, body: { ok: false, code: "fork_launch_failed", message: `Fork created seat ${node.logicalId}, but launch failed: ${node.error ?? "unknown error"}. The seat remains for inspection.`, result: converged.outcome.result }, outcome: converged.outcome };
-      }
-      return { status: addMemberStatus(converged.outcome), body: { ...converged.outcome }, outcome: converged.outcome };
-    };
-
-    if (!body.keepImage) {
-      // Default one-shot: resolve the native resume id server-side. Honest
-      // rejection on terminal / no-token — NEVER fabricate (resume-honesty).
-      const discovery = sources.resumeToken(sourceSession);
-      if (!discovery.ok) {
-        const status = discovery.failure.code === "session_not_found" ? 404 : 400;
-        return c.json({ error: discovery.failure.code, message: discovery.failure.message }, status);
-      }
-      const nativeId = discovery.result.nativeId;
-      if (!nativeId) {
-        return c.json({
-          error: "resume_token_unavailable",
-          message: `Could not discover a resume token for ${discovery.result.runtime} source session '${sourceSession}'. The seat may not have a native conversation id yet — try again after it has produced output. No token was fabricated and no fresh seat was cold-started.`,
-        }, 409);
-      }
-      // The native id is used ONLY to build the in-process member fragment. It is deliberately NOT echoed in the response (kept
-      // daemon-local, consistent with the route redaction boundary).
-      const result = await addForkedSeat({ mode: "fork", ref: { kind: "native_id", value: nativeId } });
-      return c.json(result.body, result.status);
-    }
-
-    // --keep-image: durable image → PIN-ON-KEEP (the evidence guard protects pinned images from prune/delete) → agent_image launch. The
-    // native id is captured into the manifest (redacted at every route boundary) and is consumed only in-process by the instantiator.
-    //
-    // workspaces-gy8r (verify-qa, 2026-12-01: a refused --keep-image fork left its snapshot pinned): the FULL admission, tracker included,
-    // runs before any capture or pin, so a refusal leaves no image. The converge gate below admits again (same seat, same task).
-    const targetDecision = decideForkImageTarget(deps.targetRig ? deps.targetRig(rigId) : undefined, logicalId);
-    if (targetDecision.kind === "unavailable") return c.json({ error: "fork_composer_unavailable", message: "The fork cannot check its seat's task before keeping an image." }, 503);
-    if (targetDecision.kind === "not_found") return c.json({ ok: false, code: "rig_not_found", message: `Rig "${rigId}" not found. Nothing was created.` }, 404);
-    if (targetDecision.kind === "conflict") {
-      return c.json({ ok: false, code: "member_conflict", message: `Member "${logicalId}" already exists in rig "${targetDecision.target.name}". Pick a different member id, or remove the existing seat first. Nothing was created.` }, 409);
-    }
-    const target = targetDecision.target;
-    const seat = { rigName: target.name, logicalId, sessionName: deriveCanonicalSessionName(pod, member, target.name) };
-    const admission = c.get("seatAdmission");
-    const verdict: SeatAdmissionVerdict = admission ? await admitSeat(seat, body.task, admission) : noAdmissionWired(seat);
-    if (!verdict.admitted) {
-      const status = verdict.code === "task_not_open" ? 409 : verdict.code === "task_unknown" ? 503 : 400;
-      return c.json({ ok: false, code: verdict.code, message: verdict.message }, status);
-    }
-    const capturer = c.get("snapshotCapturer");
-    const lib = c.get("agentImageLibrary");
-    if (!capturer || !lib) return c.json({ error: "snapshot_capturer_unavailable" }, 503);
-    const { name: imageName, version } = chooseForkImageNames(member, body.imageName, body.imageVersion);
-
-    try {
-      lib.assertCaptureUnambiguous(imageName, version, capturer.targetRoot);
-    } catch (err) {
-      if (isAmbiguous(err)) return c.json({ ok: false, error: err.code, message: `${err.code}: ${err.message}`, details: err.details ?? null }, 409);
-      return c.json({ ok: false, error: "fork_snapshot_failed", message: errorMessage(err) }, 500);
-    }
-
-    // workspaces-0zo6 (verify-qa, gy8r fix reviews): once the capture has returned, every exit passes the one `finally` below. Convergence
-    // admits again and can refuse (a task closed meanwhile, a member_conflict), anything after the capture can throw (the pin, convergence,
-    // the seat lookup), and whatever ends the attempt, the image stays only when this fork created its seat. Otherwise the image this
-    // fork installed is unpinned and removed through its pending-install receipt, never through an image id or caller-supplied path.
-    let installed: KeptImage | undefined;
-    let result: ForkResult | undefined;
-    let keep = false;
-    let cleanup: KeptImageCleanup | undefined;
-    try {
-      let converging = false;
-      try {
-        const cap = capturer.captureForFork({ sourceSession, name: imageName, version });
-        installed = { dir: cap.imagePath, receipt: cap.installReceipt, image: { id: cap.imageId, name: imageName, version, pinned: false } };
-        // PIN-ON-KEEP: protection is the evidence guard's PINNED reason, an explicit + shipped mechanism that survives prune/delete.
-        lib.pinPending(cap.installReceipt);
-        installed.image.pinned = true;
-        converging = true;
-        result = await addForkedSeat({ mode: "agent_image", ref: { kind: "image_name", value: imageName, version } });
-      } catch (err) {
-        result = converging ? { status: 500, body: { error: "fork_failed", message: errorMessage(err) } } : snapshotFailure(err);
-      }
-      // The image stays when this fork created its seat: it succeeded, or it failed after the seat existed (a launch failure, whose
-      // first-start retry needs the image). A member_conflict is never this fork's seat, even when one exists by now (the seat was absent
-      // before the capture, checked above, so a seat present after any other failure is this fork's).
-      const retention = decideForkImageRetention({ installed, outcome: result.outcome, rigId, logicalId }, (id) => deps.targetRig?.(id));
-      if (retention.kind === "unknown") throw retention.error;
-      if (retention.kind === "retain" && installed) {
-        lib.commitPending(installed.receipt);
-        keep = true;
-      }
-    } catch (err) {
-      // Whether this fork created its seat could not be checked (the seat lookup threw): the image is not kept, and the answer says so.
-      result = { status: 500, body: { ...(result?.body ?? {}), ok: false, error: "fork_failed",
-        message: `The state of seat ${logicalId} in rig ${target.name} (${rigId}) is unknown: the forked seat could not be checked after the fork: ${errorMessage(err)}. Check the rig and seat.` } };
-    } finally {
-      if (installed && !keep) cleanup = discardKeptImage(lib, installed);
-    }
-    if (!installed || keep) {
-      if (installed && keep && (result.status >= 400 || result.body.ok === false)) {
-        const failure = errorMessage(result.body.message ?? "Fork failed");
-        const message = `${failure}${/[.!?]$/.test(failure) ? "" : "."} Kept seat ${logicalId} and image ${installed.image.name} v${installed.image.version} pinned for retry.`;
-        return c.json({ ...result.body, ok: false, retainedSeat: logicalId, message, image: installed.image }, result.status >= 400 ? result.status : 500);
-      }
-      return c.json(installed ? { ...result.body, image: installed.image } : result.body, result.status);
-    }
-    // The image could not be removed: name it and every failure, rather than answer as if nothing were left.
-    if (cleanup) return c.json({ ...result.body, image: { ...installed.image, ...cleanup } }, result.status);
-    return c.json(result.body, result.status);
+    const outcome = await service.fork({
+      sourceSession,
+      rigId,
+      pod,
+      member,
+      rigRoot: typeof body.rigRoot === "string" ? body.rigRoot : ".",
+      keepImage: body.keepImage,
+      imageName: body.imageName,
+      imageVersion: body.imageVersion,
+      edges: body.edges,
+      task: body.task,
+    });
+    const http = forkOutcomeToHttp(outcome);
+    return c.json(http.body, http.status);
   });
 
   router.post("/prune", async (c) => {
