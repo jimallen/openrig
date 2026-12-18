@@ -9,10 +9,27 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requiredFixturePid } from "./helpers/required-fixture-pid.js";
 import { logicalId } from "../src/domain/logical-id.js";
-import { escapeSweepField } from "../src/domain/worktree-sweep.js";
+import { escapeSweepField, type ProcessCwds } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut, censusTimeout } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
+
+// workspaces-9c17j: keep the Linux surviving-child test on the real host process reader (/proc), while isolating
+// wiring tests that do not spawn a worktree process from ambient host process-table churn (e.g. macOS lsof
+// transiently returning UNREADABLE on one sweep and DIRTY on the next).
+let processCwdsOverride: (() => Promise<ProcessCwds>) | null = null;
+const hostProcessCwdsCalls: Parameters<typeof import("../src/adapters/host-process-cwds.js").hostProcessCwds>[] = [];
+vi.mock("../src/adapters/host-process-cwds.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/adapters/host-process-cwds.js")>();
+  return {
+    ...actual,
+    hostProcessCwds: (...args: Parameters<typeof actual.hostProcessCwds>) => {
+      hostProcessCwdsCalls.push(args);
+      const real = actual.hostProcessCwds(...args);
+      return () => (processCwdsOverride ? processCwdsOverride() : real());
+    },
+  };
+});
 
 // workspaces-8or4: this census costs 10.0 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(10_000) });
@@ -34,9 +51,13 @@ const noTarget = (repo: string): string => escapeSweepField("none runnable: the 
   + `add --into <branch> to "rig worktree gc --repo ${repo} --merged --older-than 24h --dry-run"`);
 
 beforeEach(() => {
+  processCwdsOverride = null;
+  hostProcessCwdsCalls.length = 0;
   for (const [k, v] of Object.entries(GIT_ENV)) vi.stubEnv(k, v);
 });
 afterEach(() => {
+  processCwdsOverride = null;
+  hostProcessCwdsCalls.length = 0;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -102,6 +123,9 @@ describe("worktree sweep wiring (startup.ts)", () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-wire-")));
     let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
+      // Explicit empty process snapshot: no process lives in this fixture's worktree, so ambient host
+      // process-table churn must not flip UNREADABLE <-> DIRTY between consecutive sweeps (workspaces-9c17j).
+      processCwdsOverride = () => Promise.resolve({ ok: true, cwds: [] });
       const repoDir = path.join(root, "repo");
       mkdirSync(path.join(repoDir, ".workspaces", "build-impl"), { recursive: true });
       git(repoDir, "init", "-q", "-b", "main");
@@ -111,6 +135,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       writeFileSync(path.join(tree, "scratch.txt"), "x");
 
       daemon = await createDaemon({ dbPath: ":memory:" });
+      expect(hostProcessCwdsCalls.length).toBeGreaterThanOrEqual(1);
+      expect(typeof hostProcessCwdsCalls[0]?.[1]?.openrigRootPids).toBe("function");
       const { deps } = daemon;
       const sweep = must(deps.worktreeSweep);
       expect(sweep).toBeDefined();
@@ -124,11 +150,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const items = must(queue).list().filter((q) => q.sourceSession === "daemon@kernel" && (q.tags ?? []).includes("worktree-sweep"));
       expect(items).toHaveLength(1);
       expect(must(items[0]).destinationSession).toBe("human@kernel");
-      if (must(items[0]).body.includes("the process table could not be read")) {
-        expect(must(items[0]).body).toContain(`${escapeSweepField(tree)} | unknown | UNREADABLE |`);
-      } else {
-        expect(must(items[0]).body).toContain(`${escapeSweepField(tree)} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
-      }
+      expect(must(items[0]).body).not.toContain("the process table could not be read");
+      expect(must(items[0]).body).toContain(`${escapeSweepField(tree)} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
       expect(must(items[0]).body).toContain("Sent to human@kernel: the rig has no Chief of Staff");
       // The same leftovers again: nothing new is filed.
       expect(await sweep.sweepAndFile(rig.id, "a test")).toMatchObject({ filed: false, reason: "same as the last notice" });
@@ -149,6 +172,60 @@ describe("worktree sweep wiring (startup.ts)", () => {
     }
   }, WIRING_ROW_TIMEOUT_MS);
 
+  it("an UNREADABLE -> DIRTY process-table transition re-files honestly, and the ledger deduplicates once the snapshot stabilizes", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "9c17j-flip-")));
+    let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
+    try {
+      let sweepCalls = 0;
+      processCwdsOverride = () => {
+        sweepCalls += 1;
+        if (sweepCalls === 1) {
+          return Promise.resolve({
+            ok: false,
+            reason: "lsof gave no cwd for 1 running process(es) of this uid (pid 99999): transient host process",
+          });
+        }
+        return Promise.resolve({ ok: true, cwds: [] });
+      };
+      const repoDir = path.join(root, "repo");
+      mkdirSync(path.join(repoDir, ".workspaces", "build-impl"), { recursive: true });
+      git(repoDir, "init", "-q", "-b", "main");
+      git(repoDir, "commit", "-q", "--allow-empty", "-m", "one");
+      const tree = path.join(repoDir, ".rig-worktrees", "left-behind");
+      git(repoDir, "worktree", "add", "-q", "--detach", tree);
+      writeFileSync(path.join(tree, "scratch.txt"), "x");
+
+      daemon = await createDaemon({ dbPath: ":memory:" });
+      const { deps } = daemon;
+      const sweep = must(deps.worktreeSweep);
+      const rig = deps.rigRepo.createRig("9c17j-flip");
+      deps.rigRepo.addNode(rig.id, logicalId("build.impl"), { cwd: path.join(repoDir, ".workspaces", "build-impl") });
+
+      const first = await sweep.sweepAndFile(rig.id, "a test");
+      expect(first).toMatchObject({ filed: true, reason: "filed" });
+      expect(first.rendered?.body).toContain("the process table could not be read");
+      expect(first.rendered?.body).toContain(`${escapeSweepField(tree)} | unknown | UNREADABLE |`);
+
+      // When the process table recovers on the next sweep, the fingerprint changes (UNREADABLE -> DIRTY) and re-files honestly.
+      const second = await sweep.sweepAndFile(rig.id, "a test");
+      expect(second).toMatchObject({ filed: true, reason: "filed" });
+      expect(second.rendered?.body).not.toContain("the process table could not be read");
+      expect(second.rendered?.body).toContain(`${escapeSweepField(tree)} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
+
+      // With the process snapshot stable, the third sweep matches the ledger and files nothing.
+      const third = await sweep.sweepAndFile(rig.id, "a test");
+      expect(third).toMatchObject({ filed: false, reason: "same as the last notice" });
+
+      const items = must(deps.queueRepo).list().filter((q) => q.sourceSession === "daemon@kernel" && (q.tags ?? []).includes("worktree-sweep"));
+      expect(items).toHaveLength(2);
+    } finally {
+      daemon?.eventLoopMonitor.stop();
+      daemon?.contextMonitor.stop();
+      daemon?.db.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, WIRING_ROW_TIMEOUT_MS);
+
   // workspaces-2kk9 U1 (verify-qa F1): the rig's other seat works in another repo, so after the removal the rig lists no cwd in this one; the
   // removal's event carries the removed seat's cwd to the sweep, and the notice still names its tree. The control is the defect: a sweep of the
   // rig alone, without that cwd, does not reach the repo.
@@ -156,6 +233,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "2kk9-only-")));
     let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
+      processCwdsOverride = () => Promise.resolve({ ok: true, cwds: [] });
       const only = path.join(root, "only");
       const other = path.join(root, "other");
       for (const dir of [only, other]) {
@@ -199,6 +277,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
     const home = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-rsi-")));
     let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
+      processCwdsOverride = () => Promise.resolve({ ok: true, cwds: [] });
       const repoDir = path.join(home, "Code", "openrig");
       mkdirSync(path.join(repoDir, ".workspaces", "verify-ops"), { recursive: true });
       git(repoDir, "init", "-q", "-b", "main");
