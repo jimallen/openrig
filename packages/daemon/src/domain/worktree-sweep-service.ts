@@ -13,8 +13,7 @@ import {
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 import type { Clock } from "./time-values.js";
-import type { KeepReason } from "./worktree/ports.js";
-import { ownerNamedBySeats } from "./worktree/worktree-gc.js";
+import { ownerNamedBySeats, type KeepReason } from "./worktree/ports.js";
 
 export const WORKTREE_SWEEP_SOURCE = "daemon@kernel";
 export const WORKTREE_SWEEP_HUMAN = "human@kernel";
