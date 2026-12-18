@@ -1,3 +1,4 @@
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
@@ -26,7 +27,7 @@ async function fixture() {
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('archived-n', 'archived', 'builder')").run();
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('archived-s', 'archived-n', 'archived-builder', 'running')").run();
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("psProjectionService", new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) })); await next(); });
+  app.use("*", async (c, next) => { c.set("psProjectionService", new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) })); await next(); });
   app.route("/api/ps", psRoutes);
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise<void>((resolve) => server.on("listening", resolve));

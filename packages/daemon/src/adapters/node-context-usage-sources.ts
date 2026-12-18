@@ -13,7 +13,7 @@ export class NodeContextUsageSources implements ContextUsageSources {
   private readonly codexHomeDir: string | null;
   private readonly stateDir: string;
   private readonly codexHome: string | undefined;
-  constructor(opts: Omit<ContextUsageStoreOpts, "now">) {
+  constructor(opts: Omit<ContextUsageStoreOpts, "clock">) {
     this.stateDir = opts.stateDir;
     this.codexHome = opts.codexHome;
     try { this.codexHomeDir = opts.codexHomeDir ?? opts.host.homeDir(); }

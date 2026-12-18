@@ -293,6 +293,7 @@ import { SqliteStreamItems } from "./adapters/sqlite-stream-items.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "./adapters/slow-op-worker-sink.js";
 import { nodeMonotonicClock } from "./adapters/node-monotonic-clock.js";
+import { nodeProcessIdentity } from "./adapters/node-process-identity.js";
 import { systemClock } from "./adapters/system-clock.js";
 import { createNodeEventLoopProbe } from "./adapters/node-event-loop-probe.js";
 import { nodeLoopYield } from "./adapters/node-loop-yield.js";
@@ -910,10 +911,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const compatibleTranscriptsRoot = nodePath.resolve(hostEnvironment.statePath(TRANSCRIPTS_FOLDER));
   const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : nodePath.resolve(transcriptsPath);
   const transcriptStore = new TranscriptStore({
-    now: () => Date.now(),
+    processIdentity: nodeProcessIdentity,
     clock: systemClock,
     monotonicClock: nodeMonotonicClock,
-    processId: process.pid,
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
     loopYield: nodeLoopYield,
@@ -1726,7 +1726,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Also threaded through WhoamiService + routes below (same single instance).
   const { ContextUsageStore } = await import("./domain/context-usage-store.js");
   const contextUsageOpts = {
-    now: () => Date.now(),
+    clock: systemClock,
     healthSamples: new SqliteContextUsageSamples(db),
     host: hostEnvironment,
     stateDir: OPENRIG_HOME,
@@ -2513,7 +2513,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     backgroundHeldSeatNotifier,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
-    psProjectionService: new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
+    psProjectionService: new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
     upRouter: new UpCommandRouter({
       fsOps: {
         exists: (p: string) => fs.existsSync(p),
@@ -2593,7 +2593,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     askService: (() => {
       // P19 A5 (finding graduated): inject seatActivity like the attention path
       // (line ~919) — one terminalActive truth, never two divergent projections.
-      const psProjectionService = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
+      const psProjectionService = new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
       const chatRepoForAsk = opts?.chatMessages ?? new SqliteChatMessages(db);
       const historyQuery = new HistoryQuery({
         host: hostEnvironment,

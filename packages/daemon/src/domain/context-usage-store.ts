@@ -1,7 +1,7 @@
 import type { ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "./context-usage-sources.js";
 import type { ContextUsageSamples } from "./context-usage-samples.js";
 import type { ContextUsageRecord, ContextUsageRecords } from "./context-usage-records.js";
-import { timeTextOf } from "./time-values.js";
+import { timeTextOf, type Clock } from "./time-values.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ContextUsage, ContextUnknownReason } from "./context-usage-types.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
@@ -13,7 +13,7 @@ import { codexSeatHomePath } from "./provider/ports.js";
 export const FRESHNESS_THRESHOLD_MS = 600_000; // 10 minutes per PM spec
 
 export interface ContextUsageStoreOpts {
-  now: () => number;
+  clock: Clock;
   healthSamples?: ContextUsageSamples;
   /** The host, for the home the Codex logs are read under when `codexHomeDir` is not given. */
   host: Pick<HostEnvironment, "homeDir">;
@@ -31,7 +31,7 @@ export class ContextUsageStore {
   private readonly records: ContextUsageRecords;
   readonly healthSamples: ContextUsageSamples | undefined;
   private readonly sources: ContextUsageSources;
-  private readonly now: () => number;
+  private readonly clock: Clock;
 
   private readonly resolveOccupantBootAt: ((nodeId: NodeId) => string | null) | undefined;
   /** The instance home: where each launched Codex seat's own CODEX_HOME lives (codexSeatHomePath). */
@@ -41,7 +41,7 @@ export class ContextUsageStore {
     this.instanceHome = opts.stateDir;
     this.healthSamples = opts.healthSamples;
     this.sources = sources;
-    this.now = opts.now;
+    this.clock = opts.clock;
     this.resolveOccupantBootAt = opts.resolveOccupantBootAt;
   }
 
@@ -291,7 +291,7 @@ export class ContextUsageStore {
   /** Check if a sample timestamp is fresh. */
   private isFresh(sampledAt: string): boolean {
     try {
-      const age = this.now() - new Date(sampledAt).getTime();
+      const age = Date.parse(this.clock.now()) - new Date(sampledAt).getTime();
       return age >= 0 && age < FRESHNESS_THRESHOLD_MS;
     } catch {
       return false;

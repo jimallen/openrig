@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -60,7 +61,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   migrate(db, migs);
   rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-  const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
+  const transcriptStore = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
   whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 

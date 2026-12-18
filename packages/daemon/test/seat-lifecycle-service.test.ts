@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
@@ -293,7 +294,7 @@ describe("SeatLifecycleService", () => {
 
   describe("intentional stop in the rig lifecycle", () => {
     function summary(rigId: string) {
-      return must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId));
+      return must(new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId));
     }
 
     it("keeps a rig running after stopping an on-demand seat, with truthful process counts", async () => {

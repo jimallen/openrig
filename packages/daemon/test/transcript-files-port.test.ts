@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -56,7 +57,7 @@ afterEach(() => { clearAllTranscriptRotationsForTest(); });
 describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
   it("a boundary marker creates the rig folder 0700 and appends to a 0600 file, and nothing else", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
     expect(store.writeBoundaryMarker("rig", mintSessionName("seat@rig"), "restore")).toBe(true);
     expect(files.ops).toEqual([
       { op: "makeFolder", path: "/transcripts/rig", mode: 0o700 },
@@ -67,13 +68,13 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("ensureTranscriptDir creates the rig folder 0700", () => {
     const files = memoryFiles();
-    expect(new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" }).ensureTranscriptDir("rig")).toBe(true);
+    expect(new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" }).ensureTranscriptDir("rig")).toBe(true);
     expect(files.ops).toEqual([{ op: "makeFolder", path: "/transcripts/rig", mode: 0o700 }]);
   });
 
   it("readTail, readFull and grep read through the port and close every reader they open", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
     files.files.set("/transcripts/rig/seat@rig.log", { body: Buffer.from("alpha\nbeta\ngamma\n", "utf-8"), mode: 0o600 });
     expect(store.readTail("rig", "seat@rig", 2)).toBe("beta\ngamma\n");
     expect(store.readFull("rig", "seat@rig")).toBe("alpha\nbeta\ngamma\n");
@@ -85,7 +86,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("a missing transcript is null on every read and capture_missing in health, through the port", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
     expect(store.readTail("rig", "seat@rig", 5)).toBeNull();
     expect(store.readFull("rig", "seat@rig")).toBeNull();
     expect(store.grep("rig", "seat@rig", "x")).toBeNull();
@@ -95,7 +96,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("an empty transcript reads as an empty tail and capture_empty", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
     files.files.set("/transcripts/rig/seat@rig.log", { body: Buffer.alloc(0), mode: 0o600 });
     expect(store.readTail("rig", "seat@rig", 5)).toBe("");
     expect(store.getIngestHealth("rig", "seat@rig").reason).toBe("capture_empty");
@@ -103,7 +104,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 
   it("a reader that comes up short is an I/O failure (null), never NUL padding, and is still closed", () => {
     const files = memoryFiles();
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" });
     files.files.set("/transcripts/rig/seat@rig.log", { body: Buffer.from("one\ntwo\n", "utf-8"), mode: 0o600 });
     const open = files.openRead.bind(files);
     files.openRead = (path) => ({ ...open(path), read: () => 0 });
@@ -167,7 +168,7 @@ describe("o9o.69: no TranscriptFiles port is refused at the start, never a silen
   it.each(["exists", "stat", "makeFolder", "append", "readText", "write", "rename", "openRead"])("a port without %s is refused", (op) => {
     const partial = Object.fromEntries(Object.entries(memoryFiles()).filter(([name]) => name !== op));
     expect(() => { Reflect.construct(TranscriptStore, [{ files: partial, loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" }]); }).toThrow(/TranscriptFiles port/);
-    expect(() => new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files: memoryFiles(), loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" })).not.toThrow();
+    expect(() => new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: memoryFiles(), loopYield: memoryLoopYield, transcriptsRoot: "/transcripts" })).not.toThrow();
   });
 
   it("starting a rotation without a port throws and leaves no rotation running", () => {

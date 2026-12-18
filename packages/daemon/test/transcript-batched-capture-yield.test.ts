@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { requirePresent } from "./helpers/require-present.js";
@@ -102,7 +103,7 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
     },
   });
 
-  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
+  const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
   // Start all seats synchronously in the same microtask turn so captureSoon coalesces them into one batch.
   await Promise.all(names.map((n) => startTmuxTranscriptCapture(host, store, "rig", n)));
 

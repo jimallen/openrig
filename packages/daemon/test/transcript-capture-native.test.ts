@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -142,7 +143,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       return 4200;
     };
     const adapter = new HcAdapter(client, { clock: systemClock, monotonicClock: nodeMonotonicClock });
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root });
     const file = store.getTranscriptPath("rig", "seat");
     try {
       await catSeat("seat");

@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
@@ -467,7 +468,7 @@ describe("daemon startServer", () => {
       if (kind === "transcripts") {
         const { TranscriptStore } = await import("../src/domain/transcript-store.js");
         const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-        const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled) });
+        const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled) });
         expect(store.getTranscriptPath("rig", "worker@rig")).toBe(path.join(lexical, "rig", "worker@rig.log"));
       }
       vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", configured);

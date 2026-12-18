@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { readFileSync } from "node:fs";
 import type Database from "better-sqlite3";
@@ -80,7 +81,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     opened.push(db);
 
     const facts = new SqlitePsProjectionFacts(db);
-    const ps = new PsProjectionService({ now: () => Date.now(), facts, inventory: inventoryOver(db) });
+    const ps = new PsProjectionService({ clock: systemClock, facts, inventory: inventoryOver(db) });
 
     // Rig 1: SQLite UTC datetime strings (normal column format)
     db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES (?, ?, ?)").run("rig-utc", "rig-utc", "2026-10-14 04:20:00");

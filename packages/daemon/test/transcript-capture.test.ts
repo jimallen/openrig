@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,7 +67,7 @@ describe("transcript capture boot recovery", () => {
     const capture = vi.fn(() => Promise.resolve("captured\n"));
     const files = nodeTranscriptFiles();
     const write = vi.spyOn(files, "write");
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: 4321, now: () => 1000, loopYield: nodeLoopYield, files, transcriptsRoot: tmpDir, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: { pid: 4321, now: () => 1000 }, loopYield: nodeLoopYield, files, transcriptsRoot: tmpDir, enabled: true });
     const count = await resumeRunningTranscriptCaptures(targets, tmuxStub({ capturePaneContent: capture }), store);
     await new Promise((resolve) => setImmediate(resolve));
     expect(targets.runningTranscriptCaptures).toHaveBeenCalledOnce();
@@ -78,8 +79,8 @@ describe("transcript capture boot recovery", () => {
 
   it("does not ask for targets without a terminal or with capture disabled", async () => {
     const targets = { runningTranscriptCaptures: vi.fn(() => []) };
-    const enabled = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
-    const disabled = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
+    const enabled = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const disabled = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
     expect(await resumeRunningTranscriptCaptures(targets, null, enabled)).toBe(0);
     expect(await resumeRunningTranscriptCaptures(targets, tmuxStub({}), disabled)).toBe(0);
     expect(targets.runningTranscriptCaptures).not.toHaveBeenCalled();
@@ -106,7 +107,7 @@ describe("transcript capture boot recovery", () => {
     const resumed = await resume(
       new SqliteSessionRecords(db),
       stubOf<TmuxAdapter>({ capturePaneContent }),
-      new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir }),
+      new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir }),
     );
     await new Promise((resolve) => setImmediate(resolve));
 

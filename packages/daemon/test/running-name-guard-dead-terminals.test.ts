@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 // OF-287 — a rig whose seats' terminals are all gone must not block `rig up` as RUNNING.
@@ -97,7 +98,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(0);
     expect(guard()).toEqual({ ok: true });
     // ps already honoured the verdict (Slice-05 D5); pinned here so the two readings cannot drift apart again.
-    const entry = must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId));
+    const entry = must(new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId));
     expect(entry.status).toBe("stopped");
     expect(entry.runningCount).toBe(0);
     expect(must(new SqliteBundleInstallFacts(db, inventoryOver(db)).contextOf(RIG, { name: RIG, version: null, source: "x" }).existing[0]).state).toBe("stopped");

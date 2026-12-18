@@ -18,7 +18,7 @@ import type { SettingsReader } from "./user-settings/ports.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
-import type { Clock } from "./time-values.js";
+import type { Clock, ProcessIdentity } from "./time-values.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
 
 /**
@@ -272,7 +272,7 @@ export function startTranscriptRotation(
   loopYield: LoopYield,
   clock: Clock,
   resolveOptions: (() => TranscriptRotationOptions) | undefined,
-  identity: { pid: number; now: () => number }, monotonicClock: MonotonicClock,
+  identity: ProcessIdentity, monotonicClock: MonotonicClock,
 ): void {
   requireTranscriptFiles(files, "startTranscriptRotation");
   requireLoopYield(loopYield, "startTranscriptRotation");

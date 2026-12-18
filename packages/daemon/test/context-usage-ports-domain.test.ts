@@ -3,6 +3,7 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { ContextUsageSources } from "../src/domain/context-usage-sources.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { FakeContextUsageRecords } from "./helpers/fake-context-usage-records.js";
 import { codexSeatHomePath } from "../src/domain/provider/ports.js";
@@ -16,7 +17,7 @@ const sources: ContextUsageSources = {
   readCodexThread: () => ({ rolloutPath: "fixture:transcript" }),
   readLatestCodexTokenCount: () => ({ timestamp: timeTextOf("1970-01-02T00:00:00.000Z"), payload: { type: "token_count", info: { last_token_usage: { total_tokens: 50 }, model_context_window: 100 } } }),
 };
-const opts = { host: { homeDir: () => "fixture-home" }, stateDir: "fixture-state", now: () => Date.now() };
+const opts = { host: { homeDir: () => "fixture-home" }, stateDir: "fixture-state", clock: systemClock };
 
 describe("context usage through in-memory ports", () => {
   it("returns the source's sidecar path for the requested seat", () => {

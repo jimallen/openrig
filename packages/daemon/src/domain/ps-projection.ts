@@ -15,7 +15,7 @@ import type { RigId } from "./rig-id.js";
 import { LIVE_SESSION_STATUSES, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import type { StoredTime } from "./time-values.js";
+import type { Clock, StoredTime } from "./time-values.js";
 
 
 export interface PsEntry {
@@ -200,7 +200,7 @@ export interface PsProjectionFacts {
  */
 export class PsProjectionService {
   private readonly facts: PsProjectionFacts;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly inventory: SeatInventory;
   private readonly seatActivity: SeatActivityService | null;
   /** OPR.0.4.4.21 — synchronous hook-activity lookup for the attention
@@ -210,9 +210,9 @@ export class PsProjectionService {
   private periodicSnapshotActive = false;
   private periodicSnapshotIntervalSeconds = 0;
 
-  constructor(deps: { facts: PsProjectionFacts; inventory: SeatInventory; now: () => number; seatActivity?: SeatActivityService; agentActivity?: AgentActivityStore }) {
+  constructor(deps: { facts: PsProjectionFacts; inventory: SeatInventory; clock: Clock; seatActivity?: SeatActivityService; agentActivity?: AgentActivityStore }) {
     this.facts = deps.facts;
-    this.now = deps.now;
+    this.clock = deps.clock;
     this.inventory = deps.inventory;
     this.seatActivity = deps.seatActivity ?? null;
     this.agentActivity = deps.agentActivity ?? null;
@@ -232,7 +232,7 @@ export class PsProjectionService {
     // (NOT client-side). Explicit includeArchived/archivedOnly opt in.
     const rows = this.facts.listRigSummaries(filter);
 
-    const now = this.now();
+    const now = Date.parse(this.clock.now());
 
     // FS-1 W1.2 (rig-level N+1 collapse): the assigned-work map is host-global and
     // bounded by distinct destination sessions (seat count), so read it ONCE here

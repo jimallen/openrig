@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
@@ -266,7 +267,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     dirs.push(root);
     const capture = vi.fn(() => Promise.resolve("recent work\n"));
 
-    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
+    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(resumed).toBe(1);

@@ -1242,7 +1242,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
       expect(cap.ok).toBe(false);
       expect(cap.reason).toBe("session_missing");
       // INVARIANT: ps must not report running the seat send+capture just declared missing.
-      const rig = must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
+      const rig = must(new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(rig.runningCount).toBe(1); // <-- RED: currently 2 (s1 fabricated running)
     } finally {
       db.close();
@@ -1260,7 +1260,7 @@ describe("Slice-05 items 5+6 — real send/capture vs ps running (cross-contract
       expect(send.reason).toBe("session_missing");
       expect(cap.ok).toBe(false);
       expect(cap.reason).toBe("session_missing");
-      const entry = must(new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
+      const entry = must(new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(0); // <-- RED: currently 1 despite the definitive session_missing
       expect(entry.status).not.toBe("running"); // <-- RED
     } finally {

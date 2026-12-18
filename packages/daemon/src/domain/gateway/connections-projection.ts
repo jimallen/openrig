@@ -6,6 +6,7 @@ import { resolveSecret } from "./slack/secrets.js";
 import { loadHumanRegistry, type HumanConnectorBinding, type HumanFragment, type HumanPrefs, type HumanRegistryFiles } from "./human-registry.js";
 import { channelStateDigest, type ChannelOperation } from "./channel-operations.js";
 import type { SettingsStore } from "../user-settings/ports.js";
+import type { ProcessIdentity } from "../time-values.js";
 
 export interface ConnectionAuditLog {
   /** The log opened for a bounded tail, or null when there is no log. Any other failure throws. */
@@ -107,7 +108,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 
 /** Passive evidence only. No provider client, queue writer, or service activation. */
 export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings: SettingsStore | undefined,
-  read: ConnectionConfigurationRead | undefined, identity: { pid: number; now: () => number }): ConnectionsProjection {
+  read: ConnectionConfigurationRead | undefined, identity: ProcessIdentity): ConnectionsProjection {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read ?? readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const connector = gateway?.["connector"] as Record<string, unknown> | undefined;
   const inbound = connector?.["inbound"] as Record<string, unknown> | undefined;

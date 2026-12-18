@@ -34,6 +34,7 @@ import { parse as parseYaml } from "yaml";
 import { checkGuardedFileWith, PLUGIN_JSON_KIND, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import type { Vendor } from "./runtime.js";
+import type { ProcessIdentity } from "./time-values.js";
 
 export type PluginRuntime = Vendor;
 // Slice 3.3 fix-C — `rig-cwd` source per DESIGN §5.4 union (4th category):
@@ -168,7 +169,7 @@ export interface PluginDiscoveryFiles {
 }
 
 export interface PluginDiscoveryServiceOpts {
-  processIdentity: { pid: number; now: () => number };
+  processIdentity: ProcessIdentity;
   /** Root directory for vendored OpenRig plugins (typically ~/.openrig/plugins). */
   openrigPluginsDir: string;
   /** Root directory for Claude Code plugin cache (typically ~/.claude/plugins/cache). */

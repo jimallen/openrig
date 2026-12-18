@@ -18,8 +18,8 @@ describe("the transcript store's folder is named at the composition root (slice 
     expect(startup).toMatch(RULE);
   });
   it("positive control: the rules reject a constant folder, a missing fallback and an unresolved path", () => {
-    expect('new TranscriptStore({ processId: process.pid, now: () => Date.now(), transcriptsRoot: "/tmp/x", })').not.toMatch(RULE);
-    expect('new TranscriptStore({ processId: process.pid, now: () => Date.now(), transcriptsRoot: transcriptsPath, })').not.toMatch(RULE);
+    expect('new TranscriptStore({ processIdentity: nodeProcessIdentity, transcriptsRoot: "/tmp/x", })').not.toMatch(RULE);
+    expect('new TranscriptStore({ processIdentity: nodeProcessIdentity, transcriptsRoot: transcriptsPath, })').not.toMatch(RULE);
     expect("const transcriptsRoot = transcriptsPath ?? compatibleTranscriptsRoot;").not.toMatch(CHOSEN);
     expect("const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : transcriptsPath;").not.toMatch(CHOSEN);
     expect("const compatibleTranscriptsRoot = hostEnvironment.statePath(TRANSCRIPTS_FOLDER);").not.toMatch(COMPATIBLE);

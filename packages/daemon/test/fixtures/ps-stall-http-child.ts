@@ -1,3 +1,4 @@
+import { systemClock } from "../../src/adapters/system-clock.js";
 import { c5ClockFromDate } from "../helpers/c5-real-clocks.js";
 import { SqlitePsProjectionFacts } from "../../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
@@ -36,7 +37,7 @@ export function buildStallApp(db: Database.Database): Hono<{ Variables: Record<s
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const agentActivity = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()), sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const inventory = inventoryOver(db);
-  const psService = new PsProjectionService({ now: () => Date.now(), facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
+  const psService = new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
   const { rigEdges } = createTestApp(db);
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();

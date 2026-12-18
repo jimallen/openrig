@@ -1,3 +1,4 @@
+import { instantOf } from "../src/domain/time-values.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import BetterSqlite3, { type Database } from "better-sqlite3";
@@ -167,7 +168,7 @@ describe("ContextUsageStore", () => {
   // T4: Stale sample -> fresh=false but values retained
   it("decides freshness against the supplied clock at the threshold", () => {
     const now = Date.parse("2001-02-03T00:00:00.000Z");
-    const fixedStore = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test", now: () => now });
+    const fixedStore = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test", clock: { now: () => instantOf(new Date(now)) } });
     const at = (age: number) => ({ ...VALID_SIDECAR, sampled_at: timeTextOf(new Date(now - age).toISOString()) });
     expect(fixedStore.normalizeSample(at(FRESHNESS_THRESHOLD_MS - 1)).fresh).toBe(true);
     expect(fixedStore.normalizeSample(at(FRESHNESS_THRESHOLD_MS)).fresh).toBe(false);

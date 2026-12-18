@@ -26,6 +26,7 @@
 import nodePath from "node:path";
 import { createHash } from "node:crypto";
 import { parse as parseYaml } from "yaml";
+import type { ProcessIdentity } from "./time-values.js";
 
 export interface PluginVendorFs {
   readFile(path: string): string;
@@ -72,7 +73,7 @@ export interface HttpClientResponse {
 export type HttpClient = (url: string, opts?: { timeoutMs?: number }) => Promise<HttpClientResponse>;
 
 export interface PluginVendorServiceDeps {
-  processIdentity: { pid: number; now: () => number };
+  processIdentity: ProcessIdentity;
   vendoredAssetsDir: string;
   userPluginsDir: string;
   fs: PluginVendorFs;

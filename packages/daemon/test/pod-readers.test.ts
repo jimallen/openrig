@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 // workspaces-4p5j: the domain's pod readers (SnapshotCapture, WhoamiService) read pods through the PodRepository port, and a Pod's
@@ -142,7 +143,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
     const podRepo = portOf(db, { getPod: (podId) => { asked.push(podId); return answers[podId] ?? null; } });
     const svc = new WhoamiService({
       sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), rigRepo, sessionRegistry,
-      transcriptStore: new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
+      transcriptStore: new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
       seatReader: new SqliteSeatReader(db), podRepo,
     });
     const result = svc.resolve({ nodeId: me.id });

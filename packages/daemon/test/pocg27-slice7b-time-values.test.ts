@@ -1,3 +1,4 @@
+import { systemClock } from "../src/adapters/system-clock.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -158,7 +159,7 @@ describe("workspaces-pocg.27 Slice 7b: PiUsage Ledger & ContextUsageSources", ()
     const db = createDb();
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const store = new ContextUsageStore(new SqliteContextUsageRecords(db), { host: fixedHostEnvironment(), stateDir: root, codexHome: codex, now: () => Date.now() }, sources);
+    const store = new ContextUsageStore(new SqliteContextUsageRecords(db), { host: fixedHostEnvironment(), stateDir: root, codexHome: codex, clock: systemClock }, sources);
 
     const seat = mintSessionName("worker@rig");
     const sidecarPath = sources.getSidecarPath(seat);

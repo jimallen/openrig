@@ -1,3 +1,4 @@
+import { nodeProcessIdentity } from "../src/adapters/node-process-identity.js";
 import { transcriptTestClock } from "./helpers/transcript-test-clock.js";
 import { c5MonotonicClock } from "./helpers/c5-real-clocks.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -265,7 +266,7 @@ describe("an OpenRig instance is private to its owner (workspaces-o9o.36)", () =
 describe("a pane transcript is private to its owner under a loose umask (workspaces-o9o.36)", () => {
   it("a transcript root configured outside the instance is created 0700 with its rig directory, and the boundary-marked transcript 0600", () => {
     const root = join(freshRoot(), "elsewhere", "transcripts");
-    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processId: process.pid, now: () => Date.now(), loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true });
     expect(store.ensureTranscriptDir("openrig")).toBe(true);
     expect(store.writeBoundaryMarker("openrig", mintSessionName("verify-ops@openrig"), "launch")).toBe(true);
     expect({
