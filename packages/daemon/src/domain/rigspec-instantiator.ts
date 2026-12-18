@@ -681,11 +681,32 @@ export class PodRigInstantiator {
     };
   }
 
+  private resolveWritableTargetRig(
+    targetRigId: RigId | undefined,
+  ):
+    | { ok: true; targetRig: ReturnType<RigRepository["getRig"]> }
+    | { ok: false; outcome: { ok: false; code: "target_rig_not_found" | "rig_archived"; message: string } } {
+    if (targetRigId === undefined) return { ok: true, targetRig: null };
+    const targetRig = this.deps.rigRepo.getRig(targetRigId);
+    if (!targetRig) {
+      return { ok: false, outcome: { ok: false, code: "target_rig_not_found", message: `Rig "${targetRigId}" not found` } };
+    }
+    const archived = archivedRigRefusal(this.deps.rigRepo, targetRigId);
+    if (archived) {
+      return { ok: false, outcome: { ok: false, ...archived } };
+    }
+    return { ok: true, targetRig };
+  }
+
   async materialize(
     rigSpecYaml: string,
     rigRoot: string,
     opts?: { targetRigId?: RigId | undefined; suppressSummaryEvent?: boolean; cwdOverride?: string | undefined; admitSeats?: AdmitNewSeats },
   ): Promise<MaterializeOutcome> {
+    const resolvedTarget = this.resolveWritableTargetRig(opts?.targetRigId);
+    if (!resolvedTarget.ok) return resolvedTarget.outcome;
+    const targetRig = resolvedTarget.targetRig;
+
     let raw: unknown;
     try {
       raw = PodRigSpecCodec.parse(rigSpecYaml);
@@ -694,11 +715,6 @@ export class PodRigInstantiator {
     }
     const unprojected = unprojectedProjectRigError(raw);
     if (unprojected) return { ok: false, code: "validation_failed", errors: [unprojected] };
-
-    const targetRig = opts?.targetRigId ? this.deps.rigRepo.getRig(opts.targetRigId) : null;
-    if (opts?.targetRigId && !targetRig) {
-      return { ok: false, code: "target_rig_not_found", message: `Rig "${opts.targetRigId}" not found` };
-    }
 
     const validation = PodRigSpecSchema.validate(raw, {
       externalQualifiedIds: targetRig?.nodes.map((node) => node.logicalId),
@@ -761,12 +777,12 @@ export class PodRigInstantiator {
     rigRoot: string,
     opts?: { targetRigId?: RigId; suppressSummaryEvent?: boolean; cwdOverride?: string; admitSeats?: AdmitNewSeats },
   ): Promise<MaterializeOutcome> {
+    const resolvedTarget = this.resolveWritableTargetRig(opts?.targetRigId);
+    if (!resolvedTarget.ok) return resolvedTarget.outcome;
+    const targetRig = resolvedTarget.targetRig;
+
     const unprojected = unprojectedProjectRigError(raw);
     if (unprojected) return { ok: false, code: "validation_failed", errors: [unprojected] };
-    const targetRig = opts?.targetRigId ? this.deps.rigRepo.getRig(opts.targetRigId) : null;
-    if (opts?.targetRigId && !targetRig) {
-      return { ok: false, code: "target_rig_not_found", message: `Rig "${opts.targetRigId}" not found` };
-    }
 
     const validation = PodRigSpecSchema.validate(raw, {
       externalQualifiedIds: targetRig?.nodes.map((node) => node.logicalId),
@@ -870,6 +886,8 @@ export class PodRigInstantiator {
     // workspaces-gy8r invariant (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task"): every node added to an EXISTING rig
     // carries the task it was admitted for. A new rig's base seats are reported, not admitted (PR-C prompts about them).
     if (opts?.targetRigId) {
+      const archived = archivedRigRefusal(this.deps.rigRepo, opts.targetRigId);
+      if (archived) return { ok: false, ...archived };
       const unadmitted = rigSpec.pods.flatMap((pod) => pod.members.map((member) => qualifyLogicalId(pod.id, member.id)))
         .filter((logicalId) => !opts.memberTasks?.has(logicalId));
       if (unadmitted.length > 0) {
