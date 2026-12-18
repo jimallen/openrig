@@ -739,7 +739,7 @@ export interface QueueRepositoryOptions {
   sourceWorkspaces?: SourceWorkspaces | undefined;
 }
 
-/** Domain construction requires a clock; composition may supply its real-clock default. */
+/** Domain construction requires both clocks; the composition root passes them, and no adapter supplies a default (workspaces-43k2.76 C4). */
 export interface QueueRepositoryDomainOptions extends QueueRepositoryOptions {
   clock: Clock;
   /** Elapsed-only intervals (the damaged-row naming throttle). */
