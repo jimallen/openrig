@@ -10,8 +10,10 @@ import test from "node:test";
 import { PARTS, buildGateGraph } from "./merge-gate-graph-core.mjs";
 import {
   appendExcludedFlagsToCommand,
+  detectDynamicReachIndicator,
   makeFullSelectionPlan,
   resolveGateMode,
+  selectGatePlan,
   summarizeSelectionPlan,
   validateSelectionPlan,
 } from "./gate-selector-core.mjs";
@@ -583,6 +585,206 @@ test("w0jx7-6: F002 unified selection-plan schema, corrupt/drifted/missing summa
     });
     assert.equal(rHalt.status, 1);
     assert.match(rHalt.stdout, /^graph-gate mode=unselected \(no gate-selection\.json\) exit=1$/m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("w0jx7-7: R156 F1 keeps subprocess/runtime-invoked slow tests selected while still excluding pure non-reaching slow tests", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-w0jx7-r156-"));
+  try {
+    const wt = join(root, "wt");
+    const nightlyDir = join(root, "nightly");
+    mkdirSync(join(wt, "packages", "daemon", "src", "domain"), { recursive: true });
+    mkdirSync(join(wt, "packages", "daemon", "test"), { recursive: true });
+    mkdirSync(join(wt, "packages", "cli", "test"), { recursive: true });
+    mkdirSync(join(wt, "packages", "tui", "test"), { recursive: true });
+    mkdirSync(nightlyDir, { recursive: true });
+
+    writeFileSync(join(wt, "package.json"), JSON.stringify({ name: "fixture-r156", type: "module" }));
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.mjs"), "export function leafWork() { return 1; }\n");
+    writeFileSync(
+      join(wt, "packages", "daemon", "src", "domain", "runner.mjs"),
+      'import { leafWork } from "./leaf.mjs";\nprocess.stdout.write(String(leafWork()));\n',
+    );
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "other.mjs"), "export function unrelatedPure() { return 42; }\n");
+    writeFileSync(join(wt, "packages", "daemon", "test", "alpha-census.test.ts"), "// census\n");
+    // Direct-import slow control
+    writeFileSync(
+      join(wt, "packages", "daemon", "test", "direct.real.test.ts"),
+      'import { leafWork } from "../src/domain/leaf.mjs";\nconsole.log(leafWork());\n',
+    );
+    // Runtime subprocess slow test: imports neither leaf.mjs nor mentions leafWork
+    writeFileSync(
+      join(wt, "packages", "daemon", "test", "runtime.real.test.ts"),
+      [
+        'import assert from "node:assert/strict";',
+        'import { execFileSync } from "node:child_process";',
+        'import { join } from "node:path";',
+        'import test from "node:test";',
+        'test("subprocess runner reflects leaf", () => {',
+        '  const runner = join(import.meta.dirname, "..", "src", "domain", "runner.mjs");',
+        '  const out = execFileSync(process.execPath, [runner], { encoding: "utf8" }).trim();',
+        '  assert.equal(out, "1");',
+        "});",
+        "",
+      ].join("\n"),
+    );
+    // Pure non-spawning non-reaching slow test (MUST stay NOT RUN so fix is not full mode)
+    writeFileSync(
+      join(wt, "packages", "daemon", "test", "pure-unrelated.real.test.ts"),
+      'import { unrelatedPure } from "../src/domain/other.mjs";\nconsole.log(unrelatedPure());\n',
+    );
+
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    writeFileSync(
+      join(nightlyDir, "2026-12-18.md"),
+      `# Nightly full gate, 2026-12-18\n\n- **Verdict: GREEN**\n- release-7: \`48558a35a7800adabf2882a759730f3bafd527a3\`\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n`,
+    );
+
+    execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["config", "user.name", "Test"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "base"], { env: hermeticGitEnv(), cwd: wt });
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: wt, encoding: "utf8" }).trim();
+
+    // Base control: runtime.real.test.ts actually executes and passes 1/1 at base
+    const baseRun = spawnSync(process.execPath, [join(wt, "packages", "daemon", "test", "runtime.real.test.ts")], { encoding: "utf8" });
+    assert.equal(baseRun.status, 0, baseRun.stdout + baseRun.stderr);
+    assert.match(baseRun.stdout, /pass 1/);
+
+    // Mutate leaf at head -> runtime.real.test.ts actually executes and fails 1/1 at head
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.mjs"), "export function leafWork() { return 2; }\n");
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "change leaf"], { env: hermeticGitEnv(), cwd: wt });
+
+    const headRun = spawnSync(process.execPath, [join(wt, "packages", "daemon", "test", "runtime.real.test.ts")], { encoding: "utf8" });
+    assert.notEqual(headRun.status, 0, "runtime.real.test.ts must be red at head");
+    assert.match(headRun.stdout, /fail 1/);
+
+    // 1. Default run-merge-gate.sh: reach-only stays active, keeps runtime.real.test.ts + direct.real.test.ts, excludes pure-unrelated.real.test.ts
+    const npxLog = join(root, "npx-r156.jsonl");
+    const npxBin = makeStubNpxBin(join(root, "bin-r156"), npxLog);
+    const logsDir = join(root, "logs-r156");
+    const rGate = spawnSync(
+      "bash",
+      [GATE_SCRIPT, "--worktree", wt, "--log-dir", logsDir, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+        },
+      },
+    );
+    assert.equal(rGate.status, 0, rGate.stdout + rGate.stderr);
+    assert.match(rGate.stdout, /gate-selector: mode=reach-only/);
+    assert.match(rGate.stdout, /SELECTED slow \[daemon\]: test\/direct\.real\.test\.ts/);
+    assert.match(rGate.stdout, /SELECTED slow \[daemon\]: test\/runtime\.real\.test\.ts/);
+    assert.match(rGate.stdout, /NOT RUN \[daemon\]: test\/pure-unrelated\.real\.test\.ts/);
+    assert.doesNotMatch(rGate.stdout, /NOT RUN \[daemon\]: test\/runtime\.real\.test\.ts/);
+
+    const daemonInv = readFileSync(npxLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .find((entry) => entry.cwd === "daemon");
+    assert.deepEqual(daemonInv, {
+      cwd: "daemon",
+      args: ["vitest", "run", "--maxWorkers=2", "--exclude", "test/pure-unrelated.real.test.ts"],
+    });
+
+    // 1b. Staged graph path (--stage select + --stage suite-daemon-1): keeps runtime.real.test.ts, excludes only pure-unrelated.real.test.ts
+    const stageLogs = join(root, "logs-r156-stage");
+    const stageNpxLog = join(root, "npx-r156-stage.jsonl");
+    const stageBin = makeStubNpxBin(join(root, "bin-r156-stage"), stageNpxLog);
+    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const rStageSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
+    assert.equal(rStageSel.status, 0, rStageSel.stdout + rStageSel.stderr);
+    const rStageD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
+    assert.equal(rStageD1.status, 0, rStageD1.stdout + rStageD1.stderr);
+    const stageInv = readFileSync(stageNpxLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(stageInv, [
+      { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2", "--shard=1/2", "--exclude", "test/pure-unrelated.real.test.ts"] },
+    ]);
+
+    // 1c. detectDynamicReachIndicator unit checks (including negative control for RegExp/SQLite .exec())
+    assert.equal(detectDynamicReachIndicator('const m = /foo/.exec("foo"); db.exec("SELECT 1");'), null);
+    assert.equal(detectDynamicReachIndicator('import { spawn } from "node:child_process";'), "child-process");
+    assert.equal(detectDynamicReachIndicator('const runner = process.execPath;'), "node-or-tsx-exec");
+    assert.equal(detectDynamicReachIndicator('const cmd = "tsx";'), "node-or-tsx-exec");
+    assert.equal(detectDynamicReachIndicator('const cli = join(root, "dist", "index.js");'), "built-dist-or-cli");
+    assert.equal(detectDynamicReachIndicator('const cli = "bin/rig";'), "built-dist-or-cli");
+    assert.equal(detectDynamicReachIndicator('async function f(p) { return import(p); }'), "dynamic-import");
+    assert.equal(detectDynamicReachIndicator('function f(p) { return require(p); }'), "dynamic-require");
+
+    // 2. Pure selectGatePlan checks for transitive helper spawn, dist/ CLI invocation, non-literal dynamic import, unresolved import, and pure NOT RUN control
+    const nightly = [{ filename: "2026-12-18.md", content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n` }];
+    const fileSources = new Map([
+      ["packages/daemon/src/domain/changed.ts", "export function changedLeaf() { return 2; }\n"],
+      ["packages/daemon/src/domain/pure.ts", "export function pureThing() { return 1; }\n"],
+      ["packages/daemon/test/helpers/spawner.ts", 'import { spawnSync } from "node:child_process";\nexport const run = () => spawnSync("rig", ["ps"]);\n'],
+      ["packages/daemon/test/via-helper.real.test.ts", 'import { run } from "./helpers/spawner.js";\nrun();\n'],
+      ["packages/daemon/test/dist-exec.integration.test.ts", 'const bin = "../dist/index.js";\nconsole.log(bin);\n'],
+      ["packages/daemon/test/dyn-import.real.test.ts", 'export async function load(p: string) { return import(p); }\n'],
+      ["packages/daemon/test/unresolved.real.test.ts", 'import { x } from "./generated-missing.js";\nconsole.log(x);\n'],
+      ["packages/daemon/test/direct-control.real.test.ts", 'import { changedLeaf } from "../src/domain/changed.js";\nconsole.log(changedLeaf);\n'],
+      ["packages/daemon/test/pure-static-unrelated.real.test.ts", 'import { pureThing } from "../src/domain/pure.js";\nconsole.log(pureThing());\n'],
+    ]);
+    const resolveImport = (fromFile, spec) => {
+      if (fromFile === "packages/daemon/test/via-helper.real.test.ts" && spec === "./helpers/spawner.js") {
+        return "packages/daemon/test/helpers/spawner.ts";
+      }
+      if (fromFile === "packages/daemon/test/direct-control.real.test.ts" && spec === "../src/domain/changed.js") {
+        return "packages/daemon/src/domain/changed.ts";
+      }
+      if (fromFile === "packages/daemon/test/pure-static-unrelated.real.test.ts" && spec === "../src/domain/pure.js") {
+        return "packages/daemon/src/domain/pure.ts";
+      }
+      return null;
+    };
+    const plan = selectGatePlan({
+      baseRef: "a".repeat(40),
+      headRef: "b".repeat(40),
+      changedFiles: ["packages/daemon/src/domain/changed.ts"],
+      diffText: "diff --git a/packages/daemon/src/domain/changed.ts b/packages/daemon/src/domain/changed.ts\n+export function changedLeaf() { return 2; }\n",
+      packageTests: {
+        daemon: [
+          "packages/daemon/test/via-helper.real.test.ts",
+          "packages/daemon/test/dist-exec.integration.test.ts",
+          "packages/daemon/test/dyn-import.real.test.ts",
+          "packages/daemon/test/unresolved.real.test.ts",
+          "packages/daemon/test/direct-control.real.test.ts",
+          "packages/daemon/test/pure-static-unrelated.real.test.ts",
+        ],
+        cli: [],
+        tui: [],
+      },
+      fileSources,
+      resolveImport,
+      nightlyEntries: nightly,
+      nowMs: Date.now(),
+    });
+    assert.equal(plan.mode, "reach-only");
+    assert.deepEqual(
+      plan.packages.daemon.selectedSlow.map((s) => s.pkgRel),
+      [
+        "test/direct-control.real.test.ts",
+        "test/dist-exec.integration.test.ts",
+        "test/dyn-import.real.test.ts",
+        "test/unresolved.real.test.ts",
+        "test/via-helper.real.test.ts",
+      ],
+    );
+    assert.deepEqual(
+      plan.packages.daemon.excludedSlow.map((s) => s.pkgRel),
+      ["test/pure-static-unrelated.real.test.ts"],
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

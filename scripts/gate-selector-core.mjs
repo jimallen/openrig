@@ -383,17 +383,89 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function makeReachFinder(changedSet, fileSources, resolveImport) {
-  // Memoize import specifiers and resolved targets per file so 90+ slow tests share one walk.
-  const edgesCache = new Map();
-  const resolveCache = new Map();
-  // 0 = unvisited, 1 = visiting (cycle guard), 2 = done
-  const reachMemo = new Map();
+const DYNAMIC_REACH_RULES = Object.freeze([
+  Object.freeze({
+    kind: "child-process",
+    patterns: Object.freeze([
+      /["'](?:node:)?(?:child_process|worker_threads)["']/,
+      /["']execa["']/,
+      /\b(?:spawn|spawnSync|execSync|execFile|execFileSync|fork|execa)\s*\(/,
+      /(?<![.\w$])exec\s*\(/,
+      /\bnew\s+Worker\s*\(/,
+    ]),
+  }),
+  Object.freeze({
+    kind: "node-or-tsx-exec",
+    patterns: Object.freeze([
+      /\bprocess\.execPath\b/,
+      /["'`]\s*(?:[^"'`\n]*\/)?(?:tsx|ts-node)\b/,
+    ]),
+  }),
+  Object.freeze({
+    kind: "built-dist-or-cli",
+    patterns: Object.freeze([
+      /["'`](?:[^"'`\n]*\/)?dist\/[^"'`\n]*["'`]/,
+      /\b(?:join|resolve)\s*\([^)]*["'`]dist["'`]/,
+      /["'`](?:[^"'`\n]*\/)?(?:bin\/rig|rig\.mjs|cli\.mjs|openrig\.mjs)\b[^"'`\n]*["'`]/,
+    ]),
+  }),
+  Object.freeze({
+    kind: "dynamic-eval",
+    patterns: Object.freeze([
+      /["'](?:node:)?vm["']/,
+      /\bnew\s+Function\s*\(/,
+    ]),
+  }),
+]);
 
-  const getEdges = (file) => {
-    if (edgesCache.has(file)) return edgesCache.get(file);
+/**
+ * Pure detector for subprocess, runtime-runner, built-dist/CLI, or dynamic module
+ * constructs whose runtime reach cannot be proven statically (workspaces-w0jx7 R156 F1).
+ * Returns the first indicator kind found, or null when statically clean.
+ */
+export function detectDynamicReachIndicator(source) {
+  if (!source) return null;
+  const clean = stripComments(source);
+  for (const rule of DYNAMIC_REACH_RULES) {
+    if (rule.patterns.some((re) => re.test(clean))) {
+      return rule.kind;
+    }
+  }
+  const dynImportRe = /\bimport\s*\(([^)]+)\)/g;
+  let m;
+  while ((m = dynImportRe.exec(clean)) !== null) {
+    if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
+      return "dynamic-import";
+    }
+  }
+  const dynRequireRe = /\brequire\s*\(([^)]+)\)/g;
+  while ((m = dynRequireRe.exec(clean)) !== null) {
+    if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
+      return "dynamic-require";
+    }
+  }
+  return null;
+}
+
+function isLocalOrWorkspaceSpec(spec) {
+  return spec.startsWith(".") || spec.startsWith("@openrig/");
+}
+
+function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
+  // Memoize per-file local edges, unresolved local/workspace imports, and dynamic-reach
+  // indicators once so 100+ slow tests share a single parse per file.
+  const nodeCache = new Map();
+  const resolveCache = new Map();
+  // Set of files proven to belong to a closed static component with zero changed files
+  // and zero dynamic/unresolved reach indicators.
+  const cleanMemo = new Set();
+
+  const inspectFile = (file) => {
+    if (nodeCache.has(file)) return nodeCache.get(file);
     const src = fileSources.get(file);
     const targets = [];
+    let unresolvedLocalSpec = null;
+    const dynamicIndicator = src ? detectDynamicReachIndicator(src) : null;
     if (src) {
       for (const spec of extractImportSpecifiers(src)) {
         const key = `${file}\0${spec}`;
@@ -405,47 +477,51 @@ function makeReachFinder(changedSet, fileSources, resolveImport) {
           target = raw ? normalizeRelPath(raw) : null;
           resolveCache.set(key, target);
         }
-        if (target) targets.push(target);
+        if (target) {
+          targets.push(target);
+        } else if (unresolvedLocalSpec === null && isLocalOrWorkspaceSpec(spec)) {
+          unresolvedLocalSpec = spec;
+        }
       }
     }
-    edgesCache.set(file, targets);
-    return targets;
+    const info = { targets, unresolvedLocalSpec, dynamicIndicator };
+    nodeCache.set(file, info);
+    return info;
   };
 
   return (startFile) => {
-    if (reachMemo.has(startFile)) return reachMemo.get(startFile);
+    if (cleanMemo.has(startFile)) return null;
     const visited = new Set([startFile]);
     const queue = [startFile];
-    let hit = null;
+    let uncertain = null;
+
     while (queue.length > 0) {
       const current = queue.shift();
-      for (const target of getEdges(current)) {
-        if (changedSet.has(target)) {
-          hit = target;
-          break;
-        }
-        if (reachMemo.has(target)) {
-          const cached = reachMemo.get(target);
-          if (cached !== null) {
-            hit = cached;
-            break;
-          }
-          continue;
-        }
-        if (!visited.has(target)) {
-          visited.add(target);
-          queue.push(target);
+      const info = inspectFile(current);
+      if (uncertain === null) {
+        if (info.dynamicIndicator) {
+          uncertain = `${info.dynamicIndicator}:${current}`;
+        } else if (info.unresolvedLocalSpec) {
+          uncertain = `unresolved-import:${current}:${info.unresolvedLocalSpec}`;
         }
       }
-      if (hit !== null) break;
+      for (const target of info.targets) {
+        if (changedSet.has(target)) {
+          return { kind: "import-graph", detail: target };
+        }
+        if (cleanMemo.has(target) || visited.has(target)) continue;
+        visited.add(target);
+        queue.push(target);
+      }
     }
-    if (hit === null) {
-      // Every node reached in this component without hitting changedSet has no path to changedSet.
-      for (const node of visited) reachMemo.set(node, null);
-    } else {
-      reachMemo.set(startFile, hit);
+
+    if (uncertain !== null) {
+      return { kind: "uncertain-dynamic-reach", detail: uncertain };
     }
-    return hit;
+    // Every node reached in this closed static component has no path to changedSet
+    // and zero dynamic/unresolved indicators.
+    for (const node of visited) cleanMemo.add(node);
+    return null;
   };
 }
 
@@ -559,7 +635,7 @@ export function selectGatePlan({
       };
     }
 
-    const findImportReach = makeReachFinder(changedSet, fileSources, resolveImport);
+    const analyzeReach = makeReachAnalyzer(changedSet, fileSources, resolveImport);
     const identifierMatchers = changedIdentifiers.map((ident) => ({
       ident,
       re: ident.startsWith("/") ? new RegExp(escapeRegExp(ident)) : new RegExp(`\\b${escapeRegExp(ident)}\\b`),
@@ -591,9 +667,9 @@ export function selectGatePlan({
           continue;
         }
 
-        const importHit = findImportReach(file);
-        if (importHit) {
-          selectedSlow.push({ file, pkgRel, reason: `import-graph:${importHit}` });
+        const reach = analyzeReach(file);
+        if (reach && reach.kind === "import-graph") {
+          selectedSlow.push({ file, pkgRel, reason: `import-graph:${reach.detail}` });
           continue;
         }
 
@@ -604,10 +680,15 @@ export function selectGatePlan({
           continue;
         }
 
+        if (reach && reach.kind === "uncertain-dynamic-reach") {
+          selectedSlow.push({ file, pkgRel, reason: `uncertain-dynamic-reach:${reach.detail}` });
+          continue;
+        }
+
         excludedSlow.push({
           file,
           pkgRel,
-          reason: `does not reach diff via import graph or changed identifiers (${nightly.reason})`,
+          reason: `does not reach diff via static import graph or changed identifiers (${nightly.reason})`,
         });
       }
 
