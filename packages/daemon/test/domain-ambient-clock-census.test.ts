@@ -25,9 +25,75 @@ import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { FakeContextUsageRecords } from "./helpers/fake-context-usage-records.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 
+const DAEMON_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DOMAIN_ROOT = fileURLToPath(new URL("../src/domain/", import.meta.url));
 const PROCESS_SPECIFIERS = new Set(["node:process", "process"]);
-const PERF_SPECIFIERS = new Set(["node:perf_hooks", "perf_hooks"]);
+
+function loadDaemonCompilerOptions(): { options: ts.CompilerOptions; fileNames: string[] } {
+  const configPath = path.join(DAEMON_ROOT, "tsconfig.json");
+  const read = ts.readConfigFile(configPath, (p) => ts.sys.readFile(p));
+  if (read.error) {
+    throw new Error(`Failed to read ${configPath}: ${ts.flattenDiagnosticMessageText(read.error.messageText, "\n")}`);
+  }
+  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, DAEMON_ROOT);
+  return {
+    options: { ...parsed.options, noEmit: true },
+    fileNames: parsed.fileNames,
+  };
+}
+
+let cachedDaemonConfig: { options: ts.CompilerOptions; fileNames: string[] } | null = null;
+function getDaemonCompilerConfig(): { options: ts.CompilerOptions; fileNames: string[] } {
+  cachedDaemonConfig ??= loadDaemonCompilerOptions();
+  return cachedDaemonConfig;
+}
+
+const cachedLibSourceFiles: Map<string, ts.SourceFile> = new Map();
+let cachedVirtualProgram: ts.Program | undefined;
+
+function createVirtualDomainProgram(virtualAbsPath: string, source: string): {
+  program: ts.Program;
+  checker: ts.TypeChecker;
+  sourceFile: ts.SourceFile;
+} {
+  const { options } = getDaemonCompilerConfig();
+  const baseHost = ts.createCompilerHost(options, true);
+  const virtualNorm = path.resolve(virtualAbsPath);
+  const virtualSf = ts.createSourceFile(virtualNorm, source, options.target ?? ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+  const host: ts.CompilerHost = {
+    ...baseHost,
+    fileExists(fileName: string): boolean {
+      return path.resolve(fileName) === virtualNorm || baseHost.fileExists(fileName);
+    },
+    readFile(fileName: string): string | undefined {
+      return path.resolve(fileName) === virtualNorm ? source : baseHost.readFile(fileName);
+    },
+    getSourceFile(fileName: string, languageVersionOrOptions: ts.ScriptTarget | ts.CreateSourceFileOptions, onError?: (message: string) => void, shouldCreateNewSourceFile?: boolean): ts.SourceFile | undefined {
+      const resolved = path.resolve(fileName);
+      if (resolved === virtualNorm) return virtualSf;
+      if (resolved.endsWith(".d.ts")) {
+        const hit = cachedLibSourceFiles.get(resolved);
+        if (hit) return hit;
+        const sf = baseHost.getSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+        if (sf) cachedLibSourceFiles.set(resolved, sf);
+        return sf;
+      }
+      return baseHost.getSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+    },
+  };
+  const program = ts.createProgram({
+    rootNames: [virtualNorm],
+    options,
+    host,
+    ...(cachedVirtualProgram !== undefined ? { oldProgram: cachedVirtualProgram } : {}),
+  });
+  cachedVirtualProgram = program;
+  const sourceFile = program.getSourceFile(virtualNorm);
+  if (!sourceFile) {
+    throw new Error(`Virtual source file not found in program: ${virtualNorm}`);
+  }
+  return { program, checker: program.getTypeChecker(), sourceFile };
+}
 
 /** Canonical clock port declaration files exempted from custom_now_port checks. */
 const CANONICAL_WALL_CLOCK_FILE = "time-values.ts";
@@ -83,10 +149,15 @@ function unwrapExpr(expr: ts.Expression): ts.Expression {
   }
 }
 
-function isStringKey(expr: ts.Expression | undefined, target: string): boolean {
+function isStringKey(expr: ts.Expression | undefined, target: string, checker?: ts.TypeChecker): boolean {
   if (expr === undefined) return false;
   const inner = unwrapExpr(expr);
-  return ts.isStringLiteralLike(inner) && inner.text === target;
+  if (ts.isStringLiteralLike(inner) && inner.text === target) return true;
+  if (checker) {
+    const t = checker.getTypeAtLocation(inner);
+    if (t.isStringLiteral() && t.value === target) return true;
+  }
+  return false;
 }
 
 function propertyNameText(name: ts.PropertyName | undefined): string | null {
@@ -99,28 +170,81 @@ function propertyNameText(name: ts.PropertyName | undefined): string | null {
   return null;
 }
 
-function isGlobalHost(expr: ts.Expression): boolean {
-  const inner = unwrapExpr(expr);
-  return ts.isIdentifier(inner) && (inner.text === "globalThis" || inner.text === "global");
+function isFromDefaultLib(decl: ts.Declaration, program: ts.Program): boolean {
+  const sf = decl.getSourceFile();
+  return sf.isDeclarationFile && program.isSourceFileDefaultLibrary(sf);
 }
 
-function isDateIdent(expr: ts.Expression, dateAliases: ReadonlySet<string>, shadowed: ReadonlySet<string>): boolean {
-  const inner = unwrapExpr(expr);
-  if (ts.isIdentifier(inner)) {
-    if (inner.text === "Date" && !shadowed.has("Date")) return true;
-    if (dateAliases.has(inner.text) && !shadowed.has(inner.text)) return true;
+function isFromDefaultLibOrNodeTypes(decl: ts.Declaration, program: ts.Program): boolean {
+  const sf = decl.getSourceFile();
+  if (!sf.isDeclarationFile) return false;
+  return program.isSourceFileDefaultLibrary(sf)
+    || sf.fileName.replace(/\\/g, "/").includes("/@types/node/");
+}
+
+function resolveAliasedSymbol(symbol: ts.Symbol | undefined, checker: ts.TypeChecker): ts.Symbol | undefined {
+  if (!symbol) return undefined;
+  if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) {
+    try {
+      return checker.getAliasedSymbol(symbol);
+    } catch {
+      return symbol;
+    }
   }
-  if (ts.isPropertyAccessExpression(inner) && inner.name.text === "Date" && isGlobalHost(inner.expression)) return true;
-  if (ts.isElementAccessExpression(inner) && isStringKey(inner.argumentExpression, "Date") && isGlobalHost(inner.expression)) return true;
+  return symbol;
+}
+
+function matchesAmbientInterfaceType(
+  type: ts.Type,
+  targetName: string,
+  declPredicate: (decl: ts.Declaration, program: ts.Program) => boolean,
+  program: ts.Program,
+  seen: Set<ts.Type> = new Set(),
+): boolean {
+  if (seen.has(type)) return false;
+  seen.add(type);
+  if (type.isUnionOrIntersection()) {
+    return type.types.some((member) => matchesAmbientInterfaceType(member, targetName, declPredicate, program, seen));
+  }
+  const sym = type.getSymbol() ?? type.aliasSymbol;
+  if (sym?.name === targetName && sym.declarations?.some((d) => declPredicate(d, program))) {
+    return true;
+  }
   return false;
 }
 
-function isPerformanceExpr(expr: ts.Expression, perfAliases: ReadonlySet<string>, shadowed: ReadonlySet<string>): boolean {
+function isGlobalDateType(type: ts.Type, program: ts.Program): boolean {
+  return matchesAmbientInterfaceType(type, "DateConstructor", isFromDefaultLib, program);
+}
+
+function isGlobalPerformanceType(type: ts.Type, program: ts.Program): boolean {
+  return matchesAmbientInterfaceType(type, "Performance", isFromDefaultLibOrNodeTypes, program);
+}
+
+function isGlobalProcessType(type: ts.Type, program: ts.Program): boolean {
+  return matchesAmbientInterfaceType(type, "Process", isFromDefaultLibOrNodeTypes, program);
+}
+
+function isGlobalProcessStdioType(type: ts.Type, program: ts.Program): boolean {
+  return matchesAmbientInterfaceType(type, "WriteStream", isFromDefaultLibOrNodeTypes, program);
+}
+
+function isGlobalDateExpr(expr: ts.Expression, checker: ts.TypeChecker, program: ts.Program): boolean {
   const inner = unwrapExpr(expr);
-  if (ts.isIdentifier(inner) && ((inner.text === "performance" && !shadowed.has("performance")) || perfAliases.has(inner.text))) return true;
-  if (ts.isPropertyAccessExpression(inner) && inner.name.text === "performance" && isGlobalHost(inner.expression)) return true;
-  if (ts.isElementAccessExpression(inner) && isStringKey(inner.argumentExpression, "performance") && isGlobalHost(inner.expression)) return true;
-  return false;
+  const sym = resolveAliasedSymbol(checker.getSymbolAtLocation(inner), checker);
+  if (sym?.name === "Date" && sym.declarations?.some((d) => isFromDefaultLib(d, program))) {
+    return true;
+  }
+  return isGlobalDateType(checker.getTypeAtLocation(inner), program);
+}
+
+function isGlobalPerformanceExpr(expr: ts.Expression, checker: ts.TypeChecker, program: ts.Program): boolean {
+  const inner = unwrapExpr(expr);
+  const sym = resolveAliasedSymbol(checker.getSymbolAtLocation(inner), checker);
+  if (sym?.name === "performance" && sym.declarations?.some((d) => isFromDefaultLibOrNodeTypes(d, program))) {
+    return true;
+  }
+  return isGlobalPerformanceType(checker.getTypeAtLocation(inner), program);
 }
 
 function isModuleImportCall(expr: ts.Expression, specifiers: ReadonlySet<string>): boolean {
@@ -135,18 +259,27 @@ function isModuleImportCall(expr: ts.Expression, specifiers: ReadonlySet<string>
   return ts.isIdentifier(inner.expression) && inner.expression.text === "require";
 }
 
-function isProcessExpr(expr: ts.Expression, processAliases: ReadonlySet<string>, shadowed: ReadonlySet<string>): boolean {
+function isGlobalProcessExpr(expr: ts.Expression, checker: ts.TypeChecker, program: ts.Program): boolean {
   const inner = unwrapExpr(expr);
-  if (ts.isIdentifier(inner) && ((inner.text === "process" && !shadowed.has("process")) || processAliases.has(inner.text))) return true;
   if (isModuleImportCall(inner, PROCESS_SPECIFIERS)) return true;
-  if (ts.isPropertyAccessExpression(inner) && inner.name.text === "process" && isGlobalHost(inner.expression)) return true;
-  if (ts.isElementAccessExpression(inner) && isStringKey(inner.argumentExpression, "process") && isGlobalHost(inner.expression)) return true;
-  return false;
+  const sym = resolveAliasedSymbol(checker.getSymbolAtLocation(inner), checker);
+  if (
+    sym
+    && (sym.name === "process" || sym.name === "\"node:process\"" || sym.name === "\"process\"")
+    && sym.declarations?.some((d) => isFromDefaultLibOrNodeTypes(d, program))
+  ) {
+    return true;
+  }
+  return isGlobalProcessType(checker.getTypeAtLocation(inner), program);
 }
 
-function isPropertyNamed(node: ts.Node, target: string): node is ts.PropertyAccessExpression | ts.ElementAccessExpression {
+function isPropertyNamed(
+  node: ts.Node,
+  target: string,
+  checker?: ts.TypeChecker,
+): node is ts.PropertyAccessExpression | ts.ElementAccessExpression {
   if (ts.isPropertyAccessExpression(node)) return node.name.text === target;
-  if (ts.isElementAccessExpression(node)) return isStringKey(node.argumentExpression, target);
+  if (ts.isElementAccessExpression(node)) return isStringKey(node.argumentExpression, target, checker);
   return false;
 }
 
@@ -207,15 +340,21 @@ function isHiddenClockDefaultExpr(expr: ts.Expression): boolean {
 }
 
 /**
- * TypeScript AST scanner for ambient clock/pid/stdio reads, uncalled Date.now references,
- * raw zero-arg clock callbacks, duplicate custom now() ports, and hidden clock defaults.
+ * TypeScript AST + TypeChecker scanner for ambient clock/pid/stdio reads, uncalled Date.now
+ * references, raw zero-arg clock callbacks, duplicate custom now() ports, and hidden clock defaults.
+ *
+ * Uses ts.TypeChecker symbol/type resolution so every binding form (`const D = Date`, `for`,
+ * `for..of`, destructuring, globalThis/global aliases, expressions) is caught and local shadowing
+ * of unrelated values is respected by construction.
  */
-export function scanDomainClockSource(source: string, relFile: string): DomainClockViolation[] {
-  const sf = ts.createSourceFile(relFile, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+export function scanDomainSourceFile(
+  sf: ts.SourceFile,
+  relFile: string,
+  checker: ts.TypeChecker,
+  program: ts.Program,
+): DomainClockViolation[] {
   const violations: DomainClockViolation[] = [];
-  const processAliases: Set<string> = new Set();
-  const perfAliases: Set<string> = new Set();
-  const directStdioBindings: Set<string> = new Set();
+  const directStdioSymbols: Set<ts.Symbol> = new Set();
 
   const record = (node: ts.Node, kind: DomainClockViolationKind): void => {
     const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
@@ -223,210 +362,96 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
     violations.push({ file: relFile, line: line + 1, kind, snippet });
   };
 
-  const EMPTY_SHADOWED: ReadonlySet<string> = new Set();
-
-  // Pass 1: collect module/variable aliases for process, performance, pid, hrtime, stdout/stderr.
-  const collectAliases = (node: ts.Node): void => {
+  // Pass 1: collect direct named imports of pid/hrtime/stdout/stderr from node:process.
+  const collectImports = (node: ts.Node): void => {
     if (
       ts.isImportDeclaration(node)
       && node.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword
       && ts.isStringLiteral(node.moduleSpecifier)
+      && PROCESS_SPECIFIERS.has(node.moduleSpecifier.text)
+      && node.importClause?.namedBindings
+      && ts.isNamedImports(node.importClause.namedBindings)
     ) {
-      const spec = node.moduleSpecifier.text;
-      const clause = node.importClause;
-      if (PROCESS_SPECIFIERS.has(spec) && clause) {
-        if (clause.name) processAliases.add(clause.name.text);
-        if (clause.namedBindings) {
-          if (ts.isNamespaceImport(clause.namedBindings)) {
-            processAliases.add(clause.namedBindings.name.text);
-          } else {
-            for (const el of clause.namedBindings.elements) {
-              if (el.isTypeOnly) continue;
-              const imported = (el.propertyName ?? el.name).text;
-              if (imported === "pid") {
-                record(el, "ambient_process_pid");
-              } else if (imported === "hrtime") {
-                record(el, "ambient_process_hrtime");
-              } else if (imported === "stdout" || imported === "stderr") {
-                directStdioBindings.add(el.name.text);
-              }
-            }
-          }
-        }
-      } else if (PERF_SPECIFIERS.has(spec) && clause) {
-        if (clause.name) perfAliases.add(clause.name.text);
-        if (clause.namedBindings) {
-          if (ts.isNamespaceImport(clause.namedBindings)) {
-            perfAliases.add(clause.namedBindings.name.text);
-          } else {
-            for (const el of clause.namedBindings.elements) {
-              if (el.isTypeOnly) continue;
-              const imported = (el.propertyName ?? el.name).text;
-              if (imported === "performance") perfAliases.add(el.name.text);
-            }
-          }
-        }
-      }
-    } else if (ts.isVariableDeclaration(node) && node.initializer) {
-      const init = unwrapExpr(node.initializer);
-      if (isProcessExpr(init, processAliases, EMPTY_SHADOWED)) {
-        if (ts.isIdentifier(node.name)) {
-          processAliases.add(node.name.text);
-        } else if (ts.isObjectBindingPattern(node.name)) {
-          for (const el of node.name.elements) {
-            const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-            if (key === "pid") record(el, "ambient_process_pid");
-            else if (key === "hrtime") record(el, "ambient_process_hrtime");
-            else if ((key === "stdout" || key === "stderr") && ts.isIdentifier(el.name)) {
-              directStdioBindings.add(el.name.text);
-            }
-          }
-        }
-      } else if (isPerformanceExpr(init, perfAliases, EMPTY_SHADOWED)) {
-        if (ts.isIdentifier(node.name)) {
-          perfAliases.add(node.name.text);
-        } else if (ts.isObjectBindingPattern(node.name)) {
-          for (const el of node.name.elements) {
-            const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-            if (key === "now") record(el, "ambient_performance_now");
-          }
+      for (const el of node.importClause.namedBindings.elements) {
+        if (el.isTypeOnly) continue;
+        const imported = (el.propertyName ?? el.name).text;
+        if (imported === "pid") {
+          record(el, "ambient_process_pid");
+        } else if (imported === "hrtime") {
+          record(el, "ambient_process_hrtime");
+        } else if (imported === "stdout" || imported === "stderr") {
+          const sym = checker.getSymbolAtLocation(el.name);
+          if (sym) directStdioSymbols.add(sym);
         }
       }
     }
-    ts.forEachChild(node, collectAliases);
+    ts.forEachChild(node, collectImports);
   };
-  collectAliases(sf);
+  collectImports(sf);
 
-  const GLOBAL_NAMES = new Set(["process", "performance", "Date"]);
-
-  const enterScope = (
-    container: ts.Node,
-    parentShadowed: ReadonlySet<string>,
-    parentDateAliases: ReadonlySet<string>,
-  ): { shadowed: ReadonlySet<string>; dateAliases: ReadonlySet<string> } => {
-    const nextShadowed = new Set(parentShadowed);
-    const nextDateAliases = new Set(parentDateAliases);
-    let changed = false;
-
-    const shadow = (name: string): void => {
-      if (GLOBAL_NAMES.has(name) || nextDateAliases.has(name)) {
-        nextShadowed.add(name);
-        nextDateAliases.delete(name);
-        changed = true;
-      }
-    };
-    const addShadowBinding = (nameNode: ts.BindingName): void => {
-      if (ts.isIdentifier(nameNode)) {
-        shadow(nameNode.text);
-      } else {
-        for (const el of nameNode.elements) {
-          if (ts.isBindingElement(el)) addShadowBinding(el.name);
-        }
-      }
-    };
-
-    if (ts.isFunctionLike(container)) {
-      for (const param of container.parameters) addShadowBinding(param.name);
-    }
-
-    const statements: readonly ts.Statement[] | undefined =
-      ts.isSourceFile(container) || ts.isBlock(container) || ts.isModuleBlock(container)
-      || ts.isCaseClause(container) || ts.isDefaultClause(container)
-        ? container.statements
-        : undefined;
-
-    if (statements) {
-      for (const stmt of statements) {
-        if (!ts.isVariableStatement(stmt)) continue;
-        for (const decl of stmt.declarationList.declarations) {
-          const init = decl.initializer ? unwrapExpr(decl.initializer) : undefined;
-          if (init !== undefined && isDateIdent(init, nextDateAliases, nextShadowed)) {
-            if (ts.isIdentifier(decl.name)) {
-              nextDateAliases.add(decl.name.text);
-              nextShadowed.delete(decl.name.text);
-              changed = true;
-            }
-            continue;
-          }
-          if (init !== undefined && isGlobalHost(init) && ts.isObjectBindingPattern(decl.name)) {
-            let boundDateAlias = false;
-            for (const el of decl.name.elements) {
-              const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-              if (key === "Date" && ts.isIdentifier(el.name)) {
-                nextDateAliases.add(el.name.text);
-                nextShadowed.delete(el.name.text);
-                boundDateAlias = true;
-                changed = true;
-              } else {
-                addShadowBinding(el.name);
-              }
-            }
-            if (boundDateAlias) continue;
-          }
-          const isOtherGlobalAlias =
-            init !== undefined
-            && (isProcessExpr(init, processAliases, nextShadowed)
-              || isPerformanceExpr(init, perfAliases, nextShadowed));
-          if (!isOtherGlobalAlias) addShadowBinding(decl.name);
-        }
-      }
-    }
-
-    return changed
-      ? { shadowed: nextShadowed, dateAliases: nextDateAliases }
-      : { shadowed: parentShadowed, dateAliases: parentDateAliases };
-  };
-
-  // Pass 2: walk AST for all forbidden forms.
-  const EMPTY_DATE_ALIASES: ReadonlySet<string> = new Set();
-  const visit = (
-    node: ts.Node,
-    inType: boolean,
-    shadowed: ReadonlySet<string>,
-    dateAliases: ReadonlySet<string>,
-  ): void => {
+  // Pass 2: walk AST with TypeChecker symbol/type resolution for all forbidden forms.
+  const visit = (node: ts.Node, inType: boolean): void => {
     const nextInType = inType || ts.isTypeNode(node);
-    const isScopeNode =
-      ts.isSourceFile(node) || ts.isFunctionLike(node) || ts.isBlock(node)
-      || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node);
-    const scope = isScopeNode
-      ? enterScope(node, shadowed, dateAliases)
-      : { shadowed, dateAliases };
-    const nextShadowed = scope.shadowed;
-    const nextDateAliases = scope.dateAliases;
 
-    // 0. Destructured `{ now } = Date` or `{ now } = D` (scope-aware so shadowed local Date is ignored)
+    // 0. Destructuring from ambient DateConstructor / Performance / Process
+    //    (covers `const { now } = Date`, `for (const { now } of [Date])`, `const { pid } = process`, etc.)
+    if (!nextInType && ts.isObjectBindingPattern(node)) {
+      const patternType = checker.getTypeAtLocation(node);
+      if (isGlobalDateType(patternType, program)) {
+        for (const el of node.elements) {
+          const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+          if (key === "now") record(el, "ambient_date_now_ref");
+        }
+      } else if (isGlobalPerformanceType(patternType, program)) {
+        for (const el of node.elements) {
+          const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+          if (key === "now") record(el, "ambient_performance_now");
+        }
+      } else if (isGlobalProcessType(patternType, program)) {
+        for (const el of node.elements) {
+          const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
+          if (key === "pid") record(el, "ambient_process_pid");
+          else if (key === "hrtime") record(el, "ambient_process_hrtime");
+          else if ((key === "stdout" || key === "stderr") && ts.isIdentifier(el.name)) {
+            const sym = checker.getSymbolAtLocation(el.name);
+            if (sym) directStdioSymbols.add(sym);
+          }
+        }
+      }
+    }
+
+    // 0b. Variable aliasing `const err = process.stderr` / `const out = process.stdout`
     if (
       !nextInType
       && ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
       && node.initializer
-      && ts.isObjectBindingPattern(node.name)
-      && isDateIdent(node.initializer, nextDateAliases, nextShadowed)
     ) {
-      for (const el of node.name.elements) {
-        const key = el.propertyName ? propertyNameText(el.propertyName) : (ts.isIdentifier(el.name) ? el.name.text : null);
-        if (key === "now") record(el, "ambient_date_now_ref");
+      const init = unwrapExpr(node.initializer);
+      if ((isPropertyNamed(init, "stdout") || isPropertyNamed(init, "stderr")) && isGlobalProcessExpr(init.expression, checker, program)) {
+        const sym = checker.getSymbolAtLocation(node.name);
+        if (sym) directStdioSymbols.add(sym);
       }
     }
 
-    // 1. new Date() (0-arg) — including aliased Date (`const D = Date; new D()`)
-    if (!nextInType && ts.isNewExpression(node) && isDateIdent(node.expression, nextDateAliases, nextShadowed)) {
+    // 1. new Date() (0-arg) — including any aliased/loop/expression DateConstructor
+    if (!nextInType && ts.isNewExpression(node) && isGlobalDateExpr(node.expression, checker, program)) {
       const argCount = node.arguments ? node.arguments.length : 0;
       if (argCount === 0) {
         record(node, "ambient_new_date");
       }
     }
 
-    // 2. Date() (0-arg call) — including aliased Date (`const D = Date; D()`)
-    if (!nextInType && ts.isCallExpression(node) && isDateIdent(node.expression, nextDateAliases, nextShadowed) && node.arguments.length === 0) {
+    // 2. Date() (0-arg call) — including any aliased/loop/expression DateConstructor
+    if (!nextInType && ts.isCallExpression(node) && isGlobalDateExpr(node.expression, checker, program) && node.arguments.length === 0) {
       record(node, "ambient_date_call");
     }
 
     // 3. Date.now() call AND bare uncalled Date.now reference (`?? Date.now`, `= Date.now`, `D.now()`, etc.)
     if (
       !nextInType
-      && isPropertyNamed(node, "now")
-      && isDateIdent(node.expression, nextDateAliases, nextShadowed)
+      && isPropertyNamed(node, "now", checker)
+      && isGlobalDateExpr(node.expression, checker, program)
     ) {
       if (ts.isCallExpression(node.parent) && node.parent.expression === node) {
         record(node.parent, "ambient_date_now_call");
@@ -435,11 +460,11 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
       }
     }
 
-    // 4. performance.now() or bare performance.now reference
+    // 4. performance.now() or bare performance.now reference (any alias/loop/expression)
     if (
       !nextInType
-      && isPropertyNamed(node, "now")
-      && isPerformanceExpr(node.expression, perfAliases, nextShadowed)
+      && isPropertyNamed(node, "now", checker)
+      && isGlobalPerformanceExpr(node.expression, checker, program)
     ) {
       record(ts.isCallExpression(node.parent) && node.parent.expression === node ? node.parent : node, "ambient_performance_now");
     }
@@ -447,8 +472,8 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
     // 5. process.hrtime / process.hrtime.bigint()
     if (
       !nextInType
-      && isPropertyNamed(node, "hrtime")
-      && isProcessExpr(node.expression, processAliases, nextShadowed)
+      && isPropertyNamed(node, "hrtime", checker)
+      && isGlobalProcessExpr(node.expression, checker, program)
     ) {
       record(node, "ambient_process_hrtime");
     }
@@ -456,20 +481,22 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
     // 6. process.pid
     if (
       !nextInType
-      && isPropertyNamed(node, "pid")
-      && isProcessExpr(node.expression, processAliases, nextShadowed)
+      && isPropertyNamed(node, "pid", checker)
+      && isGlobalProcessExpr(node.expression, checker, program)
     ) {
       record(node, "ambient_process_pid");
     }
 
     // 7. process.stdout.write / process.stderr.write (and aliased stdout.write / stderr.write)
-    if (!nextInType && isPropertyNamed(node, "write")) {
+    if (!nextInType && isPropertyNamed(node, "write", checker)) {
       const target = unwrapExpr(node.expression);
-      const isDirectStdio = ts.isIdentifier(target) && directStdioBindings.has(target.text);
+      const targetSym = ts.isIdentifier(target) ? checker.getSymbolAtLocation(target) : undefined;
+      const isDirectStdio = targetSym !== undefined && directStdioSymbols.has(targetSym);
+      const isTypedStdio = isGlobalProcessStdioType(checker.getTypeAtLocation(target), program);
       const isProcessStdio =
-        (isPropertyNamed(target, "stdout") || isPropertyNamed(target, "stderr"))
-        && isProcessExpr(target.expression, processAliases, nextShadowed);
-      if (isDirectStdio || isProcessStdio) {
+        (isPropertyNamed(target, "stdout", checker) || isPropertyNamed(target, "stderr", checker))
+        && isGlobalProcessExpr(target.expression, checker, program);
+      if (isDirectStdio || isTypedStdio || isProcessStdio) {
         record(ts.isCallExpression(node.parent) && node.parent.expression === node ? node.parent : node, "ambient_process_stdio");
       }
     }
@@ -524,11 +551,17 @@ export function scanDomainClockSource(source: string, relFile: string): DomainCl
       }
     }
 
-    ts.forEachChild(node, (child) => { visit(child, nextInType, nextShadowed, nextDateAliases); });
+    ts.forEachChild(node, (child) => { visit(child, nextInType); });
   };
-  visit(sf, false, EMPTY_SHADOWED, EMPTY_DATE_ALIASES);
+  visit(sf, false);
 
   return violations;
+}
+
+export function scanDomainClockSource(source: string, relFile: string): DomainClockViolation[] {
+  const virtualPath = path.join(DOMAIN_ROOT, relFile);
+  const { program, checker, sourceFile } = createVirtualDomainProgram(virtualPath, source);
+  return scanDomainSourceFile(sourceFile, relFile, checker, program);
 }
 
 describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw clock callback census", () => {
@@ -614,9 +647,12 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
     // Inline structural `{ pid: number; now: () => number }` outside time-values.ts is caught as raw_clock_callback
     expect(scanDomainClockSource("export interface BadIdentity { identity: { pid: number; now: () => number }; }", "bad-identity.ts").some((v) => v.kind === "raw_clock_callback")).toBe(true);
 
-    // R134 F1 positive controls: Date alias forms (`const D = Date`, `globalThis.Date`, `global.Date`,
-    // `globalThis["Date"]`, destructured `{ Date: D } = globalThis`, transitive `const D2 = D`, `{ now } = D`).
+    // R134 F1 + R134b F1 positive controls: Date alias forms (`const D = Date`, `globalThis.Date`, `global.Date`,
+    // `globalThis["Date"]`, destructured `{ Date: D } = globalThis`, transitive `const D2 = D`, `{ now } = D`,
+    // `for (const D = Date; ...) D.now()`, `for (const D of [Date]) D.now()`, `for (const { now } of [Date])`,
+    // plus loop-bound `performance` and `process`).
     const aliasedDateBad = `
+      import * as procNs from "node:process";
       export function aliasDirect(): number { const D = Date; return D.now(); }
       export function aliasTransitive(): number { const D = Date; const D2 = D; return D2.now(); }
       export function aliasNewAndCall() { const D = Date; return [new D(), D()]; }
@@ -625,14 +661,38 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
       export function aliasBracket(): number { const D = globalThis["Date"]; return D.now(); }
       export function aliasDestructuredGlobal(): number { const { Date: D } = globalThis; return D.now(); }
       export function aliasDestructuredNow(): () => number { const D = Date; const { now } = D; return now; }
+      export function aliasForLoop(): number {
+        for (const D = Date; ; ) { return D.now(); }
+      }
+      export function aliasForOfLoop(): number {
+        for (const D of [Date]) { return D.now(); }
+        return 0;
+      }
+      export function aliasForOfDestructuredNow(): (() => number) | undefined {
+        for (const { now } of [Date]) { return now; }
+        return undefined;
+      }
+      export function aliasForOfPerfAndProcess(): number {
+        let out = 0;
+        for (const P of [performance]) { out += P.now(); }
+        for (const p of [process]) { out += p.pid; }
+        for (const err of [procNs.stderr]) { err.write("x"); }
+        const k = "now";
+        out += Date[k]();
+        return out + procNs.pid;
+      }
     `;
     const aliasViolations = scanDomainClockSource(aliasedDateBad, "aliased-date-bad.ts");
-    expect(aliasViolations.filter((v) => v.kind === "ambient_date_now_call")).toHaveLength(6);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_date_now_call")).toHaveLength(9);
     expect(aliasViolations.filter((v) => v.kind === "ambient_new_date")).toHaveLength(1);
     expect(aliasViolations.filter((v) => v.kind === "ambient_date_call")).toHaveLength(1);
-    expect(aliasViolations.filter((v) => v.kind === "ambient_date_now_ref")).toHaveLength(1);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_date_now_ref")).toHaveLength(2);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_performance_now")).toHaveLength(1);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_process_pid")).toHaveLength(2);
+    expect(aliasViolations.filter((v) => v.kind === "ambient_process_stdio")).toHaveLength(1);
 
-    // R134 F1 negative controls: locally shadowed unrelated `Date` (parameter or local binding) is not an ambient read.
+    // R134 F1 + R134b F1 negative controls: locally shadowed unrelated `Date` (parameter, local binding,
+    // inner alias shadow, and `for-of` loop binding of an unrelated object shadowing an outer `const D = Date`).
     const shadowedDateGood = `
       import type { ProcessIdentity } from "./time-values.js";
       export function shadowedParam(Date: ProcessIdentity): number {
@@ -649,6 +709,14 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
         const D = Date;
         const inner = (D: ProcessIdentity) => D.now();
         return inner(fake) + D.parse("2026-01-01T00:00:00.000Z");
+      }
+      export function shadowedForOfOverOuterAlias(): number {
+        const D = Date;
+        let total = D.parse("2026-01-01T00:00:00.000Z");
+        for (const D of [{ now: () => 42 }]) {
+          total += D.now();
+        }
+        return total;
       }
     `;
     expect(scanDomainClockSource(shadowedDateGood, "shadowed-date-good.ts")).toEqual([]);
@@ -713,13 +781,21 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
     const files = collectDomainTsFiles(DOMAIN_ROOT);
     expect(files.length, "census must scan the entire domain tree").toBeGreaterThan(800);
 
+    const { options, fileNames } = getDaemonCompilerConfig();
+    const rootSet = new Set([...fileNames.map((f) => path.resolve(f)), ...files.map((f) => path.resolve(f))]);
+    const program = ts.createProgram({ rootNames: [...rootSet], options });
+    const checker = program.getTypeChecker();
+
     const allViolations: DomainClockViolation[] = [];
     const violatingFiles: Set<string> = new Set();
 
     for (const abs of files) {
       const rel = path.relative(DOMAIN_ROOT, abs).split(path.sep).join("/");
-      const src = readFileSync(abs, "utf8");
-      const found = scanDomainClockSource(src, rel);
+      const sf = program.getSourceFile(path.resolve(abs));
+      if (!sf) {
+        throw new Error(`Domain file missing from TypeScript program: ${rel}`);
+      }
+      const found = scanDomainSourceFile(sf, rel, checker, program);
       if (found.length > 0) {
         violatingFiles.add(rel);
         allViolations.push(...found);
