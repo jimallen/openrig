@@ -206,19 +206,19 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
     const withOverride = (file: string, nextContent: string) => (relPath: string): string =>
       relPath === file ? nextContent : readCached(relPath);
 
-    // Mutant 1 (R187 F2): wrong `none` on whoami-hc-identity.real.test.ts
-    const whoamiFile = "packages/cli/test/whoami-hc-identity.real.test.ts";
-    const whoamiWrongNone = readCached(whoamiFile).replace(
+    // Mutant 1 (R187 F2): wrong `none` on a single-target declared slow test
+    const tuiTargetFile = "packages/tui/test/cli-home-token-transport.real.test.ts";
+    const tuiWrongNone = readCached(tuiTargetFile).replace(
       /^\/\/\s*@gate-subprocess-targets:.*$/m,
       "// @gate-subprocess-targets: none",
     );
     const m1 = auditSlowSubprocessDeclarations(
-      { daemon: [], cli: [whoamiFile], tui: [] },
-      withOverride(whoamiFile, whoamiWrongNone),
+      { daemon: [], cli: [], tui: [tuiTargetFile] },
+      withOverride(tuiTargetFile, tuiWrongNone),
       resolveImport,
     );
-    expect(m1.missingDerivedTargets).toEqual([`${whoamiFile}: missing packages/cli/src/commands/whoami.ts`]);
-    expect(m1.selectedReasons.get(whoamiFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
+    expect(m1.missingDerivedTargets).toEqual([`${tuiTargetFile}: missing packages/tui/src/main.ts`]);
+    expect(m1.selectedReasons.get(tuiTargetFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
 
     // Mutant 2 (R187 F2): omitted executed target (`activity-relay.cjs`) in delivery-review.real.test.ts
     const deliveryFile = "packages/daemon/test/delivery-review.real.test.ts";
@@ -236,20 +236,21 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
     ]);
     expect(m2.selectedReasons.get(deliveryFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
 
-    // Mutant 3 (R187 F2): missing/nonexistent path in whoami-hc-identity.real.test.ts
-    const whoamiMissingPath = readCached(whoamiFile).replace(
-      "packages/cli/src/commands/whoami.ts",
-      "packages/cli/src/commands/nonexistent-r187-target.ts",
+    // Mutant 3 (R187 F2): missing/nonexistent path in cli-home-token-transport.real.test.ts
+    const tuiMissingPath = readCached(tuiTargetFile).replace(
+      "packages/tui/src/main.ts",
+      "packages/tui/src/nonexistent-r187-target.ts",
     );
     const m3 = auditSlowSubprocessDeclarations(
-      { daemon: [], cli: [whoamiFile], tui: [] },
-      withOverride(whoamiFile, whoamiMissingPath),
+      { daemon: [], cli: [], tui: [tuiTargetFile] },
+      withOverride(tuiTargetFile, tuiMissingPath),
       resolveImport,
     );
-    expect(m3.unresolvedTargets).toEqual([`${whoamiFile} -> packages/cli/src/commands/nonexistent-r187-target.ts`]);
-    expect(m3.selectedReasons.get(whoamiFile) ?? "").toMatch(/unresolved-subprocess-target:/);
+    expect(m3.unresolvedTargets).toEqual([`${tuiTargetFile} -> packages/tui/src/nonexistent-r187-target.ts`]);
+    expect(m3.selectedReasons.get(tuiTargetFile) ?? "").toMatch(/unresolved-subprocess-target:/);
 
-    // Mutant 4 (R187 CoS principle): adding `@gate-subprocess-targets: none` to an underivable `sh -c` test still fails closed
+    // Mutant 4 (R187 CoS principle + R189 class fail-closed): adding `@gate-subprocess-targets` to
+    // underivable real tests (`sh -c`, `createRequire`+`esbuild`, `promisify(execFile)`) still fails closed
     const shFile = "packages/daemon/test/restore-own-row-cli.integration.test.ts";
     const shWithDecl = `// @gate-subprocess-targets: none\n${readCached(shFile)}`;
     const m4 = auditSlowSubprocessDeclarations(
@@ -259,6 +260,26 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
     );
     expect(m4.underivableWithDecl.length).toBe(1);
     expect(m4.selectedReasons.get(shFile) ?? "").toMatch(/underivable-subprocess-target:/);
+
+    const whoamiFile = "packages/cli/test/whoami-hc-identity.real.test.ts";
+    const whoamiWithDecl = `// @gate-subprocess-targets: packages/cli/src/commands/whoami.ts\n${readCached(whoamiFile)}`;
+    const m4b = auditSlowSubprocessDeclarations(
+      { daemon: [], cli: [whoamiFile], tui: [] },
+      withOverride(whoamiFile, whoamiWithDecl),
+      resolveImport,
+    );
+    expect(m4b.underivableWithDecl.length).toBe(1);
+    expect(m4b.selectedReasons.get(whoamiFile) ?? "").toMatch(/underivable-subprocess-target:/);
+
+    const rvFile = "packages/daemon/test/runtime-verifier.hc.real.test.ts";
+    const rvWithDecl = `// @gate-subprocess-targets: none\n${readCached(rvFile)}`;
+    const m4c = auditSlowSubprocessDeclarations(
+      { daemon: [rvFile], cli: [], tui: [] },
+      withOverride(rvFile, rvWithDecl),
+      resolveImport,
+    );
+    expect(m4c.underivableWithDecl.length).toBe(1);
+    expect(m4c.selectedReasons.get(rvFile) ?? "").toMatch(/underivable-subprocess-target:/);
 
     // F1 regression pin: changing ONLY activity-relay.cjs selects delivery-review-security.real.test.ts by import-graph
     const relayAsset = "packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
@@ -284,5 +305,83 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
     const secSelected = relayPlan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/delivery-review-security.real.test.ts");
     expect(secSelected?.reason ?? "").toBe(`import-graph:${relayAsset}`);
     expect(relayPlan.packages.daemon.excludedSlow).toEqual([]);
+  });
+
+  it("census pin (R189): rejects every spawner-acquisition, aliasing, and external-module matrix row under @gate-subprocess-targets: none", () => {
+    const sf = "packages/daemon/test/synthetic-r189-probe.real.test.ts";
+    const helper = "packages/daemon/test/helpers/spawner-r189-probe.ts";
+    const target = "packages/daemon/src/adapters/qfr4f-synthetic-probe.ts";
+    const nodeArgs = `["${target}"]`;
+
+    const matrix: readonly {
+      readonly name: string;
+      readonly body: string;
+      readonly helperSrc?: string;
+      readonly mode: "fail-closed" | "derive";
+    }[] = [
+      // All 19 review-189.md spawner-acquisition rows:
+      { name: "dynamic named node", body: `const {spawn}=await import("node:child_process"); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "dynamic named bare", body: `const {spawn}=await import("child_process"); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "dynamic namespace node", body: `const cp=await import("node:child_process"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "dynamic namespace bare", body: `const cp=await import("child_process"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "dynamic destructure after import", body: `const cp=await import("node:child_process"); const {spawn}=cp; spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "static named node", body: `import {spawn} from "node:child_process"; spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+      { name: "static named bare", body: `import {spawn} from "child_process"; spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+      { name: "static namespace node", body: `import * as cp from "node:child_process"; cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+      { name: "static default node", body: `import cp from "node:child_process"; cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+      { name: "require namespace node", body: `const cp=require("node:child_process"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+      { name: "createRequire named", body: `import {createRequire} from "node:module"; const req=createRequire(import.meta.url); const {spawn}=req("node:child_process"); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "helper reexport named", body: `import {spawn} from "./helpers/spawner-r189-probe.js"; spawn(process.execPath, ${nodeArgs});`, helperSrc: `export {spawn} from "node:child_process";`, mode: "fail-closed" },
+      { name: "worker named", body: `import {Worker} from "node:worker_threads"; new Worker("${target}");`, mode: "derive" },
+      { name: "worker named bare", body: `import {Worker} from "worker_threads"; new Worker("${target}");`, mode: "derive" },
+      { name: "worker default", body: `import wt from "node:worker_threads"; new wt.Worker("${target}");`, mode: "derive" },
+      { name: "worker namespace", body: `import * as wt from "node:worker_threads"; new wt.Worker("${target}");`, mode: "derive" },
+      { name: "execa named", body: `import {execa} from "execa"; execa(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "computed module", body: `const name=process.env.QFR4F_MODULE; const {spawn}=await import(name); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "eval built", body: `const cp=eval("require('node:child_process')"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      // Class-level aliasing, wrapping, re-export, and unknown third-party package rows:
+      { name: "helper import+reexport", body: `import {spawn} from "./helpers/spawner-r189-probe.js"; spawn(process.execPath, ${nodeArgs});`, helperSrc: `import {spawn} from "node:child_process"; export {spawn};`, mode: "fail-closed" },
+      { name: "helper export const alias", body: `import {run} from "./helpers/spawner-r189-probe.js"; run(process.execPath, ${nodeArgs});`, helperSrc: `import {spawn} from "node:child_process"; export const run = spawn;`, mode: "fail-closed" },
+      { name: "local alias of named spawn", body: `import {spawn} from "node:child_process"; const s = spawn; s(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "promisify(execFile)", body: `import {execFile} from "node:child_process"; import {promisify} from "node:util"; const run = promisify(execFile); await run(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "spawn.call", body: `import {spawn} from "node:child_process"; spawn.call(null, process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "ternary value ref", body: `import {spawn} from "node:child_process"; const fn = true ? spawn : null; fn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "namespace destructure", body: `import * as cp from "node:child_process"; const {spawn} = cp; spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "namespace bracket call", body: `import * as cp from "node:child_process"; cp["spawn"](process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "import default-as alias", body: `import {default as cp} from "node:child_process"; cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+      { name: "createRequire computed string", body: `import {createRequire} from "node:module"; const req=createRequire(import.meta.url); const m="child"+"_process"; req(m).spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+      { name: "unknown third-party spawner pkg", body: `import {run} from "tinyspawn"; run(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    ];
+
+    const resolveSynthetic = (from: string, spec: string): string | null => {
+      if (spec === "./helpers/spawner-r189-probe.js" && from === sf) return helper;
+      if (spec === target) return target;
+      return null;
+    };
+
+    for (const row of matrix) {
+      const readNone = (f: string): string =>
+        f === sf ? `// @gate-subprocess-targets: none\n${row.body}\n` : f === helper ? (row.helperSrc ?? "") : f === target ? "export const v = 1;\n" : "";
+      const repNone = auditSlowSubprocessDeclarations({ daemon: [sf], cli: [], tui: [] }, readNone, resolveSynthetic);
+      expect(repNone.excludedCount, `${row.name} must NOT be excluded under none`).toBe(0);
+      expect(repNone.selectedReasons.has(sf), `${row.name} must be selected (RUN)`).toBe(true);
+      if (row.mode === "fail-closed") {
+        expect(repNone.underivableWithDecl.length, `${row.name} must fail closed in census`).toBe(1);
+        // Even if the test declares the exact target, unproven acquisition forms MUST still fail closed.
+        const readDecl = (f: string): string =>
+          f === sf ? `// @gate-subprocess-targets: ${target}\n${row.body}\n` : f === helper ? (row.helperSrc ?? "") : f === target ? "export const v = 1;\n" : "";
+        const repDecl = auditSlowSubprocessDeclarations({ daemon: [sf], cli: [], tui: [] }, readDecl, resolveSynthetic);
+        expect(repDecl.excludedCount, `${row.name} fail-closed must NOT skip whatever is declared`).toBe(0);
+        expect(repDecl.underivableWithDecl.length, `${row.name} fail-closed must remain underivable whatever is declared`).toBe(1);
+      } else {
+        expect(repNone.missingDerivedTargets, `${row.name} recognized static form must derive target`).toEqual([`${sf}: missing ${target}`]);
+        const readDecl = (f: string): string =>
+          f === sf ? `// @gate-subprocess-targets: ${target}\n${row.body}\n` : f === helper ? (row.helperSrc ?? "") : f === target ? "export const v = 1;\n" : "";
+        const repDecl = auditSlowSubprocessDeclarations({ daemon: [sf], cli: [], tui: [] }, readDecl, resolveSynthetic);
+        expect(repDecl.missingDerivedTargets, `${row.name} with exact declaration has 0 missing targets`).toEqual([]);
+        expect(repDecl.underivableWithDecl, `${row.name} with exact declaration is derivable`).toEqual([]);
+        expect(repDecl.excludedCount, `${row.name} with exact declaration skips on unrelated diff`).toBe(1);
+      }
+    }
   });
 });

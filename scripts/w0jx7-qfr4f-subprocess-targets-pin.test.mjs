@@ -498,3 +498,89 @@ test("qfr4f-pin-4: selectGatePlan rejects wrong none, omitted helper target, mis
   assert.match(wrongNone?.reason ?? "", /incomplete-subprocess-declaration:.*packages\/cli\/src\/commands\/whoami\.ts/);
   assert.match(missingPath?.reason ?? "", /unresolved-subprocess-target:/);
 });
+
+test("qfr4f-pin-5: reach-only gate fails closed across the entire R189 spawner-acquisition and aliasing matrix while recognized static forms derive exact targets (RED at f4681b9246)", () => {
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const nightly = [{ filename: "2026-12-18.md", content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n` }];
+  const sf = "packages/daemon/test/synthetic-r189.real.test.ts";
+  const helper = "packages/daemon/test/helpers/spawner-r189.ts";
+  const target = "packages/daemon/src/adapters/qfr4f-synthetic.ts";
+  const unrelated = "packages/daemon/src/adapters/qfr4f-unrelated.ts";
+  const nodeArgs = `["${target}"]`;
+
+  /** @type {Array<{ name: string; body: string; helperSrc?: string; mode: "fail-closed" | "derive" }>} */
+  const matrix = [
+    // All 19 review-189.md spawner-acquisition rows:
+    { name: "dynamic named node", body: `const {spawn}=await import("node:child_process"); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "dynamic named bare", body: `const {spawn}=await import("child_process"); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "dynamic namespace node", body: `const cp=await import("node:child_process"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "dynamic namespace bare", body: `const cp=await import("child_process"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "dynamic destructure after import", body: `const cp=await import("node:child_process"); const {spawn}=cp; spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "static named node", body: `import {spawn} from "node:child_process"; spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+    { name: "static named bare", body: `import {spawn} from "child_process"; spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+    { name: "static namespace node", body: `import * as cp from "node:child_process"; cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+    { name: "static default node", body: `import cp from "node:child_process"; cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+    { name: "require namespace node", body: `const cp=require("node:child_process"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+    { name: "createRequire named", body: `import {createRequire} from "node:module"; const req=createRequire(import.meta.url); const {spawn}=req("node:child_process"); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "helper reexport named", body: `import {spawn} from "./helpers/spawner-r189.js"; spawn(process.execPath, ${nodeArgs});`, helperSrc: `export {spawn} from "node:child_process";`, mode: "fail-closed" },
+    { name: "worker named", body: `import {Worker} from "node:worker_threads"; new Worker("${target}");`, mode: "derive" },
+    { name: "worker named bare", body: `import {Worker} from "worker_threads"; new Worker("${target}");`, mode: "derive" },
+    { name: "worker default", body: `import wt from "node:worker_threads"; new wt.Worker("${target}");`, mode: "derive" },
+    { name: "worker namespace", body: `import * as wt from "node:worker_threads"; new wt.Worker("${target}");`, mode: "derive" },
+    { name: "execa named", body: `import {execa} from "execa"; execa(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "computed module", body: `const name=process.env.QFR4F_MODULE; const {spawn}=await import(name); spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "eval built", body: `const cp=eval("require('node:child_process')"); cp.spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    // Additional class-level aliasing, wrapping, re-export, and unknown-external rows:
+    { name: "helper import+reexport", body: `import {spawn} from "./helpers/spawner-r189.js"; spawn(process.execPath, ${nodeArgs});`, helperSrc: `import {spawn} from "node:child_process"; export {spawn};`, mode: "fail-closed" },
+    { name: "helper export const alias", body: `import {run} from "./helpers/spawner-r189.js"; run(process.execPath, ${nodeArgs});`, helperSrc: `import {spawn} from "node:child_process"; export const run = spawn;`, mode: "fail-closed" },
+    { name: "local alias of named spawn", body: `import {spawn} from "node:child_process"; const s = spawn; s(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "promisify(execFile)", body: `import {execFile} from "node:child_process"; import {promisify} from "node:util"; const run = promisify(execFile); await run(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "spawn.call", body: `import {spawn} from "node:child_process"; spawn.call(null, process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "ternary value ref", body: `import {spawn} from "node:child_process"; const fn = true ? spawn : null; fn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "namespace destructure", body: `import * as cp from "node:child_process"; const {spawn} = cp; spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "namespace bracket call", body: `import * as cp from "node:child_process"; cp["spawn"](process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "import default-as alias", body: `import {default as cp} from "node:child_process"; cp.spawn(process.execPath, ${nodeArgs});`, mode: "derive" },
+    { name: "createRequire computed string", body: `import {createRequire} from "node:module"; const req=createRequire(import.meta.url); const m="child"+"_process"; req(m).spawn(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+    { name: "unknown third-party spawner pkg", body: `import {run} from "tinyspawn"; run(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
+  ];
+
+  const runCase = (declHeader, row, changedFile) => {
+    const src = `${declHeader}\n${row.body}\n`;
+    const read = (f) =>
+      f === sf ? src : f === helper ? (row.helperSrc ?? "") : f === target ? "export const v = 1;\n" : f === unrelated ? "export const u = 1;\n" : "";
+    const resolveImport = (from, spec) => (spec === "./helpers/spawner-r189.js" && from === sf ? helper : null);
+    return selectGatePlan({
+      baseRef: "a".repeat(40),
+      headRef: "b".repeat(40),
+      changedFiles: [changedFile],
+      diffText: `diff --git a/${changedFile} b/${changedFile}\n+export const changed = 2;\n`,
+      packageTests: { daemon: [sf], cli: [], tui: [] },
+      fileSources: { get: read },
+      resolveImport,
+      nightlyEntries: nightly,
+      nowMs: Date.now(),
+    });
+  };
+
+  for (const row of matrix) {
+    // 1. With `@gate-subprocess-targets: none`: EVERY row MUST RUN on BOTH target-changed and unrelated diffs.
+    for (const changed of [target, unrelated]) {
+      const plan = runCase("// @gate-subprocess-targets: none", row, changed);
+      assert.equal(plan.mode, "reach-only", row.name);
+      assert.equal(plan.packages.daemon.selectedSlow.length, 1, `${row.name} (${changed}) must RUN, not SKIP`);
+      assert.equal(plan.packages.daemon.excludedSlow.length, 0, `${row.name} (${changed}) must not be excluded`);
+    }
+    // 2. With `@gate-subprocess-targets: <target>`:
+    //    - fail-closed forms MUST STILL RUN on an unrelated diff (whatever is declared).
+    //    - recognized static forms derive the exact target, so they RUN when target changes and SKIP on unrelated diff.
+    const declOnUnrelated = runCase(`// @gate-subprocess-targets: ${target}`, row, unrelated);
+    if (row.mode === "fail-closed") {
+      assert.equal(declOnUnrelated.packages.daemon.selectedSlow.length, 1, `${row.name} fail-closed must RUN whatever is declared`);
+    } else {
+      assert.equal(declOnUnrelated.packages.daemon.excludedSlow.length, 1, `${row.name} recognized static form with exact target should SKIP on unrelated diff`);
+      const declOnTarget = runCase(`// @gate-subprocess-targets: ${target}`, row, target);
+      assert.equal(declOnTarget.packages.daemon.selectedSlow.length, 1, `${row.name} recognized static form must RUN when target changes`);
+      assert.equal(declOnTarget.packages.daemon.selectedSlow[0].reason, `import-graph:${target}`, row.name);
+    }
+  }
+});
