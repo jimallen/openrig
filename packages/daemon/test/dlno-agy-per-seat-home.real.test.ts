@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/assets/agy-status-hook.mjs
 // workspaces-dlno.6 item 1: the agy per-seat HOME (dlno.4/dlno.5) against the REAL agy binary, signed in, in a private instance.
 //
 // Runs only against a private agy instance a person has signed in to (a throwaway account; nobody's own login), named by

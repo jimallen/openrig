@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 // hc cutover W44: `rig terminal open --window` on a host that cannot show the Herdr app, end to end. The old row "--window
 // reports a headless refusal without a provider POST" went with the window launcher; the flag is now accepted and the view goes
 // through POST /api/terminal/open to the app provider. This runs the shipped CLI against a real scratch daemon (own OPENRIG_HOME,

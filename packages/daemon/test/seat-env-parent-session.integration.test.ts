@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 // Seats must not inherit the identity of the Claude Code session or Herdr pane that started the daemon. The daemon hands each seat's
 // terminal its environment (hc's `terminal.run.env`, written over the core's own), so a daemon started inside Claude Code and Herdr
 // must not pass its parent's identity on. This drives the real CLI, daemon and a private hc core with a stub seat, then reads what

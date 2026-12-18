@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // OF-200 shell-paste-race split: classic launch shape, pane shell matrix, and repaint hold on a private hc core.
 import { describe, expect, it } from "vitest";
 import { HC } from "./hc-private-core.js";

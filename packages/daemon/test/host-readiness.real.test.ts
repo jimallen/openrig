@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // workspaces-o9o.11, on a real tmux server (a private socket directory, never the operator's; the session's TMUX is not
 // passed on). Sparky's first launch failed in the seat's own login shell: an oh-my-zsh "update? [Y/n]" question read the
 // typed launch as its answer, and Pi was on the daemon's PATH but not the seat's. Here the private HOME's .profile stands

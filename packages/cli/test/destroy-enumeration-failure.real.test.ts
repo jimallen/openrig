@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 // A fake lister and a fake kill can only assume that a refusal to list leaves the seats running. Here the seats are real terminals
 // on a private hc core (own HOME, HC_SESSION and XDG paths, as destroy-hc.real.test.ts): with a database sqlite cannot open, the run
 // must stop with those terminals still live and the state in place; with a readable one (control) the same run ends them.

@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, packages/daemon/test/helpers/stub-codex-tui.cjs
 // S2, the Codex last hop on a private hc core with a stub Codex TUI (no Codex here; s0 M4, M5 and M8 are the real-agent evidence).
 // The fake client assumes what `terminal.read` shows and what a press does; this reads a real core's screen.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

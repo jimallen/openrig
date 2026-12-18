@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, packages/daemon/test/helpers/delivery-daemon.ts
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4h on two real daemons: createDaemon with its real routes and pump on each side, a private core, the real relay, and a stub

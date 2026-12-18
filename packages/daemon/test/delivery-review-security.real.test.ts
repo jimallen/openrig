@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/delivery-daemon.ts
 // Combined delivery-review split: sec F1-F5, QA F3/F5/F6 (queued Claude, peer records, nonce, cancel, archive, reconcile, hook crash).
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";

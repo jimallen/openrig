@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-267 (B): can hc's terminal status say "this Pi seat has been working since T" through a long silent tool call?
 //
 // The Pi runner writes OSC 7501 `working` on agent_start / tool_execution_start and `idle` on agent_end (runner-hc-status.ts), and

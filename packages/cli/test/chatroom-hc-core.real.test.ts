@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: none
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";

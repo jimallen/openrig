@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts, packages/daemon/test/helpers/pane-fuzz-program.mts
 // On a private terminal host, untrusted Pi output and echo cannot set the seat's host status.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";

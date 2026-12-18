@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-213: what herdr-core records as a terminal's title, and the real Pi runner as the pane's program on a PRIVATE core (own HOME,
 // HC_SESSION and XDG paths via helpers/hc-scratch.ts; the host's core and the app are never contacted), against an offline fake `pi`.
 //

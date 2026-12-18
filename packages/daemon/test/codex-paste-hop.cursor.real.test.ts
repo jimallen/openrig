@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, packages/daemon/test/helpers/stub-codex-tui.cjs
 // workspaces-12nr unit B, on a real private core and the stub Codex TUI: with the cursor a core reports in its read (herdr-core oxvt),
 // a draft that reads exactly like the placeholder is held, not pasted onto (the 09uy residual). Runs only where the hc on PATH reports
 // that cursor; on hc 0.1.22 it is NOT RUN, and codex-paste-hop.real.test.ts covers the text-only path there.

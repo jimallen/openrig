@@ -1,3 +1,4 @@
+// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // A real Pi runner cannot let untrusted text rewrite its pane, on a private terminal host.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
