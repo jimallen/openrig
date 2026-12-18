@@ -10,6 +10,7 @@ const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot 
 const { subsystemSlackDeliver } = await load("domain/gateway/slack/slack-delivery");
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore } = await load("domain/gateway/slack/state-store");
+const { systemClock } = await load("adapters/system-clock");
 const { fetchRecentMessageTexts } = await load("domain/gateway/slack/slack-api");
 const { slackTransportFromFetch } = await load("adapters/slack-http-transport");
 const { reconcileToken } = await load("domain/gateway/slack/message");
@@ -68,9 +69,9 @@ for (const scenario of scenarios) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
-    const attempted = new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs);
-    const delivered = new SeenStore(join(home, scenario, "delivered.jsonl"), nodeStateFs);
-    const seen = new SeenStore(join(home, scenario, "seen.jsonl"), nodeStateFs);
+    const attempted = new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs, systemClock);
+    const delivered = new SeenStore(join(home, scenario, "delivered.jsonl"), nodeStateFs, systemClock);
+    const seen = new SeenStore(join(home, scenario, "seen.jsonl"), nodeStateFs, systemClock);
     const transport = slackTransportFromFetch((url, init) => fetch(`http://127.0.0.1:${server.address().port}${new URL(url).pathname}${new URL(url).search}`, init));
     const opts = { botToken: "synthetic-bot-token", channel: "C-FIXTURE", sourceLabel: "fixture", transport, attempted, delivered, outboundSeen: seen,
       log: (message) => logs.push(message), onPosted: (_payload, ts, threadTs) => {
@@ -95,7 +96,7 @@ for (const scenario of scenarios) {
       assert.equal(delivered.load().has(decision.decisionId), false);
       deadlineProbed = true;
     }
-    let retry = await subsystemSlackDeliver({ ...opts, attempted: new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs) })(decision);
+    let retry = await subsystemSlackDeliver({ ...opts, attempted: new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs, systemClock) })(decision);
     if (scenario === "receipt-retry" || scenario === "pending-receipt") {
       assert.equal(retry.ok, false);
       assert.equal(retry.class, "receipt-failed");
@@ -105,7 +106,7 @@ for (const scenario of scenarios) {
       assert.equal(seen.load().has(decision.payload.qitemId), false);
       receiptMaySucceed = true;
       failedReceiptMaySucceed = true;
-      retry = await subsystemSlackDeliver({ ...opts, attempted: new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs) })(decision);
+      retry = await subsystemSlackDeliver({ ...opts, attempted: new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs, systemClock) })(decision);
     }
     if (group === "recovery") {
       assert.equal(retry.ok, true);

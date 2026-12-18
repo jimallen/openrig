@@ -17,6 +17,7 @@ const { slackTransportFromFetch } = await load("adapters/slack-http-transport");
 const { InboundRouter } = await load("domain/gateway/slack/inbound");
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore, DeadLetterStore, InboundReceiptStore } = await load("domain/gateway/slack/state-store");
+const { systemClock } = await load("adapters/system-clock");
 const { makeQueuePorts } = await load("domain/gateway/slack/queue-access");
 const { createDb } = await load("db/connection");
 const { migrate } = await load("db/migrate");
@@ -26,8 +27,8 @@ const { EventBus } = await load("domain/event-bus");
 const { SqliteRigEventLog } = await load("adapters/sqlite-rig-event-log");
 const deadDir = join(home, "dead");
 mkdirSync(deadDir);
-const dead = new DeadLetterStore(join(deadDir, "letters.jsonl"), nodeStateFs);
-const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
+const dead = new DeadLetterStore(join(deadDir, "letters.jsonl"), nodeStateFs, systemClock);
+const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs, systemClock);
 const db = createDb(join(home, "state.sqlite"));
 migrate(db, ALL_MIGRATIONS);
 const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
@@ -69,7 +70,7 @@ try {
     socket,
     time: nodeSlackSocketTime,
     retryIntervalMs: 30,
-    receipts: new InboundReceiptStore(join(home, "receipts.jsonl"), nodeStateFs),
+    receipts: new InboundReceiptStore(join(home, "receipts.jsonl"), nodeStateFs, systemClock),
     transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${server.address().port}`, init)),
     log: (message) => {
       if (!message.includes("dead-letter retry failed")) return;

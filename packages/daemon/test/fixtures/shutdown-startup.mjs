@@ -18,6 +18,7 @@ export async function createDaemon({ dbPath }) {
   const { SlowOpRecorder } = await load('domain/slow-op-recorder');
   const { SlowOpWorkerSink } = await load('adapters/slow-op-worker-sink');
   const { nodeMonotonicClock } = await load('adapters/node-monotonic-clock');
+  const { systemClock } = await load('adapters/system-clock');
   const db = createDb(dbPath); migrate(db, ALL_MIGRATIONS);
   const store = new SqliteDaemonLifecycle(db);
   const epoch = `fixture-${process.pid}`; store.recordBoot(epoch, new Date().toISOString());
@@ -25,7 +26,7 @@ export async function createDaemon({ dbPath }) {
   if (!queue.getById('private-pending')) await queue.create({ qitemId: 'private-pending',
     sourceSession: 'owner@fixture', destinationSession: 'analyst@fixture', body: 'durable uncompleted work', priority: 'routine' });
   const mode = process.env.S15_CASE;
-  const scheduler = new WatchdogScheduler({ tickIntervalMs: 60000,
+  const scheduler = new WatchdogScheduler({ tickIntervalMs: 60000, clock: systemClock,
     jobsRepo: { listActive: () => [{ jobId: 'private-job', lastEvaluationAt: null }] },
     policyEngine: { evaluate: () => mode === 'watchdog-pending' ? new Promise(() => {}) : Promise.resolve() },
   });
