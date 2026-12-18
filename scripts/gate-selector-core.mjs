@@ -6,6 +6,8 @@
 
 export const MAX_NIGHTLY_AGE_MS = 26 * 60 * 60 * 1000;
 export const NIGHTLY_FILENAME_RE = /^(\d{4}-\d{2}-\d{2})(?:-dryrun)?\.md$/;
+export const SHA40_RE = /^[0-9a-f]{40}$/;
+export const GATE_PACKAGES = Object.freeze(["daemon", "cli", "tui"]);
 
 const VERDICT_LINE_RE = /^- \*\*Verdict:\s*(.+?)\*\*\s*$/m;
 const TIMING_LINE_RE =
@@ -666,7 +668,218 @@ export function buildVitestArgs(workers, excludedPkgRels) {
   return args;
 }
 
-/** Human-readable selection report printed by run-merge-gate.sh when opt-in is active. */
+/**
+ * Pure mode-resolution policy shared by run-merge-gate.sh and merge-gate-graph.mjs (workspaces-w0jx7).
+ * Validates MERGE_GATE_REACH_ONLY before CLI flag overrides so invalid env values always fail closed (exit 2).
+ */
+export function resolveGateMode({ envReachOnly, sawFull = false, sawReachOnly = false } = {}) {
+  let full = false;
+  if (envReachOnly !== undefined && envReachOnly !== "") {
+    if (envReachOnly === "0") full = true;
+    else if (envReachOnly === "1") full = false;
+    else return { ok: false, error: `MERGE_GATE_REACH_ONLY must be 0 or 1, got ${envReachOnly}` };
+  }
+  if (sawFull && sawReachOnly) {
+    return { ok: false, error: "cannot pass both --reach-only and --full" };
+  }
+  if (sawFull) full = true;
+  if (sawReachOnly) full = false;
+  return { ok: true, full };
+}
+
+/**
+ * Construct a canonical full-suite SelectionPlan with the exact same schema as selectGatePlan().
+ * Used for explicit --full runs and fail-closed selector fallbacks.
+ */
+export function makeFullSelectionPlan({
+  headRef = null,
+  baseRef = null,
+  reason = "full suite",
+  packageTests = null,
+} = {}) {
+  const normalizedHead = typeof headRef === "string" && SHA40_RE.test(headRef) ? headRef : null;
+  const normalizedBase = typeof baseRef === "string" && baseRef.length > 0 ? baseRef : null;
+  const normalizedReason = typeof reason === "string" && reason.length > 0 ? reason : "full suite";
+  return {
+    mode: "full",
+    baseRef: normalizedBase,
+    headRef: normalizedHead,
+    changedFiles: [],
+    changedIdentifiers: [],
+    arteryHits: [],
+    nightly: {
+      ok: false,
+      status: "SKIPPED",
+      filename: null,
+      verdict: null,
+      endedAt: null,
+      ageHours: null,
+      reason: normalizedReason,
+    },
+    fallbackReasons: [normalizedReason],
+    packages: buildFullFallbackPackages(packageTests, normalizedReason),
+  };
+}
+
+/**
+ * Pure contract validator for gate-selection.json (workspaces-w0jx7).
+ * Fail-closed HEAD-pinning invariant: when mode === "reach-only", BOTH expectedHead AND
+ * plan.headRef MUST be valid 40-hex SHAs and strictly equal; empty/missing HEAD fails closed.
+ */
+export function validateSelectionPlan(plan, expectedHead) {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
+    return { ok: false, code: "INVALID_SHAPE", error: "invalid gate-selection.json shape" };
+  }
+  if (plan.mode !== "full" && plan.mode !== "reach-only") {
+    return { ok: false, code: "INVALID_SHAPE", error: `invalid gate-selection.json mode: ${String(plan.mode)}` };
+  }
+  if (!plan.packages || typeof plan.packages !== "object" || Array.isArray(plan.packages)) {
+    return { ok: false, code: "INVALID_SHAPE", error: "missing packages in gate-selection.json" };
+  }
+  if (plan.mode === "reach-only") {
+    const validExpected = typeof expectedHead === "string" && SHA40_RE.test(expectedHead);
+    const validPlanHead = typeof plan.headRef === "string" && SHA40_RE.test(plan.headRef);
+    if (!validExpected || !validPlanHead || plan.headRef !== expectedHead) {
+      return {
+        ok: false,
+        code: "HEAD_DRIFT",
+        error: `HEAD_DRIFT:${validPlanHead ? plan.headRef : "missing"}!=${validExpected ? expectedHead : "missing"}`,
+      };
+    }
+  }
+  for (const pkg of GATE_PACKAGES) {
+    const pkgPlan = plan.packages[pkg];
+    if (!pkgPlan || typeof pkgPlan !== "object" || !Array.isArray(pkgPlan.excludedSlow)) {
+      return {
+        ok: false,
+        code: "INVALID_SHAPE",
+        error: `missing packages.${pkg}.excludedSlow in gate-selection.json`,
+      };
+    }
+    for (const item of pkgPlan.excludedSlow) {
+      if (!item || typeof item.pkgRel !== "string" || item.pkgRel.length === 0) {
+        return {
+          ok: false,
+          code: "INVALID_SHAPE",
+          error: `invalid excludedSlow item in packages.${pkg}`,
+        };
+      }
+    }
+  }
+  return { ok: true, plan };
+}
+
+function shellSingleQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Pure helper that validates a selection plan against expectedHead and appends
+ * `--exclude '<pkgRel>'` flags to a package's vitest command when mode === "reach-only".
+ */
+export function appendExcludedFlagsToCommand(baseCmd, plan, pkg, expectedHead) {
+  if (!GATE_PACKAGES.includes(pkg)) {
+    return { ok: false, code: "INVALID_SHAPE", error: `unknown gate package: ${String(pkg)}` };
+  }
+  const validation = validateSelectionPlan(plan, expectedHead);
+  if (!validation.ok) return validation;
+  const excluded = plan.mode === "reach-only" ? plan.packages[pkg].excludedSlow : [];
+  let command = String(baseCmd);
+  for (const item of excluded) {
+    command += ` --exclude ${shellSingleQuote(item.pkgRel)}`;
+  }
+  return { ok: true, command };
+}
+
+/**
+ * Pure gate-mode summary shared by run-merge-gate.sh (`gate-mode: ...`) and
+ * merge-gate-graph.mjs (`graph-gate ... exit=...`). Validates headRef and
+ * excludedSlow shapes via validateSelectionPlan so corrupt/drifted plans never
+ * report mode=reach-only.
+ */
+export function summarizeSelectionPlan(
+  plan,
+  { requestedFull = false, expectedHead = null, missing = false, unreadable = false } = {},
+) {
+  const zeroCounts = { daemon: 0, cli: 0, tui: 0 };
+  if (requestedFull) {
+    const reason = "explicit --full / MERGE_GATE_REACH_ONLY=0";
+    return {
+      mode: "full",
+      excludedCounts: zeroCounts,
+      excludedTotal: 0,
+      reason,
+      label: `mode=full (${reason})`,
+      gateModeLine: `gate-mode: full (${reason}; excluded 0 slow files)`,
+    };
+  }
+  if (missing) {
+    const reason = "no gate-selection.json";
+    return {
+      mode: "unselected",
+      excludedCounts: zeroCounts,
+      excludedTotal: 0,
+      reason,
+      label: `mode=unselected (${reason})`,
+      gateModeLine: `gate-mode: unselected (${reason}; excluded 0 slow files)`,
+    };
+  }
+  if (unreadable) {
+    const reason = "unreadable gate-selection.json";
+    return {
+      mode: "full",
+      excludedCounts: zeroCounts,
+      excludedTotal: 0,
+      reason,
+      label: `mode=full (${reason})`,
+      gateModeLine: `gate-mode: full (${reason}; excluded 0 slow files)`,
+    };
+  }
+  const validation = validateSelectionPlan(plan, expectedHead);
+  if (!validation.ok) {
+    const reason = validation.code === "HEAD_DRIFT"
+      ? "stale gate-selection.json headRef mismatch"
+      : "invalid gate-selection.json";
+    return {
+      mode: "full",
+      excludedCounts: zeroCounts,
+      excludedTotal: 0,
+      reason,
+      label: `mode=full (${reason})`,
+      gateModeLine: `gate-mode: full (${reason}; excluded 0 slow files)`,
+    };
+  }
+  if (plan.mode === "reach-only") {
+    const excludedCounts = {
+      daemon: plan.packages.daemon.excludedSlow.length,
+      cli: plan.packages.cli.excludedSlow.length,
+      tui: plan.packages.tui.excludedSlow.length,
+    };
+    const excludedTotal = excludedCounts.daemon + excludedCounts.cli + excludedCounts.tui;
+    const detail = `excluded ${excludedTotal} slow files: daemon=${excludedCounts.daemon} cli=${excludedCounts.cli} tui=${excludedCounts.tui}`;
+    return {
+      mode: "reach-only",
+      excludedCounts,
+      excludedTotal,
+      reason: null,
+      label: `mode=reach-only (${detail})`,
+      gateModeLine: `gate-mode: reach-only (${detail})`,
+    };
+  }
+  const reason = Array.isArray(plan.fallbackReasons) && plan.fallbackReasons.length > 0
+    ? String(plan.fallbackReasons[0])
+    : "full suite";
+  return {
+    mode: "full",
+    excludedCounts: zeroCounts,
+    excludedTotal: 0,
+    reason,
+    label: `mode=full (${reason})`,
+    gateModeLine: `gate-mode: full (${reason}; excluded 0 slow files)`,
+  };
+}
+
+/** Human-readable selection report printed by run-merge-gate.sh when reach-only is active. */
 export function formatSelectionReport(plan) {
   const lines = [
     `gate-selector: mode=${plan.mode} base=${plan.baseRef} head=${plan.headRef} changed=${plan.changedFiles.length}`,

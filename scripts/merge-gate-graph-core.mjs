@@ -31,13 +31,30 @@ const SHA_RE = /^[0-9a-f]{40}$/;
 const LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,54}$/;
 
 /** The stages whose exit codes decide whether the chain goes on after `setup` (fail-fast, as the full gate). */
-export const SETUP_FAIL_FAST_STAGES = ["build", "python-setup", "lint"];
+export const SETUP_FAIL_FAST_STAGES = ["select", "build", "python-setup", "lint"];
+
+function modeFlags(opts) {
+  const flags = [opts.full === true ? "--full" : "--reach-only"];
+  if (typeof opts.base === "string" && opts.base.length > 0) flags.push("--base", opts.base);
+  if (typeof opts.nightlyDir === "string" && opts.nightlyDir.length > 0) flags.push("--nightly-dir", opts.nightlyDir);
+  return flags;
+}
 
 function stageArgv(opts, stage) {
+  const suiteStage = stage === "suite-daemon-1" || stage === "suite-daemon-2" || stage === "suite-cli" || stage === "suite-tui";
   return [
     "env", "HEAVY_RUN_PRIORITY=1", opts.heavyRun,
     "bash", "scripts/run-merge-gate.sh", "--stage", stage,
     "--worktree", opts.worktree, "--log-dir", opts.logDir, "--workers", String(opts.workers),
+    ...(suiteStage ? modeFlags(opts) : []),
+  ];
+}
+
+function selectArgv(opts) {
+  return [
+    "bash", "scripts/run-merge-gate.sh", "--stage", "select",
+    "--worktree", opts.worktree, "--log-dir", opts.logDir, "--workers", String(opts.workers),
+    ...modeFlags(opts),
   ];
 }
 
@@ -56,6 +73,15 @@ export function gateOptionProblems(opts) {
   if (typeof opts.label !== "string" || !LABEL_RE.test(opts.label)) problems.push("label must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,54}$");
   for (const key of ["worktree", "logDir", "heavyRun"]) {
     if (typeof opts[key] !== "string" || !opts[key].startsWith("/")) problems.push(`${key} must be an absolute path`);
+  }
+  if (opts.nightlyDir !== undefined && (typeof opts.nightlyDir !== "string" || !opts.nightlyDir.startsWith("/"))) {
+    problems.push("nightlyDir must be an absolute path");
+  }
+  if (opts.base !== undefined && (typeof opts.base !== "string" || opts.base.trim().length === 0)) {
+    problems.push("base must be a non-empty git ref");
+  }
+  if (opts.full !== undefined && typeof opts.full !== "boolean") {
+    problems.push("full must be a boolean");
   }
   if (!Number.isInteger(opts.workers) || opts.workers < 1 || opts.workers > 6) problems.push("workers must be an integer in 1..6");
   return problems;
@@ -76,7 +102,8 @@ export function buildGateGraph(opts) {
   const nodes = [exec("verify-head", verifyHeadArgv(opts), [])];
   let stages;
   if (opts.part === "setup") {
-    nodes.push(exec("build", stageArgv(opts, "build"), ["verify-head"]));
+    nodes.push(exec("select", selectArgv(opts), ["verify-head"]));
+    nodes.push(exec("build", stageArgv(opts, "build"), ["select"]));
     nodes.push(exec("python-setup", stageArgv(opts, "python-setup"), ["build"]));
     nodes.push(exec("lint", stageArgv(opts, "lint"), ["python-setup"]));
     nodes.push(exec("test-repo", stageArgv(opts, "test-repo"), ["lint"]));
@@ -107,10 +134,11 @@ export function buildGateGraph(opts) {
   }
   nodes.push(exec("head-after", verifyHeadArgv(opts), stages, { guard: { op: "always" } }));
   nodes.push(exec("green", ["true"], [...stages, "head-after"], { guard: { op: "all_deps_exit_code", eq: 0 } }));
+  const modeLabel = opts.full === true ? "full" : "reach-only";
   return {
     version: 1,
     graph_id: graphIdOf(opts.label, opts.part),
-    label: `merge gate ${opts.label} ${opts.part} at ${opts.sha.slice(0, 12)}`,
+    label: `merge gate ${opts.label} ${opts.part} (${modeLabel}) at ${opts.sha.slice(0, 12)}`,
     limits: { max_wall_ms: PART_WALL_MS, default_timeout_ms: PART_WALL_MS, max_output_bytes: 16_384 },
     conflict_policy: "fail_closed",
     nodes,

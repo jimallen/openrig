@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Thin FS/git/CLI adapter around scripts/gate-selector-core.mjs (workspaces-qlw7 Parts 2 & 3).
-// Invoked ONLY when run-merge-gate.sh is explicitly opted in via --reach-only / MERGE_GATE_REACH_ONLY=1.
+// Thin FS/git/CLI adapter around scripts/gate-selector-core.mjs (workspaces-qlw7 Parts 2-3 + workspaces-w0jx7).
+// Invoked by default from run-merge-gate.sh (unless --full / MERGE_GATE_REACH_ONLY=0).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -256,7 +256,7 @@ export function runGateSelector(opts) {
   return plan;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]))) {
   try {
     const opts = parseCliArgs(process.argv.slice(2));
     const plan = runGateSelector(opts);

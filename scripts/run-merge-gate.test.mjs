@@ -341,21 +341,21 @@ function makeQlw7FixtureRepo(root) {
   return { wt, nightlyDir, baseSha };
 }
 
-test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte unchanged) and narrows only slow non-census files on explicit opt-in", () => {
+test("workspaces-qlw7 + w0jx7: selector is ON by default (narrowing only slow non-census files) and --full / MERGE_GATE_REACH_ONLY=0 runs the full suite unchanged", () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-qlw7-gate-"));
   try {
     const { wt, nightlyDir, baseSha } = makeQlw7FixtureRepo(root);
-    const defaultLog = join(root, "npx-default.jsonl");
-    const defaultBin = makeStubNpxBin(join(root, "bin-default"), defaultLog);
+    const fullLog = join(root, "npx-full.jsonl");
+    const fullBin = makeStubNpxBin(join(root, "bin-full"), fullLog);
 
-    // 1. Default OFF: no --reach-only, no MERGE_GATE_REACH_ONLY -> exact full vitest args, zero --exclude
-    const rDefault = spawnSync(
+    // 1. Explicit full override (--full): exact full vitest args, zero --exclude
+    const rFull = spawnSync(
       "bash",
-      [SCRIPT, "--worktree", wt, "--log-dir", join(root, "logs-default"), "--workers", "2"],
+      [SCRIPT, "--worktree", wt, "--log-dir", join(root, "logs-full"), "--workers", "2", "--full"],
       {
         encoding: "utf8",
         env: {
-          PATH: `${defaultBin}:${process.env.PATH ?? ""}`,
+          PATH: `${fullBin}:${process.env.PATH ?? ""}`,
           HOME: process.env.HOME ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
@@ -366,22 +366,22 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
         },
       },
     );
-    assert.equal(rDefault.status, 0, rDefault.stdout + rDefault.stderr);
-    const defaultInvocations = readFileSync(defaultLog, "utf8")
+    assert.equal(rFull.status, 0, rFull.stdout + rFull.stderr);
+    const fullInvocations = readFileSync(fullLog, "utf8")
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
     assert.deepEqual(
-      defaultInvocations.sort((a, b) => a.cwd.localeCompare(b.cwd)),
+      fullInvocations.sort((a, b) => a.cwd.localeCompare(b.cwd)),
       [
         { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1"] },
         { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2"] },
         { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1"] },
       ],
     );
-    assert.equal(existsSync(join(root, "logs-default", "gate-selection.json")), false);
+    assert.match(rFull.stdout, /gate-selector: mode=full/);
 
-    // 2. Explicit opt-in (--reach-only): narrows only non-reaching slow files, keeps census + fast + reaching slow
+    // 2. Default (reach-only, no --reach-only flag needed): narrows only non-reaching slow files, keeps census + fast + reaching slow
     const optInLog = join(root, "npx-optin.jsonl");
     const optInBin = makeStubNpxBin(join(root, "bin-optin"), optInLog);
     const optInLogsDir = join(root, "logs-optin");
@@ -392,7 +392,6 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
         "--worktree", wt,
         "--log-dir", optInLogsDir,
         "--workers", "2",
-        "--reach-only",
         "--base", baseSha,
         "--nightly-dir", nightlyDir,
       ],
@@ -589,6 +588,9 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
     mkdirSync(fakeScriptsDir, { recursive: true });
     const copiedGate = join(fakeScriptsDir, "run-merge-gate.sh");
     writeFileSync(copiedGate, readFileSync(SCRIPT, "utf8"));
+    for (const helper of ["gate-selection-plan.mjs", "gate-selector-core.mjs"]) {
+      writeFileSync(join(fakeScriptsDir, helper), readFileSync(join(import.meta.dirname, helper), "utf8"));
+    }
 
     const corruptPayloads = [
       ["syntax-error", "{not valid json"],
@@ -899,7 +901,7 @@ test("workspaces-r5ix2: --stage verify-head passes only at the expected sha with
   }
 });
 
-test("workspaces-r5ix2: --stage refuses an unknown stage, a verify-head without a full sha, a stray --expect-head and --reach-only", () => {
+test("workspaces-r5ix2 + w0jx7: --stage refuses an unknown stage, a verify-head without a full sha, a stray --expect-head, and conflicting --full + --reach-only", () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-args-"));
   try {
     const { wt, logs } = makeFixtureRepo(root);
@@ -908,7 +910,7 @@ test("workspaces-r5ix2: --stage refuses an unknown stage, a verify-head without 
       [["--stage", "verify-head"], /--stage verify-head needs --expect-head/],
       [["--stage", "verify-head", "--expect-head", "abc123"], /--stage verify-head needs --expect-head/],
       [["--stage", "lint", "--expect-head", "0".repeat(40)], /--expect-head is only for --stage verify-head/],
-      [["--stage", "lint", "--reach-only"], /--stage does not support --reach-only/],
+      [["--stage", "select", "--reach-only", "--full"], /cannot pass both --reach-only and --full/],
     ];
     for (const [args, message] of cases) {
       const r = spawnSync("bash", [SCRIPT, "--worktree", wt, "--log-dir", logs, ...args], {

@@ -18,33 +18,34 @@
 #
 # Usage:
 #   scripts/run-merge-gate.sh --worktree <W> --log-dir <D> [--workers 1..6] \
-#     [--reach-only] [--base <ref>] [--nightly-dir <dir>]
+#     [--reach-only | --full] [--base <ref>] [--nightly-dir <dir>]
 #     [--stage <name> [--expect-head <sha>]]
 #
-# One stage at a time (workspaces-r5ix2): --stage runs exactly one of build, python-setup, lint,
-#   test-repo, suite-daemon, suite-daemon-1, suite-daemon-2, suite-cli, suite-tui, census or verify-head
-#   and exits with its code, writing the same <stage>.log and lines as the full gate; the lines also go to
-#   <stage>.out. suite-daemon-1 and suite-daemon-2 are vitest shards 1/2 and 2/2 of the daemon suite (an
-#   override command gets the shard in MERGE_GATE_DAEMON_SHARD instead). suite-cli and suite-tui each take their half of --workers. census
-#   reads every daemon log present (suite-daemon.log, suite-daemon-1.log, suite-daemon-2.log).
-#   verify-head needs --expect-head <sha> and fails unless HEAD is that sha with no status lines.
-#   Without --stage the gate is unchanged.
+# One stage at a time (workspaces-r5ix2 + workspaces-w0jx7): --stage runs exactly one of select, build,
+#   python-setup, lint, test-repo, suite-daemon, suite-daemon-1, suite-daemon-2, suite-cli, suite-tui,
+#   census or verify-head and exits with its code, writing the same <stage>.log and lines as the full gate;
+#   the lines also go to <stage>.out. suite-daemon-1 and suite-daemon-2 are vitest shards 1/2 and 2/2 of
+#   the daemon suite (an override command gets the shard in MERGE_GATE_DAEMON_SHARD instead). suite-cli and
+#   suite-tui each take their half of --workers. census reads every daemon log present (suite-daemon.log,
+#   suite-daemon-1.log, suite-daemon-2.log). verify-head needs --expect-head <sha> and fails unless HEAD is
+#   that sha with no status lines. Without --stage the gate runs all stages in sequence.
 #   scripts/merge-gate-graph.mjs builds the Executable Decision Graphs that run the gate this way.
 #
-# Opt-in reaching-only slow-test selector (workspaces-qlw7 Parts 2-3):
-#   Ships OFF by default so run-merge-gate.sh runs the exact full suite unchanged.
-#   Pass --reach-only (or MERGE_GATE_REACH_ONLY=1) to narrow ONLY *.real.test.ts and
-#   *.integration.test.ts files via scripts/gate-selector.mjs while keeping build,
-#   lint, all tsc/check-daemon-test-types, test:repo, all *census*.test.ts, and all
-#   fast unit tests, falling back to full suite on shared arteries or red/stale (>26h)
-#   nightly reports.
+# Reaching-only slow-test selector (workspaces-qlw7 Parts 2-3 + workspaces-w0jx7):
+#   ON by default (Jim 2026-12-18). Pass --full (or MERGE_GATE_REACH_ONLY=0) to run the
+#   whole unnarrowed suite. Under default reach-only mode, scripts/gate-selector.mjs narrows
+#   ONLY *.real.test.ts and *.integration.test.ts files to those reaching the change while
+#   keeping build, lint, all tsc/check-daemon-test-types, test:repo, all *census*.test.ts,
+#   and all fast unit tests, falling back to full suite on shared arteries, missing/RED/stale
+#   (>26h) nightly reports, or any selector/HEAD-drift error.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 W=""
 D=""
 WORKERS="${MERGE_GATE_WORKERS:-6}"
-REACH_ONLY="${MERGE_GATE_REACH_ONLY:-0}"
+SAW_REACH_ONLY=0
+SAW_FULL=0
 BASE_REF="${MERGE_GATE_BASE:-}"
 NIGHTLY_DIR="${MERGE_GATE_NIGHTLY_DIR:-}"
 STAGE=""
@@ -55,13 +56,14 @@ while [[ "$#" -gt 0 ]]; do
     --worktree)    W="$2"; shift 2 ;;
     --log-dir)     D="$2"; shift 2 ;;
     --workers)     WORKERS="$2"; shift 2 ;;
-    --reach-only)  REACH_ONLY="1"; shift ;;
+    --reach-only)  SAW_REACH_ONLY=1; shift ;;
+    --full)        SAW_FULL=1; shift ;;
     --base)        BASE_REF="$2"; shift 2 ;;
     --nightly-dir) NIGHTLY_DIR="$2"; shift 2 ;;
     --stage)       STAGE="$2"; shift 2 ;;
     --expect-head) EXPECT_HEAD="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,40p' "$0"
+      sed -n '2,42p' "$0"
       exit 0 ;;
     *)
       echo "run-merge-gate.sh: unknown argument: $1" >&2
@@ -69,13 +71,18 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
-case "${REACH_ONLY}" in
-  0|1) ;;
-  *) echo "run-merge-gate.sh: MERGE_GATE_REACH_ONLY must be 0 or 1, got ${REACH_ONLY}" >&2; exit 2 ;;
-esac
+MODE_ARGS=(resolve-mode)
+if [[ "${MERGE_GATE_REACH_ONLY+set}" = "set" ]]; then
+  MODE_ARGS+=(--env-reach-only "${MERGE_GATE_REACH_ONLY}")
+fi
+[[ "${SAW_FULL}" = "1" ]] && MODE_ARGS+=(--saw-full)
+[[ "${SAW_REACH_ONLY}" = "1" ]] && MODE_ARGS+=(--saw-reach-only)
+if ! REACH_ONLY="$(node "${SCRIPT_DIR}/gate-selection-plan.mjs" "${MODE_ARGS[@]}")"; then
+  exit 2
+fi
 
 case "${STAGE}" in
-  ''|build|python-setup|lint|test-repo|suite-daemon|suite-daemon-1|suite-daemon-2|suite-cli|suite-tui|census|verify-head) ;;
+  ''|select|build|python-setup|lint|test-repo|suite-daemon|suite-daemon-1|suite-daemon-2|suite-cli|suite-tui|census|verify-head) ;;
   *) echo "run-merge-gate.sh: unknown --stage: ${STAGE}" >&2; exit 2 ;;
 esac
 if [[ "${STAGE}" = "verify-head" ]] && ! [[ "${EXPECT_HEAD}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -84,10 +91,6 @@ if [[ "${STAGE}" = "verify-head" ]] && ! [[ "${EXPECT_HEAD}" =~ ^[0-9a-f]{40}$ ]
 fi
 if [[ -n "${EXPECT_HEAD}" ]] && [[ "${STAGE}" != "verify-head" ]]; then
   echo "run-merge-gate.sh: --expect-head is only for --stage verify-head" >&2
-  exit 2
-fi
-if [[ -n "${STAGE}" ]] && [[ "${REACH_ONLY}" = "1" ]]; then
-  echo "run-merge-gate.sh: --stage does not support --reach-only (the selector belongs to the full gate)" >&2
   exit 2
 fi
 
@@ -155,67 +158,132 @@ TUI_CMD="$(resolve_cmd MERGE_GATE_TUI_CMD "npx vitest run --maxWorkers=${TUI_WOR
 
 mkdir -p "${D}" || exit 9
 
-# workspaces-qlw7 Parts 2-3: explicit opt-in slow-test selector (OFF by default).
-# When REACH_ONLY=0 (default), DAEMON_CMD, CLI_CMD, and TUI_CMD remain byte-for-byte
-# identical to the full suite above. When REACH_ONLY=1, run scripts/gate-selector.mjs
-# and append --exclude <pkgRel> flags ONLY for non-reaching slow (.real/.integration)
-# files when the caller did not override that package's command.
-append_excluded_args() {
-  local base_cmd=$1 json_file=$2 pkg=$3
-  node - "${base_cmd}" "${json_file}" "${pkg}" <<'GATE_JS'
-    const fs = require("node:fs");
-    const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
-    if (!plan || typeof plan !== "object" || (plan.mode !== "full" && plan.mode !== "reach-only") || !plan.packages || typeof plan.packages !== "object") {
-      throw new Error("invalid gate-selection.json shape");
-    }
-    const pkgPlan = plan.packages[process.argv[4]];
-    if (!pkgPlan || !Array.isArray(pkgPlan.excludedSlow)) {
-      throw new Error(`missing packages.${process.argv[4]}.excludedSlow in gate-selection.json`);
-    }
-    const excluded = plan.mode === "reach-only" ? pkgPlan.excludedSlow : [];
-    const quote = (s) => "\x27" + String(s).replace(/\x27/g, "\x27\\\x27\x27") + "\x27";
-    let out = process.argv[2];
-    for (const item of excluded) {
-      if (!item || typeof item.pkgRel !== "string" || !item.pkgRel) {
-        throw new Error("invalid excludedSlow item in gate-selection.json");
-      }
-      out += " --exclude " + quote(item.pkgRel);
-    }
-    process.stdout.write(out);
-GATE_JS
+# workspaces-qlw7 Parts 2-3 + workspaces-w0jx7: reaching-only slow-test selector (ON by default).
+# When REACH_ONLY=0 (--full / MERGE_GATE_REACH_ONLY=0), DAEMON_CMD, CLI_CMD, and TUI_CMD remain
+# byte-for-byte identical to the full suite above, and the gate logs mode=full explicitly.
+# When REACH_ONLY=1 (default), scripts/gate-selector.mjs writes <log-dir>/gate-selection.json
+# once (in --stage select for EDG graph runs, or at gate start for full-gate runs) and appends
+# --exclude <pkgRel> flags ONLY for non-reaching slow (.real/.integration) files when the caller
+# did not override that package's command. Any selector error, invalid JSON, or headRef drift fails
+# closed to the full unnarrowed suite.
+write_full_selection_json() {
+  local json_file=$1 reason=$2 head_sha=""
+  head_sha="$(git -C "${W}" rev-parse HEAD 2>/dev/null || true)"
+  if ! node "${SCRIPT_DIR}/gate-selection-plan.mjs" \
+    write-full \
+    --json-out "${json_file}" \
+    --reason "${reason}" \
+    --expect-head "${head_sha}" 2>/dev/null; then
+    rm -f "${json_file}"
+  fi
 }
 
-if [[ "${REACH_ONLY}" = "1" ]]; then
-  SELECTOR_ARGS=(--worktree "${W}" --json-out "${D}/gate-selection.json")
-  [[ -n "${BASE_REF}" ]] && SELECTOR_ARGS+=(--base "${BASE_REF}")
-  [[ -n "${NIGHTLY_DIR}" ]] && SELECTOR_ARGS+=(--nightly-dir "${NIGHTLY_DIR}")
-  node "${SCRIPT_DIR}/gate-selector.mjs" "${SELECTOR_ARGS[@]}" > "${D}/gate-selection.txt"
+append_excluded_args() {
+  local base_cmd=$1 json_file=$2 pkg=$3 expected_head=${4:-}
+  node "${SCRIPT_DIR}/gate-selection-plan.mjs" \
+    append-excluded \
+    --plan "${json_file}" \
+    --pkg "${pkg}" \
+    --base-cmd "${base_cmd}" \
+    --expect-head "${expected_head}"
+}
+
+validate_selection_json() {
+  local json_file=$1 expected_head=${2:-}
+  node "${SCRIPT_DIR}/gate-selection-plan.mjs" \
+    validate \
+    --plan "${json_file}" \
+    --expect-head "${expected_head}"
+}
+
+print_gate_mode_line() {
+  local json_file="${D}/gate-selection.json" cur_head=""
+  if [[ "${REACH_ONLY}" = "0" ]]; then
+    node "${SCRIPT_DIR}/gate-selection-plan.mjs" summarize --plan "${json_file}" --requested-full 2>/dev/null \
+      || echo "gate-mode: full (explicit --full / MERGE_GATE_REACH_ONLY=0; excluded 0 slow files)"
+    return 0
+  fi
+  cur_head="$(git -C "${W}" rev-parse HEAD 2>/dev/null || true)"
+  node "${SCRIPT_DIR}/gate-selection-plan.mjs" summarize --plan "${json_file}" --expect-head "${cur_head}" 2>/dev/null \
+    || echo "gate-mode: full (unreadable gate-selection.json; excluded 0 slow files)"
+}
+
+run_select_stage() {
+  local rc_sel val_err cur_head=""
+  if [[ "${REACH_ONLY}" = "0" ]]; then
+    {
+      echo "gate-selector: mode=full (explicit --full / MERGE_GATE_REACH_ONLY=0)"
+      echo "gate-selector: NOT RUN: 0 slow files (full suite requested)"
+    } > "${D}/gate-selection.txt"
+    cat "${D}/gate-selection.txt"
+    write_full_selection_json "${D}/gate-selection.json" "explicit --full / MERGE_GATE_REACH_ONLY=0"
+    print_gate_mode_line
+    return 0
+  fi
+  local selector_args=(--worktree "${W}" --json-out "${D}/gate-selection.json")
+  [[ -n "${BASE_REF}" ]] && selector_args+=(--base "${BASE_REF}")
+  [[ -n "${NIGHTLY_DIR}" ]] && selector_args+=(--nightly-dir "${NIGHTLY_DIR}")
+  node "${SCRIPT_DIR}/gate-selector.mjs" "${selector_args[@]}" > "${D}/gate-selection.txt"
   rc_sel=$?
   cat "${D}/gate-selection.txt"
   if [[ "${rc_sel}" -ne 0 ]]; then
     echo "gate-selector: fallback: selector error (exit ${rc_sel}); running full suite" | tee -a "${D}/gate-selection.txt" >&2
-  else
-    next_daemon="${DAEMON_CMD}"
-    next_cli="${CLI_CMD}"
-    next_tui="${TUI_CMD}"
-    parse_ok=1
-    if [[ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]]; then
-      if ! next_daemon="$(append_excluded_args "${DAEMON_CMD}" "${D}/gate-selection.json" daemon)"; then parse_ok=0; fi
-    fi
-    if [[ "${parse_ok}" = "1" ]] && [[ "${MERGE_GATE_CLI_CMD+set}" != "set" ]]; then
-      if ! next_cli="$(append_excluded_args "${CLI_CMD}" "${D}/gate-selection.json" cli)"; then parse_ok=0; fi
-    fi
-    if [[ "${parse_ok}" = "1" ]] && [[ "${MERGE_GATE_TUI_CMD+set}" != "set" ]]; then
-      if ! next_tui="$(append_excluded_args "${TUI_CMD}" "${D}/gate-selection.json" tui)"; then parse_ok=0; fi
-    fi
-    if [[ "${parse_ok}" = "1" ]]; then
-      DAEMON_CMD="${next_daemon}"
-      CLI_CMD="${next_cli}"
-      TUI_CMD="${next_tui}"
-    else
-      echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" | tee -a "${D}/gate-selection.txt" >&2
-    fi
+    write_full_selection_json "${D}/gate-selection.json" "selector error (exit ${rc_sel})"
+    print_gate_mode_line
+    return 0
   fi
+  cur_head="$(git -C "${W}" rev-parse HEAD 2>/dev/null || true)"
+  if ! val_err="$(validate_selection_json "${D}/gate-selection.json" "${cur_head}" 2>&1)"; then
+    echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" | tee -a "${D}/gate-selection.txt" >&2
+    write_full_selection_json "${D}/gate-selection.json" "selector error (invalid gate-selection.json: ${val_err})"
+    print_gate_mode_line
+    return 0
+  fi
+  print_gate_mode_line
+  return 0
+}
+
+apply_selection_to_suite_cmds() {
+  if [[ "${REACH_ONLY}" != "1" ]]; then
+    return 0
+  fi
+  if [[ ! -f "${D}/gate-selection.json" ]]; then
+    run_select_stage
+  fi
+  local cur_head="" val_err="" next_daemon next_cli next_tui parse_ok=1
+  cur_head="$(git -C "${W}" rev-parse HEAD 2>/dev/null || true)"
+  if ! val_err="$(validate_selection_json "${D}/gate-selection.json" "${cur_head}" 2>&1)"; then
+    if [[ "${val_err}" == *"HEAD_DRIFT:"* ]]; then
+      echo "gate-selector: fallback: stale gate-selection.json headRef mismatch; running full suite" >&2
+    else
+      echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" >&2
+    fi
+    return 0
+  fi
+  next_daemon="${DAEMON_CMD}"
+  next_cli="${CLI_CMD}"
+  next_tui="${TUI_CMD}"
+  if [[ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]]; then
+    if ! next_daemon="$(append_excluded_args "${DAEMON_CMD}" "${D}/gate-selection.json" daemon "${cur_head}")" || [[ -z "${next_daemon}" ]]; then parse_ok=0; fi
+  fi
+  if [[ "${parse_ok}" = "1" ]] && [[ "${MERGE_GATE_CLI_CMD+set}" != "set" ]]; then
+    if ! next_cli="$(append_excluded_args "${CLI_CMD}" "${D}/gate-selection.json" cli "${cur_head}")" || [[ -z "${next_cli}" ]]; then parse_ok=0; fi
+  fi
+  if [[ "${parse_ok}" = "1" ]] && [[ "${MERGE_GATE_TUI_CMD+set}" != "set" ]]; then
+    if ! next_tui="$(append_excluded_args "${TUI_CMD}" "${D}/gate-selection.json" tui "${cur_head}")" || [[ -z "${next_tui}" ]]; then parse_ok=0; fi
+  fi
+  if [[ "${parse_ok}" = "1" ]]; then
+    DAEMON_CMD="${next_daemon}"
+    CLI_CMD="${next_cli}"
+    TUI_CMD="${next_tui}"
+  else
+    echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" >&2
+  fi
+}
+
+if [[ -z "${STAGE}" ]]; then
+  run_select_stage
+  apply_selection_to_suite_cmds
 fi
 
 export VITEST_MAX_WORKERS="${WORKERS}"
@@ -354,13 +422,17 @@ run_census_stage() {
   for log in suite-daemon suite-daemon-1 suite-daemon-2; do
     if [[ -f "${D}/${log}.log" ]]; then logs+=("${D}/${log}.log"); names+=("${log}"); fi
   done
-  echo "census reads: ${logs[*]:-no daemon log}"
+  if [[ "${#logs[@]}" -eq 0 ]]; then
+    echo "census reads: no daemon log"
+  else
+    echo "census reads: ${logs[*]}"
+  fi
   if [[ "${mode}" == bound ]]; then
     if [[ ! -f "${D}/suite-daemon.log" ]] && { [[ ! -f "${D}/suite-daemon-1.log" ]] || [[ ! -f "${D}/suite-daemon-2.log" ]]; }; then
       echo "census check FAIL: no whole daemon run to read (suite-daemon, or both suite-daemon-1 and suite-daemon-2)"
       unbound=1
     fi
-    for log in "${names[@]}"; do
+    for log in ${names[@]+"${names[@]}"}; do
       code=""
       if [[ -f "${D}/${log}.exit" ]] && [[ ! "${D}/${log}.log" -nt "${D}/${log}.exit" ]]; then
         read -r code < "${D}/${log}.exit" || code=""
@@ -382,7 +454,7 @@ run_census_stage() {
       }
     }
     for (const file of [...matches].sort()) console.log(file);
-  ' "${logs[@]}" 2>/dev/null | LC_ALL=C sort -u || true)"
+  ' ${logs[@]+"${logs[@]}"} 2>/dev/null | LC_ALL=C sort -u || true)"
   disk_set="$(cd "${W}/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
   census_ran="$(printf '%s\n' "${observed_set}" | awk 'NF { n++ } END { print n + 0 }')"
   census_disk="$(printf '%s\n' "${disk_set}" | awk 'NF { n++ } END { print n + 0 }')"
@@ -424,14 +496,15 @@ if [[ -n "${STAGE}" ]]; then
   rm -f "${D}/${STAGE}.exit"
   {
   case "${STAGE}" in
+    select)       run_select_stage ;;
     build)        run_setup_stage build "${BUILD_CMD}" ;;
     python-setup) run_setup_stage python-setup "${PYTHON_SETUP_CMD}" ;;
     lint)         run_setup_stage lint "${LINT_CMD}" ;;
     test-repo)    run_test_repo_stage ;;
-    suite-daemon) run_daemon_stage ;;
-    suite-daemon-1|suite-daemon-2) run_daemon_stage "${STAGE}" ;;
-    suite-cli)    run_one_suite_stage suite-cli cli "${CLI_WORKERS}" "${CLI_CMD}" ;;
-    suite-tui)    run_one_suite_stage suite-tui tui "${TUI_WORKERS}" "${TUI_CMD}" ;;
+    suite-daemon) apply_selection_to_suite_cmds; run_daemon_stage ;;
+    suite-daemon-1|suite-daemon-2) apply_selection_to_suite_cmds; run_daemon_stage "${STAGE}" ;;
+    suite-cli)    apply_selection_to_suite_cmds; run_one_suite_stage suite-cli cli "${CLI_WORKERS}" "${CLI_CMD}" ;;
+    suite-tui)    apply_selection_to_suite_cmds; run_one_suite_stage suite-tui tui "${TUI_WORKERS}" "${TUI_CMD}" ;;
     census)       run_census_stage bound ;;
     verify-head)  run_verify_head_stage ;;
     *)            exit 2 ;;  # unreachable: the stage name was checked before any stage ran
@@ -525,6 +598,7 @@ report_suite suite-tui "${rc_tui}" "${ts_tui}" "${ld_tui}"
 run_census_stage
 rc_census=$?
 
+print_gate_mode_line
 print_head_after
 
 if [[ "${rc_repo}" -ne 0 ]] || [[ "${rc_daemon}" -ne 0 ]] || [[ "${rc_cli}" -ne 0 ]] || [[ "${rc_tui}" -ne 0 ]] || [[ "${rc_census}" -ne 0 ]]; then

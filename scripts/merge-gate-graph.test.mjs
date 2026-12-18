@@ -2,7 +2,7 @@
 import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -17,9 +17,9 @@ const BASE = { sha: SHA, label: "g999", worktree: "/w/cos-release7", logDir: "/w
 
 const byId = (spec) => Object.fromEntries(spec.nodes.map((n) => [n.id, n]));
 
-test("r5ix2: each part is the gate's stages in today's order, every stage through heavy-run's priority lane", () => {
+test("r5ix2 + w0jx7: each part is the gate's stages in order (reach-only default with select stage), heavy stages through heavy-run", () => {
   const expected = {
-    setup: ["verify-head", "build", "python-setup", "lint", "test-repo", "head-after", "green"],
+    setup: ["verify-head", "select", "build", "python-setup", "lint", "test-repo", "head-after", "green"],
     "daemon-1": ["verify-head", "suite-daemon-1", "head-after", "green"],
     "daemon-2": ["verify-head", "suite-daemon-2", "census", "head-after", "green"],
     clitui: ["verify-head", "suite-cli", "suite-tui", "head-after", "green"],
@@ -38,19 +38,26 @@ test("r5ix2: each part is the gate's stages in today's order, every stage throug
           "--worktree", BASE.worktree, "--log-dir", BASE.logDir]);
         continue;
       }
+      if (node.id === "select") {
+        assert.deepEqual(node.argv, ["bash", "scripts/run-merge-gate.sh", "--stage", "select",
+          "--worktree", BASE.worktree, "--log-dir", BASE.logDir, "--workers", "6", "--reach-only"]);
+        continue;
+      }
+      const suiteStage = node.id === "suite-daemon-1" || node.id === "suite-daemon-2" || node.id === "suite-cli" || node.id === "suite-tui";
       assert.deepEqual(node.argv, ["env", "HEAVY_RUN_PRIORITY=1", BASE.heavyRun, "bash", "scripts/run-merge-gate.sh", "--stage", node.id,
-        "--worktree", BASE.worktree, "--log-dir", BASE.logDir, "--workers", "6"]);
+        "--worktree", BASE.worktree, "--log-dir", BASE.logDir, "--workers", "6", ...(suiteStage ? ["--reach-only"] : [])]);
     }
   }
 });
 
-test("r5ix2: setup stages chain fail-fast; test stages need only verify-head; only cli and tui run in parallel", () => {
+test("r5ix2 + w0jx7: setup stages chain fail-fast (select -> build -> python-setup -> lint -> test-repo); test stages need only verify-head; only cli and tui run in parallel", () => {
   const setup = byId(buildGateGraph({ ...BASE, part: "setup" }));
-  assert.deepEqual(setup.build.depends_on, ["verify-head"]);
+  assert.deepEqual(setup.select.depends_on, ["verify-head"]);
+  assert.deepEqual(setup.build.depends_on, ["select"]);
   assert.deepEqual(setup["python-setup"].depends_on, ["build"]);
   assert.deepEqual(setup.lint.depends_on, ["python-setup"]);
   assert.deepEqual(setup["test-repo"].depends_on, ["lint"]);
-  for (const id of ["build", "python-setup", "lint", "test-repo"]) assert.equal(setup[id].guard, undefined, id); // default: all deps exit 0
+  for (const id of ["select", "build", "python-setup", "lint", "test-repo"]) assert.equal(setup[id].guard, undefined, id); // default: all deps exit 0
   const daemon1 = byId(buildGateGraph({ ...BASE, part: "daemon-1" }));
   assert.deepEqual(daemon1["suite-daemon-1"].depends_on, ["verify-head"]);
   assert.equal(daemon1["suite-daemon-1"].guard, undefined);
@@ -93,8 +100,9 @@ test("r5ix2 review F2: at --workers 1 the clitui part runs tui after cli, as the
 });
 
 test("r5ix2: the chain stops after setup only when a fail-fast stage is not green", () => {
-  const green = { build: 0, "python-setup": 0, lint: 0 };
+  const green = { select: 0, build: 0, "python-setup": 0, lint: 0 };
   assert.equal(chainContinues("setup", green), true); // a red test-repo still lets the suites run
+  assert.equal(chainContinues("setup", { ...green, select: 2 }), false);
   assert.equal(chainContinues("setup", { ...green, build: 1 }), false);
   assert.equal(chainContinues("setup", { ...green, "python-setup": 7 }), false);
   assert.equal(chainContinues("setup", { ...green, lint: 2 }), false);
@@ -177,10 +185,10 @@ function runChain(root, outcomes, logDir = join(root, "gate")) {
   return { r, calls, worktree, logDir };
 }
 
-const GREEN_SETUP = { rc: 0, exits: { build: 0, "python-setup": 0, lint: 0, "test-repo": 0 } };
+const GREEN_SETUP = { rc: 0, exits: { select: 0, build: 0, "python-setup": 0, lint: 0, "test-repo": 0 } };
 
 test("r5ix2 runner: a green gate runs setup, both daemon shards and clitui from the worktree and exits 0", () => {
-  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "openrig-r5ix2-chain-"));
   try {
     const { r, calls, worktree, logDir } = runChain(root, { setup: GREEN_SETUP, "daemon-1": { rc: 0, exits: {} }, "daemon-2": { rc: 0, exits: {} }, clitui: { rc: 0, exits: {} } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -197,22 +205,22 @@ test("r5ix2 runner: a green gate runs setup, both daemon shards and clitui from 
 });
 
 test("r5ix2 runner: a red lint stops the chain before the suites; a red test-repo or suite still runs every suite", () => {
-  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "openrig-r5ix2-chain-"));
   try {
-    const lintRed = runChain(join(root, "a"), { setup: { rc: 2, from: "lint", exits: { build: 0, "python-setup": 0, lint: 1 } } });
+    const lintRed = runChain(join(root, "a"), { setup: { rc: 2, from: "lint", exits: { select: 0, build: 0, "python-setup": 0, lint: 1 } } });
     assert.equal(lintRed.r.status, 1, lintRed.r.stdout + lintRed.r.stderr);
     assert.equal(lintRed.calls.length, 1);
     assert.match(lintRed.r.stdout, /resume: rig graph resume g999-setup --from lint/);
-    assert.match(lintRed.r.stdout, /graph-gate: setup failed \(build=0 python-setup=0 lint=1\); the suites were not started/);
+    assert.match(lintRed.r.stdout, /graph-gate: setup failed \(select=0 build=0 python-setup=0 lint=1\); the suites were not started/);
     assert.match(lintRed.r.stdout, /^graph-gate exit=1$/m);
 
     const headRefused = runChain(join(root, "b"), { setup: { rc: 2, from: "verify-head", exits: {} } });
     assert.equal(headRefused.r.status, 1);
     assert.equal(headRefused.calls.length, 1);
-    assert.match(headRefused.r.stdout, /setup failed \(build=not run python-setup=not run lint=not run\)/);
+    assert.match(headRefused.r.stdout, /setup failed \(select=not run build=not run python-setup=not run lint=not run\)/);
 
     const repoRed = runChain(join(root, "c"), {
-      setup: { rc: 2, from: "test-repo", exits: { build: 0, "python-setup": 0, lint: 0, "test-repo": 1 } },
+      setup: { rc: 2, from: "test-repo", exits: { select: 0, build: 0, "python-setup": 0, lint: 0, "test-repo": 1 } },
       "daemon-1": { rc: 2, from: "suite-daemon-1", exits: {} }, "daemon-2": { rc: 2, from: "census", exits: {} },
       clitui: { rc: 0, exits: {} },
     });
@@ -231,7 +239,7 @@ test("r5ix2 runner: a red lint stops the chain before the suites; a red test-rep
 });
 
 test("r5ix2 runner: refuses a used log dir and bad options before running any graph", () => {
-  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "openrig-r5ix2-chain-"));
   try {
     const used = join(root, "gate");
     mkdirSync(used);

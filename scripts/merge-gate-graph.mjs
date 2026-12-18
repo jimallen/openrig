@@ -17,20 +17,59 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PARTS, buildGateGraph, chainContinues, gateOptionProblems, graphIdOf, SETUP_FAIL_FAST_STAGES } from "./merge-gate-graph-core.mjs";
+import { resolveGateMode, summarizeSelectionPlan } from "./gate-selector-core.mjs";
 
-const USAGE = "usage: merge-gate-graph.mjs print --part <setup|daemon-1|daemon-2|clitui> | run; with --sha --label --worktree --log-dir --heavy-run [--workers 1..6]";
+const USAGE = "usage: merge-gate-graph.mjs print --part <setup|daemon-1|daemon-2|clitui> | run; with --sha --label --worktree --log-dir --heavy-run [--workers 1..6] [--full|--reach-only] [--base <ref>] [--nightly-dir <abs>]";
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
   const opts = { workers: 6 };
-  const names = { "--part": "part", "--sha": "sha", "--label": "label", "--worktree": "worktree", "--log-dir": "logDir", "--heavy-run": "heavyRun", "--workers": "workers" };
-  for (let i = 0; i < rest.length; i += 2) {
-    const key = names[rest[i]];
+  let sawFull = false;
+  let sawReachOnly = false;
+  const names = {
+    "--part": "part",
+    "--sha": "sha",
+    "--label": "label",
+    "--worktree": "worktree",
+    "--log-dir": "logDir",
+    "--heavy-run": "heavyRun",
+    "--workers": "workers",
+    "--base": "base",
+    "--nightly-dir": "nightlyDir",
+  };
+  for (let i = 0; i < rest.length; i += 1) {
+    const flag = rest[i];
+    if (flag === "--full") {
+      sawFull = true;
+      continue;
+    }
+    if (flag === "--reach-only") {
+      sawReachOnly = true;
+      continue;
+    }
+    const key = names[flag];
     const value = rest[i + 1];
-    if (key === undefined || value === undefined) return { error: `unknown or incomplete argument: ${rest[i]}` };
+    if (key === undefined || value === undefined) return { error: `unknown or incomplete argument: ${flag}` };
     opts[key] = key === "workers" ? Number(value) : value;
+    i += 1;
   }
+  const mode = resolveGateMode({ envReachOnly: process.env.MERGE_GATE_REACH_ONLY, sawFull, sawReachOnly });
+  if (!mode.ok) return { error: mode.error };
+  opts.full = mode.full;
   return { command, opts };
+}
+
+function summarizeGateMode(logDir, requestedFull, expectedHead) {
+  if (requestedFull) return summarizeSelectionPlan(null, { requestedFull: true }).label;
+  const selPath = join(logDir, "gate-selection.json");
+  if (!existsSync(selPath)) return summarizeSelectionPlan(null, { missing: true }).label;
+  let plan;
+  try {
+    plan = JSON.parse(readFileSync(selPath, "utf8"));
+  } catch {
+    return summarizeSelectionPlan(null, { unreadable: true }).label;
+  }
+  return summarizeSelectionPlan(plan, { expectedHead }).label;
 }
 
 function readStageExit(logDir, stage) {
@@ -64,6 +103,7 @@ function runChain(opts) {
       break;
     }
   }
+  console.log(`graph-gate ${summarizeGateMode(opts.logDir, opts.full === true, opts.sha)} exit=${gateExit}`);
   console.log(`graph-gate exit=${gateExit}`);
   return gateExit;
 }
