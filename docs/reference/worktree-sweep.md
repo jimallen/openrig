@@ -102,6 +102,11 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 Sweep and gc both require a valid owner marker and a readable local daemon inventory before a tree can be removed. They keep existing owners,
 including those in archived rigs, and recheck owner presence immediately before removal. A missing marker or unavailable inventory keeps the tree.
 
+One rule decides whether an owner still exists, for sweep and gc alike (workspaces-cbpmh). A node id named on the marker counts in any rig,
+archived included. A marker with no node id counts its session name across every rig. A marker whose node id no longer exists counts its
+session name only from a rig that is not archived: an archived rig of the same name derives the same session name for a different seat, and
+would otherwise keep a removed seat's trees forever.
+
 ### Secret-looking ignored files
 
 Ignored files are otherwise treated as regenerable and deleted with the worktree, so the sweep keeps any
