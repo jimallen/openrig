@@ -4,6 +4,7 @@ import type { InstallPlanEntry } from "./install-planner.js";
 import type { PolicyResult } from "./install-policy.js";
 import type { RefinedInstallPlan } from "./conflict-detector.js";
 import type { InstallRepository, JournalEntry } from "./install-repository.js";
+import type { EventBus } from "./event-bus.js";
 
 export interface EngineFsOps {
   readFile: (filePath: string) => string;
@@ -48,10 +49,12 @@ function hashContent(content: string): string {
 export class InstallEngine {
   private installRepo: InstallRepository;
   private fs: EngineFsOps;
+  private eventBus: EventBus | undefined;
 
-  constructor(installRepo: InstallRepository, fs: EngineFsOps) {
+  constructor(installRepo: InstallRepository, fs: EngineFsOps, eventBus?: EventBus) {
     this.installRepo = installRepo;
     this.fs = fs;
+    this.eventBus = eventBus;
   }
 
   apply(
@@ -143,6 +146,7 @@ export class InstallEngine {
     const applyEntries = entries.filter((e) => e.action !== "rollback");
     const { restored, deleted } = this.rollbackEntries(installId, applyEntries);
     this.installRepo.updateInstallStatus(installId, "rolled_back");
+    this.eventBus?.emit({ type: "package.rolledback", installId, restored: restored.length });
     return { installId, restored, deleted };
   }
 

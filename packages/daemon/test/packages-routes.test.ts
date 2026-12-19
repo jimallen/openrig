@@ -312,9 +312,10 @@ roles:
   });
 
   it("delegates plan-entry classification to the package domain", () => {
-    const source = fs.readFileSync(new URL("../src/routes/packages.ts", import.meta.url), "utf8");
-    expect(source).toContain("annotatePackagePlan");
-    expect(source).not.toContain("const approvedKeys");
+    const route = fs.readFileSync(new URL("../src/routes/packages.ts", import.meta.url), "utf8");
+    const service = fs.readFileSync(new URL("../src/domain/bundle/package-install-service.ts", import.meta.url), "utf8");
+    expect(service).toContain("annotatePackagePlan");
+    expect(route).not.toContain("annotatePackagePlan");
   });
 
   it("preserves the exact plan response and invalid-runtime precedence", async () => {
@@ -996,6 +997,65 @@ requirements:
   function getEvents(database: Database.Database): { type: string; payload: string }[] {
     return database.prepare("SELECT type, payload FROM events ORDER BY seq").all() as { type: string; payload: string }[];
   }
+
+  function packageEvents(): PackageEventPayload[] {
+    return getEvents(db).filter((event) => event.type.startsWith("package.")).map((event) => parseJson(event.payload));
+  }
+
+  it("keeps package event order and exact payloads across validate, plan, install and rollback", async () => {
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const request = (route: string, body: Record<string, unknown>) => app.request(`/api/packages/${route}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const input = { sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" };
+    expect((await request("validate", input)).status).toBe(200);
+    expect((await request("plan", input)).status).toBe(200);
+    const install = await request("install", input);
+    expect(install.status).toBe(201);
+    const { installId } = await jsonOf<InstallResponse>(install);
+    const rollback = await request(`${installId}/rollback`, {});
+    expect(rollback.status).toBe(200);
+    expect(packageEvents()).toEqual([
+      { type: "package.validated", packageName: "test-pkg", valid: true },
+      { type: "package.planned", packageName: "test-pkg", actionable: 1, deferred: 0, conflicts: 0 },
+      { type: "package.installed", packageName: "test-pkg", packageVersion: "1.0.0", installId, applied: 1, deferred: 0 },
+      { type: "package.rolledback", installId, restored: 0 },
+    ]);
+  });
+
+  it("emits no package event on validation refusal and emits only the conflict failure on install", async () => {
+    const request = (route: string, body: Record<string, unknown>) => app.request(`/api/packages/${route}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    expect((await request("validate", { sourceRef: pkgDir })).status).toBe(400);
+    expect(packageEvents()).toEqual([]);
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const conflictPath = path.join(targetDir, ".claude", "skills", "helper", "SKILL.md");
+    fs.mkdirSync(path.dirname(conflictPath), { recursive: true });
+    fs.writeFileSync(conflictPath, "# Different");
+    const input = { sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" };
+    expect((await request("install", input)).status).toBe(409);
+    expect(packageEvents()).toEqual([
+      { type: "package.install_failed", packageName: "test-pkg", code: "conflict_blocked", message: "1 unresolved conflicts" },
+    ]);
+  });
+
+  it("keeps bootstrap's direct package install free of package API events", () => {
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const fsOps: FsOps = {
+      readFile: (p) => fs.readFileSync(p, "utf-8"),
+      exists: (p) => fs.existsSync(p),
+      listFiles: (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile()).map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name))),
+    };
+    const resolved = resolvePackage(pkgDir, tmpDir, fsOps);
+    if (!resolved.ok) throw new Error("fixture did not resolve");
+    const result = setup.packageInstallService.install({
+      resolved: resolved.resolved, targetRoot: targetDir, runtime: "claude-code", fsOps,
+    });
+    expect(result.ok).toBe(true);
+    expect(packageEvents()).toEqual([]);
+  });
 
   // --- Test 20: Install emits package.installed event ---
   it("POST /api/packages/install emits package.installed event", async () => {

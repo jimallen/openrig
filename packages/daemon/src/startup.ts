@@ -1334,7 +1334,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
     deleteFile: (p: string) => { fs.unlinkSync(p); },
   };
-  const installEngine = new InstallEngine(installRepo, engineFsOps);
+  const installEngine = new InstallEngine(installRepo, engineFsOps, eventBus);
   const verifierFsOps = {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
@@ -1351,7 +1351,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: nodeMonotonicClock });
-  const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+  const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier, eventBus });
   const resolverFsOps = {
     ...guardedAgentRefFsOps,
     agentsReleaseRoot: deployedAgentsReleaseRoot(),

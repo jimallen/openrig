@@ -511,7 +511,7 @@ export function createTestApp(
     copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
     deleteFile: (p: string) => { fs.unlinkSync(p); },
   };
-  const installEngine = new InstallEngine(installRepo, realEngineFsOps);
+  const installEngine = new InstallEngine(installRepo, realEngineFsOps, eventBus);
   const realVerifierFsOps = {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
@@ -524,7 +524,7 @@ export function createTestApp(
   const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db), monotonicClock: { nowMs: () => 0 } });
-  const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+  const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier, eventBus });
   const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: { nowMs: () => Date.now() }, db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const adapters: Record<string, RuntimeAdapter> = {
     terminal: readyRuntimeAdapter("terminal"),

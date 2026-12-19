@@ -5,8 +5,9 @@ import type { InstallVerifier, VerificationResult } from "../install-verifier.js
 import type { ResolvedPackage, FsOps } from "./package-resolver.js";
 import { InstallPlanner, type ConflictInfo } from "../install-planner.js";
 import { detectConflicts } from "../conflict-detector.js";
-import { applyPolicy, type PolicyRejection } from "../install-policy.js";
+import { annotatePackagePlan, applyPolicy, type PolicyRejection } from "../install-policy.js";
 import type { NativeRuntime } from "../runtime.js";
+import type { EventBus } from "../event-bus.js";
 
 /** The install outcome callers journal: counts and a message per failure. */
 export type PackageInstallOutcome =
@@ -42,11 +43,24 @@ interface PackageInstallOpts {
   fsOps: FsOps;
 }
 
+/** The domain's plan and policy decision, ready for an API caller to render. */
+export interface PackagePlanReport {
+  packageName: string;
+  packageVersion: string;
+  entries: ReturnType<typeof annotatePackagePlan>;
+  actionable: number;
+  deferred: number;
+  conflicts: number;
+  noOps: number;
+  rejected: number;
+}
+
 export interface PackageInstallServiceDeps {
   packageRepo: PackageRepository;
   installRepo: InstallRepository;
   installEngine: InstallEngine;
   installVerifier: InstallVerifier;
+  eventBus?: EventBus;
 }
 
 /**
@@ -57,11 +71,73 @@ export class PackageInstallService {
   private packageRepo: PackageRepository;
   private installEngine: InstallEngine;
   private installVerifier: InstallVerifier;
+  private eventBus: EventBus | undefined;
 
   constructor(deps: PackageInstallServiceDeps) {
     this.packageRepo = deps.packageRepo;
     this.installEngine = deps.installEngine;
     this.installVerifier = deps.installVerifier;
+    this.eventBus = deps.eventBus;
+  }
+
+  private emitPackageEvent(event: Parameters<EventBus["emit"]>[0]): void {
+    if (!this.eventBus) throw new Error("PackageInstallService: package event bus is missing");
+    this.eventBus.emit(event);
+  }
+
+  /** Record successful package validation after the caller has resolved the source. */
+  validate(resolved: ResolvedPackage): void {
+    this.emitPackageEvent({ type: "package.validated", packageName: resolved.manifest.name, valid: true });
+  }
+
+  /** Plan, detect conflicts and apply policy before recording the resulting plan. */
+  plan(opts: Pick<PackageInstallOpts, "resolved" | "targetRoot" | "runtime" | "roleName" | "allowMerge" | "fsOps">):
+    | { ok: true; report: PackagePlanReport }
+    | { ok: false; error: string } {
+    const { resolved, targetRoot, runtime, roleName, allowMerge, fsOps } = opts;
+    let refined: ReturnType<typeof detectConflicts>;
+    let policyResult: ReturnType<typeof applyPolicy>;
+    try {
+      const planner = new InstallPlanner(fsOps);
+      const plan = planner.plan(resolved, targetRoot, runtime, { roleName });
+      refined = detectConflicts(plan, fsOps);
+      policyResult = applyPolicy(refined, { allowMerge: allowMerge ?? false });
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+    const report: PackagePlanReport = {
+      packageName: refined.packageName,
+      packageVersion: refined.packageVersion,
+      entries: annotatePackagePlan(refined, policyResult),
+      actionable: policyResult.approved.length,
+      deferred: refined.deferred.length,
+      conflicts: refined.conflicts.length,
+      noOps: refined.noOps.length,
+      rejected: policyResult.rejected.length,
+    };
+    this.emitPackageEvent({
+      type: "package.planned",
+      packageName: refined.packageName,
+      actionable: report.actionable,
+      deferred: report.deferred,
+      conflicts: report.conflicts,
+    });
+    return { ok: true, report };
+  }
+
+  /** Run the API install and record its outcome; bootstrap installs use install() without package API events. */
+  installWithEvents(opts: PackageInstallOpts): PackageInstallReport {
+    const report = this.installReport(opts);
+    const packageName = opts.resolved.manifest.name;
+    if (report.ok) {
+      this.emitPackageEvent({
+        type: "package.installed", packageName, packageVersion: opts.resolved.manifest.version,
+        installId: report.result.installId, applied: report.result.applied.length, deferred: report.result.deferred.length,
+      });
+    } else if (report.code !== "plan_error") {
+      this.emitPackageEvent({ type: "package.install_failed", packageName, code: report.code, message: report.message });
+    }
+    return report;
   }
 
   /**

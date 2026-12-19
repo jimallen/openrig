@@ -5,11 +5,7 @@ import type { PackageRepository } from "../domain/bundle/package-repository.js";
 import type { InstallRepository } from "../domain/install-repository.js";
 import { InstallRollbackRefusal, type InstallEngine } from "../domain/install-engine.js";
 import type { PackageInstallService } from "../domain/bundle/package-install-service.js";
-import { InstallPlanner } from "../domain/install-planner.js";
-import { detectConflicts } from "../domain/conflict-detector.js";
-import { annotatePackagePlan, applyPolicy } from "../domain/install-policy.js";
 import type { FsOps } from "../domain/bundle/package-resolver.js";
-import type { EventBus } from "../domain/event-bus.js";
 import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { isNativeRuntime } from "../domain/runtime.js";
 import type { Hono } from "hono";
@@ -22,7 +18,6 @@ function getDeps(c: { get: (key: string) => unknown }) {
     installRepo: c.get("installRepo") as InstallRepository,
     installEngine: c.get("installEngine") as InstallEngine,
     packageInstallService: c.get("packageInstallService") as PackageInstallService,
-    eventBus: c.get("eventBus") as EventBus,
   };
 }
 
@@ -66,8 +61,7 @@ packagesRoutes.post("/validate", async (c) => {
   }
 
   const m = result.resolved.manifest;
-  const { eventBus } = getDeps(c);
-  eventBus.emit({ type: "package.validated", packageName: m.name, valid: true });
+  getDeps(c).packageInstallService.validate(result.resolved);
 
   return c.json({
     valid: true,
@@ -119,42 +113,14 @@ packagesRoutes.post("/plan", async (c) => {
     return c.json({ error: result.error }, 400);
   }
 
-  let plan, refined, policyResult;
-  try {
-    const planner = new InstallPlanner(fsOps);
-    plan = planner.plan(result.resolved, targetRoot, runtime, { roleName });
-    refined = detectConflicts(plan, fsOps);
-    policyResult = applyPolicy(refined, { allowMerge });
-  } catch (err) {
-    return c.json({ error: (err as Error).message, code: "plan_error" }, 400);
-  }
-
-  const annotatedEntries = annotatePackagePlan(refined, policyResult);
-
-  const { eventBus } = getDeps(c);
-  eventBus.emit({
-    type: "package.planned",
-    packageName: refined.packageName,
-    actionable: policyResult.approved.length,
-    deferred: refined.deferred.length,
-    conflicts: refined.conflicts.length,
-  });
-
-  return c.json({
-    packageName: refined.packageName,
-    packageVersion: refined.packageVersion,
-    entries: annotatedEntries,
-    actionable: policyResult.approved.length,
-    deferred: refined.deferred.length,
-    conflicts: refined.conflicts.length,
-    noOps: refined.noOps.length,
-    rejected: policyResult.rejected.length,
-  });
+  const plan = getDeps(c).packageInstallService.plan({ resolved: result.resolved, targetRoot, runtime, allowMerge, fsOps, ...(roleName !== undefined ? { roleName } : {}) });
+  if (!plan.ok) return c.json({ error: plan.error, code: "plan_error" }, 400);
+  return c.json(plan.report);
 });
 
 // POST /api/packages/install
 packagesRoutes.post("/install", async (c) => {
-  const { packageInstallService, eventBus } = getDeps(c);
+  const { packageInstallService } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : process.cwd();
@@ -183,12 +149,9 @@ packagesRoutes.post("/install", async (c) => {
   const resolved = resolveResult.resolved;
 
   // The pipeline is the domain service's (workspaces-43k2.14); this route only renders its report.
-  const report = packageInstallService.installReport({ resolved, targetRoot, runtime, allowMerge, fsOps, ...(roleName !== undefined ? { roleName } : {}) });
+  const report = packageInstallService.installWithEvents({ resolved, targetRoot, runtime, allowMerge, fsOps, ...(roleName !== undefined ? { roleName } : {}) });
   const packageName = resolved.manifest.name;
   if (!report.ok) {
-    if (report.code !== "plan_error") {
-      eventBus.emit({ type: "package.install_failed", packageName, code: report.code, message: report.message });
-    }
     switch (report.code) {
       case "plan_error":
         return c.json({ error: report.message, code: report.code }, 400);
@@ -211,15 +174,6 @@ packagesRoutes.post("/install", async (c) => {
   }
 
   const { result, verification, policyRejected } = report;
-  eventBus.emit({
-    type: "package.installed",
-    packageName,
-    packageVersion: resolved.manifest.version,
-    installId: result.installId,
-    applied: result.applied.length,
-    deferred: result.deferred.length,
-  });
-
   return c.json({
     installId: result.installId,
     packageId: report.packageId,
@@ -239,8 +193,6 @@ packagesRoutes.post("/:installId/rollback", (c) => {
 
   try {
     const result = installEngine.rollback(installId);
-    const { eventBus } = getDeps(c);
-    eventBus.emit({ type: "package.rolledback", installId, restored: result.restored.length });
     return c.json(result);
   } catch (err) {
     if (err instanceof InstallRollbackRefusal) {

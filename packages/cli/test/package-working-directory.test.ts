@@ -59,10 +59,10 @@ exports:
       copyFile: (from: string, to: string) => { writeFileSync(to, readFileSync(from)); },
       deleteFile: (path: string) => { rmSync(path); },
     };
-    const installEngine = new InstallEngine(installRepo, fsOps);
-    const installVerifier = new InstallVerifier(installRepo, packageRepo, fsOps);
-    const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const installEngine = new InstallEngine(installRepo, fsOps, eventBus);
+    const installVerifier = new InstallVerifier(installRepo, packageRepo, fsOps);
+    const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier, eventBus });
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("packageRepo", packageRepo);
