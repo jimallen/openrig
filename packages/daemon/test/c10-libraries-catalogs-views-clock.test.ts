@@ -722,7 +722,7 @@ describe("C10 composition-root AST wiring verification", () => {
       { file: "src/routes/bundles.ts", kind: "new", name: "BundleAssembler", clockArgIndex: 0, clockProp: "clock" },
       { file: "src/routes/bundles.ts", kind: "call", name: "writeIntegrity", clockArgIndex: 3 },
       { file: "src/routes/bundles.ts", kind: "call", name: "normalizeBundleManifest", clockArgIndex: 1 },
-      { file: "src/routes/skills.ts", kind: "call", name: "auditSkills", clockArgIndex: 1, clockProp: "clock" },
+      { file: "src/routes/skills.ts", kind: "call", name: "runSkillAudit", clockArgIndex: 1, clockProp: "clock" },
       { file: "src/adapters/node-bundle-io.ts", kind: "new", name: "BundleArchive", clockArgIndex: 0, clockProp: "clock" },
       { file: "src/adapters/claude-code-adapter.ts", kind: "call", name: "pruneDroppedPluginFiles", clockArgIndex: 0, clockProp: "clock" },
       { file: "src/adapters/codex-runtime-adapter.ts", kind: "call", name: "pruneDroppedPluginFiles", clockArgIndex: 0, clockProp: "clock" },

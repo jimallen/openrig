@@ -170,9 +170,9 @@ export function skillsRoutes(): Hono {
     const service = getService(c);
     if (!service) return c.json({ ok: false, error: "skill_library_unavailable" }, 503);
 
-    const { discoverSkillsWithProvenance } = await import("../domain/skill/skill-discovery.js");
     const { NODE_CATALOG_TREE_READS } = await import("../adapters/skill-catalog-tree-reads.js");
-    const { auditSkills, listBundledSkillSources } = await import("../domain/skill/skill-audit.js");
+    const { checkMirrorDriftSafe } = await import("../adapters/node-skill-mirror-drift.js");
+    const { runSkillAudit } = await import("../domain/skill/skill-audit.js");
     const { getDefaultOpenRigPath } = await import("../openrig-compat.js");
 
     const homedir = c.get("homedir") ?? process.env["HOME"] ?? "/tmp";
@@ -181,45 +181,17 @@ export function skillsRoutes(): Hono {
     const pluginsDir = c.get("pluginsDir") ?? getDefaultOpenRigPath("plugins");
     const mirrorRepoRoot = c.get("mirrorRepoRoot");
 
-    const claudeResult = discoverSkillsWithProvenance({ runtime: "claude-code", homedir, cwd }, NODE_CATALOG_TREE_READS);
-    const codexResult = discoverSkillsWithProvenance({ runtime: "codex", homedir, cwd }, NODE_CATALOG_TREE_READS);
+    const report = await runSkillAudit(
+      { homedir, cwd, pluginsDir, mirrorRepoRoot },
+      {
+        discoveryFiles: NODE_CATALOG_TREE_READS,
+        auditFiles: nodeSkillAuditFiles,
+        clock: systemClock,
+        mirrorDrift: { check: (repoRoot) => checkMirrorDriftSafe(repoRoot) },
+      },
+    );
 
-    const seenPaths: Set<string> = new Set();
-    const allSkills: typeof claudeResult.skills = [];
-    for (const s of claudeResult.skills) {
-      seenPaths.add(s.path);
-      allSkills.push(s);
-    }
-    for (const s of codexResult.skills) {
-      if (!seenPaths.has(s.path)) {
-        seenPaths.add(s.path);
-        allSkills.push(s);
-      }
-    }
-
-    let mirrorDrift: { stale: boolean; changes: string[] } | undefined;
-    let mirrorDriftError: string | undefined;
-    let mirrorDriftSkipped: string | undefined;
-    try {
-      const { checkMirrorDriftSafe } = await import("../adapters/node-skill-mirror-drift.js");
-      const driftResult = await checkMirrorDriftSafe(mirrorRepoRoot);
-      if (!driftResult.ok) {
-        mirrorDriftError = driftResult.reason;
-      } else if (driftResult.skipped) {
-        mirrorDriftSkipped = driftResult.reason;
-      } else {
-        mirrorDrift = { stale: driftResult.stale, changes: driftResult.changes };
-      }
-    } catch (err) {
-      mirrorDriftError = `Mirror drift check unavailable: ${err instanceof Error ? err.message : String(err)}`;
-    }
-
-    const auditResult = auditSkills(allSkills, { files: nodeSkillAuditFiles, clock: systemClock, mirrorDrift, bundledSources: listBundledSkillSources(pluginsDir, nodeSkillAuditFiles) });
-    const totalFindings = auditResult.entries.filter((e) => !e.shadowed).reduce((sum, e) => sum + e.findings.length, 0)
-      + auditResult.mirrorDriftFindings.length;
-    const rejected = [...claudeResult.rejected, ...codexResult.rejected];
-
-    return c.json({ ok: true, entries: auditResult.entries, mirrorDriftFindings: auditResult.mirrorDriftFindings, mirrorDriftError, mirrorDriftSkipped, totalFindings, rejected });
+    return c.json({ ok: true, ...report });
   });
 
   return router;
