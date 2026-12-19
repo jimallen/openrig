@@ -11,6 +11,7 @@ export type {
   LifecycleObligationFacts,
   LifecycleQueueTransitionFact,
   LifecycleStepClosureFact,
+  StoredTrailIdentityProvenance,
   WorkflowInstances,
 } from "./workflow-instances.js";
 export {

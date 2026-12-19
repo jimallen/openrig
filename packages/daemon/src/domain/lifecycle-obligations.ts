@@ -41,20 +41,29 @@ export function matchesClosureQueueState(closureReason: string, queueState: stri
 }
 
 /**
- * workspaces-43k2.81 (U5, F212): Pure receipt provenance resolution and fallback precedence.
+ * workspaces-43k2.81 (U5, F212) & workspaces-5w6qr (R231): Pure receipt provenance resolution and fallback precedence.
  * Precedence:
- *   1. Direct step-trail `trailIdentityProvenance` wins whenever present.
- *   2. Otherwise, when `priorQitemId` is present, take the single latest matching queue transition
- *      (highest `transitionId` with matching `qitemId`, `actorSession`, and closure-to-state
- *      correlation) and return its `identityProvenance` verbatim (including `null` so a closing
- *      transition without provenance never inherits an earlier transition's provenance).
+ *   1. Direct step-trail `trailIdentityProvenance`:
+ *      - `{ kind: "valid", value }` wins directly.
+ *      - `{ kind: "invalid" }` (a recorded non-null value that failed validation) yields `null`
+ *        and blocks queue-transition fallback (matching SQL `COALESCE(t.identity_provenance, ...)`).
+ *   2. Only when `trailIdentityProvenance.kind === "absent"` (SQL NULL or pre-148 schema) and
+ *      `priorQitemId` is present, take the single latest matching queue transition (highest
+ *      `transitionId` with matching `qitemId`, `actorSession`, and closure-to-state correlation)
+ *      and return its `identityProvenance` verbatim (including `null` so a closing transition
+ *      without provenance never inherits an earlier transition's provenance).
  */
 export function resolveClosureIdentityProvenance(
   closure: Pick<LifecycleStepClosureFact, "closureReason" | "actorSession" | "priorQitemId" | "trailIdentityProvenance">,
   transitions: readonly LifecycleQueueTransitionFact[],
 ): IdentityProvenance | null {
-  if (closure.trailIdentityProvenance !== null) {
-    return closure.trailIdentityProvenance;
+  switch (closure.trailIdentityProvenance.kind) {
+    case "valid":
+      return closure.trailIdentityProvenance.value;
+    case "invalid":
+      return null;
+    case "absent":
+      break;
   }
   if (closure.priorQitemId === null) {
     return null;

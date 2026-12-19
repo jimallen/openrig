@@ -36,7 +36,7 @@ function closureFact(over: Partial<LifecycleStepClosureFact> = {}): LifecycleSte
     actorSession: "dev@rig",
     closedAt: storedTimeOf("2026-12-19T08:00:00.000Z"),
     priorQitemId: Q1,
-    trailIdentityProvenance: null,
+    trailIdentityProvenance: { kind: "absent" },
     ...over,
   };
 }
@@ -77,10 +77,16 @@ describe("F212: matchesClosureQueueState (pure domain)", () => {
 });
 
 describe("F212: resolveClosureIdentityProvenance & projectLifecycleObligations (pure domain)", () => {
-  it("prefers direct trailIdentityProvenance over any queue transition fallback", () => {
-    const closure = closureFact({ trailIdentityProvenance: "seat-credential:v1" });
+  it("prefers direct valid trailIdentityProvenance over any queue transition fallback", () => {
+    const closure = closureFact({ trailIdentityProvenance: { kind: "valid", value: "seat-credential:v1" } });
     const transitions = [transitionFact({ transitionId: 99, identityProvenance: "relay:v1" })];
     expect(resolveClosureIdentityProvenance(closure, transitions)).toBe("seat-credential:v1");
+  });
+
+  it("blocks queue transition fallback when trailIdentityProvenance is invalid (non-null damaged trail value)", () => {
+    const closure = closureFact({ trailIdentityProvenance: { kind: "invalid" } });
+    const transitions = [transitionFact({ transitionId: 99, identityProvenance: "transport:v1" })];
+    expect(resolveClosureIdentityProvenance(closure, transitions)).toBeNull();
   });
 
   it("falls back to the highest-transitionId matching queue transition regardless of input order", () => {
@@ -109,8 +115,8 @@ describe("F212: resolveClosureIdentityProvenance & projectLifecycleObligations (
     expect(resolveClosureIdentityProvenance(closure, transitions)).toBeNull();
   });
 
-  it("returns null when trailIdentityProvenance and priorQitemId are both null", () => {
-    const closure = closureFact({ priorQitemId: null, trailIdentityProvenance: null });
+  it("returns null when trailIdentityProvenance is absent and priorQitemId is null", () => {
+    const closure = closureFact({ priorQitemId: null, trailIdentityProvenance: { kind: "absent" } });
     expect(resolveClosureIdentityProvenance(closure, [transitionFact()])).toBeNull();
   });
 
@@ -132,8 +138,8 @@ describe("F212: resolveClosureIdentityProvenance & projectLifecycleObligations (
   it("projectLifecycleObligations projects resolved provenance onto receipts and omits key when null", () => {
     const facts: LifecycleObligationFacts = {
       closures: [
-        closureFact({ stepId: "step-a", closureReason: "handoff", priorQitemId: Q1, trailIdentityProvenance: null }),
-        closureFact({ stepId: "step-b", closureReason: "done", priorQitemId: Q2, trailIdentityProvenance: null }),
+        closureFact({ stepId: "step-a", closureReason: "handoff", priorQitemId: Q1, trailIdentityProvenance: { kind: "absent" } }),
+        closureFact({ stepId: "step-b", closureReason: "done", priorQitemId: Q2, trailIdentityProvenance: { kind: "absent" } }),
       ],
       transitions: [
         transitionFact({ transitionId: 11, qitemId: Q1, state: "handed-off", actorSession: "dev@rig", identityProvenance: "relay:v1" }),

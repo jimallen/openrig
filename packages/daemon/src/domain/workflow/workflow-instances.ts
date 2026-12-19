@@ -95,6 +95,15 @@ export interface InstanceTouchingPackets {
   completedAt: StoredTime | null;
 }
 
+/** Stored direct identity provenance on a step-trail closure (workspaces-43k2.81 / workspaces-5w6qr):
+ *  - `absent`: column was SQL NULL (or absent on a pre-148 schema) — eligible for queue-transition fallback.
+ *  - `valid`: recorded known `IdentityProvenance` — wins directly.
+ *  - `invalid`: recorded non-null value that failed `IdentityProvenance` validation — yields no provenance and blocks fallback. */
+export type StoredTrailIdentityProvenance =
+  | { readonly kind: "absent" }
+  | { readonly kind: "valid"; readonly value: IdentityProvenance }
+  | { readonly kind: "invalid" };
+
 /** Raw step-trail closure row for lifecycle obligation evaluation (workspaces-43k2.81 F212). */
 export interface LifecycleStepClosureFact {
   readonly stepId: string;
@@ -103,7 +112,7 @@ export interface LifecycleStepClosureFact {
   readonly actorSession: string;
   readonly closedAt: StoredTime;
   readonly priorQitemId: QitemId | null;
-  readonly trailIdentityProvenance: IdentityProvenance | null;
+  readonly trailIdentityProvenance: StoredTrailIdentityProvenance;
 }
 
 /** Raw queue-transition candidate row for a trail's prior packet (workspaces-43k2.81 F212). */

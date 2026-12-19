@@ -583,9 +583,11 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
         closedAt: storedTimeOf(t.closed_at),
         priorQitemId: t.prior_qitem_id !== null ? qitemId(t.prior_qitem_id) : null,
         trailIdentityProvenance:
-          t.identity_provenance !== null && isIdentityProvenance(t.identity_provenance)
-            ? t.identity_provenance
-            : null,
+          t.identity_provenance === null
+            ? { kind: "absent" }
+            : isIdentityProvenance(t.identity_provenance)
+              ? { kind: "valid", value: t.identity_provenance }
+              : { kind: "invalid" },
       })),
       transitions: transitionRows.map((qt) => ({
         transitionId: qt.transition_id,
