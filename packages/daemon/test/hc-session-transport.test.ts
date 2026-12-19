@@ -17,7 +17,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport, type HcSeatDelivery, type SendResult } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
@@ -289,8 +289,8 @@ describe("SessionTransport.send to an hc seat", () => {
     it("a stable delivery id makes the row idempotent: the same wake sent twice leaves one row", async () => {
       bindAs("hc");
       const t = transport(mockTmux().tmux, hcDelivery(waiting));
-      await t.send(SEAT, "wake", { deliveryId: "guard-watchdog-abc", actorSession: "watchdog@system" });
-      await t.send(SEAT, "wake", { deliveryId: "guard-watchdog-abc", actorSession: "watchdog@system" });
+      await t.send(SEAT, "wake", { deliveryId: "guard-watchdog-abc", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-abc"), actorSession: "watchdog@system" });
+      await t.send(SEAT, "wake", { deliveryId: "guard-watchdog-abc", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-abc"), actorSession: "watchdog@system" });
       expect(rows().map((r) => r.outboxId)).toEqual(["guard-watchdog-abc"]);
     });
 
@@ -303,7 +303,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("writes nothing when a row already exists under the delivery id: the queue's wake owns it and finalizes it", async () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
-      outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-q1"), senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = must(outbox.claimDelivery(["wake-intent-q1"], "wake"));
       const hc = hcDelivery(waiting);
       await transport(mockTmux().tmux, hc).send(SEAT, "wake", { deliveryId: "wake-intent-q1", deliveryCustody, actorSession: "planner@my-rig" });
@@ -315,7 +315,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("writes nothing for a committed queue wake (committedOutboxIds): its rows exist before the send", async () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
-      outbox.record({ messageClass: "content", outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-q2", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-q2"), senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = must(outbox.claimDelivery(["wake-intent-q2"], "wake"));
       const hc = hcDelivery(waiting);
       await transport(mockTmux().tmux, hc).send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q2"], deliveryCustody, actorSession: "planner@my-rig" });

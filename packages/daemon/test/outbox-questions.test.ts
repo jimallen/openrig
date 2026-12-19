@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { OUTBOX_DELIVERY_STATES, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxCustody, type OutboxUnsettledQuestions } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, OUTBOX_DELIVERY_STATES, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxCustody, type OutboxUnsettledQuestions } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
@@ -20,7 +20,7 @@ afterEach(() => db.close());
 
 const WAKE = "wake-intent-";
 const row = (id: string, dest: string, extra: { tags?: string[]; audit?: string; cls?: "nudge"; state?: string; delivery?: string; pump?: 0 | 1; at?: string; rawTags?: string; path?: string | null; prov?: string | null; retired?: string | null; manual?: boolean } = {}) => {
-  handler.record({ messageClass: "content", outboxId: id, senderSession: "s@r", destinationSession: dest, body: "b", tags: extra.tags, auditPointer: extra.audit, identityProvenance: extra.prov === undefined ? "transport:v1" : extra.prov, ...(extra.manual ? { origin: "manual-record" as const } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, dest));
+  handler.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "s@r", destinationSession: dest, body: "b", tags: extra.tags, auditPointer: extra.audit, identityProvenance: extra.prov === undefined ? "transport:v1" : extra.prov, ...(extra.manual ? { origin: "manual-record" as const } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, dest));
   const set: string[] = []; const vals: unknown[] = [];
   if (extra.cls) { set.push("class = ?"); vals.push(extra.cls); }
   if (extra.state !== undefined) { set.push("message_state = ?"); vals.push(extra.state); }

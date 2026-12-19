@@ -16,7 +16,7 @@ import { isSameMessage, storedIdentityOf } from "../domain/seat-messaging/messag
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { type SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
-import { decodeGuardBinding, parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, type OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, type OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxRecordInput, OutboxHandlerError, type HeldMessagesPage, type OutboxCustody, type OutboxUnsettledQuestions, type OutboxUnsettledGroup, type PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody } from "../domain/outbox-handler.js";
+import { decodeGuardBinding, parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, type OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, type OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxRecordInput, OutboxHandlerError, type HeldMessagesPage, type OutboxCustody, type OutboxUnsettledQuestions, type OutboxUnsettledGroup, type PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody, daemonOutboxIdAuthority, assertAdmittedOutboxId } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
@@ -206,6 +206,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   record(input: OutboxRecordInput, target: TargetNode): OutboxEntry {
+    assertAdmittedOutboxId(input.outboxId, input.daemonIdAuthority);
     if (input.requireTargetNode && target.kind !== "node") throw new Error("A protected row requires a target node");
     const id = input.outboxId ?? newOutboxId();
     const existing = this.getByIdRaw(id);
@@ -323,7 +324,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         throw new OutboxHandlerError("outbox_not_found", "Precommitted delivery is missing; no replacement custody is created.");
       }
       if (!precommitted) this.assertRetentionCapacity(binding.nodeId, input.body);
-      if (!existing) this.record(input, targetNode.node(binding.nodeId));
+      if (!existing) this.record({ ...input, daemonIdAuthority: daemonOutboxIdAuthority(input.outboxId) }, targetNode.node(binding.nodeId));
       // OF-179 F1/F2: a hold is labelled here, where the row moves, so a wake the typing guard retains is labelled even
       // though the drain's later finalize finds the row no longer `sending`. Nothing was typed; the guard is the tmux path's.
       const set = this.labelSet({ path: "tmux", evidence: "retained" });
@@ -462,7 +463,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           if (plan.ifUnclaimed.kind === "refuse") throw new Error(plan.ifUnclaimed.message);
         }
         const attempt = plan.kind === "existing" && given ? this.nextAttemptId(given) : given;
-        const entry = this.record({ ...(attempt ? { outboxId: attempt } : {}), senderSession: request.senderSession,
+        const entry = this.record({ ...(attempt ? { outboxId: attempt, daemonIdAuthority: daemonOutboxIdAuthority(attempt) } : {}), senderSession: request.senderSession,
           destinationSession: request.destinationSession, body: request.body, auditPointer: request.auditPointer,
           identityProvenance: request.identityProvenance, messageClass: request.messageClass,
           ...(plan.kind === "existing" && given ? { messageId: given } : {}) }, targetNode.node(request.nodeId));
@@ -1210,7 +1211,7 @@ export class MessageStore implements SeatMessages {
         if (!open) throw new OutboxHandlerError("delivery_already_attempted", `Message ${input.id} is already ${existing.deliveryState}; it is not accepted again.`);
       }
       this.outbox.record({
-        outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
+        outboxId: input.id, daemonIdAuthority: daemonOutboxIdAuthority(input.id), senderSession: input.sender, destinationSession: input.seat, body: input.body,
         urgency: input.urgency, tags: input.tags, auditPointer: input.auditPointer, identityProvenance: input.identityProvenance,
         farBindingMode: input.farBindingMode, farRequestedSeat: input.farRequestedSeat, requireTargetNode: input.requireTargetNode,
         messageClass: input.messageClass,

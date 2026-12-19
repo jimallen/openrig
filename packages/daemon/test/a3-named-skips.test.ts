@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -395,8 +396,9 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
   const groupLines = () => lines.filter((line) => line.includes("[queue] wake group"));
   async function seed(peerTags: string) {
     const target = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
-    outbox.record({ messageClass: "content", outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
-    outbox.record({ messageClass: "content", outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    const targetWakeId = `wake-intent-${target.qitemId}`;
+    outbox.record({ messageClass: "content", outboxId: targetWakeId, daemonIdAuthority: daemonOutboxIdAuthority(targetWakeId), senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    outbox.record({ messageClass: "content", outboxId: "wake-intent-peer", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-peer"), senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'wake-intent-peer'").run(peerTags);
     return target;
   }

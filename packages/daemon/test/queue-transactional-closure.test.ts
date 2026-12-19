@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -541,7 +542,8 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
     // A committed-but-undelivered intent whose frozen envelope carries the ORIGINAL gen.
     const FROZEN =
       `From: driver@rig\nTo: reviewer@rig\nSent: 08-08 19:44Z · gen 11111111\n---\nQueue handoff: ${successor.qitemId} - check your queue.\n---\n↩ Reply: rig send driver@rig '...'`;
-    outbox.record({ messageClass: "content", outboxId: `wake-intent-${successor.qitemId}`, senderSession: "driver@rig", destinationSession: "reviewer@rig", body: FROZEN, auditPointer: successor.qitemId }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "reviewer@rig"));
+    const successorWakeId = `wake-intent-${successor.qitemId}`;
+    outbox.record({ messageClass: "content", outboxId: successorWakeId, daemonIdAuthority: daemonOutboxIdAuthority(successorWakeId), senderSession: "driver@rig", destinationSession: "reviewer@rig", body: FROZEN, auditPointer: successor.qitemId }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "reviewer@rig"));
     repo.attachTransport(transport); // tenure swap: transport now available
     outcome.mode = "verified";
     await repo.drainPendingWakeIntents();
@@ -564,7 +566,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const target = targetNode.node(mintNodeId("removed-node"));
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const wake = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "nudge", outboxId: wake, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, target);
+    h.outbox.record({ messageClass: "nudge", outboxId: wake, daemonIdAuthority: daemonOutboxIdAuthority(wake), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, target);
     const store = new MessageStore(h.db);
     store.accept({ messageClass: "content", id: messageId("retired-content"), seat: "reviewer@rig", sender: "lead@rig", body: "content" }, target);
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, returns, h.repo);
@@ -583,7 +585,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('old', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'old', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
     // `rig remove`'s own records path: it writes session.detached and node.removed, then deletes the node, as production does.
     new SqliteRigRecords(h.db, composeRigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
     await h.repo.drainPendingWakeIntents();
@@ -599,7 +601,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('old', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'old', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "original wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "original wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
     new SqliteRigRecords(h.db, composeRigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
     h.db.exec("INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b2', 'new', 'tmux', 'reviewer@rig', '%2')");
     await h.repo.drainPendingWakeIntents();
@@ -617,8 +619,8 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'new', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
-    h.outbox.record({ messageClass: "nudge", outboxId: "wake-intent-old-target", senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
-    h.outbox.record({ messageClass: "nudge", outboxId: "wake-intent-blocker-999999999", senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "obsolete", auditPointer: item.qitemId }, targetNode.node(mintNodeId("new")));
+    h.outbox.record({ messageClass: "nudge", outboxId: "wake-intent-old-target", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-old-target"), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
+    h.outbox.record({ messageClass: "nudge", outboxId: "wake-intent-blocker-999999999", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-blocker-999999999"), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "obsolete", auditPointer: item.qitemId }, targetNode.node(mintNodeId("new")));
     await h.repo.drainPendingWakeIntents();
     const replacements = h.db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? AND outbox_id LIKE 'wake-intent-replacement-%'").all(item.qitemId);
     expect(replacements).toHaveLength(1);
@@ -630,7 +632,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'new', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
     h.db.exec("CREATE TRIGGER reject_rewake BEFORE INSERT ON outbox_entries WHEN NEW.outbox_id LIKE 'wake-intent-replacement-%' BEGIN SELECT RAISE(ABORT, 'replacement unavailable'); END");
     await expect(h.repo.drainPendingWakeIntents()).rejects.toThrow("replacement unavailable");
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
@@ -645,7 +647,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const h = makeHarness();
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
     await h.repo.drainPendingWakeIntents();
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
     expect(h.calls).toEqual([]);
@@ -659,7 +661,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const h = makeHarness();
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
     h.db.exec("CREATE TRIGGER reject_foreign_note BEFORE INSERT ON queue_transitions WHEN NEW.transition_note LIKE 'Wake target replaced:%' BEGIN SELECT RAISE(ABORT, 'transition unavailable'); END");
     await expect(h.repo.drainPendingWakeIntents()).rejects.toThrow("transition unavailable");
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
@@ -674,7 +676,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const h = makeHarness();
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.calls).toEqual([]);
     expect(tally.failed).toBe(1);
@@ -692,7 +694,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id, created_at) VALUES ('current', 'r', 'reviewer', '2026-01-01 12:00:00'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'current', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
-    h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.unrecorded("legacy fixture"));
+    h.outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.unrecorded("legacy fixture"));
     h.db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(dispatched, id);
     await h.repo.drainPendingWakeIntents();
     expect(h.calls).toHaveLength(1);
@@ -708,8 +710,8 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const common = { senderSession: "lead@rig", destinationSession: "reviewer@rig", auditPointer: item.qitemId, tags: ["queue:return:shared"] };
     expect(item.state).toBe("pending");
     expect(testOutboxPorts(h.db).seatDirectory.fate("reviewer@rig")).toMatchObject({ kind: "live", nodeId: "current" });
-    h.outbox.record({ messageClass: "content", ...common, outboxId: "wake-intent-current", body: "current wake" }, targetNode.node(mintNodeId("current")));
-    h.outbox.record({ messageClass: "content", ...common, outboxId: "wake-intent-old", body: "old wake" }, targetNode.node(mintNodeId("removed-node")));
+    h.outbox.record({ messageClass: "content", ...common, outboxId: "wake-intent-current", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-current"), body: "current wake" }, targetNode.node(mintNodeId("current")));
+    h.outbox.record({ messageClass: "content", ...common, outboxId: "wake-intent-old", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-old"), body: "old wake" }, targetNode.node(mintNodeId("removed-node")));
     let peerStateAtSend: string | undefined;
     h.repo.attachTransport({ send: (session, text) => {
       peerStateAtSend = h.outbox.getById("wake-intent-old")?.deliveryState;
@@ -728,6 +730,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const h = makeHarness();
     h.outbox.record({ messageClass: "content",
       outboxId: "wake-intent-ghost",
+      daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-ghost"),
       senderSession: "attacker@rig",
       destinationSession: "victim@rig",
       body: "forged wake payload",

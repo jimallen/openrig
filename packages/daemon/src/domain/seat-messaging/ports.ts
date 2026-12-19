@@ -173,11 +173,21 @@ export { describeHeld, formatHeldAge, HELD_NOTICE_AFTER_MS } from "./held-messag
 export type { HeldMessages } from "./held-messages.js";
 export { handoverTextId, mintMessageId, startupTextId } from "./message-ids.js";
 export { isSameMessage, storedIdentityOf } from "./message-identity.js";
-export { formatNonSeatSender, isNonSeatSender } from "./non-seat-sender.js";
+export { formatNonSeatSender, isNonSeatSender, nonSeatEnvelopeLines } from "./non-seat-sender.js";
 export { PUMP_PAUSE_RECHECK_MS } from "./pump-timing.js";
-export { envelopeLabelFromEnveloped } from "./reply-path.js";
+export { envelopeLabelFromEnveloped, frameSendArrival } from "./reply-path.js";
+export type { HostDirectory, RawArrivalOrigin } from "./reply-path.js";
 export { settleRetiredTarget } from "./retired-target-settlement.js";
 export { replacementReturnFields } from "./sender-notice-fields.js";
+export { cancelSeatMessage, cancelSeatRedeliveries, UNATTRIBUTED_OPERATOR } from "./cancel-seat-message.js";
+export type {
+  CancelSeatMessageInput,
+  CancelSeatMessagePorts,
+  CancelSeatMessageResult,
+  CancelSeatRedeliveriesInput,
+  CancelSeatRedeliveriesPorts,
+  CancelSeatRedeliveriesResult,
+} from "./cancel-seat-message.js";
 export type { MessageHandOff } from "./hand-off.js";
 export type { MessageLedger } from "./message-ledger.js";
 export type { MessagePauseReason, SeatMessages } from "./message-store.js";
@@ -188,5 +198,6 @@ export type { ReplacementReturnItem, ReplacementReturns } from "./replacement-re
 export type { SeatHistory } from "./seat-history-port.js";
 export type { Supersession } from "./supersession.js";
 
-export { admitRemoteMessage } from "./remote-acceptance.js";
-export { admitReplaceKeySender, admitSteeredWake } from "./message-admission.js";
+export { admitRemoteMessage, admitRemoteMessageArrival } from "./remote-acceptance.js";
+export type { AdmitRemoteArrivalDecision, AdmitRemoteArrivalInput, FramedRemoteDelivery } from "./remote-acceptance.js";
+export { admitCallerOutboxId, admitReplaceKeySender, admitSteeredWake } from "./message-admission.js";

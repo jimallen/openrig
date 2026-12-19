@@ -12,6 +12,7 @@ import {
 import type { WatchdogHistoryEntry, WatchdogHistory } from "./watchdog-history-log.js";
 import type { WatchdogEvaluationUnitOfWork } from "./watchdog-evaluation-unit-of-work.js";
 import { watchdogDeliveryOutcome, watchdogThrownOutcome, type WatchdogSendResult } from "./watchdog-delivery-status.js";
+import { daemonOutboxIdAuthority, type DaemonOutboxIdAuthority } from "./outbox-handler.js";
 
 /** A guard-bound retry reuses its recorded bytes, even when the caller would format new text. */
 export function guardReplayBody(previous: { guardBinding?: unknown; body: string } | null | undefined, proposed: () => string): string {
@@ -26,7 +27,7 @@ export async function deliverWatchdogWake(
     createBaton: (action: NonNullable<DeliveryRequest["continuityAction"]>) => Promise<unknown>;
     previous: (deliveryId: string) => { guardBinding?: unknown; body: string } | null | undefined;
     generationOf: (targetSession: string) => string | null;
-    send: (targetSession: string, payload: string, options: { deliveryId: string; actorSession: string; auditPointer: string; freezeBody: true; occupantGeneration: string | null }) => Promise<WatchdogSendResult>;
+    send: (targetSession: string, payload: string, options: { deliveryId: string; daemonIdAuthority: DaemonOutboxIdAuthority; actorSession: string; auditPointer: string; freezeBody: true; occupantGeneration: string | null }) => Promise<WatchdogSendResult>;
   },
 ): Promise<DeliveryOutcome> {
   let continuityActionCompleted = false;
@@ -42,7 +43,7 @@ export async function deliverWatchdogWake(
     const occupantGeneration = ports.generationOf(request.targetSession);
     stage = "in-send";
     const result = await ports.send(request.targetSession, payload,
-      { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration });
+      { deliveryId, daemonIdAuthority: daemonOutboxIdAuthority(deliveryId), actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration });
     return watchdogDeliveryOutcome(result, continuityActionCompleted);
   } catch (error) {
     return watchdogThrownOutcome(stage, error, continuityActionCompleted);

@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // workspaces-tb12y (43k2 F507): a failed wake's class is decided once, when the failure is written, from the transport's typed
 // reason, and the attention route shows that stored class. Before, the route read words out of the error text, so a session
@@ -102,7 +103,8 @@ describe("workspaces-tb12y: the stored nudge failure class", () => {
       const directory = testOutboxPorts(stagedDb).seatDirectory;
       stagedRepo.attachOutbox(outbox, directory);
       const item = await stagedRepo.create({ nudge: false, sourceSession: "alice@rig", destinationSession: "bob@rig", body: "wake" });
-      outbox.record({ messageClass: "nudge", outboxId: `wake-intent-${item.qitemId}`, senderSession: "alice@rig", destinationSession: "bob@rig", body: "wake", auditPointer: item.qitemId }, targetNodeAtAdmission(directory, "bob@rig"));
+      const wakeId = `wake-intent-${item.qitemId}`;
+      outbox.record({ messageClass: "nudge", outboxId: wakeId, daemonIdAuthority: daemonOutboxIdAuthority(wakeId), senderSession: "alice@rig", destinationSession: "bob@rig", body: "wake", auditPointer: item.qitemId }, targetNodeAtAdmission(directory, "bob@rig"));
       await stagedRepo.drainPendingWakeIntents();
       expect(stagedDb.prepare("SELECT last_nudge_failure_class FROM queue_items WHERE qitem_id = ?").get(item.qitemId))
         .toEqual({ last_nudge_failure_class: "permanent-topology" });

@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -38,7 +39,10 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
   async function stage(ids: string[]) {
     const target = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
     // The ids are chosen so that string order (k10 < k2 < k3) differs from staging order (k2, k3, k10).
-    for (const id of ids) outbox.record({ messageClass: "content", outboxId: `wake-intent-${id}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: id, tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
+    for (const id of ids) {
+      const wakeId = `wake-intent-${id}`;
+      outbox.record({ messageClass: "content", outboxId: wakeId, daemonIdAuthority: daemonOutboxIdAuthority(wakeId), senderSession: "planner@rig", destinationSession: "owner@rig", body: id, tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
+    }
   }
 
   it("the drain writes the group in staging order: k2, k3, k10 (not k2, k10, k3)", async () => {

@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
@@ -529,8 +530,9 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     const drainRepo = composeQueueRepository(db, setup.eventBus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
     drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const target = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
-    outbox.record({ messageClass: "content", outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
-    outbox.record({ messageClass: "content", outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    const targetWakeId = `wake-intent-${target.qitemId}`;
+    outbox.record({ messageClass: "content", outboxId: targetWakeId, daemonIdAuthority: daemonOutboxIdAuthority(targetWakeId), senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    outbox.record({ messageClass: "content", outboxId: "wake-intent-peer", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-peer"), senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'wake-intent-peer'").run(NOT_JSON);
     drainRepo.attachTransport(transport);
     const errors = vi.spyOn(console, "error").mockImplementation(() => { return; });

@@ -28,7 +28,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { WAKE_INTENT_PREFIX, type OutboxEntry } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, WAKE_INTENT_PREFIX, type OutboxEntry } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createNativeSettlementHandler, failOverToTmux, nativeFallbackOutcome, recordNativeFallback } from "../src/domain/native-inbox-settlement.js";
 import { presentedNudgeResult } from "../src/domain/queue-repository.js";
@@ -109,7 +109,7 @@ async function registered(inbox: ClaudeNativeInbox) {
 describe("outbox guards: native rows are settled only by their ack or the sweeper", () => {
   it("finalizeDelivery does not move a native row awaiting its ack", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n1`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}n1`), senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = must(outbox.claimDelivery([id], "wake"));
     expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
     expect(outbox.completeNativeWrite(id)).toBe(true);
@@ -119,8 +119,8 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
 
   it("startup reconciliation preserves an uncertain native wake and still reconciles a tmux one", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const native = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    const tmux = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const native = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n2`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}n2`), senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const tmux = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}t2`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}t2`), senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = must(outbox.claimDelivery([native], "wake")); outbox.claimForDelivery(tmux);
     outbox.claimNative(native, "b".repeat(24), new Date().toISOString(), null, custody);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
@@ -620,8 +620,8 @@ describe("review F2 through SessionTransport: a repeated delivery id while pendi
     const commands: string[] = [];
     const tmux = new TmuxAdapter((cmd: string) => { commands.push(cmd); return Promise.resolve(""); });
     const t = new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock, seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: tmux, nativeInbox: inbox });
-    const first = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1" });
-    const second = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1" });
+    const first = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-occ1") });
+    const second = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-occ1") });
     expect(first).toMatchObject({ ok: true, path: "native", outboxIds: ["guard-watchdog-occ1"] });
     expect(second).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     expect(writes).toBe(1);
@@ -868,7 +868,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
       repo.recordNativeTargetReplaced(second.qitemId);
     } };
     for (const [id, item] of [["wake-intent-a", first], ["wake-intent-b", second]] as const) {
-      outbox.record({ messageClass: "content", outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
       expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z", null, must(outbox.claimDelivery([id], "wake")))).toBe(true);
       expect(outbox.completeNativeWrite(id)).toBe(true);
       expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);

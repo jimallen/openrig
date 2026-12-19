@@ -8,7 +8,7 @@ import type { PersistedEvent } from "./rig-event-types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
-import { WAKE_INTENT_PREFIX, isUnconfirmedHcSend, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, daemonOutboxIdAuthority, isUnconfirmedHcSend, labelForTmuxSend, type DaemonOutboxIdAuthority, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { CLAIM_ADOPTED_NOTE_PREFIX, CLAIM_TRANSITION_NOTE, derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, splitByDestinationNode, type DestinationClassifier, type DestinationNodeStatus, type QueueDestinationNodeMeta, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor, decideTargetRepo, type SourceWorkspaces } from "./queue/ports.js";
 import { isQueueWait } from "./watchdog-due.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
@@ -231,7 +231,7 @@ export interface QueueNudgeTransport {
     // (h): stampISO threads the nudge's compose time so the transport's delivered-latency calc can
     // measure the wait for a handoff nudge too (the real impl is SessionTransport, which accepts it).
     text: string,
-    opts?: { verify?: boolean; stampISO?: string; actorSession?: string | undefined; committedOutboxIds?: string[] | undefined; deliveryCustody?: DeliveryCustody | undefined; deliveryId?: string | undefined; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId | undefined }
+    opts?: { verify?: boolean; stampISO?: string; actorSession?: string | undefined; committedOutboxIds?: string[] | undefined; deliveryCustody?: DeliveryCustody | undefined; deliveryId?: string | undefined; daemonIdAuthority?: DaemonOutboxIdAuthority | undefined; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId | undefined }
   ): Promise<{ ok: boolean; sent?: boolean; verified?: boolean; error?: string; reason?: string; outcome?: string; path?: "native" | "hc"; hcPending?: unknown }>;
 }
 
@@ -1116,7 +1116,7 @@ export class QueueRepository {
     }
     if (target) this.outbox.retain(record, target);
     else {
-      this.outbox.record(record, admitted);
+      this.outbox.record({ ...record, daemonIdAuthority: daemonOutboxIdAuthority(input.outboxId) }, admitted);
       const binding = this.transport?.deliveryTarget?.(input.toSession);
       if (binding) this.outbox.bindGuardIfUnbound(input.outboxId, binding);
     }
@@ -1740,7 +1740,7 @@ export class QueueRepository {
       return { classified: "failed", nudgeResult: "failed: no transport configured", label: { path: "none", evidence: "send_failed", detail: "no_transport" } };
     }
     try {
-      const res = await transport.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryCustody, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
+      const res = await transport.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryCustody, deliveryId: committedOutboxIds ? undefined : deliveryId, daemonIdAuthority: committedOutboxIds ? undefined : daemonOutboxIdAuthority(deliveryId), auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
       if (committedOutboxIds && expectedNodeId && !res.ok && res.sent === false && (res.reason === "guard_target_unknown" || res.reason === "guard_target_changed" || res.reason === "guard_unavailable")) {
         return { classified: "retry", nudgeResult: "pending:target-unknown", label: { path: "none", evidence: "send_failed", detail: res.reason } };
       }

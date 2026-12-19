@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 // 43k2.54 (F422): a throw in the native wake path is answered by the transport in its typed vocabulary, by the side of the
 // native write it fell on. Harness from zylv-native-committed-wake.test.ts (the recorded node is the newest, its endpoint
@@ -54,7 +55,7 @@ const db=createDb(); migrate(db,ALL_MIGRATIONS); open.push(db);
  const transport=new SessionTransport({ clock: systemClock, wallClock: systemClock, waitClock: nodeMonotonicClock,seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
  const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
- const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
+ const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,daemonIdAuthority:daemonOutboxIdAuthority(wake),senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
  repo.attachOutbox(ports.outbox,ports.seatDirectory);repo.attachTransport(transport);
 
  const real=guard.outsideLifecycle.bind(guard);

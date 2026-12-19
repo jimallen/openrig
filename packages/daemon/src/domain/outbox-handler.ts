@@ -28,6 +28,48 @@ export const SEAT_MESSAGE_ID_PREFIX = "seat-msg-";
  */
 export const DAEMON_OUTBOX_ID_PREFIXES: readonly [typeof WAKE_INTENT_PREFIX, "guard-", typeof SEAT_MESSAGE_ID_PREFIX] = [WAKE_INTENT_PREFIX, "guard-", SEAT_MESSAGE_ID_PREFIX] as const;
 
+/** Names the daemon itself may mint and later execute or settle (workspaces-43k2.77 F226). */
+export function admitCallerOutboxId(id: string, origin: "local" | "remote" = "local"): "reserved" | null {
+  return DAEMON_OUTBOX_ID_PREFIXES.some((prefix) => (origin !== "remote" || prefix !== SEAT_MESSAGE_ID_PREFIX) && id.startsWith(prefix)) ? "reserved" : null;
+}
+
+/** Unforgeable runtime token authorizing a daemon-internal outbox/delivery ID (wake intents,
+ *  guard deliveries, pump/ledger internal IDs). Bound to the exact ID string so a plain string
+ *  from an external/HTTP caller cannot bypass `admitCallerOutboxId` (F226). */
+const daemonOutboxIdBrand: unique symbol = Symbol("daemonOutboxId");
+export interface DaemonOutboxIdAuthority {
+  readonly id: string;
+  readonly [daemonOutboxIdBrand]: true;
+}
+
+/** Mints a typed daemon-internal authority token bound to one exact outbox/delivery ID. */
+export function daemonOutboxIdAuthority(id: string): DaemonOutboxIdAuthority {
+  return { id, [daemonOutboxIdBrand]: true };
+}
+
+/** Runtime check that `authority` is a branded daemon-internal token minted for `id`. */
+export function isDaemonOutboxIdAuthorized(id: string, authority: unknown): authority is DaemonOutboxIdAuthority {
+  return typeof authority === "object"
+    && authority !== null
+    && daemonOutboxIdBrand in authority
+    && "id" in authority
+    && authority.id === id;
+}
+
+/** Validates an outbox ID at the OutboxCustody boundary (F226).
+ *  Plain strings starting with a daemon-reserved prefix are refused with `OutboxHandlerError("reserved_outbox_id")`
+ *  unless accompanied by a branded `DaemonOutboxIdAuthority` minted for that exact ID. */
+export function assertAdmittedOutboxId(id: string | undefined, authority?: DaemonOutboxIdAuthority): void {
+  if (id === undefined) return;
+  if (isDaemonOutboxIdAuthorized(id, authority)) return;
+  if (admitCallerOutboxId(id) === "reserved") {
+    throw new OutboxHandlerError(
+      "reserved_outbox_id",
+      `outboxId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")})`,
+    );
+  }
+}
+
 // `delivered` has TWO meanings in this table, keyed on the id prefix (OF-74 / review F1):
 //  - `wake-intent-*` rows (drained by QueueRepository): `delivered` = the render was CONFIRMED;
 //    ok-but-unverified becomes `indeterminate` (the W1 rule below).
@@ -232,6 +274,8 @@ export interface OutboxRecordInput {
   farBindingMode?: "far_unbound" | undefined;
   farRequestedSeat?: string | undefined;
   outboxId?: string | undefined;
+  /** Internal daemon-only authority token for reserved outbox ID prefixes (F226); never client-supplied. */
+  daemonIdAuthority?: DaemonOutboxIdAuthority | undefined;
   senderSession: string;
   destinationSession: string;
   body: string;

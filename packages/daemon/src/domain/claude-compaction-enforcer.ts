@@ -7,7 +7,7 @@ import type { ClaudeCompactionPolicy, SettingsStore } from "./user-settings/port
 import { randomUUID } from "node:crypto";
 import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";
-import { isUnconfirmedHcSend, SEAT_MESSAGE_ID_PREFIX } from "./outbox-handler.js";
+import { daemonOutboxIdAuthority, isUnconfirmedHcSend, SEAT_MESSAGE_ID_PREFIX } from "./outbox-handler.js";
 import type { CompactionStageStore } from "./compaction-stage-store.js";
 import { type MessageHandOff, messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { SessionName } from "./session-name.js";
@@ -539,7 +539,8 @@ export class ClaudeCompactionEnforcer {
     const messageClass = "lifecycle" as const;
     const cycle = this.pendingStageCycle.get(sessionName);
     if (!cycle) return {};
-    return { deliveryId: compactionMessageId(cycle, stage), freezeBody: true, messageClass, lane: 1 as const,
+    const deliveryId = compactionMessageId(cycle, stage);
+    return { deliveryId, daemonIdAuthority: daemonOutboxIdAuthority(deliveryId), freezeBody: true, messageClass, lane: 1 as const,
       occupantGeneration: this.pendingStageGeneration.get(sessionName) ?? null };
   }
 
@@ -1071,10 +1072,11 @@ export class ClaudeCompactionEnforcer {
     const policy = this.settingsStore.resolveClaudeCompactionPolicy();
     let prep;
     try {
+      const prepId = preparationRow(attempt);
       prep = await this.sessionTransport.send(input.sessionName, inertStartupText(buildPreCompactPrepPrompt({
         usedPercentage, thresholdPercent: policy.thresholdPercent,
         preCompactInstruction: policy.preCompactInstruction, preparation: attempt, constructedAt: this.now(),
-      })), { deliveryId: preparationRow(attempt), freezeBody: true, messageClass: "lifecycle", lane: 1, occupantGeneration: attempt.occupantGeneration });
+      })), { deliveryId: prepId, daemonIdAuthority: daemonOutboxIdAuthority(prepId), freezeBody: true, messageClass: "lifecycle", lane: 1, occupantGeneration: attempt.occupantGeneration });
     } catch { prep = null; }
     if (prep?.reason === HANDED_TO_PUMP) return;  // accepted: `delivery` stays pending, and the deadline starts when the gate records it
     const notSent = prep?.outcome === "retained"
@@ -1139,9 +1141,10 @@ export class ClaudeCompactionEnforcer {
       const manualWait = attempt.mode === "manual" && attempt.deadlineAt !== null
         ? { waitForIdleMs: Math.max(1, Math.min(1000, attempt.deadlineAt - this.now())) }
         : {};
+      const compactId = `${SEAT_MESSAGE_ID_PREFIX}compaction-${attempt.attemptId}-compact`;
       return this.sessionTransport.send(input.sessionName,
         inertStartupText(buildCompactCommand(policy.compactInstruction + (skipMap ? "" : ` Restore from this attempt's map: ${attempt.mapPath}.`))),
-        { beforeWrite: check, deliveryId: `${SEAT_MESSAGE_ID_PREFIX}compaction-${attempt.attemptId}-compact`, freezeBody: true, messageClass: "command", occupantGeneration: attempt.occupantGeneration,
+        { beforeWrite: check, deliveryId: compactId, daemonIdAuthority: daemonOutboxIdAuthority(compactId), freezeBody: true, messageClass: "command", occupantGeneration: attempt.occupantGeneration,
           ...manualWait });
     };
     // M6: a message racing a slash command can cost the command. The lane stays held from here until the first stage is accepted.
