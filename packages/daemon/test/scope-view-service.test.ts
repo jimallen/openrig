@@ -326,28 +326,37 @@ describe("ScopeViewProjectionService (workspaces-43k2.95 U18 F238)", () => {
     }
   });
 
-  it("R217 F1: refuses symlinked mission.yaml and member slice.yaml escaping root in readMissionReadiness across summary/detail and both modes", () => {
+  it("R217 F1 + R219 N2: refuses symlinked mission.yaml, member slice.yaml, and member README.md escaping root in readMissionReadiness across summary/detail and both modes", () => {
     const outsideMissionYaml = "kind: mission\nmetadata:\n  status: SENT-MISSIONYAML\n";
     const outsideSliceYaml = "kind: slice\nmetadata:\n  id: SENT-SLICEYAML\n";
-    const inRootMissionYaml = "kind: mission\nmetadata:\n  status: active\nslices:\n  - path: slices/01-member/slice.yaml\n";
+    const outsideMemberReadme = "---\nid: member-1\nstatus: in-progress\n---\n# Member\n\n## Proof Contract\n- [ ] SENT-MEMBER-ITEM\n";
+    const validCompositionMissionYaml =
+      "kind: mission\nmetadata:\n  status: active\ncomposition:\n  slices:\n    - ref: slices/01-member/slice.yaml\n      order: 1\n";
+    const inRootSliceYaml = "kind: slice\nmetadata:\n  id: member-1\n";
     const env = makeMemoryEnv({
       files: {
         "/outside/evil-mission.yaml": outsideMissionYaml,
         "/outside/evil-slice.yaml": outsideSliceYaml,
+        "/outside/evil-member-readme.md": outsideMemberReadme,
         "/ws/missions/m-myaml/SPEC.md": "---\nid: m-myaml\n---\n# M-myaml\n",
         "/ws/missions/m-myaml/mission.yaml": outsideMissionYaml,
         "/ws/missions/m-myaml/slices/01-ok/README.md": SLICE_README,
         "/ws/missions/m-member/SPEC.md": "---\nid: m-member\n---\n# M-member\n",
-        "/ws/missions/m-member/mission.yaml": inRootMissionYaml,
+        "/ws/missions/m-member/mission.yaml": validCompositionMissionYaml,
         "/ws/missions/m-member/slices/01-member/README.md": SLICE_README,
         "/ws/missions/m-member/slices/01-member/slice.yaml": outsideSliceYaml,
+        "/ws/missions/m-member-readme/SPEC.md": "---\nid: m-member-readme\n---\n# M-member-readme\n",
+        "/ws/missions/m-member-readme/mission.yaml": validCompositionMissionYaml,
+        "/ws/missions/m-member-readme/slices/01-member/slice.yaml": inRootSliceYaml,
+        "/ws/missions/m-member-readme/slices/01-member/README.md": outsideMemberReadme,
         "/ws/missions/m-ok/SPEC.md": "---\nid: m-ok\n---\n# M-ok\n",
-        "/ws/missions/m-ok/mission.yaml": "kind: mission\nmetadata:\n  status: active\n",
+        "/ws/missions/m-ok/mission.yaml": "kind: mission\nmetadata:\n  status: active\ncomposition:\n  slices: []\n",
         "/ws/missions/m-ok/slices/01-ok/README.md": SLICE_README,
       },
       realPaths: {
         "/ws/missions/m-myaml/mission.yaml": "/outside/evil-mission.yaml",
         "/ws/missions/m-member/slices/01-member/slice.yaml": "/outside/evil-slice.yaml",
+        "/ws/missions/m-member-readme/slices/01-member/README.md": "/outside/evil-member-readme.md",
       },
     });
     const readPaths: string[] = [];
@@ -388,6 +397,7 @@ describe("ScopeViewProjectionService (workspaces-43k2.95 U18 F238)", () => {
           expect(res.view.readiness?.issues.join(" ")).toMatch(/outside (?:scope root|selected project)/i);
         }
 
+        // Valid composition.slices shape: symlinked slice.yaml is caught by validateMissionComposition (not schema-vacuous).
         const memberRes = service.readMission({
           missionsRoot: "/ws/missions",
           mission: "m-member",
@@ -398,6 +408,37 @@ describe("ScopeViewProjectionService (workspaces-43k2.95 U18 F238)", () => {
         if (memberRes.ok) {
           expect(JSON.stringify(memberRes.view)).not.toContain("SENT-SLICEYAML");
           expect(memberRes.view.readiness?.state).toBe("unknown");
+          expect(memberRes.view.readiness?.issues.join(" ")).not.toContain("composition.slices must be a list");
+          expect(memberRes.view.readiness?.issues.join(" ")).toMatch(/symlink/i);
+        }
+
+        // Valid composition + in-root slice.yaml + symlinked member README.md:
+        // - In default mode, containedProofFs blocks the outside read in readSliceReadiness (zero sentinel).
+        // - In selected-project mode, validateProjectMission refuses the mission outright (outside selected project).
+        if (sel === null) {
+          const memberReadmeRes = service.readMission({
+            missionsRoot: "/ws/missions",
+            mission: "m-member-readme",
+            wantDetail,
+            selectedProject: sel,
+          });
+          expect(memberReadmeRes.ok).toBe(true);
+          if (memberReadmeRes.ok) {
+            expect(JSON.stringify(memberReadmeRes.view)).not.toContain("SENT-MEMBER-ITEM");
+            expect(memberReadmeRes.view.readiness?.state).toBe("unknown");
+            expect(memberReadmeRes.view.readiness?.slices).toHaveLength(1);
+            expect(memberReadmeRes.view.readiness?.slices[0]?.readiness.state).toBe("unknown");
+            expect(memberReadmeRes.view.readiness?.slices[0]?.readiness.issues.join(" ")).toMatch(/outside scope root/i);
+          }
+        } else {
+          expect(() =>
+            service.readMission({
+              missionsRoot: "/ws/missions",
+              mission: "m-member-readme",
+              wantDetail,
+              selectedProject: sel,
+            }),
+          ).toThrow(/outside selected project/i);
         }
       }
 
@@ -408,11 +449,64 @@ describe("ScopeViewProjectionService (workspaces-43k2.95 U18 F238)", () => {
       });
       expect(JSON.stringify(overview)).not.toContain("SENT-MISSIONYAML");
       expect(JSON.stringify(overview)).not.toContain("SENT-SLICEYAML");
+      expect(JSON.stringify(overview)).not.toContain("SENT-MEMBER-ITEM");
       const okMission = overview.missions.find((m) => m.mission === "m-ok");
       expect(okMission?.readiness?.historicalStatus).toBe("active");
     }
     expect(readPaths).not.toContain("/ws/missions/m-myaml/mission.yaml");
     expect(readPaths).not.toContain("/ws/missions/m-member/slices/01-member/slice.yaml");
+    expect(readPaths).not.toContain("/ws/missions/m-member-readme/slices/01-member/README.md");
+  });
+
+  it("R219 N1: createContainedProofFs enforces ancestor-manifest exemption guards (symlinked ancestor project.yaml, non-manifest ancestor file, and no project-mode exemption)", () => {
+    const env = makeMemoryEnv({
+      files: {
+        "/outside/evil-project.yaml": "proofPolicy:\n  judges:\n    - evil-judge\n",
+        "/ws/project.yaml": "proofPolicy:\n  judges:\n    - good-judge\n",
+        "/ws/secrets.txt": "TOP-SECRET-ANCESTOR-FILE",
+        "/ws/sub/project.yaml": "proofPolicy:\n  judges:\n    - evil-judge\n",
+        "/ws/sub/missions/m1/SPEC.md": "---\nid: m1\n---\n# M1\n",
+        "/ws/proj/SPEC.md": "---\nid: proj\n---\n# Proj\n",
+        "/ws/proj/missions/m1/SPEC.md": "---\nid: m1\n---\n# M1\n",
+      },
+      realPaths: {
+        "/ws/sub/project.yaml": "/outside/evil-project.yaml",
+      },
+    });
+    const readPaths: string[] = [];
+    const spyingProofFs: ProofReadFs = {
+      ...env.proofFs,
+      readFile: (p) => {
+        readPaths.push(p);
+        return env.proofFs.readFile(p);
+      },
+    };
+
+    // Guard 1 (kills P6): a symlinked ancestor project.yaml above missions root is refused in default mode.
+    const defaultSub = createContainedProofFs(spyingProofFs, "/ws/sub/missions", null, null);
+    expect(() => defaultSub.readFile("/ws/sub/project.yaml")).toThrow(/outside scope root/i);
+
+    // Guard 2 (kills P5): a non-manifest file above missions root is refused in default mode.
+    const defaultWs = createContainedProofFs(spyingProofFs, "/ws/missions", null, null);
+    expect(() => defaultWs.readFile("/ws/secrets.txt")).toThrow(/outside scope root/i);
+
+    // Guard 3 (kills P7): selected-project mode has NO ancestor-manifest exemption above selected.root.
+    const selected: ProjectRead = {
+      id: "proj",
+      name: "proj",
+      root: "/ws/proj",
+      sourcePath: "/ws/proj/SPEC.md",
+      missionsRoot: "/ws/proj/missions",
+    };
+    const projectContained = createContainedProofFs(spyingProofFs, selected.root, selected, env.reader);
+    expect(() => projectContained.readFile("/ws/project.yaml")).toThrow(/outside selected project/i);
+
+    expect(readPaths).not.toContain("/ws/sub/project.yaml");
+    expect(readPaths).not.toContain("/ws/secrets.txt");
+    expect(readPaths).not.toContain("/ws/project.yaml");
+
+    // Control: regular in-folder ancestor project.yaml IS readable in default mode.
+    expect(defaultWs.readFile("/ws/project.yaml")).toContain("good-judge");
   });
 
   it("R217 N2/N7: readBytes throws fail-closed on escaping proof and non-proof files without reading outside bytes", () => {
