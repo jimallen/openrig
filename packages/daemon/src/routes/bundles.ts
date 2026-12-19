@@ -604,9 +604,11 @@ bundleRoutes.post("/install", async (c) => {
     lifecycle: bootstrapOrchestrator,
     factsAvailable: Boolean(rigRepo),
     lifecycleHeld: () => lifecycleHeldOf(tmuxAdapter),
-    audit: { append: (record) => new BundleAuditWriter({
-      opts: { auditPath: bundleAuditPath() }, fsOps: bundleIo.fsOps.audit,
-    }).append(record) },
+    audit: { append: (record) => {
+      new BundleAuditWriter({
+        opts: { auditPath: bundleAuditPath() }, fsOps: bundleIo.fsOps.audit,
+      }).append(record);
+    } },
     clock: systemClock,
     daemonVersion: getDaemonVersion,
   });
