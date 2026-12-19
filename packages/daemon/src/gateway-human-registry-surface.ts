@@ -20,6 +20,7 @@ import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.j
 export const projectHumans = (home: string): core.ProjectResult => core.projectHumans(home, nodeHumanRegistryFiles);
 export const writeProjection = (home: string): ReturnType<typeof core.writeProjection> => core.writeProjection(home, nodeHumanRegistryFiles);
 export const addHumanFragment = (raw: unknown, home: string, opts: { replace?: boolean } = {}): core.AddHumanResult => core.addHumanFragment(raw, home, nodeHumanRegistryFiles, opts);
+export const registerSingleHuman = <T>(id: string, home: string, register: () => Promise<T>): ReturnType<typeof core.registerSingleHuman<T>> => core.registerSingleHuman(id, home, nodeHumanRegistryFiles, register);
 export const listHumans = (home: string): core.ListHumansResult => core.listHumans(home, nodeHumanRegistryFiles);
 export const showHuman = (id: string, home: string): core.ShowHumanResult => core.showHuman(id, home, nodeHumanRegistryFiles);
 export const setHumanField = (id: string, field: string, value: string, home: string): core.SetHumanFieldResult => core.setHumanField(id, field, value, home, nodeHumanRegistryFiles);

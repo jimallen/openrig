@@ -208,61 +208,44 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
       // LAZY import the narrow daemon surface at invocation (dep rail 2).
       const registry = await import("@openrig/daemon/gateway-human-registry");
       const { addHumanFragment, parseBindingSpec } = registry;
-      // Fix-r1 F1 (R2 blocking, A1/R5): the add VERB is the single-human boundary. A second
-      // DISTINCT human is refused BEFORE any parse or write — the several-fragment state A1
-      // describes as hand-authored must never be produced by the product's own surface.
-      // Fail closed: an unverifiable registry refuses too (never add into an unknown state).
-      const existing = registry.listHumans(homeNow());
-      if (!existing.ok) {
-        console.error(`refused: cannot verify the single-human boundary — ${existing.error}`);
-        process.exitCode = 1;
-        return;
-      }
-      if (existing.humans.length > 0 && !existing.humans.some((h) => h.entityId === entityId)) {
-        const ids = existing.humans.map((h) => h.entityId).join(", ");
-        console.error(
-          `refused: a human is already configured (${ids}). OpenRig supports one configured human, so \`rig gateway human add\` manages one; ` +
-          `to register someone else, remove the existing one first (\`rig gateway human remove <entityId>\`). Fragments hand-authored under ${registry.humansDir(homeNow())} ` +
-          `are displayed as found, with an advisory, but no command manages several.`,
-        );
-        process.exitCode = 1;
-        return;
-      }
-      const bindings: Extract<ReturnType<typeof parseBindingSpec>, { ok: true }>["binding"][] = [];
-      for (const spec of opts.binding) {
-        const b = parseBindingSpec(spec);
-        if (!b.ok) { console.error(`--binding: ${b.error}`); process.exitCode = 1; return; }
-        bindings.push(b.binding);
-      }
-      const fragment: Record<string, unknown> = {
-        entityId,
-        class: "human",
-        displayName: opts.displayName,
-        address: `${entityId}@external`,
-        connectorBindings: bindings,
-        prefs: { deliveryClass: opts.deliveryClass, ...(opts.away ? { away: true } : {}) },
-      };
-      const before = registry.showHuman(entityId, homeNow());
-      try {
-        const stripDerived = <T extends { inboundResolvable?: unknown }>(bindings: T[]) =>
-          bindings.map((b) => {
-            const copy = { ...b };
-            delete copy.inboundResolvable;
-            return copy;
-          });
-        const result = await registry.runChannelOperation({
-          actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1", reason: opts.reason,
-          action: "binding", subject: `${entityId}@external`,
-          before: { digest: registry.channelStateDigest(before.ok ? stripDerived(before.record.connectorBindings) : null) },
-          run: () => {
-            const res = addHumanFragment(fragment, homeNow(), { replace: !!opts.replace });
-            if (!res.ok) return Promise.reject(new Error(res.error));
-            const digest = registry.channelStateDigest(res.fragment.connectorBindings);
-            return Promise.resolve({ value: res, after: { digest }, effect: before.ok && registry.channelStateDigest(stripDerived(before.record.connectorBindings)) === digest ? "no-op" : "applied" });
-          },
-        }, homeNow());
-        console.log(JSON.stringify({ ok: true, entityId, path: result.value.path, receipt: result.receipt }));
-      } catch (error) { console.error(`refused: ${(error as Error).message}`); process.exitCode = 1; }
+      const registration = await registry.registerSingleHuman(entityId, homeNow(), async () => {
+        const bindings: Extract<ReturnType<typeof parseBindingSpec>, { ok: true }>["binding"][] = [];
+        for (const spec of opts.binding) {
+          const b = parseBindingSpec(spec);
+          if (!b.ok) { console.error(`--binding: ${b.error}`); process.exitCode = 1; return; }
+          bindings.push(b.binding);
+        }
+        const fragment: Record<string, unknown> = {
+          entityId,
+          class: "human",
+          displayName: opts.displayName,
+          address: `${entityId}@external`,
+          connectorBindings: bindings,
+          prefs: { deliveryClass: opts.deliveryClass, ...(opts.away ? { away: true } : {}) },
+        };
+        const before = registry.showHuman(entityId, homeNow());
+        try {
+          const stripDerived = <T extends { inboundResolvable?: unknown }>(bindings: T[]) =>
+            bindings.map((b) => {
+              const copy = { ...b };
+              delete copy.inboundResolvable;
+              return copy;
+            });
+          const result = await registry.runChannelOperation({
+            actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1", reason: opts.reason,
+            action: "binding", subject: `${entityId}@external`,
+            before: { digest: registry.channelStateDigest(before.ok ? stripDerived(before.record.connectorBindings) : null) },
+            run: () => {
+              const res = addHumanFragment(fragment, homeNow(), { replace: !!opts.replace });
+              if (!res.ok) return Promise.reject(new Error(res.error));
+              const digest = registry.channelStateDigest(res.fragment.connectorBindings);
+              return Promise.resolve({ value: res, after: { digest }, effect: before.ok && registry.channelStateDigest(stripDerived(before.record.connectorBindings)) === digest ? "no-op" : "applied" });
+            },
+          }, homeNow());
+          console.log(JSON.stringify({ ok: true, entityId, path: result.value.path, receipt: result.receipt }));
+        } catch (error) { console.error(`refused: ${(error as Error).message}`); process.exitCode = 1; }
+      });
+      if (!registration.ok) { console.error(`refused: ${registration.error}`); process.exitCode = 1; }
     })
     .addHelpText("after", `
 Binding specification details:

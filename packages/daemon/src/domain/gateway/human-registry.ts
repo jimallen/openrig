@@ -538,6 +538,26 @@ export function listHumans(home: string, files: HumanRegistryFiles): ListHumansR
   return humans.length > 1 ? { ok: true, humans, advisory: MULTI_HUMAN_ADVISORY } : { ok: true, humans };
 }
 
+/** Run the product registration operation only when its single-human boundary is verifiable. */
+export async function registerSingleHuman<T>(
+  entityId: string,
+  home: string,
+  files: HumanRegistryFiles,
+  register: () => Promise<T>,
+): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+  const existing = listHumans(home, files);
+  if (!existing.ok) return { ok: false, error: `cannot verify the single-human boundary — ${existing.error}` };
+  if (existing.humans.length > 0 && !existing.humans.some((h) => h.entityId === entityId)) {
+    const ids = existing.humans.map((h) => h.entityId).join(", ");
+    return { ok: false, error:
+      `a human is already configured (${ids}). OpenRig supports one configured human, so \`rig gateway human add\` manages one; ` +
+      `to register someone else, remove the existing one first (\`rig gateway human remove <entityId>\`). Fragments hand-authored under ${humansDir(home)} ` +
+      `are displayed as found, with an advisory, but no command manages several.`,
+    };
+  }
+  return { ok: true, value: await register() };
+}
+
 /** Read one fragment RAW (for authored-vs-default provenance) + validated. */
 function readFragment(entityId: string, home: string, files: HumanRegistryFiles):
   | { ok: true; raw: Record<string, unknown>; fragment: HumanFragment; path: string }

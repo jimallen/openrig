@@ -7,6 +7,7 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   validateHumanFragment,
   addHumanFragment,
+  registerSingleHuman,
   projectHumans,
   loadHumanRegistry,
   humansDir,
@@ -33,6 +34,42 @@ function fragment(over: Partial<HumanFragment> = {}): Record<string, unknown> {
     ...over,
   };
 }
+
+describe("single-human registration domain boundary", () => {
+  let home: string;
+  beforeEach(() => { home = mkdtempSync(join(tmpdir(), "single-human-")); });
+  afterEach(() => { rmSync(home, { recursive: true, force: true }); });
+
+  it("runs registration for an empty registry or the existing human", async () => {
+    let calls = 0;
+    const register = () => { calls++; return Promise.resolve("registered"); };
+    expect(await registerSingleHuman("mike", home, nodeHumanRegistryFiles, register)).toEqual({ ok: true, value: "registered" });
+    expect(addHumanFragment(fragment(), home, nodeHumanRegistryFiles).ok).toBe(true);
+    expect(await registerSingleHuman("mike", home, nodeHumanRegistryFiles, register)).toEqual({ ok: true, value: "registered" });
+    expect(calls).toBe(2);
+  });
+
+  it("refuses a second human before running the registration", async () => {
+    expect(addHumanFragment(fragment(), home, nodeHumanRegistryFiles).ok).toBe(true);
+    let ran = false;
+    const result = await registerSingleHuman("alex", home, nodeHumanRegistryFiles, () => { ran = true; return Promise.resolve(); });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("a human is already configured (mike)");
+    expect(ran).toBe(false);
+    expect(existsSync(join(humansDir(home), "alex.yaml"))).toBe(false);
+  });
+
+  it("fails closed on an unreadable registry before running the registration", async () => {
+    expect(addHumanFragment(fragment(), home, nodeHumanRegistryFiles).ok).toBe(true);
+    writeFileSync(join(humansDir(home), "mike.yaml"), "not: [valid");
+    let ran = false;
+    const result = await registerSingleHuman("alex", home, nodeHumanRegistryFiles, () => { ran = true; return Promise.resolve(); });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("cannot verify the single-human boundary");
+    expect(ran).toBe(false);
+    expect(existsSync(join(humansDir(home), "alex.yaml"))).toBe(false);
+  });
+});
 
 describe("A3 human-fragment validation (add-time == load-time)", () => {
   it("accepts a well-formed fragment", () => {
