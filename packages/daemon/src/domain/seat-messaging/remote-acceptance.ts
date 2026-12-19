@@ -2,7 +2,7 @@ import { nodeId as mintNodeId } from "../node-id.js";
 import { admitCallerOutboxId, daemonOutboxIdAuthority, type DaemonOutboxIdAuthority } from "../outbox-handler.js";
 import { crossHostMessageId } from "./far-daemon.js";
 import { isSameMessage, storedIdentityOf, type ClaimedMessageIdentity } from "./message-identity.js";
-import { admitRemoteEnvelope } from "./message-admission.js";
+import { admitRemoteEnvelope, isMessageWithinByteLimit, isPumpableMessageText } from "./message-admission.js";
 import { frameRemoteAcceptance, type HostDirectory } from "./reply-path.js";
 import type { TargetNode } from "./target-node.js";
 
@@ -75,12 +75,15 @@ export interface FramedRemoteDelivery {
 
 export type AdmitRemoteArrivalDecision =
   | { readonly kind: "reserved_id" }
+  | { readonly kind: "text_unpumpable" }
+  | { readonly kind: "message_too_large" }
   | { readonly kind: "invalid_envelope"; readonly reason: "invalid_class" | "invalid_origin_host" | "invalid_origin_sender" }
   | Awaited<ReturnType<typeof admitRemoteMessage>>;
 
 /** workspaces-43k2.77 (U1, F226 & F232): Domain entry point for cross-host remote acceptance.
- *  Enforces remote reserved-prefix admission (`admitCallerOutboxId(..., "remote")`), envelope validity,
- *  cross-host `arrivalBody` + `arrivalSender` framing, and delegates replay/binding/target admission to `admitRemoteMessage`. */
+ *  Enforces remote reserved-prefix admission (`admitCallerOutboxId(..., "remote")`), pumpable text,
+ *  envelope validity, cross-host `arrivalBody` + `arrivalSender` framing, and delegates replay/binding/target
+ *  admission to `admitRemoteMessage`. */
 export async function admitRemoteMessageArrival(
   input: AdmitRemoteArrivalInput,
   ports: {
@@ -92,6 +95,12 @@ export async function admitRemoteMessageArrival(
 ): Promise<AdmitRemoteArrivalDecision> {
   if (admitCallerOutboxId(input.remoteId, "remote") === "reserved") {
     return { kind: "reserved_id" };
+  }
+  if (!isPumpableMessageText(input.body)) {
+    return { kind: "text_unpumpable" };
+  }
+  if (!isMessageWithinByteLimit(input.body)) {
+    return { kind: "message_too_large" };
   }
   const envRefusal = admitRemoteEnvelope({
     messageClass: input.messageClass,

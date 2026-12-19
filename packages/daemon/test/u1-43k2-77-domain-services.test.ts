@@ -271,7 +271,7 @@ describe("F226: DaemonOutboxIdAuthority exact-ID binding & anti-forgery", () => 
     expect(isDaemonOutboxIdAuthorized("wake-intent-b", authForA)).toBe(false);
     expect(isDaemonOutboxIdAuthorized("wake-intent-a", undefined)).toBe(false);
 
-    // Mismatched authority MUST NOT authorize wake-intent-b in OutboxHandler.record
+    // Mismatched authority MUST NOT authorize wake-intent-b in OutboxHandler.record or OutboxHandler.retain
     expect(() =>
       f.outbox.record(
         {
@@ -283,6 +283,19 @@ describe("F226: DaemonOutboxIdAuthority exact-ID binding & anti-forgery", () => 
           messageClass: "content",
         },
         target,
+      ),
+    ).toThrow(OutboxHandlerError);
+
+    expect(() =>
+      f.outbox.retain(
+        {
+          outboxId: "wake-intent-b",
+          senderSession: "queue@system",
+          destinationSession: "worker@rig",
+          body: "unauthorized retain",
+          messageClass: "content",
+        },
+        { nodeId: mintNodeId("n1"), session: "worker@rig", occupant: null, pane: null },
       ),
     ).toThrow(OutboxHandlerError);
 
@@ -356,6 +369,14 @@ describe("F232 & F226: admitRemoteMessageArrival & direct SessionTransport origi
       }, basePorts);
       expect(res).toEqual({ kind: "reserved_id" });
     }
+    expect(sent).toHaveLength(0);
+
+    // Unpumpable slash command refused inside domain before resolve/send
+    const unpumpableRes = await admitRemoteMessageArrival({
+      remoteId: "seat-msg-remote-cmd", seat: "worker@rig", body: "/compact", messageClass: "content",
+      origin: { host: "host-far", sender: "lead@far@host-far" }, existing: null, bound: true, targetNodeId: "node-1", hosts,
+    }, basePorts);
+    expect(unpumpableRes).toEqual({ kind: "text_unpumpable" });
     expect(sent).toHaveLength(0);
 
     // Remote seat-msg-* is allowed for remote mode, derives seat-msg-xh-* with matching authority, and frames content
@@ -563,6 +584,7 @@ describe("U1 static route-purity census (F225, F226, F232, F239)", () => {
       "restampLocalSpoofedEnvelope",
       "arrivalBody",
       "arrivalSender",
+      "isPumpableText",
     ]) {
       expect(transportRoute, `transport.ts must not call ${forbidden}`).not.toContain(forbidden);
     }
@@ -575,6 +597,7 @@ describe("U1 static route-purity census (F225, F226, F232, F239)", () => {
       "FAR_WAIT_MS",
       "arrivalBody",
       "arrivalSender",
+      "isPumpableText",
     ]) {
       expect(messagesRoute, `messages.ts must not call ${forbidden}`).not.toContain(forbidden);
     }
