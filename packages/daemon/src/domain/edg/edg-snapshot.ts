@@ -7,7 +7,10 @@ export interface EdgGraphSnapshot {
   executions: StoredEdgExecution[];
   certificates: StoredEdgCertificate[];
 }
-export type EdgRecordResult = { kind: "recorded" | "replay" | "stale" } | { kind: "conflict"; reason: string };
+export type EdgRecordResult =
+  | { kind: "recorded" | "replay" | "stale" }
+  | { kind: "conflict"; reason: string }
+  | { kind: "invalid"; reason: string };
 
 /**
  * Atomic snapshot-recording options (workspaces-q0ygw.8 F2).

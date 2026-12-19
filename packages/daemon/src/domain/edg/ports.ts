@@ -170,7 +170,13 @@ export {
 } from "./edg-graph-store.js";
 export type { EdgGraphSnapshot, EdgGraphSnapshotWire, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
 export { FALLBACK_CAUSES, fallbackCauseOfContinuationReason, fallbackCauseOfHalt, isFallbackCause, type FallbackCause } from "./edg-fallback-cause.js";
-export { applyEdgSnapshot } from "./edg-snapshot-record.js";
+export {
+  GRAPH_SNAPSHOT_MAX_RECORDS,
+  GRAPH_SPEC_MAX_BYTES,
+  applyEdgSnapshot,
+  validateEdgSnapshot,
+  type EdgSnapshotValidation,
+} from "./edg-snapshot-record.js";
 export {
   EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, listEdgGraphs, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
   type EdgCodeModeKind, type EdgGraphListEntry, type EdgGraphListing, type EdgCodeModeSummaryBucket, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,

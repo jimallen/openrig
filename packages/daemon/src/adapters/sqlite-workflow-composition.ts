@@ -67,6 +67,9 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       throw new Error("WorkflowProjector: edgGraphStore not wired for guarded_exec CCS persistence");
     }
     const res = applyEdgSnapshot(this.edgGraphStore, snapshot);
+    if (res.kind === "invalid") {
+      throw new Error(`WorkflowProjector: invalid EDG snapshot during Txn 2 (${res.reason})`);
+    }
     if (res.kind === "conflict") {
       throw new Error(`WorkflowProjector: EDG snapshot conflict during Txn 2 (${res.reason})`);
     }

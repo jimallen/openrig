@@ -47,6 +47,7 @@ export function graphRoutes(
         // external owner is no seat and gets no rig (R147 F1).
         resolveSessionRig: (ownerSession: string) => seatOwnerRigOf(ownerSession) ?? null,
       });
+      if (result.kind === "invalid") return c.json({ code: "invalid_graph_snapshot", error: "Invalid graph snapshot." }, 400);
       if (result.kind === "conflict") return c.json({ code: "graph_snapshot_conflict", reason: result.reason }, 409);
       return c.json({ ok: true, outcome: result.kind }, 200);
     } catch (error) {

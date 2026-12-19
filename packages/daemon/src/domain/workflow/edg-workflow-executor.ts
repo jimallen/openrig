@@ -14,10 +14,13 @@
 //     `daemon_workflow_step` CCS certificate via `certificateFor` (`selector_kind: "deterministic"`, `selector_tokens: 0`).
 import { createHash } from "node:crypto";
 import {
+  EDG_LIMITS,
   SELF_STEP_ID,
+  STEP_ID_PATTERN,
   canonicalHash,
   certificateFor,
   evaluateGuard,
+  lastBytes,
   storedEdgCertificateOf,
   validateGraph,
   type EdgGraphSnapshot,
@@ -168,23 +171,35 @@ export function buildDeniedGuardedExecSnapshot(input: {
   readonly at: Instant;
 }): EdgGraphSnapshot {
   const atText = timeTextOf(input.at);
-  const specObj = {
+  const nodeId = STEP_ID_PATTERN.test(input.stepId) ? input.stepId : SELF_STEP_ID;
+  const candidateArgv = input.argv.length > 0 && input.argv.every((a) => typeof a === "string" && a.length > 0)
+    ? [...input.argv]
+    : ["denied"];
+  const candidateSpec = {
     version: 1,
     graph_id: input.graphId,
-    workflow_step_id: input.stepId,
-    argv: [...input.argv],
+    nodes: [{ id: nodeId, kind: "exec", argv: candidateArgv }],
   };
+  const fallbackSpec = {
+    version: 1,
+    graph_id: input.graphId,
+    nodes: [{ id: nodeId, kind: "exec", argv: ["denied"] }],
+  };
+  const firstCheck = validateGraph(candidateSpec);
+  const checked = firstCheck.ok ? firstCheck : validateGraph(fallbackSpec);
+  const specObj = firstCheck.ok ? candidateSpec : fallbackSpec;
   const specJson = JSON.stringify(specObj);
-  const graphHash = canonicalHash(specObj);
+  const graphHash = checked.ok ? checked.spec.graphHash : canonicalHash(specObj);
+  const maxOutputBytes = checked.ok ? checked.spec.limits.maxOutputBytes : EDG_LIMITS.maxOutputBytes.default;
   const execution: StoredEdgExecution = {
     executionId: `${input.graphId}:${input.stepId}:1`,
     graphId: input.graphId,
-    nodeId: input.stepId,
+    nodeId,
     attempt: 1,
     status: { kind: "failed" },
     exitCode: null,
     stdoutTail: null,
-    stderrTail: `${input.denialCode}: ${input.denialReason}`,
+    stderrTail: lastBytes(`${input.denialCode}: ${input.denialReason}`, maxOutputBytes),
     spillPath: null,
     receiptHash: canonicalHash({ stepId: input.stepId, denied: input.denialCode, reason: input.denialReason }),
     startedAt: atText,
@@ -226,12 +241,13 @@ export function buildGuardedExecSnapshot(input: {
   readonly startedAt: Instant;
   readonly finishedAt: Instant;
 }): { readonly snapshot: EdgGraphSnapshot; readonly certId: string | null } {
+  const nodeId = STEP_ID_PATTERN.test(input.stepId) ? input.stepId : SELF_STEP_ID;
   const rawGraph = {
     version: 1,
     graph_id: input.graphId,
     nodes: [
       {
-        id: "self",
+        id: nodeId,
         kind: "exec",
         argv: [...input.resolvedArgv],
         ...(input.allowedEnvKeys.length > 0 ? { env_allowlist: [...input.allowedEnvKeys] } : {}),
@@ -244,18 +260,35 @@ export function buildGuardedExecSnapshot(input: {
   const startedText = timeTextOf(input.startedAt);
   const finishedText = timeTextOf(input.finishedAt);
   if (!checked.ok) {
-    // Fallback defensively if graph validation ever fails (e.g. non-standard env key); still persist honest execution with 0 certs.
-    const specJson = JSON.stringify(rawGraph);
-    const graphHash = canonicalHash(rawGraph);
+    // Fallback defensively if graph validation ever fails (e.g. non-standard env key); still persist honest validated execution with 0 certs.
+    const candidateArgv = input.resolvedArgv.length > 0 && input.resolvedArgv.every((a) => typeof a === "string" && a.length > 0)
+      ? [...input.resolvedArgv]
+      : ["exec"];
+    const fallbackSpec = {
+      version: 1,
+      graph_id: input.graphId,
+      nodes: [{ id: nodeId, kind: "exec", argv: candidateArgv }],
+    };
+    const minimalSpec = {
+      version: 1,
+      graph_id: input.graphId,
+      nodes: [{ id: nodeId, kind: "exec", argv: ["exec"] }],
+    };
+    const fbCheck = validateGraph(fallbackSpec);
+    const validFallback = fbCheck.ok ? fbCheck : validateGraph(minimalSpec);
+    const chosenSpec = fbCheck.ok ? fallbackSpec : minimalSpec;
+    const specJson = JSON.stringify(chosenSpec);
+    const graphHash = validFallback.ok ? validFallback.spec.graphHash : canonicalHash(chosenSpec);
+    const maxOutputBytes = validFallback.ok ? validFallback.spec.limits.maxOutputBytes : EDG_LIMITS.maxOutputBytes.default;
     const execution: StoredEdgExecution = {
       executionId: `${input.graphId}:${input.stepId}:1`,
       graphId: input.graphId,
-      nodeId: input.stepId,
+      nodeId,
       attempt: 1,
       status: outcomeToExecutionStatus(input.receipt.outcome),
       exitCode: outcomeExitCode(input.receipt.outcome),
-      stdoutTail: input.receipt.stdoutTail,
-      stderrTail: input.receipt.stderrTail,
+      stdoutTail: lastBytes(input.receipt.stdoutTail, maxOutputBytes),
+      stderrTail: lastBytes(input.receipt.stderrTail, maxOutputBytes),
       spillPath: input.spillPath,
       receiptHash: canonicalHash(input.receipt),
       startedAt: startedText,
@@ -292,6 +325,7 @@ export function buildGuardedExecSnapshot(input: {
   if (validatedGraphId === undefined) {
     throw new Error(`Validated EDG graph "${input.graphId}" is missing graphId`);
   }
+  const maxOutputBytes = checked.spec.limits.maxOutputBytes;
   const cert = certificateFor({
     graphId: validatedGraphId,
     graphHash: checked.spec.graphHash,
@@ -307,12 +341,12 @@ export function buildGuardedExecSnapshot(input: {
   const execution: StoredEdgExecution = {
     executionId: `${input.graphId}:${input.stepId}:1`,
     graphId: input.graphId,
-    nodeId: input.stepId,
+    nodeId,
     attempt: 1,
     status: outcomeToExecutionStatus(input.receipt.outcome),
     exitCode: outcomeExitCode(input.receipt.outcome),
-    stdoutTail: input.receipt.stdoutTail,
-    stderrTail: input.receipt.stderrTail,
+    stdoutTail: lastBytes(input.receipt.stdoutTail, maxOutputBytes),
+    stderrTail: lastBytes(input.receipt.stderrTail, maxOutputBytes),
     spillPath: input.spillPath,
     receiptHash: canonicalHash(input.receipt),
     startedAt: startedText,
