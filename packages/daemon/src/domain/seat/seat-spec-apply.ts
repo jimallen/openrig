@@ -8,7 +8,7 @@
 // file and no database (the service does), and it prints no environment VALUE: an env_passthrough entry is a variable NAME,
 // and nothing here ever holds a value.
 import type { Runtime } from "../runtime.js";
-import type { PiSkillOverride } from "../provider/ports.js";
+import { resolveSpecCodeModeDeclaration, type PiSkillOverride } from "../provider/ports.js";
 import type { RigSpecPodMember } from "../rigspec-types.js";
 import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "../runner-vocabulary.js";
 
@@ -41,7 +41,7 @@ export type RetainedFieldName = PiRetainedFieldName | ClaudeRetainedFieldName;
 
 export interface RetainedFieldDiff {
   field: RetainedFieldName;
-  /** What the node holds, as display strings (names, override keys with their window, or "true"); [] = none. */
+  /** What the node holds, as display strings (names, override keys with their window, binary flags as ["true"] / [], or tri-state code_mode as ["true"] / ["false"] / []). */
   retained: string[];
   /** What the spec says, in the same form. */
   spec: string[];
@@ -167,27 +167,62 @@ export function envNameChanges(retained: string[], spec: string[]): { added: str
   return { added: spec.filter((n) => !retained.includes(n)), removed: retained.filter((n) => !spec.includes(n)) };
 }
 
-/** A Claude Code seat's three retained launch fields, as booleans: false = not declared. */
+/** A Claude Code seat's retained launch fields. `codeModeDeclaration` preserves tri-state `nodes.code_mode` (`true` = 1, `false` = 0, `null` = NULL). */
 export interface RetainedClaudeFields {
   remoteControl: boolean;
   chrome?: boolean;
   askInModal: boolean;
   codeMode: boolean;
+  codeModeDeclaration?: boolean | null | undefined;
 }
 
-/** The three fields as the spec member says them: an absent (or false) field withdraws the retained declaration. */
-export function specClaudeFields(member: Pick<RigSpecPodMember, "remoteControl" | "askInModal" | "codeMode" | "chrome">): RetainedClaudeFields {
-  return { remoteControl: member.remoteControl === true, chrome: member.chrome === true, askInModal: member.askInModal === true, codeMode: member.codeMode === true };
+function claudeCodeModeTriState(fields: RetainedClaudeFields): boolean | null {
+  if (fields.codeModeDeclaration !== undefined) return fields.codeModeDeclaration;
+  return fields.codeMode ? true : null;
 }
 
-/** One row per field, in pi.link_operator_models' display form: ["true"] when declared, [] when not. */
+function displayTriStateCodeMode(value: boolean | null): string[] {
+  if (value === true) return ["true"];
+  if (value === false) return ["false"];
+  return [];
+}
+
+/** The Claude fields as the spec member states them. An explicit `code_mode: true`/`false` writes `1`/`0`;
+ *  when the spec omits `code_mode`, an existing operator opt-out (`0`) is preserved while an explicit `1` withdraws to `NULL`. */
+export function specClaudeFields(
+  member: Pick<RigSpecPodMember, "remoteControl" | "askInModal" | "codeMode" | "chrome">,
+  retained?: RetainedClaudeFields,
+): RetainedClaudeFields {
+  const retainedDecl = retained ? claudeCodeModeTriState(retained) : null;
+  const codeModeDeclaration = resolveSpecCodeModeDeclaration({
+    memberCodeMode: member.codeMode,
+    memberRemoteControl: member.remoteControl,
+    existingCodeMode: retainedDecl,
+  });
+  return {
+    remoteControl: member.remoteControl === true,
+    chrome: member.chrome === true,
+    askInModal: member.askInModal === true,
+    codeMode: codeModeDeclaration === true,
+    codeModeDeclaration,
+  };
+}
+
+/** One row per field, in pi.link_operator_models' display form: ["true"] when declared true, ["false"] when explicitly opted out, [] when undeclared. */
 export function diffRetainedClaudeFields(retained: RetainedClaudeFields, spec: RetainedClaudeFields): RetainedFieldDiff[] {
   const row = (field: ClaudeRetainedFieldName, read: (r: RetainedClaudeFields) => boolean): RetainedFieldDiff => {
     const a = read(retained);
     const b = read(spec);
     return { field, retained: a ? ["true"] : [], spec: b ? ["true"] : [], changed: a !== b };
   };
-  return [row("remote_control", (r) => r.remoteControl), row("ask_in_modal", (r) => r.askInModal), row("code_mode", (r) => r.codeMode), row("chrome", (r) => r.chrome === true)];
+  const retainedCm = claudeCodeModeTriState(retained);
+  const specCm = claudeCodeModeTriState(spec);
+  return [
+    row("remote_control", (r) => r.remoteControl),
+    row("ask_in_modal", (r) => r.askInModal),
+    { field: "code_mode", retained: displayTriStateCodeMode(retainedCm), spec: displayTriStateCodeMode(specCm), changed: retainedCm !== specCm },
+    row("chrome", (r) => r.chrome === true),
+  ];
 }
 
 // A seat's identity fields: agent_ref and profile (nodes.agent_ref, nodes.profile), the same columns for every runtime. A fresh
@@ -254,9 +289,17 @@ export function decideApplySeatSpec(input: ApplySeatSpecInput): ApplySeatSpecEli
     ({ added: envAdded, removed: envRemoved } = envNameChanges(input.facts.retained, spec));
     retainedWrite = { runtime: "pi-env-only", envPassthrough: spec };
   } else if (input.facts.kind === "claude-code") {
-    const spec = specClaudeFields(input.member);
+    const spec = specClaudeFields(input.member, input.facts.retained);
     fields = diffRetainedClaudeFields(input.facts.retained, spec);
-    retainedWrite = { runtime: "claude-code", fields: spec };
+    retainedWrite = {
+      runtime: "claude-code",
+      fields: {
+        remoteControl: spec.remoteControl,
+        ...(spec.chrome !== undefined ? { chrome: spec.chrome } : {}),
+        askInModal: spec.askInModal,
+        codeMode: claudeCodeModeTriState(spec),
+      },
+    };
   } else {
     const { retained, unreadable } = input.facts;
     const spec = specRetainedFields(input.member);

@@ -207,7 +207,7 @@ describe("SeatHandoverService", () => {
 
   function seedSeat(opts?: { rigName?: string; runtime?: string; withSession?: boolean; model?: string; codexConfigProfile?: string; effort?: string; remoteControl?: boolean; askInModal?: boolean; codeMode?: boolean }) {
     const rig = rigRepo.createRig(opts?.rigName ?? "seat-rig");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: opts?.runtime ?? "codex", cwd: "/project", model: opts?.model, codexConfigProfile: opts?.codexConfigProfile, effort: opts?.effort, ...(opts?.remoteControl ? { remoteControl: true } : {}), ...(opts?.askInModal ? { askInModal: true } : {}), ...(opts?.codeMode ? { codeMode: true } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: opts?.runtime ?? "codex", cwd: "/project", model: opts?.model, codexConfigProfile: opts?.codexConfigProfile, effort: opts?.effort, ...(opts?.remoteControl ? { remoteControl: true } : {}), ...(opts?.askInModal ? { askInModal: true } : {}), ...(opts?.codeMode !== undefined ? { codeMode: opts.codeMode } : {}) });
     let sessionId: string | null = null;
     if (opts?.withSession !== false) {
       const session = sessionRegistry.registerSession(node.id, mintSessionName(`dev-impl@${rig.name}`));

@@ -89,7 +89,8 @@ export interface ClaudeRetainedFields {
   remoteControl: boolean;
   chrome?: boolean;
   askInModal: boolean;
-  codeMode: boolean;
+  /** Tri-state `nodes.code_mode`: `true` -> 1, `false` -> 0 (explicit opt-out), `null` -> NULL (undeclared / default-on). */
+  codeMode: boolean | null;
 }
 
 export interface PiRetainedFields {
@@ -140,7 +141,7 @@ export interface SpecLaunchConfig {
   readonly resolvedSpec: ResolvedSeatSpec;
   readonly authoredEffort: string | null;
   readonly clearSavedChoice: RigEvent | null;
-  readonly declarations: { readonly remoteControl: boolean; readonly chrome: boolean; readonly askInModal: boolean; readonly codeMode: boolean };
+  readonly declarations: { readonly remoteControl: boolean; readonly chrome: boolean; readonly askInModal: boolean; readonly codeMode?: boolean | null | undefined };
 }
 
 /** The launch config written: the saved-choice clear's event when one was stored, for the caller to notify after the commit. */

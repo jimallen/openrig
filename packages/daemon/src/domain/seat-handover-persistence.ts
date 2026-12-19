@@ -23,7 +23,7 @@ import { validateResumeToken, type ResumeType } from "./resume-token-validation.
 export interface HandoverSeat {
   id: NodeId; runtime: string | null; cwd: string | null; model: string | null;
   codexConfigProfile: string | null; remoteControl: boolean; chrome?: boolean;
-  askInModal: boolean; codeMode: boolean; claudeConfigDir: string | null;
+  askInModal: boolean; codeMode?: boolean | undefined; claudeConfigDir: string | null;
 }
 export interface SeatHandoverFacts {
   seat(rigId: RigId, logicalId: LogicalId): HandoverSeat | null;

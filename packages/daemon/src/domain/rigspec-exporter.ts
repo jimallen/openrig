@@ -164,8 +164,8 @@ export class RigSpecExporter {
         if (node.chrome) member.chrome = true;
         // So does its ask_in_modal declaration.
         if (node.askInModal) member.askInModal = true;
-        // And its code_mode declaration (workspaces-o9o.123).
-        if (node.codeMode) member.codeMode = true;
+        // And its code_mode declaration (workspaces-o9o.123, workspaces-vf4pb.1: preserve explicit false too).
+        if (node.codeMode !== undefined) member.codeMode = node.codeMode;
         // The seat's own Claude config home round-trips export -> import (canonical absolute path).
         if (node.claudeConfigDir) member.claudeConfigDir = node.claudeConfigDir;
         // A Pi or OMP seat's extra environment names round-trip export -> import (names only).

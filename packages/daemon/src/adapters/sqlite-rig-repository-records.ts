@@ -237,8 +237,8 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     this.db.prepare("UPDATE nodes SET ask_in_modal = 1 WHERE id = ?").run(id);
   }
 
-  storeCodeMode(id: NodeId): void {
-    this.db.prepare("UPDATE nodes SET code_mode = 1 WHERE id = ?").run(id);
+  storeCodeMode(id: NodeId, codeMode = true): void {
+    this.db.prepare("UPDATE nodes SET code_mode = ? WHERE id = ?").run(codeMode ? 1 : 0, id);
   }
 
   storeTaskRef(id: NodeId, taskRef: TaskRef): void {
@@ -313,13 +313,14 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   }
 
   writeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean {
+    const rawCodeMode = fields.codeMode === true ? 1 : fields.codeMode === false ? 0 : null;
     if (this.hasNodeColumn("chrome")) {
       return this.db.prepare("UPDATE nodes SET remote_control = ?, ask_in_modal = ?, code_mode = ?, chrome = ? WHERE id = ?")
-        .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, fields.codeMode ? 1 : null, fields.chrome ? 1 : null, nodeId).changes > 0;
+        .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, rawCodeMode, fields.chrome ? 1 : null, nodeId).changes > 0;
     }
     if (fields.chrome) throw new Error("Cannot store Chrome opt-in: nodes.chrome migration is missing");
     return this.db.prepare("UPDATE nodes SET remote_control = ?, ask_in_modal = ?, code_mode = ? WHERE id = ?")
-      .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, fields.codeMode ? 1 : null, nodeId).changes > 0;
+      .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, rawCodeMode, nodeId).changes > 0;
   }
 
   insertEdge(id: string, rigId: RigId, sourceId: NodeId, targetId: NodeId, kind: string): Edge {
@@ -669,10 +670,20 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return this.db.prepare("UPDATE nodes SET ask_in_modal = ? WHERE id = ?").run(askInModal ? 1 : null, nodeId).changes > 0;
   }
 
-  /** Declare (true) or withdraw (false) the seat's Code Mode, like setNodeAskInModal (workspaces-o9o.123). */
-  setNodeCodeMode(nodeId: NodeId, codeMode: boolean): boolean {
+  /** Persist a seat's Code Mode declaration: `true` -> 1, `false` -> 0 (explicit opt-out), `null` -> NULL (undeclared / default-on). */
+  setNodeCodeMode(nodeId: NodeId, codeMode: boolean | null): boolean {
     if (!this.hasNodeColumn("code_mode")) return false;
-    return this.db.prepare("UPDATE nodes SET code_mode = ? WHERE id = ?").run(codeMode ? 1 : null, nodeId).changes > 0;
+    const raw = codeMode === true ? 1 : codeMode === false ? 0 : null;
+    return this.db.prepare("UPDATE nodes SET code_mode = ? WHERE id = ?").run(raw, nodeId).changes > 0;
+  }
+
+  /** Read a seat's tri-state `nodes.code_mode` declaration (`true` for 1, `false` for 0, `null` for NULL/missing column). */
+  getNodeCodeModeDeclaration(nodeId: NodeId): boolean | null {
+    if (!this.hasNodeColumn("code_mode")) return null;
+    const row = this.db.prepare<[NodeId], { v: number | null }>("SELECT code_mode AS v FROM nodes WHERE id = ?").get(nodeId);
+    if (row?.v === 1) return true;
+    if (row?.v === 0) return false;
+    return null;
   }
 
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
@@ -936,7 +947,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       ...(row.remote_control === 1 ? { remoteControl: true } : {}),
       ...(row.chrome === 1 ? { chrome: true } : {}),
       ...(row.ask_in_modal === 1 ? { askInModal: true } : {}),
-      ...(row.code_mode === 1 ? { codeMode: true } : {}),
+      ...(row.code_mode === 1 ? { codeMode: true } : row.code_mode === 0 ? { codeMode: false } : {}),
       // Present only when set, so nodes (and their snapshots) on the daemon's own Claude home are unchanged.
       ...(row.claude_config_dir ? { claudeConfigDir: row.claude_config_dir } : {}),
       effortChoice: row.effort_choice ?? null,

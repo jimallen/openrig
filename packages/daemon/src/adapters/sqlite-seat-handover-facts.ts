@@ -67,7 +67,7 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
     row.chrome = hasChrome ? (this.db.prepare("SELECT chrome AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
     return { id: row.id, runtime: row.runtime, cwd: row.cwd, model: row.model,
       codexConfigProfile: row.codex_config_profile, remoteControl: row.remote_control === 1, ...(row.chrome === 1 ? { chrome: true } : {}),
-      askInModal: row.ask_in_modal === 1, codeMode: row.code_mode === 1, claudeConfigDir: row.claude_config_dir };
+      askInModal: row.ask_in_modal === 1, ...(row.code_mode === 1 ? { codeMode: true } : row.code_mode === 0 ? { codeMode: false } : {}), claudeConfigDir: row.claude_config_dir };
   }
 
   launchOverride(nodeId: NodeId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }

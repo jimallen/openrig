@@ -804,7 +804,18 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         // Seed a LIVE running Codex session (launched WITHOUT Code Mode: sessions.code_mode = NULL).
         db.prepare("INSERT INTO sessions (id, node_id, session_name, status, resume_token, code_mode) VALUES ('s-codex-live', 'n-codex', 'dev-codex@demo', 'running', 'thr-123', NULL)").run();
 
-        // Toggle Codex seat ON -> updates nodes.code_mode = 1, emits audit event, leaves live session untouched.
+        // workspaces-vf4pb.1: Codex defaults ON when undeclared; toggle OFF -> nodes.code_mode = 0, live session untouched.
+        const offRes = await app.request("/api/seat/set-code-mode/dev-codex%40demo", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ state: "off", reason: "opt out temporarily", operator: "jim@local" }),
+        });
+        expect(offRes.status).toBe(200);
+        expect(await offRes.json()).toMatchObject({ ok: true, runtime: "codex", driver: "mcp_code_exec", from: true, to: false, changed: true });
+        expect(db.prepare("SELECT code_mode FROM nodes WHERE id = 'n-codex'").get()).toEqual({ code_mode: 0 });
+        expect(db.prepare("SELECT status, code_mode FROM sessions WHERE id = 's-codex-live'").get()).toEqual({ status: "running", code_mode: null });
+
+        // Toggle Codex seat back ON -> updates nodes.code_mode = 1, emits audit event, leaves live session untouched.
         const onRes = await app.request("/api/seat/set-code-mode/dev-codex%40demo", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -836,19 +847,26 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         expect(repeatRes.status).toBe(200);
         expect((await repeatRes.json()) as Record<string, unknown>).toMatchObject({ ok: true, changed: false });
 
-        // Pi, Agy, and Claude (with own home) all succeed.
+        // Pi, Agy, and Claude (with own home) all default ON and toggle off -> on cleanly.
         for (const [seatRef, driver] of [
           ["dev-pi%40demo", "pi_code_exec"],
           ["dev-agy%40demo", "mcp_code_exec"],
           ["dev-ch%40demo", "native_claude"],
         ] as const) {
-          const r = await app.request(`/api/seat/set-code-mode/${seatRef}`, {
+          const rOff = await app.request(`/api/seat/set-code-mode/${seatRef}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ state: "off", reason: "disable", operator: "jim@local" }),
+          });
+          expect(rOff.status, seatRef).toBe(200);
+          expect(await rOff.json()).toMatchObject({ ok: true, driver, from: true, to: false, changed: true });
+          const rOn = await app.request(`/api/seat/set-code-mode/${seatRef}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ state: "on", reason: "enable", operator: "jim@local" }),
           });
-          expect(r.status, seatRef).toBe(200);
-          expect((await r.json()) as Record<string, unknown>).toMatchObject({ ok: true, driver, to: true, changed: true });
+          expect(rOn.status, seatRef).toBe(200);
+          expect(await rOn.json()).toMatchObject({ ok: true, driver, from: false, to: true, changed: true });
         }
 
         // Refusals: Claude without home, kernel Claude, terminal runtime, invalid state, missing reason.

@@ -38,6 +38,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { isRetiredRuntime, isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
+import { evaluateCodeModeDrift } from "./code-mode-drift.js";
 import type { HostEnvVars } from "./host-environment.js";
 
 // -- Helpers --
@@ -567,6 +568,15 @@ function buildInventoryEntry(
     nodeId: row.nodeId,
     conversationSize: ctx.conversationRecord?.sizeOf({ nodeId: row.nodeId, runtime: row.runtime, sessionName: row.sessionName }) ?? { state: "unknown", reason: "not measured" },
     personaRelease: ctx.personaRelease?.(row.nodeId) ?? { state: "unknown", reason: "persona release assessment unavailable" },
+    codeModeDrift: evaluateCodeModeDrift({
+      runtime: row.runtime,
+      rigName: row.rigName,
+      sessionStatus,
+      nodeCodeMode: row.nodeCodeMode ?? null,
+      nodeRemoteControl: row.nodeRemoteControl ?? false,
+      nodeClaudeConfigDir: row.nodeClaudeConfigDir ?? null,
+      sessionCodeMode: row.sessionCodeMode,
+    }),
     rigId: row.rigId,
     rigName: row.rigName,
     logicalId: row.logicalId,

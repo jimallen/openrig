@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Clock } from "../time-values.js";
 import type { HealthPolicyFiles } from "./health-files.js";
 
-export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop"] as const;
+export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop", "seat.code-mode-drift"] as const;
 /** Ids a policy may list in `disabledDetectors`. */
 export const DISABLEABLE_DETECTORS: readonly string[] = [...HEALTH_DETECTORS];
 /** Retired RSI detector ids tolerated on read and write by dropping them from the effective `disabledDetectors` set (workspaces-oxsk F1). */

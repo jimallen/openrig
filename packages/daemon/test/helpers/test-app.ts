@@ -178,6 +178,7 @@ import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../../src/adapte
 import { composeSessionReconciler } from "../../src/adapters/sqlite-session-reconciler-composition.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
+import { SeatCodeModeDriftHealthSource } from "../../src/domain/seat-code-mode-health.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
 import { SqliteWhoamiRecords } from "../../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
@@ -570,13 +571,16 @@ export function createTestApp(
   const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
   const rigLifecycleService = composeRigLifecycleService(composedRigRepo, { db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = testContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
-  const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
-    usageSamples: new SqliteUsageSamples(db),
-    rigRepo,
-    sessionRecords: sessionRegistry.sessionRecords,
-    contextUsageStore,
-    clock: systemClock,
-  }), undefined, undefined, systemClock);
+  const healthProjection = new HealthProjectionService([
+    new LiveContextHealthSource({
+      usageSamples: new SqliteUsageSamples(db),
+      rigRepo,
+      sessionRecords: sessionRegistry.sessionRecords,
+      contextUsageStore,
+      clock: systemClock,
+    }),
+    new SeatCodeModeDriftHealthSource(() => [...seatInventory.ofAllRigs().values()].flat(), systemClock),
+  ], undefined, undefined, systemClock);
   const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),

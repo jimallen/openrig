@@ -50,6 +50,7 @@ interface PsEntry {
 
 interface NodeEntryBase {
   conversationSize?: { state: "known"; bytes: number } | { state: "unknown"; reason: string };
+  codeModeDrift?: { state: "aligned" | "drifted" | "not_applicable"; declared?: boolean; launched?: boolean; declarationSource?: "explicit" | "default"; reason?: string };
   /** The nodes-table row id the daemon serves beside `logicalId` (the pod.member
    *  address, e.g. "exec.em"). Optional: a daemon older than this field omits it. */
   nodeId?: string;
@@ -764,6 +765,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Record<string, unknow
       nodeId: n.nodeId ?? null,
       seatCredentialReady: n.seatCredentialReady ?? null,
       ...(n["personaRelease"] ? { personaRelease: n["personaRelease"] } : {}),
+      ...(n.codeModeDrift ? { codeModeDrift: n.codeModeDrift } : {}),
       ...(n.conversationSize ? { conversationSize: n.conversationSize } : {}),
       canonicalSessionName: n.canonicalSessionName,
       // Slice 13 fix 2 — host attribution rides the compact projection too; a
@@ -1394,7 +1396,7 @@ async function handleNodes(
       // OF-278: a seat that needs input is the seat messages wait behind, so its held count joins the reason instead of being hidden by it.
       const other = missingSessionGuidance(n, adviceRigs) ?? (needsOtherAttention(n) || hasCurrentUsageLimit(n)
         ? [n.latestError ? truncate(n.latestError, 40) : n.agentActivity?.reason ?? "—", heldNote(n)].filter((x): x is string => x !== null).join("; ")
-        : quietNote(n) ?? "—");
+        : n.codeModeDrift?.state === "drifted" ? "code_mode DRIFT" : quietNote(n) ?? "—");
       // OF-286: a seat looping on model errors leads with that line (count, last error, since); what else it carries follows.
       const reason = n.runtimeSupport === "unsupported" ? `unsupported runtime: ${n.runtime ?? "unknown"}` : n.modelErrorLoop && !missingSessionGuidance(n, adviceRigs) ? [n.modelErrorLoop.line, other === "—" ? null : other].filter((x): x is string => x !== null).join("; ") : other;
       console.log(padCompactNodeRow(
@@ -1430,7 +1432,7 @@ async function handleNodes(
         formatActivity(n),
         formatContextUsage(n.contextUsage),
         n.restoreOutcome,
-        `${(n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown").padEnd(12)}${missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${String(n.modelErrorLoop.total)}` : quietNote(n) ?? "—")}`,
+        `${(n.seatCredentialReady === true ? "yes" : n.seatCredentialReady === false ? "no" : "unknown").padEnd(12)}${missingSessionGuidance(n, adviceRigs) ?? (n.latestError ? truncate(n.latestError, 30) : n.heldReason ? `held: ${truncate(n.heldReason, 25)}` : n.modelErrorLoop ? `model errors x${String(n.modelErrorLoop.total)}` : n.codeModeDrift?.state === "drifted" ? "code_mode DRIFT" : quietNote(n) ?? "—")}`,
       ));
     }
   }
@@ -1444,6 +1446,13 @@ async function handleNodes(
     if (n["personaRelease"] && typeof n["personaRelease"] === "object" && "state" in n["personaRelease"]) {
       const persona = n["personaRelease"] as { state: string; reason?: string };
       console.log(`Persona (${n.canonicalSessionName ?? n.logicalId}): ${persona.state}${persona.reason ? `: ${persona.reason}` : ""}`);
+    }
+    if (n.codeModeDrift?.state === "drifted") {
+      const declaredLabel = n.codeModeDrift.declared ? "on" : "off";
+      const launchedLabel = n.codeModeDrift.launched ? "on" : "off";
+      const sourceLabel = n.codeModeDrift.declarationSource ?? "default";
+      const target = n.canonicalSessionName ?? n.logicalId;
+      console.log(`Code Mode DRIFT (${target}): declared=${declaredLabel} (${sourceLabel}), launched=${launchedLabel} — fresh relaunch required: rig seat launch ${target} --fresh --stop --reason "reconcile code_mode drift"`);
     }
     const restart = restartFailed(n);
     if (restart) {

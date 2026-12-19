@@ -4,7 +4,7 @@ import type { SeatEffortReads } from "./seat/ports.js";
 import type { SeatStartupEvidence } from "./seat/ports.js";
 import { timeTextOf } from "./time-values.js";
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
-import type { PathJudgeIo } from "./provider/ports.js";
+import { resolveEffectiveCodeMode, resolveSpecCodeModeDeclaration, type PathJudgeIo } from "./provider/ports.js";
 import nodePath from "node:path";
 import { effortPrecedence } from "./seat-effort.js";
 import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -1464,8 +1464,8 @@ export class PodRigInstantiator implements SeatExpectedPersonaSkillsPort {
       || (member.chrome === true) !== (node.chrome === true)
       // The same for ask_in_modal: a retry must not silently add or drop the seat's guard.
       || (member.askInModal === true) !== (node.askInModal === true)
-      // And for code_mode (workspaces-o9o.123): a retry must not silently start or stop the seat's Code Mode.
-      || (member.codeMode === true) !== (node.codeMode === true)
+      // And for code_mode (workspaces-o9o.123, workspaces-vf4pb.1): a retry must not silently start or stop the seat's Code Mode.
+      || (member.codeMode ?? null) !== (node.codeMode ?? null)
       // The seat's Claude home must agree too: a retry that changed it would move the seat to another login.
       || !retainedClaudeConfigDirAgrees(member.claudeConfigDir, node.claudeConfigDir, this.deps.host.environment())
       || JSON.stringify(member.envPassthrough ?? []) !== JSON.stringify(this.deps.rigRepo.getNodeEnvPassthrough(node.id))
@@ -2412,6 +2412,14 @@ export class PodRigInstantiator implements SeatExpectedPersonaSkillsPort {
     );
     const dedupedResolvedFiles = startup.resolvedStartupFiles;
 
+    const existingCodeMode = this.deps.rigRepo.getNodeCodeModeDeclaration(input.nodeId);
+    const effectiveCodeMode = resolveEffectiveCodeMode({
+      runtime: input.member.runtime,
+      declared: input.member.codeMode ?? existingCodeMode,
+      remoteControl: input.member.remoteControl,
+      claudeConfigDir: input.member.claudeConfigDir ?? this.deps.rigRepo.getNodeClaudeConfigDir(input.nodeId),
+      rigName: input.rigSpec.name,
+    });
     const binding: NodeBinding = {
       id: launchResult.binding.id,
       nodeId: input.nodeId,
@@ -2427,7 +2435,7 @@ export class PodRigInstantiator implements SeatExpectedPersonaSkillsPort {
       ...(input.member.remoteControl ? { remoteControl: true } : {}),
       ...(input.member.chrome ? { chrome: true } : {}),
       ...(input.member.askInModal ? { askInModal: true } : {}),
-      ...(input.member.codeMode ? { codeMode: true } : {}),
+      codeMode: effectiveCodeMode,
       codexConfigProfile: input.member.codexConfigProfile,
       // OPR.0.4.8.3 Seam B: resolved launch posture (member > rig > persisted > FLOOR)
       // binds per-seat explicitly; adapters thread it into the yolo-mode helpers.
@@ -2732,6 +2740,12 @@ export class PodRigInstantiator implements SeatExpectedPersonaSkillsPort {
     const clears = before?.choice ? effortPrecedence.specRefreshChoice({
       choice: before.choice, authoredBefore: before.authored, authoredAfter: trimmedEffort !== undefined && trimmedEffort.length > 0 ? trimmedEffort : null,
     }) === "clear" : false;
+    const existingCodeMode = this.deps.rigRepo.getNodeCodeModeDeclaration(nodeId);
+    const nextCodeMode = resolveSpecCodeModeDeclaration({
+      memberCodeMode: member.codeMode,
+      memberRemoteControl: member.remoteControl,
+      existingCodeMode,
+    });
     let written: ReturnType<SeatWriter["recordSpecLaunchConfig"]>;
     try {
       written = this.deps.seatWriter.recordSpecLaunchConfig(seat, {
@@ -2756,7 +2770,7 @@ export class PodRigInstantiator implements SeatExpectedPersonaSkillsPort {
           remoteControl: member.remoteControl === true,
           chrome: member.chrome === true,
           askInModal: member.askInModal === true,
-          codeMode: member.codeMode === true,
+          codeMode: nextCodeMode,
         },
       });
     } catch (err) {

@@ -1511,8 +1511,8 @@ function normalizePod(raw: Record<string, unknown>): RigSpecPod {
     chrome: m["chrome"] === true ? true : undefined,
     // Only a validated `true` survives, like remote_control.
     askInModal: m["ask_in_modal"] === true ? true : undefined,
-    // Only a validated `true` survives, like remote_control.
-    codeMode: m["code_mode"] === true ? true : undefined,
+    // workspaces-vf4pb.1: preserve explicit `code_mode: false` as well as `true` so default-on runtimes can opt out.
+    codeMode: typeof m["code_mode"] === "boolean" ? m["code_mode"] : undefined,
     // As written (shape validated); the instantiator stores its canonical form (claude-config-dir.ts).
     claudeConfigDir: typeof m["claude_config_dir"] === "string" ? m["claude_config_dir"] : undefined,
     envPassthrough: Array.isArray(m["env_passthrough"]) ? (m["env_passthrough"] as string[]) : undefined,

@@ -1504,7 +1504,8 @@ describe("workspaces-fq2f F1: an in-place restart of an hc Codex seat launched b
     const at = words.indexOf("tui.terminal_title=[]");
     return { withTitle: words, without: at > 0 && words[at - 1] === "-c" ? [...words.slice(0, at - 1), ...words.slice(at + 1)] : words };
   }
-  const quoted = (words: string[]) => words.map((word) => (/^[\w./=:@,+-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
+  // ps -o args= prints kernel argv tokens without shell quoting; shellWords() already unquoted the relaunch core.
+  const quoted = (words: string[]) => words.join(" ");
 
   it("the relaunch core from the production hc adapter carries the override, and a running argv without it plans the restart", async () => {
     const args = await relaunchArgs("hc");
