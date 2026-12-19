@@ -46,6 +46,20 @@ describe("RigExpansionService", () => {
     };
   }
 
+  it.each(["relaunch_checks", "relaunchChecks"])("refuses %s on a direct expansion before creating topology", async (key) => {
+    const rig = seedRig();
+    const pod = terminalPodFragment();
+    const member = must(pod.members[0]);
+    Object.assign(member, { [key]: null });
+    const before = setup.rigRepo.getRig(rig.id);
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod });
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expansion unexpectedly succeeded");
+    expect(result.code).toBe("validation_failed");
+    expect(result.error).toContain("relaunch_checks");
+    expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
+  });
+
   // T1: Expansion with valid pod creates pod + nodes
   it("creates pod and nodes for a valid expansion", async () => {
     const rig = seedRig();

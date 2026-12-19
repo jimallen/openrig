@@ -46,6 +46,33 @@ describe("o9o.64: a fragment-only member route refuses relaunch_checks", () => {
     expect(nodesOf(rig.id)).toEqual(["infra.server"]);
   });
 
+  it("preserves the fragment refusal before other malformed expansion fields", async () => {
+    const rig = setup.rigRepo.createRig("malformed-expand");
+    const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pod: { members: [member("server", { relaunchChecks: null })] } }),
+    });
+    const body = await res.json() as { code?: string; error?: string };
+    expect(res.status).toBe(400);
+    expect(body.code).toBe("validation_failed");
+    expect(body.error).toContain("relaunch_checks");
+    expect(nodesOf(rig.id)).toEqual([]);
+  });
+
+  it("preserves the member fragment refusal before malformed edges", async () => {
+    const rig = setup.rigRepo.createRig("malformed-edges");
+    expect((await expand(rig.id, [member("server")])).status).toBe(201);
+    const res = await setup.app.request(`/api/rigs/${rig.id}/pods/infra/members`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ member: member("worker", { relaunchChecks: null }), edges: "invalid" }),
+    });
+    const body = await res.json() as { code?: string; errors?: string[] };
+    expect(res.status).toBe(400);
+    expect(body.code).toBe("validation_failed");
+    expect(body.errors?.[0]).toContain("relaunch_checks");
+    expect(nodesOf(rig.id)).toEqual(["infra.server"]);
+  });
+
   it("control: the same expansion without the field is accepted", async () => {
     const rig = setup.rigRepo.createRig("expand-control");
     expect((await expand(rig.id, [member("server")])).status).toBe(201);

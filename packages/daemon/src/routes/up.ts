@@ -1,13 +1,11 @@
 import { hasDeclaredConfiguration, upApplicability, type UpApplicabilityRefusal } from "../domain/up-applicability.js";
-import { selectRehydrateSource } from "../domain/restore/ports.js";
-import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
+import { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { leaseJudgeOf } from "./restore-lease-judge.js";
 import nodePath from "node:path";
 import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
-import { summarizeSnapshot } from "../domain/snapshot-repository.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { existsSync } from "node:fs";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
@@ -141,8 +139,16 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     return c.json({ error: `Rig ${rigId} not found`, code: "rig_not_found" }, 404);
   }
 
-  const automaticSelection = snapshotRepo.selectRestoreUsable(rigId);
-  const source = selectRehydrateSource(automaticSelection, {
+  const restoreOrchestrator = maybeDep(deps.restoreOrchestrator);
+  const rehydrated = !plan && restoreOrchestrator ? await restoreOrchestrator.restoreRehydrating(rig, {
+    adapters: maybeDep(deps.runtimeAdapters) ?? {},
+    fsOps: { exists: existsSync },
+    freshLogicalIds,
+    ...(startupFrom ? { startupFrom } : {}),
+    nonInterruptive,
+  }) : null;
+  if (rehydrated?.kind === "refused") return c.json({ error: rehydrated.message, code: rehydrated.code }, 409);
+  const source = rehydrated ?? restoreOrchestrator?.selectRehydrateSource(rig) ?? RestoreOrchestrator.selectRehydrateSourceWith(snapshotRepo, {
     rig, stored: deps.rehydrateSnapshotFacts, events: deps.eventBus.eventLog, occupants: deps.sessionRegistry.sessionRecords,
   });
   if (source.kind === "wrong_rig") return c.json({ error: source.message, code: "snapshot_wrong_rig" }, 404);
@@ -153,12 +159,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
       blockers: source.blockers,
     }, 404);
   }
-  let snapshot = source.kind === "snapshot" ? source.snapshot : null;
-  let snapshotSelection = source.kind === "snapshot" ? source.selection : undefined;
-  const staleSnapshot = source.stale;
-  let capturedCurrentState = false;
-  // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
-  let captureWarnings: string[] = [];
+  const planSnapshot = source.kind === "snapshot" ? source.snapshot : null;
 
   // OPR.0.3.4.4 — read-only plan gate, BEFORE any restore mutation. The
   // rig_name path previously early-returned past the bootstrap plan gate, so
@@ -173,47 +174,24 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     try {
       refusals = await predictedPlanRefusals(
         { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: maybeDep(deps.podInstantiator) ?? null, runtimeAdapters: maybeDep(deps.runtimeAdapters) ?? {}, exists: existsSync },
-        rig, snapshot ?? null, freshLogicalIds, startupFrom ?? "spec",
+        rig, planSnapshot, freshLogicalIds, startupFrom ?? "spec",
       );
     } catch (err) {
       // Never read as "nothing refused": the plan says the prediction could not be made.
       refusalPredictionError = err instanceof Error ? err.message : String(err);
     }
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), await leaseJudgeOf(deps.seatLeases, rig), nodeCwdFs),
+      ...buildRestorePlanPreview(rig, planSnapshot, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, planSnapshot), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), await leaseJudgeOf(deps.seatLeases, rig), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
 
-  if (!snapshot) {
-    const captured = captureSkippingUnreadable(deps.snapshotCapture, rigId, "auto-rehydrate");
-    snapshot = captured.snapshot;
-    captureWarnings = captured.warnings;
-    snapshotSelection = {
-      ...summarizeSnapshot(snapshot, Date.now()),
-      mode: "automatic",
-      rationale: "automatic rehydrate captured current eligible state because no current-occupant snapshot was usable",
-      newerUsableAlternative: null,
-    };
-    capturedCurrentState = true;
-  }
-
-  const restoreOrchestrator = maybeDep(deps.restoreOrchestrator);
   if (!restoreOrchestrator) {
+    if (source.kind === "current" || source.kind === "snapshot") RestoreOrchestrator.captureForUnavailableRestore(source, deps.snapshotCapture, rigId);
     return c.json({ error: "Restore orchestrator not available" }, 500);
   }
-
-  const fs = await import("node:fs");
-  const result = await restoreOrchestrator.restore(snapshot.id, {
-    adapters: maybeDep(deps.runtimeAdapters) ?? {},
-    fsOps: { exists: (p: string) => fs.existsSync(p) },
-    // OPR.0.3.4.2 — operation B opt-in seats from `rig up --existing --fresh`.
-    freshLogicalIds,
-    // OF-32: where the seats this restore starts fresh take their startup files from (default: the rig's spec now).
-    ...(startupFrom ? { startupFrom } : {}),
-    nonInterruptive,
-    snapshotSelection,
-  });
+  if (rehydrated?.kind !== "restored") throw new Error("Restore execution did not produce an outcome");
+  const { snapshot, staleSnapshot, capturedCurrentState, captureWarnings, result } = rehydrated;
   if (!result.ok) {
     if (result.code === "pre_restore_validation_failed") {
       return c.json({

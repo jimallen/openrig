@@ -6,6 +6,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { archivedRigRefusal } from "./archived-rig.js";
+import { fragmentRelaunchChecksRefusal } from "./relaunch-checks.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 import { admitSeats, type SeatAdmission } from "./seat-tasks/ports.js";
@@ -33,7 +34,14 @@ export class RigExpansionService {
     this.deps = deps;
   }
 
+  /** Fragments cannot persist relaunch checks into the recorded rig spec. */
+  fragmentRefusal(members: unknown): string | null {
+    return fragmentRelaunchChecksRefusal(members, "expansion");
+  }
+
   async expand(request: ExpansionRequest): Promise<ExpansionResult> {
+    const relaunchRefusal = this.fragmentRefusal(request.pod.members);
+    if (relaunchRefusal) return { ok: false, code: "validation_failed", error: relaunchRefusal };
     // 1. Validate rig exists
     const rig = this.deps.rigRepo.getRig(request.rigId);
     if (!rig) {

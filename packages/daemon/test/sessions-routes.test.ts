@@ -575,7 +575,7 @@ describe("Session routes", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM events").get()).toEqual(before.events);
   });
 
-  it("POST .../nodes/launch-subset does NOT report an awaiting-decision restore as a successful launch (FR-7)", async () => {
+  it.each(["single", "subset"] as const)("%s launch does NOT report an awaiting-decision restore as a successful launch (FR-7)", async (mode) => {
     const { app, rigRepo } = createTestApp(db);
     const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("fr7-rig");
@@ -592,7 +592,8 @@ describe("Session routes", () => {
       checkpoints: {},
     }));
 
-    const res = await app.request(`/api/rigs/${rig.id}/nodes/launch-subset`, {
+    const url = mode === "single" ? `/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.driver")}/launch` : `/api/rigs/${rig.id}/nodes/launch-subset`;
+    const res = await app.request(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ seats: ["dev.driver"] }),

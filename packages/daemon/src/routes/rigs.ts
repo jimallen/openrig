@@ -1,10 +1,8 @@
 import { systemClock } from "../adapters/system-clock.js";
-import { selectRehydrateSource } from "../domain/restore/ports.js";
+import { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import type { StartupReadPorts } from "./startup-read-ports-context.js";
-import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
-import { fragmentRelaunchChecksRefusal } from "../domain/relaunch-checks.js";
 import { ComposedRigRepository } from "../adapters/compose-rig-repository.js";
 import { checkedInventoryCaptureOptions } from "../adapters/sqlite-inventory-capture-guard.js";
 import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
@@ -14,7 +12,6 @@ import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import { summarizeSnapshot } from "../domain/snapshot-repository.js";
 import { projectRigToGraph, type InventoryOverlay, type CurrentQitemSummary } from "../domain/graph-projection.js";
 import {
   attachAgentActivity,
@@ -664,8 +661,14 @@ rigsRoutes.post("/:id/up", async (c) => {
   const snapshotRepo = c.get("snapshotRepo");
   const snapshotCapture = c.get("snapshotCapture");
   const rehydrate: StartupReadPorts["rehydrateSnapshotFacts"] = c.get("startupReadPorts").rehydrateSnapshotFacts;
-  const automaticSelection = snapshotRepo.selectRestoreUsable(rigId);
-  const source = selectRehydrateSource(automaticSelection, {
+  const restoreOrch = maybeDep(c.get("restoreOrchestrator"));
+  const rehydrated = !plan && restoreOrch ? await restoreOrch.restoreRehydrating(rig, {
+    adapters: maybeDep(c.get("runtimeAdapters")) ?? {},
+    fsOps: { exists: existsSync },
+    freshLogicalIds,
+  }) : null;
+  if (rehydrated?.kind === "refused") return c.json({ error: rehydrated.message, code: rehydrated.code }, 409);
+  const source = rehydrated ?? restoreOrch?.selectRehydrateSource(rig) ?? RestoreOrchestrator.selectRehydrateSourceWith(snapshotRepo, {
     rig, stored: rehydrate, events: c.get("eventBus").eventLog, occupants: c.get("sessionRegistry").sessionRecords,
   });
   if (source.kind === "wrong_rig") return c.json({ error: source.message, code: "snapshot_wrong_rig" }, 404);
@@ -676,51 +679,26 @@ rigsRoutes.post("/:id/up", async (c) => {
       blockers: source.blockers,
     }, 404);
   }
-  let snapshot = source.kind === "snapshot" ? source.snapshot : null;
-  let snapshotSelection = source.kind === "snapshot" ? source.selection : undefined;
-  const staleSnapshot = source.stale;
-  let capturedCurrentState = false;
-  // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
-  let captureWarnings: string[] = [];
+  const planSnapshot = source.kind === "snapshot" ? source.snapshot : null;
 
   // OPR.0.3.4.4 — read-only plan gate BEFORE the auto-rehydrate capture
   // (the capture is itself a mutation) and before restoreOrch.restore().
   if (plan) {
     // OF-171: the plan forecasts the --fresh list this route restores with, and names a listed seat restore would refuse
     // (as POST /api/up does). This route restores with the default startup source.
-    const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
+    const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, planSnapshot, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs),
+      ...buildRestorePlanPreview(rig, planSnapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, planSnapshot), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
 
-  if (!snapshot) {
-    const captured = captureSkippingUnreadable(snapshotCapture, rigId, "auto-rehydrate");
-    snapshot = captured.snapshot;
-    captureWarnings = captured.warnings;
-    snapshotSelection = {
-      ...summarizeSnapshot(snapshot, Date.now()),
-      mode: "automatic",
-      rationale: "automatic rehydrate captured current eligible state because no current-occupant snapshot was usable",
-      newerUsableAlternative: null,
-    };
-    capturedCurrentState = true;
-  }
-
-  const restoreOrch = maybeDep(c.get("restoreOrchestrator"));
   if (!restoreOrch) {
+    if (source.kind === "current" || source.kind === "snapshot") RestoreOrchestrator.captureForUnavailableRestore(source, snapshotCapture, rigId);
     return c.json({ error: "Restore orchestrator not available" }, 500);
   }
-
-  const adapters = c.get("runtimeAdapters");
-  const fs = await import("node:fs");
-  const result = await restoreOrch.restore(snapshot.id, {
-    adapters: maybeDep(adapters) ?? {},
-    fsOps: { exists: (p: string) => fs.existsSync(p) },
-    freshLogicalIds,
-    snapshotSelection,
-  });
+  if (rehydrated?.kind !== "restored") throw new Error("Restore execution did not produce an outcome");
+  const { snapshot, staleSnapshot, capturedCurrentState, captureWarnings, result } = rehydrated;
   if (!result.ok) {
     if (result.code === "pre_restore_validation_failed") {
       return c.json({
@@ -770,7 +748,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
 
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   // workspaces-o9o.64: relaunch_checks are read from the recorded spec only; the normalizer would drop them, so refuse them first.
-  const relaunchRefusal = fragmentRelaunchChecksRefusal(((body["pod"] ?? {}) as Record<string, unknown>)["members"], "expansion");
+  const relaunchRefusal = expansionService.fragmentRefusal(((body["pod"] ?? {}) as Record<string, unknown>)["members"]);
   if (relaunchRefusal) return c.json({ ok: false, code: "validation_failed", error: relaunchRefusal }, 400);
   const pod = normalizeExpansionPodFragment(body["pod"]);
   if (!pod) {
@@ -833,7 +811,7 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
     return c.json({ error: "member is required (a member fragment with id, runtime, agent_ref)" }, 400);
   }
   // workspaces-o9o.64: as expansion: relaunch_checks are read from the recorded spec only, so a member added here cannot carry them.
-  const relaunchRefusal = fragmentRelaunchChecksRefusal(member, "adding a member");
+  const relaunchRefusal = podInstantiator.memberFragmentRefusal(member);
   if (relaunchRefusal) return c.json({ ok: false, code: "validation_failed", errors: [relaunchRefusal] }, 400);
   const rigRoot = typeof body["rigRoot"] === "string" ? body["rigRoot"] : ".";
   // Optional pod-local edges (from/to are member ids within the pod). Carried

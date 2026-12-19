@@ -295,7 +295,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
       launchNodeSubset: (_rigId, ids) => {
         subsetCalls.push(ids);
         return Promise.resolve({
-          ok: true,
+          ok: false,
           launched: [{
             logicalId: mintLogicalId("dev.qa"),
             status: "awaiting-decision",

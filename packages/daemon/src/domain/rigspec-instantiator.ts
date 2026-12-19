@@ -363,6 +363,7 @@ import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provid
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { archivedRigRefusal } from "./archived-rig.js";
+import { fragmentRelaunchChecksRefusal } from "./relaunch-checks.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { seatId, type SeatId } from "./seat/ports.js";
@@ -1125,6 +1126,11 @@ export class PodRigInstantiator {
    * guard is lifted only for this named target; the per-member duplicate-logical-
    * id guard is KEPT (AC-3).
    */
+  /** Fragments cannot persist relaunch checks into the recorded rig spec. */
+  memberFragmentRefusal(member: unknown): string | null {
+    return fragmentRelaunchChecksRefusal(member, "adding a member");
+  }
+
   async addMemberToPod(
     rigId: RigId,
     podNamespace: string,
@@ -1139,6 +1145,8 @@ export class PodRigInstantiator {
       admit: (seat: TaskSeat) => Promise<SeatAdmissionVerdict>;
     },
   ): Promise<AddMemberOutcome> {
+    const relaunchRefusal = this.memberFragmentRefusal(memberFragment);
+    if (relaunchRefusal) return { ok: false, code: "validation_failed", errors: [relaunchRefusal] };
     // 1. Resolve the rig.
     const rig = this.deps.rigRepo.getRig(rigId);
     if (!rig) {

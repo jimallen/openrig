@@ -593,6 +593,10 @@ describe("Up API route", () => {
         expect(response.status).toBe(404);
         expect(await jsonBody(response)).toEqual({ code: "snapshot_wrong_rig", error: `Snapshot ${foreign.snapshot.id} belongs to rig ${other.id}, not ${rig.id}` });
       }
+      const current = rigRepo.getRig(rig.id);
+      if (!current) throw new Error("fixture rig disappeared");
+      const direct = await restoreOrchestrator.restoreRehydrating(current);
+      expect(direct).toMatchObject({ kind: "wrong_rig" });
       expect(capture).not.toHaveBeenCalled();
       expect(restore).not.toHaveBeenCalled();
     });
@@ -616,6 +620,29 @@ describe("Up API route", () => {
       expect(body.status).toBe("restored");
       expect(body.snapshotKind).toBe("auto-rehydrate");
       expect(body.warnings).toContain("No restore-usable snapshot existed; captured current DB state as auto-rehydrate snapshot for reboot recovery.");
+    });
+
+    it("the restore service selects without writing and captures current state only on execution", async () => {
+      const rig = rigRepo.createRig("direct-rehydrate-rig");
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@direct-rehydrate-rig"));
+      forceSessionStatus(sessionRegistry, session.id, "stopped");
+      forceStartupStatus(sessionRegistry, session.id, "failed");
+      insertStartupContextRow(db, node.id);
+      const before = snapshotRepo.listSnapshots(rig.id).length;
+      const current = rigRepo.getRig(rig.id);
+      if (!current) throw new Error("fixture rig disappeared");
+      const source = restoreOrchestrator.selectRehydrateSource(current);
+      expect(source.kind).toBe("current");
+      expect(snapshotRepo.listSnapshots(rig.id)).toHaveLength(before);
+      if (source.kind !== "current") throw new Error("expected current-state rehydrate");
+      const outcome = await restoreOrchestrator.restoreRehydrating(current);
+      expect(outcome.kind).toBe("restored");
+      if (outcome.kind !== "restored") throw new Error("restore was refused");
+      expect(outcome.snapshot.kind).toBe("auto-rehydrate");
+      expect(outcome.capturedCurrentState).toBe(true);
+      expect(outcome.result.ok).toBe(true);
+      expect(snapshotRepo.listSnapshots(rig.id).length).toBeGreaterThan(before);
     });
 
     it.each(["cli", "explorer"])("%s plans from the detached current occupant when an older restore snapshot names a prior occupant", async (entryPoint) => {

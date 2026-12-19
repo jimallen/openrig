@@ -106,6 +106,20 @@ describe("topology-converge", () => {
       return rig;
     }
 
+    it("refuses a relaunch-checks fragment through direct convergence", async () => {
+      const rig = await seedRigWithPod();
+      const before = setup.rigRepo.getRig(rig.id);
+      const op: TopologyOp = { kind: "add_member", pod: "infra", member: { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp", relaunchChecks: null }, task: TEST_SEAT_TASK_ID };
+      const result = await convergeOp({ instantiator: setup.podInstantiator, seatAdmission: { tracker: () => null } }, rig.id, op, ".");
+      expect(result.kind).toBe("add_member");
+      if (result.kind !== "add_member" || !result.supported) throw new Error("add_member was not supported");
+      expect(result.outcome.ok).toBe(false);
+      if (result.outcome.ok) throw new Error("member addition unexpectedly succeeded");
+      expect(result.outcome.code).toBe("validation_failed");
+      expect("errors" in result.outcome && result.outcome.errors[0]).toContain("relaunch_checks");
+      expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
+    });
+
     it("converges an add_member op via addMemberToPod", async () => {
       const rig = await seedRigWithPod();
       const op: TopologyOp = {

@@ -266,12 +266,13 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const session = must(setup.sessionRegistry.getSessionsForRig(rig.id)[0]);
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
-    setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     const fresh = must(must(setup.rigRepo.getRig(rig.id)).nodes[0]);
     const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");
     launch.mockResolvedValueOnce(standIn<Single>({ ok: true, launched: [{ nodeId: node.id, logicalId: node.logicalId, status: "resumed" }] }));
     const ok = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
     expect(ok.status).toBe(200);
+    expect(launch.mock.calls[0]?.[2]?.snapshotId).toBe(snapshot.id);
     expect(ok.body).toMatchObject({ ok: true, code: "resumed", message: "Previous conversation resumed." });
     launch.mockResolvedValueOnce(standIn<Single>({ ok: false, launched: [{ nodeId: node.id, logicalId: node.logicalId, status: "failed", error: "fixture error" }] }));
     const bad = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));

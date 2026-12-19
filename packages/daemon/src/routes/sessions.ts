@@ -15,7 +15,6 @@ import {
   attachTerminalActivityAndWork,
 } from "../domain/node-inventory.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
-import { launchStatusIsRunning } from "../domain/launch-status.js";
 import { codexRolloutHeaderIdentifiesThread, resolveIdentityVerifiedClaudeRecord, resolveIdentityVerifiedCodexRecord } from "../domain/model-divergence/current-generation-record.js";
 import { readCodexRolloutHeader, readCodexRolloutHeaderFromFd } from "../adapters/node-codex-rollout-header.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
@@ -279,22 +278,16 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     if (!restoreOrchestrator) {
       return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
     }
-    let result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: body.snapshotId, ...(await resumeLaunchOpts(c)) });
     // workspaces-sue: a seat stopped with rig seat stop in a rig never taken down has no rig snapshot (only rig down takes one).
     // With none named and none usable, take the rig as it is now (the startup route's auto-rehydrate) and restore this one seat
     // from it: a seat that can resume resumes; one that cannot gets the decision rig down's snapshot would give it.
-    if (!result.ok && result.code === "no_usable_snapshot" && !body.snapshotId) {
-      const isSeatRehydrateCapture = (v: unknown): v is SeatRehydrateCapture =>
-        typeof v === "object" && v !== null && "captureCurrentStateForSeat" in v && typeof v.captureCurrentStateForSeat === "function";
-      const rawCapture: unknown = c.get("snapshotCapture");
-      const snapshotCapture = isSeatRehydrateCapture(rawCapture) ? rawCapture : undefined;
-      if (!snapshotCapture) return c.json({ ok: false, code: "internal_error", error: "Snapshot capture not available" }, 500);
-      const captured = snapshotCapture.captureCurrentStateForSeat(c.get("eventBus").eventLog, getDeps(c).sessionRecords, rig, node, c.get("sessionRegistry").sessionRecords);
-      if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
-      for (const warning of captured.warnings) console.warn(`[launch] ${warning}`);
-      result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: captured.snapshot.id, ...(await resumeLaunchOpts(c)) });
-    }
-    if (!result.ok) {
+    const isSeatRehydrateCapture = (v: unknown): v is SeatRehydrateCapture =>
+      typeof v === "object" && v !== null && "captureCurrentStateForSeat" in v && typeof v.captureCurrentStateForSeat === "function";
+    const launched = await restoreOrchestrator.launchSingleNodeRehydrating(rig, node, body.snapshotId, () => resumeLaunchOpts(c), isSeatRehydrateCapture(c.get("snapshotCapture")), (warnings) => { for (const warning of warnings) console.warn(`[launch] ${warning}`); });
+    if (launched.kind === "capture_unavailable") return c.json({ ok: false, code: "internal_error", error: "Snapshot capture not available" }, 500);
+    if (launched.kind === "capture_refused") return c.json({ ok: false, code: launched.code, message: launched.message }, 409);
+    const result = launched.result;
+    if (!result.ok && !result.launched?.length) {
       return c.json(result, narrowLaunchErrorStatus(result.code));
     }
     const failedTarget = result.failedTargets?.find((n) => n.logicalId === node.logicalId);
@@ -306,7 +299,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
       // OPR.0.4.3.20 FR-7 — a restore that landed awaiting-decision / attention_required
       // / failed is NOT a successful launch (no session is running). Never report it as
       // 201 ok:true — surface it honestly so the CLI exits non-zero.
-      if (!launchStatusIsRunning(launchedNode.status)) {
+      if (!result.ok) {
         return c.json({
           ok: false, rigId, nodeId: launchedNode.nodeId, logicalId: launchedNode.logicalId,
           code: launchedNode.status, status: launchedNode.status, error: launchedNode.error,
@@ -355,7 +348,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
   const result = body.plan === true
     ? restoreOrchestrator.planNodeSubset(rigId, seats, { holdReason: body.holdReason, snapshotId: body.snapshotId, nonTargetMode: body.nonTargetMode })
     : await restoreOrchestrator.launchNodeSubset(rigId, seats, { holdReason: body.holdReason, snapshotId: body.snapshotId, ...(await resumeLaunchOpts(c)) });
-  if (!result.ok) {
+  if (!result.ok && !result.launched?.length) {
     return c.json(result, narrowLaunchErrorStatus(result.code));
   }
   // OPR.0.4.3.20 FR-7 — a target that landed awaiting-decision / attention_required /
@@ -363,10 +356,8 @@ nodesRoutes.post("/launch-subset", async (c) => {
   // launch AND zero non-running targets; otherwise surface ok:false + 409 so the CLI
   // exits non-zero and never prints a false "Launched".
   const launchedEntries = result.launched ?? [];
-  const nonRunning = launchedEntries.filter((n) => !launchStatusIsRunning(n.status));
-  const running = launchedEntries.filter((n) => launchStatusIsRunning(n.status));
-  const status = nonRunning.length > 0 ? 409 : running.length > 0 ? 201 : 200;
-  return c.json({ ...result, ok: nonRunning.length === 0 && result.ok }, status);
+  const status = !result.ok ? 409 : launchedEntries.length > 0 ? 201 : 200;
+  return c.json(result, status);
 });
 
 // GET /api/rigs/:rigId/nodes/:logicalId/preview?lines=N

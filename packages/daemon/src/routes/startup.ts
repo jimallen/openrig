@@ -14,7 +14,7 @@ import type { NativeRuntime } from "../domain/runtime.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { buildRestorePlanPreview, previewSessionRows, previewContinuity } from "../domain/restore-plan-preview.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
-import { captureSeatFromCurrentState, matchesSnapshotOccupants } from "../domain/rehydrate-eligibility.js";
+import { matchesSnapshotOccupants } from "../domain/rehydrate-eligibility.js";
 import { observeSolePane } from "../domain/terminal/pane-binding-observation.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { resolveRigSpecForHost } from "../domain/rigspec-schema.js";
@@ -163,13 +163,10 @@ function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): Kernel
 // A resume or first start from the restore plan: the snapshot to use, the forecast of what restore would do, and the launch.
 async function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): Promise<ResumePreparation> {
   const selectedRig = { ...rig, nodes: [node] };
-  let snapshot = currentSnapshot(c, selectedRig);
-  if (!snapshot) {
-    const captured = captureSeatFromCurrentState(startupPorts(c).rehydrateSnapshotFacts, dep(c, "eventBus").eventLog, records(c), dep(c, "snapshotCapture"), rig, node, dep(c, "sessionRegistry").sessionRecords);
-    if (!captured.ok) return { ok: false, code: captured.code, message: captured.message };
-    for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
-    snapshot = captured.snapshot;
-  }
+  const prepared = dep(c, "restoreOrchestrator").prepareSeatRehydrate(rig, node);
+  if (!prepared.ok) return { ok: false, code: prepared.code, message: prepared.message };
+  for (const warning of prepared.warnings) console.warn(`[startup] ${warning}`);
+  const snapshot = prepared.snapshot;
   const snapshotId = snapshot.id;
   const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), await restoreLeaseJudge(c, selectedRig), nodeCwdFs).nodes[0];
   if (!forecast) throw new Error(`Restore plan missing forecast for node ${node.logicalId}`);

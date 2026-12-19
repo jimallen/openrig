@@ -46,6 +46,17 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     return rig;
   }
 
+  it.each(["relaunch_checks", "relaunchChecks"])("refuses %s on a direct member addition before creating topology", async (key) => {
+    const rig = await seedRigWithPod();
+    const before = setup.rigRepo.getRig(rig.id);
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", { ...terminalMember("server2"), [key]: null }, ".", { admit: admitAnyTask });
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("member addition unexpectedly succeeded");
+    expect(result.code).toBe("validation_failed");
+    expect("errors" in result && result.errors[0]).toContain("relaunch_checks");
+    expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
+  });
+
   it("adds a member into an existing pod and launches it", async () => {
     const rig = await seedRigWithPod();
 

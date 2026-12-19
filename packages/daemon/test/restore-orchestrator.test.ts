@@ -3146,7 +3146,8 @@ describe("RestoreOrchestrator", () => {
       const heldAtKill: boolean[] = [];
       const { guard, tmux } = guardedTmux(heldAtKill, () => newNode.id);
       const result = await createOrchestrator({ tmux, claude: failedResume() }).launchNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
-      expect(result.ok ? result.launched : result).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "awaiting-decision" })]);
+      expect(result.ok).toBe(false);
+      expect(result.launched).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "awaiting-decision" })]);
       expect(heldAtKill, "kills of the blank session, and whether the lease held the seat at each").toEqual([true]);
       expect(guard.lifecycleHeld(newNode.id)).toBe(false);
     });
@@ -3165,7 +3166,8 @@ describe("RestoreOrchestrator", () => {
       const probe = mockOf(tmux, "probeSession");
       tmux.probeSession = async (name: string) => { if (name === otherSession) heldAtProbe.push(guard.lifecycleHeld(other.id)); return probe.call(tmux, name); };
       const result = await createOrchestrator({ tmux, claude: mockClaudeResume() }).launchNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
-      expect(result.ok ? (result.held ?? []).map((h) => h.logicalId) : result, "positive control: the non-target was probed and held").toEqual(["dev.other"]);
+      expect(result.ok).toBe(false);
+      expect((result.held ?? []).map((h) => h.logicalId), "positive control: the non-target was probed and held").toEqual(["dev.other"]);
       expect(heldAtProbe, "probes of the non-target's session, and whether the lease held it at each").toEqual([true]);
       expect(guard.lifecycleHeld(other.id)).toBe(false);
     });
@@ -5209,7 +5211,8 @@ describe("RestoreOrchestrator", () => {
     const result = mode === "full" ? await orch.restore(snapshot.id, options)
       : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("dev.impl")], { adapters: options.adapters, snapshotId: snapshot.id });
     if (runtime !== "agy") expect(sent, JSON.stringify(result)).toHaveBeenCalled();
-    if (!result.ok) throw new Error(`restore failed: ${restoreDetail(result.code)}`);
+    if (!result.ok && !("launched" in result)) throw new Error(`restore failed: ${restoreDetail(result.code)}`);
+    if ("launched" in result) expect(result.ok).toBe(false);
     const nodes = "result" in result ? result.result.nodes : result.launched ?? [];
     const node = nodes.find((entry) => entry.logicalId === "dev.impl");
     expect(node?.error).toContain(`[check=${check}]`);
@@ -5279,7 +5282,8 @@ describe("RestoreOrchestrator", () => {
     const options = { adapters: { agy: adapter }, freshLogicalIds: [mintLogicalId("dev.impl")] };
     const result = mode === "full" ? await orch.restore(snapshot.id, options)
       : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("dev.impl")], { adapters: options.adapters, snapshotId: snapshot.id });
-    if (!result.ok) throw new Error(`restore failed: ${restoreDetail(result.code)}`);
+    if (!result.ok && !("launched" in result)) throw new Error(`restore failed: ${restoreDetail(result.code)}`);
+    if ("launched" in result) expect(result.ok).toBe(false);
     const nodes = "result" in result ? result.result.nodes : result.launched ?? [];
     const node = nodes.find((entry) => entry.logicalId === "dev.impl");
     const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
@@ -6544,7 +6548,7 @@ describe("RestoreOrchestrator", () => {
       const result = await orch.launchNodeSubset(mintRigId(rigId), [mintLogicalId("worker-a")]);
       unsub();
 
-      expect(result.ok).toBe(true);
+      expect(result.ok).toBe(false);
       expect(result.launched?.length ?? 0).toBeGreaterThan(0);
       // API result carries the aggregated warning (previously discarded).
       expect(result.warnings?.some((w) => w.includes("FR-5") && w.includes("no durably-bound"))).toBe(true);
@@ -6850,8 +6854,7 @@ describe("RestoreOrchestrator", () => {
 
       const result = await orch.launchNodeSubset(snap.rigId, [mintLogicalId("seat-a"), mintLogicalId("seat-b")], { snapshotId: snap.id });
 
-      expect(result.ok ? null : `${restoreDetail(result.code)}: ${restoreDetail(result.message)}`).toBeNull();
-      if (!result.ok) return;
+      expect(result.ok).toBe(false);
       const a = must(must(result.launched).find((n) => n.logicalId === "seat-a"));
       const b = must(must(result.launched).find((n) => n.logicalId === "seat-b"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });

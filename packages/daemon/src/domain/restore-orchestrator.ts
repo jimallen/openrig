@@ -1,5 +1,6 @@
 import type { SeatEffortReads } from "./seat/ports.js";
 import { isRetiredRuntime } from "./runtime.js";
+import { launchStatusIsRunning } from "./launch-status.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -20,8 +21,11 @@ import { resolvePermissionPolicyAttachment } from "./permission-policy/ports.js"
 import type { SessionRecords } from "./session-records.js";
 import { claudeResumeRotation } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import { isRestoreUsableSnapshot, UnreadableSnapshotError, type RestoreUsableSnapshot, type SnapshotRepository } from "./snapshot-repository.js";
-import type { SnapshotCapture } from "./snapshot-capture.js";
+import { isRestoreUsableSnapshot, summarizeSnapshot, UnreadableSnapshotError, type RestoreUsableSnapshot, type SnapshotRepository } from "./snapshot-repository.js";
+import { captureSkippingUnreadable, type SnapshotCapture } from "./snapshot-capture.js";
+import { selectRehydrateSource, type RehydrateSource, type RehydrateSourceFacts } from "./restore/ports.js";
+import { captureSeatFromCurrentState, matchesSnapshotOccupants } from "./rehydrate-eligibility.js";
+import type { RigWithRelations } from "./types.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
@@ -615,6 +619,88 @@ export class RestoreOrchestrator {
     return refusal ? { ok: false, ...refusal } : null;
   }
 
+  /** Select the source without capturing: restore plans must remain read-only. */
+  selectRehydrateSource(rig: RigWithRelations): RehydrateSource {
+    return RestoreOrchestrator.selectRehydrateSourceWith(this.snapshotRepo, {
+      rig, stored: this.startupStore.rehydrateSnapshotFacts, events: this.eventBus.eventLog, occupants: this.sessionRecords,
+    });
+  }
+
+  /** Read-only selection also serves a route whose restore executor is unavailable. */
+  static selectRehydrateSourceWith(snapshotRepo: SnapshotRepository, facts: RehydrateSourceFacts): RehydrateSource {
+    return selectRehydrateSource(snapshotRepo.selectRestoreUsable(facts.rig.rig.id), facts);
+  }
+
+  /** Preserve the existing capture-before-unavailable response when no executor is wired. */
+  static captureForUnavailableRestore(source: RehydrateSource, capture: SnapshotCapture, rigId: RigId): void {
+    if (source.kind === "current") captureSkippingUnreadable(capture, rigId, "auto-rehydrate");
+  }
+
+  /** Materialize a selected source only when executing a restore, then run restore. */
+  async restoreRehydrating(
+    rig: RigWithRelations,
+    opts?: Parameters<RestoreOrchestrator["restore"]>[1],
+  ): Promise<{ kind: "restored"; snapshot: RestoreUsableSnapshot; snapshotSelection: RestoreSnapshotSelection; capturedCurrentState: boolean; staleSnapshot: boolean; captureWarnings: string[]; result: Awaited<ReturnType<RestoreOrchestrator["restore"]>> } | Extract<RehydrateSource, { kind: "wrong_rig" | "unavailable" }> | { kind: "refused"; code: "rig_archived"; message: string }> {
+    const rigId = rig.rig.id;
+    const archived = this.archivedRefusal(rigId);
+    if (archived) return { kind: "refused", code: archived.code, message: archived.message };
+    const source = this.selectRehydrateSource(rig);
+    if (source.kind === "wrong_rig" || source.kind === "unavailable") return source;
+    const captured = source.kind === "current" ? captureSkippingUnreadable(this.snapshotCapture, rigId, "auto-rehydrate") : { snapshot: source.snapshot, warnings: [] };
+    const snapshot = captured.snapshot;
+    const snapshotSelection = source.kind === "snapshot" ? source.selection : {
+      ...summarizeSnapshot(snapshot, Date.now()),
+      mode: "automatic" as const,
+      rationale: "automatic rehydrate captured current eligible state because no current-occupant snapshot was usable",
+      newerUsableAlternative: null,
+    };
+    return {
+      kind: "restored",
+      snapshot, snapshotSelection, capturedCurrentState: source.kind === "current", staleSnapshot: source.stale,
+      captureWarnings: captured.warnings,
+      result: await this.restore(snapshot.id, { ...opts, snapshotSelection }),
+    };
+  }
+
+  /** Capture the current state for one seat under the same eligibility rule as startup. */
+  captureSeatRehydrate(rig: RigWithRelations, node: RigWithRelations["nodes"][number]): ReturnType<typeof captureSeatFromCurrentState> | { ok: false; code: "rig_archived"; message: string } {
+    const archived = this.archivedRefusal(rig.rig.id);
+    if (archived) return archived;
+    return captureSeatFromCurrentState(this.startupStore.rehydrateSnapshotFacts, this.eventBus.eventLog, this.sessionRecords, this.snapshotCapture, rig, node, this.sessionRecords);
+  }
+
+  /** Select a seat's current-occupant snapshot or capture eligible current state. */
+  prepareSeatRehydrate(rig: RigWithRelations, node: RigWithRelations["nodes"][number]): ReturnType<RestoreOrchestrator["captureSeatRehydrate"]> {
+    const archived = this.archivedRefusal(rig.rig.id);
+    if (archived) return archived;
+    const snapshot = this.snapshotRepo.findLatestRestoreUsable(rig.rig.id);
+    if (snapshot && matchesSnapshotOccupants(this.startupStore.rehydrateSnapshotFacts, this.eventBus.eventLog, { ...rig, nodes: [node] }, snapshot, this.sessionRecords)) {
+      return { ok: true, snapshot, warnings: [] };
+    }
+    return this.captureSeatRehydrate(rig, node);
+  }
+
+  /** Launch a seat, capturing its current state only when automatic selection finds no usable snapshot. */
+  async launchSingleNodeRehydrating(
+    rig: RigWithRelations,
+    node: RigWithRelations["nodes"][number],
+    snapshotId: string | undefined,
+    launchOptions: () => Promise<NonNullable<Parameters<RestoreOrchestrator["launchSingleNode"]>[2]>>,
+    captureAvailable: boolean,
+    onCaptureWarnings: (warnings: string[]) => void,
+  ): Promise<{ kind: "result"; result: NarrowLaunchResult } | { kind: "capture_unavailable" } | { kind: "capture_refused"; code: string; message: string }> {
+    let result = await this.launchSingleNode(rig.rig.id, node.logicalId, { snapshotId, ...await launchOptions() });
+    if (!result.ok && result.code === "no_usable_snapshot" && !snapshotId) {
+      if (!captureAvailable) return { kind: "capture_unavailable" };
+      const captured = this.captureSeatRehydrate(rig, node);
+      if (!captured.ok) return { kind: "capture_refused", code: captured.code, message: captured.message };
+      onCaptureWarnings(captured.warnings);
+      result = await this.launchSingleNode(rig.rig.id, node.logicalId, { snapshotId: captured.snapshot.id, ...await launchOptions() });
+      return { kind: "result", result };
+    }
+    return { kind: "result", result };
+  }
+
   async launchNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
@@ -866,7 +952,7 @@ export class RestoreOrchestrator {
     }
 
     return {
-      ok: true,
+      ok: launched.every((node) => launchStatusIsRunning(node.status)),
       launched,
       held,
       alreadyRunning,

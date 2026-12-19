@@ -162,7 +162,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(live, nodeIds[0]);
     const before = db.prepare("SELECT * FROM sessions ORDER BY id").all();
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")], { snapshotId });
-    expect(result.ok).toBe(true); // The subset envelope reports individual launch outcomes.
+    expect(result.ok).toBe(false); // A non-running seat makes the subset outcome unsuccessful.
     expect(result.launched?.[0]).toMatchObject({ status: "awaiting-decision", error: "No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime." });
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(before);
@@ -195,7 +195,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.launched).toHaveLength(1);
     expect(requirePresent(requirePresent(result.launched)[0]).logicalId).toBe("dev.driver");
     expect(result.held).toHaveLength(1);
@@ -247,7 +247,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const result = await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"));
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.launched).toEqual([
       expect.objectContaining({ logicalId: "dev.driver", status: "failed", error: "launch failed" }),
     ]);
@@ -266,7 +266,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const result = await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"), { snapshotId: manualId });
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.snapshotSelection).toMatchObject({ snapshotId: manualId, mode: "explicit", kind: "manual" });
   });
 
@@ -559,6 +559,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const result = route === "subset"
       ? await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")])
       : await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"));
+    expect(result.ok).toBe(false);
     expect(result.alreadyRunning).toEqual([]);
     expect(result.launched).toEqual([expect.objectContaining({ nodeId: grown.id, logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") as unknown })]);
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -660,7 +661,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.launched).toHaveLength(1);
     expect(requirePresent(requirePresent(result.launched)[0]).logicalId).toBe("dev.driver");
     expect(result.failedTargets ?? []).toHaveLength(0);
@@ -675,7 +676,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver"), mintLogicalId("dev.guard")]);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.launched).toHaveLength(2);
     const launchedIds = requirePresent(result.launched).map((n) => n.logicalId).sort();
     expect(launchedIds).toEqual(["dev.driver", "dev.guard"]);
@@ -711,7 +712,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver"), mintLogicalId("typo.seat")]);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(result.launched).toHaveLength(1);
     expect(requirePresent(requirePresent(result.launched)[0]).logicalId).toBe("dev.driver");
     expect(result.unmatchedIds).toEqual(["typo.seat"]);
@@ -755,6 +756,17 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       expect(tmux.createSession).not.toHaveBeenCalled();
     });
 
+    it("rehydrate entry points refuse an archived rig before capturing", async () => {
+      const { rigId } = archivedRigWithSnapshot();
+      const rig = requirePresent(rigRepo.getRig(mintRigId(rigId)));
+      const node = requirePresent(rig.nodes[0]);
+      const snapshotsBefore = snapshotRepo.listSnapshots(mintRigId(rigId)).length;
+      expect(orchestrator.prepareSeatRehydrate(rig, node)).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(await orchestrator.restoreRehydrating(rig)).toMatchObject({ kind: "refused", code: "rig_archived" });
+      expect(snapshotRepo.listSnapshots(mintRigId(rigId))).toHaveLength(snapshotsBefore);
+      expect(tmux.createSession).not.toHaveBeenCalled();
+    });
+
     it("launchSingleNode refuses it with rig_archived", async () => {
       const { rigId } = archivedRigWithSnapshot();
       const result = await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"));
@@ -769,6 +781,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       expect(tmux.createSession).not.toHaveBeenCalled();
     });
   });
+
 
   describe("on an hc host whose core does not answer", () => {
     const unreachable = () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" });

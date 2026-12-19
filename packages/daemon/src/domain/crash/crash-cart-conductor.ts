@@ -206,7 +206,7 @@ async function adoptLivePanesRig(
   const remaining = deps.listRigSeats(rigId).filter((id) => !adoptedIds.has(id));
   if (remaining.length > 0) {
     const subset = await deps.launchNodeSubset(rigId, remaining);
-    if (subset.ok) {
+    if (subset.ok || (subset.launched?.length ?? 0) > 0) {
       for (const n of subset.launched ?? []) nodes.push(n);
       for (const a of subset.alreadyRunning ?? []) {
         // r1 LOW: a seat whose ADOPT failed can still be proven LIVE by the launcher
