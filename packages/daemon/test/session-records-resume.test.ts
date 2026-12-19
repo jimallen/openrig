@@ -2,7 +2,7 @@
 // fixture where every filter, order and guard matters, and the TRANSITIONAL parity rows (until U12c-6) run SessionRegistry's own copy of the same operation on an identical second
 // database and compare the return value AND every resume column of every session row, so a one-sided change to either copy fails exactly one assertion of its row.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { planClaudeLaunch } from "../src/domain/resume-identity.js";
+import { findResumeTokenHoldersElsewhere, isForkClaimingHeldToken, markSessionResumeUnproven, planClaudeLaunch, type ResumeUnprovenMark } from "../src/domain/resume-identity.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -10,7 +10,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import type { NodeId } from "../src/domain/node-id.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { mintedResumeProof } from "./helpers/minted-resume-proof.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -127,51 +127,51 @@ describe("resumeTokenHoldersElsewhere and isForkClaimingHeldToken", () => {
 
   it("names the OTHER live seats that hold it, sorted, each once; the row's own node and an archived rig are not counted", () => {
     const w = world(); seedHolders(w);
-    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "shared")).toEqual(["seat-f", "seat-z"]);
-    expect(w.records.resumeTokenHoldersElsewhere("b1", "claude_id", "shared")).toEqual(["seat-a", "seat-f"]);
-    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "  shared  ")).toEqual(["seat-f", "seat-z"]);
-    expect(w.records.resumeTokenHoldersElsewhere("a1", "codex_id", "shared")).toEqual([]);
-    expect(w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "nobody")).toEqual([]);
+    expect(findResumeTokenHoldersElsewhere(w.records, "a1", "claude_id", "shared")).toEqual(["seat-f", "seat-z"]);
+    expect(findResumeTokenHoldersElsewhere(w.records, "b1", "claude_id", "shared")).toEqual(["seat-a", "seat-f"]);
+    expect(findResumeTokenHoldersElsewhere(w.records, "a1", "claude_id", "  shared  ")).toEqual(["seat-f", "seat-z"]);
+    expect(findResumeTokenHoldersElsewhere(w.records, "a1", "codex_id", "shared")).toEqual([]);
+    expect(findResumeTokenHoldersElsewhere(w.records, "a1", "claude_id", "nobody")).toEqual([]);
   });
 
   it("a forked seat claims a held id; a seat that is not forked never does; a type that differs is not held", () => {
     const w = world(); seedHolders(w);
-    expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "shared")).toBe(true);
-    expect(w.records.isForkClaimingHeldToken("a1", "claude_id", "shared")).toBe(false);
-    expect(w.records.isForkClaimingHeldToken("f1", "codex_id", "shared")).toBe(false);
-    expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "unheld")).toBe(false);
+    expect(isForkClaimingHeldToken(w.records, "f1", "claude_id", "shared")).toBe(true);
+    expect(isForkClaimingHeldToken(w.records, "a1", "claude_id", "shared")).toBe(false);
+    expect(isForkClaimingHeldToken(w.records, "f1", "codex_id", "shared")).toBe(false);
+    expect(isForkClaimingHeldToken(w.records, "f1", "claude_id", "unheld")).toBe(false);
     put(w, "a1", { resume_token: null });
     put(w, "a2", { resume_token: null });
     put(w, "b1", { resume_token: null });
     put(w, "o1", { resume_token: null });
     put(w, "f1", { resume_token: null });
     put(w, "a1", { resume_type: "claude_id", resume_token: "only-a" });
-    expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "only-a")).toBe(true);
-    expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "shared")).toBe(false);
+    expect(isForkClaimingHeldToken(w.records, "f1", "claude_id", "only-a")).toBe(true);
+    expect(isForkClaimingHeldToken(w.records, "f1", "claude_id", "shared")).toBe(false);
     put(w, "f1", { resume_type: "claude_id", resume_token: "own-only" }); // the forked row's own id is not another row's
-    expect(w.records.isForkClaimingHeldToken("f1", "claude_id", "own-only")).toBe(false);
+    expect(isForkClaimingHeldToken(w.records, "f1", "claude_id", "own-only")).toBe(false);
   });
 
   it("parity, the fork's OWN id (no other row holds it): both copies answer false", () => {
     const own = (w: World): void => { put(w, "f1", { resume_type: "claude_id", resume_token: "own-only" }); };
     const p = world(); const r = world();
     own(p); own(r);
-    expect(p.records.isForkClaimingHeldToken("f1", "claude_id", "own-only")).toBe(false);
+    expect(isForkClaimingHeldToken(p.records, "f1", "claude_id", "own-only")).toBe(false);
     expect(r.registry.isForkClaimingHeldToken("f1", "claude_id", "own-only"), "the registry's copy excludes the row itself").toBe(false);
   });
 
   it("parity: the registry answers alike", () => {
     const w = world(); seedHolders(w);
     for (const s of ["a1", "b1", "f1", "o1"]) {
-      expect(w.registry.resumeTokenHoldersElsewhere(s, "claude_id", "shared")).toEqual(w.records.resumeTokenHoldersElsewhere(s, "claude_id", "shared"));
-      expect(w.registry.isForkClaimingHeldToken(s, "claude_id", "shared")).toBe(w.records.isForkClaimingHeldToken(s, "claude_id", "shared"));
+      expect(w.registry.resumeTokenHoldersElsewhere(s, "claude_id", "shared")).toEqual(findResumeTokenHoldersElsewhere(w.records, s, "claude_id", "shared"));
+      expect(w.registry.isForkClaimingHeldToken(s, "claude_id", "shared")).toBe(isForkClaimingHeldToken(w.records, s, "claude_id", "shared"));
     }
   });
 
   it("an unreadable ledger throws (the write primitives fail closed on it)", () => {
     const w = world();
     w.db.exec("DROP TABLE sessions");
-    expect(() => w.records.resumeTokenHoldersElsewhere("a1", "claude_id", "x")).toThrow();
+    expect(() => findResumeTokenHoldersElsewhere(w.records, "a1", "claude_id", "x")).toThrow();
   });
 });
 
@@ -226,16 +226,28 @@ describe("recordResumeAttempt", () => {
 describe("the proof state: markResumeUnproven, confirmResumeProven, markResumeProbeResult", () => {
   const claude = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "tok", resume_last_probe_status: "resumable", resume_last_verified: "2020-01-01 00:00:00" }); };
 
-  it("markResumeUnproven marks a stored Claude id unproven and clears its freshness; a codex id, an empty id and an unknown row are not marked", () => {
-    const r = parity(claude, (w) => w.records.markResumeUnproven("a1"), (w) => w.registry.markResumeUnproven("a1"));
+  it("markResumeUnproven marks a stored Claude id unproven and clears its freshness; a codex id, an empty id, an unknown row and an unminted mark are not marked", () => {
+    const r = parity(claude, (w) => markSessionResumeUnproven(w.records, "a1"), (w) => w.registry.markResumeUnproven("a1"));
     expect(r.port).toBe(true);
-    const w = world(); claude(w); w.records.markResumeUnproven("a1");
+    const w = world(); claude(w); markSessionResumeUnproven(w.records, "a1");
     expect(row(w, "a1")).toMatchObject({ resume_last_probe_status: "unproven", verified: 0 });
     const unmarked: Record<string, string | null>[] = [{ resume_type: "codex_id", resume_token: "t" }, { resume_type: "claude_id", resume_token: "  " }, { resume_type: "claude_id", resume_token: null }];
     for (const cols of unmarked) {
-      expect(parity((x) => { put(x, "a1", cols); }, (x) => x.records.markResumeUnproven("a1"), (x) => x.registry.markResumeUnproven("a1")).port, JSON.stringify(cols)).toBe(false);
+      expect(parity((x) => { put(x, "a1", cols); }, (x) => markSessionResumeUnproven(x.records, "a1"), (x) => x.registry.markResumeUnproven("a1")).port, JSON.stringify(cols)).toBe(false);
     }
-    expect(world().records.markResumeUnproven("no-such")).toBe(false);
+    expect(markSessionResumeUnproven(world().records, "no-such")).toBe(false);
+    // Forged / non-minted values are refused at runtime and write nothing (mirrors ResumeProof).
+    const forgedWorld = world();
+    put(forgedWorld, "a1", { resume_type: "codex_id", resume_token: "tok", resume_last_probe_status: "resumable", resume_last_verified: "2020-01-01 00:00:00" });
+    const forgedMethod: unknown = Reflect.get(forgedWorld.records, "setResumeUnproven");
+    if (typeof forgedMethod !== "function") throw new Error("expected setResumeUnproven method");
+    const forgedCall = (mark: unknown): unknown => {
+      const outcome: unknown = Reflect.apply(forgedMethod, forgedWorld.records, [mark]);
+      return outcome;
+    };
+    expect(forgedCall("a1")).toBe(false);
+    expect(forgedCall({ sessionId: "a1" })).toBe(false);
+    expect(row(forgedWorld, "a1")).toMatchObject({ resume_last_probe_status: "resumable", verified: 1 });
   });
 
   it("confirmResumeProven lifts ONLY the unproven mark: it stamps freshness and sets resumable; any other status is left alone", () => {
@@ -403,11 +415,23 @@ describe("writeResumeToken", () => {
 });
 
 describe("a service built without the session port", () => {
+  const mintedUnprovenMark = (sessionId: string): ResumeUnprovenMark => {
+    let minted: ResumeUnprovenMark | undefined;
+    markSessionResumeUnproven(
+      {
+        resumeFactsOf: () => ({ sessionId, nodeId: mintNodeId("node-mark"), resumeType: "claude_id", resumeToken: "tok" }),
+        setResumeUnproven: (mark) => { minted = mark; return true; },
+      },
+      sessionId,
+    );
+    if (!minted) throw new Error("expected markSessionResumeUnproven to mint a mark");
+    return minted;
+  };
   it("fails loudly on every resume call", () => {
     for (const call of [
       () => UNAVAILABLE_SESSION_RECORDS.resumeTokenOf("s"), () => { UNAVAILABLE_SESSION_RECORDS.clearResumeToken("s"); }, () => UNAVAILABLE_SESSION_RECORDS.resumeTokenMatches("s", "t", "k"),
-      () => UNAVAILABLE_SESSION_RECORDS.resumeTokenHoldersElsewhere("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.isForkClaimingHeldToken("s", "t", "k"),
-      () => UNAVAILABLE_SESSION_RECORDS.findResumeContextByName("n"), () => UNAVAILABLE_SESSION_RECORDS.recordResumeAttempt("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.markResumeUnproven("s"),
+      () => UNAVAILABLE_SESSION_RECORDS.sessionRowsHoldingResumeToken("t", "k"), () => UNAVAILABLE_SESSION_RECORDS.resumeFactsOf("s"), () => UNAVAILABLE_SESSION_RECORDS.continuityOutcomeOfSession("s"),
+      () => UNAVAILABLE_SESSION_RECORDS.findResumeContextByName("n"), () => UNAVAILABLE_SESSION_RECORDS.recordResumeAttempt("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.setResumeUnproven(mintedUnprovenMark("s")),
       () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven(mintedResumeProof("s")), () => { UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"); }, () => UNAVAILABLE_SESSION_RECORDS.restampResumeFreshness("s", "claude_id", "t"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
       () => { UNAVAILABLE_SESSION_RECORDS.recordResumeLaunch("s", null); }, () => { UNAVAILABLE_SESSION_RECORDS.recordResumeLaunchProcess("s", "k", { pid: 1, startedAt: processStart("Sat Jan  1 12:00:00 2000") }); },
       () => UNAVAILABLE_SESSION_RECORDS.claudeResumeRotatedFrom("s", "k"), () => UNAVAILABLE_SESSION_RECORDS.writeResumeToken("s", "t", "k"),
@@ -537,7 +561,7 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
     put(w, "b1", { resume_type: "claude_id", resume_token: "T" });
     const f = () => w.records.resumeIdentityFacts({ seat: w.a, session: "a1", generation: null, type: "claude_id", token: "T" });
     expect(f()).toMatchObject({ forkClaimsHeldToken: false, tokenHeldByAnotherRow: false });
-    const fork = vi.spyOn(SqliteSessionRecords.prototype, "isForkClaimingHeldToken").mockImplementation(() => { throw new Error("fork state"); });
+    const fork = vi.spyOn(SqliteSessionRecords.prototype, "continuityOutcomeOfSession").mockImplementation(() => { throw new Error("fork state"); });
     expect(f()).toMatchObject({ forkClaimsHeldToken: null, tokenHeldByAnotherRow: true });
     const held = vi.spyOn(SqliteSessionRecords.prototype, "isTokenHeldByAnotherRow").mockImplementation(() => { throw new Error("sessions"); });
     expect(f()).toMatchObject({ forkClaimsHeldToken: null, tokenHeldByAnotherRow: null });

@@ -8,6 +8,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { SessionRecordsUnavailableError, UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { findSessionOwnerOtherThan } from "../src/domain/session-ownership.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
@@ -45,21 +46,21 @@ describe("SessionRecords", () => {
       ["a released session in an archived rig owns nothing when archived rigs are ignored", "detached", "claimed", true, false],
     ] as const)("%s", (_name, status, origin, archived, owned) => {
       const holderNode = holder(status, origin, archived);
-      const owner = records.ownerOtherThan("dev-shared@team", asker(), { ignoreArchived: true, countReleased: true });
+      const owner = findSessionOwnerOtherThan(records, "dev-shared@team", asker(), { ignoreArchived: true, countReleased: true });
       expect(owner?.nodeId ?? null).toBe(owned ? holderNode : null);
     });
 
     it("without countReleased (seat handover's question, 'is it managed?') a released session owns nothing", () => {
       holder("detached", "claimed");
-      expect(records.ownerOtherThan("dev-shared@team", asker(), { ignoreArchived: true })).toBeNull();
-      expect(records.ownerOtherThan("dev-shared@team", asker(), { ignoreArchived: false })).toBeNull();
+      expect(findSessionOwnerOtherThan(records, "dev-shared@team", asker(), { ignoreArchived: true })).toBeNull();
+      expect(findSessionOwnerOtherThan(records, "dev-shared@team", asker(), { ignoreArchived: false })).toBeNull();
     });
 
     it("a seat whose BINDING names the session owns it, with its rig's name and id and its own logical id", () => {
       const rig = rigRepo.createRig("bound-rig");
       const bound = rigRepo.addNode(rig.id, mintLogicalId("bound"));
       seedSeatBinding(registry, bound.id, { tmuxSession: "bound@rig", attachmentType: "tmux" });
-      const owner = records.ownerOtherThan("bound@rig", asker());
+      const owner = findSessionOwnerOtherThan(records, "bound@rig", asker());
       expect(owner).toEqual({ nodeId: bound.id, logicalId: "bound", rigName: "bound-rig", rigId: rig.id });
     });
 
@@ -68,9 +69,9 @@ describe("SessionRecords", () => {
       const a = rigRepo.addNode(rig.id, mintLogicalId("a"));
       const b = rigRepo.addNode(rig.id, mintLogicalId("b"));
       seedSeatBinding(registry, a.id, { tmuxSession: "shared@x", attachmentType: "tmux" });
-      expect(records.ownerOtherThan("shared@x", a.id)).toBeNull();
-      expect(records.ownerOtherThan("shared@x", b.id)?.nodeId).toBe(a.id);
-      expect(records.ownerOtherThan("shared@x", b.id, { excludeNodeIds: [a.id] })).toBeNull();
+      expect(findSessionOwnerOtherThan(records, "shared@x", a.id)).toBeNull();
+      expect(findSessionOwnerOtherThan(records, "shared@x", b.id)?.nodeId).toBe(a.id);
+      expect(findSessionOwnerOtherThan(records, "shared@x", b.id, { excludeNodeIds: [a.id] })).toBeNull();
     });
 
     it("a binding in an archived rig owns nothing when archived rigs are ignored, and does when they are not", () => {
@@ -78,8 +79,8 @@ describe("SessionRecords", () => {
       const bound = rigRepo.addNode(rig.id, mintLogicalId("bound"));
       seedSeatBinding(registry, bound.id, { tmuxSession: "arch@rig", attachmentType: "tmux" });
       db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01T00:00:00Z", rig.id);
-      expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: true })).toBeNull();
-      expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: false })?.nodeId).toBe(bound.id);
+      expect(findSessionOwnerOtherThan(records, "arch@rig", asker(), { ignoreArchived: true })).toBeNull();
+      expect(findSessionOwnerOtherThan(records, "arch@rig", asker(), { ignoreArchived: false })?.nodeId).toBe(bound.id);
     });
   });
 
@@ -176,7 +177,7 @@ describe("SessionRecords", () => {
 
   describe("UNAVAILABLE_SESSION_RECORDS", () => {
     it.each([
-      ["ownerOtherThan", () => UNAVAILABLE_SESSION_RECORDS.ownerOtherThan("x@y", "n" as NodeId)],
+      ["bindingsAndSessionsForName", () => UNAVAILABLE_SESSION_RECORDS.bindingsAndSessionsForName("x@y")],
       ["markDetached", () => UNAVAILABLE_SESSION_RECORDS.markDetached("s")],
       ["markSuperseded", () => UNAVAILABLE_SESSION_RECORDS.markSuperseded("s")],
     ])("%s throws the unavailable error instead of answering 'no owner' or 'done'", (name, call) => {

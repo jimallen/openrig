@@ -211,7 +211,7 @@ describe("workspaces-43k2.32 pins: POST /api/sessions/:sessionName/resume-token"
     it("unreadable holder lookup returns 503 resume_token_holders_unreadable with no write or event", async () => {
       const { app, sessionRegistry } = createTestApp(db);
       const s = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
-      vi.spyOn(SqliteSessionRecords.prototype, "resumeTokenHoldersElsewhere").mockImplementation(() => {
+      vi.spyOn(SqliteSessionRecords.prototype, "sessionRowsHoldingResumeToken").mockImplementation(() => {
         throw new Error("holders query failed");
       });
 

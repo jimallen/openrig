@@ -1,6 +1,11 @@
 import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
 import type { Session, Binding } from "./types.js";
 import type { SessionName } from "./session-name.js";
+import {
+  findResumeTokenHoldersElsewhere,
+  isForkClaimingHeldToken,
+  markSessionResumeUnproven,
+} from "./resume-identity.js";
 import type { SessionRecords } from "./session-records.js";
 import type { Instant, StoredTime } from "./time-values.js";
 import type { StartupStatus } from "./startup-status.js";
@@ -301,7 +306,7 @@ export class SessionRegistry {
    *  record an id another session row already holds: in a fork's process that is its parent's
    *  (or a predecessor's) conversation, not its own. */
   isForkClaimingHeldToken(sessionId: string, type: string, token: string): boolean {
-    return this.sessionRecords.isForkClaimingHeldToken(sessionId, type, token);
+    return isForkClaimingHeldToken(this.sessionRecords, sessionId, type, token);
   }
 
   /** workspaces-dnec: the seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that
@@ -309,7 +314,7 @@ export class SessionRegistry {
    *  token. Not counted: the row's own node (a continuation onto a new row) and an archived rig (an old generation's history).
    *  Names only: the token is never returned. Throws when it cannot be read (the write primitives fail closed). */
   resumeTokenHoldersElsewhere(sessionId: string, type: string, token: string): string[] {
-    return this.sessionRecords.resumeTokenHoldersElsewhere(sessionId, type, token);
+    return findResumeTokenHoldersElsewhere(this.sessionRecords, sessionId, type, token);
   }
 
   /** Preserve a resume target that was attempted but not verified.
@@ -327,7 +332,7 @@ export class SessionRegistry {
    *  Restore previews show it as unverified, crash-cart discovery skips it, and a late hook re-writing the same id does
    *  not certify it. Returns whether a stored Claude id was marked. */
   markResumeUnproven(sessionId: string): boolean {
-    return this.sessionRecords.markResumeUnproven(sessionId);
+    return markSessionResumeUnproven(this.sessionRecords, sessionId);
   }
 
   /** OF-162: native evidence that the conversation exists (a prompt was submitted in the current generation, so Claude

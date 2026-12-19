@@ -22,6 +22,7 @@ import { startableSeatRefusal } from "./archived-rig.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
+import { findSessionOwnerOtherThan } from "./session-ownership.js";
 import type { LatestNodeSession } from "./session-registry.js";
 import type { SeatInPlaceRestart, SeatLifecycleStore, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { SeatReader } from "./seat/ports.js";
@@ -1382,7 +1383,7 @@ export class SeatLifecycleService {
     const olderPlan: OlderPlan = [];
     for (const row of older) {
       // The name is only a historical label: another live node owning it means that tmux session is not this seat's to kill.
-      const foreign = this.sessionRecords.ownerOtherThan(row.sessionName, resolved.nodeId, { countReleased: true, ignoreArchived: true }) !== null;
+      const foreign = findSessionOwnerOtherThan(this.sessionRecords, row.sessionName, resolved.nodeId, { countReleased: true, ignoreArchived: true }) !== null;
       let present = false;
       if (!foreign && row.sessionName !== session.sessionName) {
         const olderProbe = await this.probeLiveness(row.sessionName, "stop refuses rather than kill or end an older session blind");
@@ -1425,7 +1426,7 @@ export class SeatLifecycleService {
     if (latest.origin === "claimed" || olderLive.some((row) => row.origin === "claimed")) return false;
     return latest.sessionName === name
       || (olderLive.some((row) => row.sessionName === name)
-        && this.sessionRecords.ownerOtherThan(name, nodeId, { countReleased: true, ignoreArchived: true }) === null);
+        && findSessionOwnerOtherThan(this.sessionRecords, name, nodeId, { countReleased: true, ignoreArchived: true }) === null);
   }
 
   /** The seat's live-status (running / idle / unknown) rows other than `exceptId`, oldest first. */

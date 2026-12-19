@@ -120,7 +120,7 @@ describe("resume probe accepts only shell-inert words and reads files without to
 describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
   function fill(sessionId: string | undefined) {
     const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
-    const sessionRecords = stubOf<SessionRecords>({ isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken, clearResumeToken: vi.fn() });
+    const sessionRecords = stubOf<SessionRecords>({ continuityOutcomeOfSession: vi.fn(() => null), sessionRowsHoldingResumeToken: vi.fn(() => []), writeResumeToken, clearResumeToken: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPaneCommand: vi.fn(() => Promise.resolve("claude")) }),
@@ -150,7 +150,7 @@ describe("the codex thread id read from a live process is stored only when well-
   // (`codex resume '<id>'`), so the census write is held to the same format as every other observed token.
   function census(threadId: string) {
     const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
-    const sessionRecords = stubOf<SessionRecords>({ isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken, markResumeProbeResult: vi.fn() });
+    const sessionRecords = stubOf<SessionRecords>({ continuityOutcomeOfSession: vi.fn(() => null), sessionRowsHoldingResumeToken: vi.fn(() => []), writeResumeToken, markResumeProbeResult: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(100)) }),

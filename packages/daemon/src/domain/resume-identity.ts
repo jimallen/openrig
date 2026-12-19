@@ -22,7 +22,7 @@
 // resumed the armed id from the launched process proves the rotation.
 
 import type { NodeId } from "./node-id.js";
-import type { SessionRecords } from "./session-records.js";
+import type { ResumeTokenHolderRow, SessionRecords, SessionResumeFacts } from "./session-records.js";
 import type { ClaudeHookEvidence, HookResumeIdentity, ResumeIdentityDecision, RunnerIdentityRefusal } from "./session-registry.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import { isRetiredRuntime } from "./runtime.js";
@@ -191,4 +191,118 @@ export function admitSessionIdentity(claimed: string | null, seatRuntime: string
   if (isRetiredRuntime(seatRuntime)) return { admitted: false, refusal: "runtime_retired", retired: seatRuntime };
   if (claimed !== null && claimed !== seatRuntime) return { admitted: false, refusal: "runtime_mismatch" };
   return { admitted: true, runtime: seatRuntime };
+}
+
+/**
+ * workspaces-43k2.78 (U2, F214) / workspaces-dnec: Pure cross-node resume-token exclusivity rule.
+ * Returns the sorted, deduplicated session names of OTHER nodes in live (non-archived) rigs that
+ * already hold the candidate token. Same-node rows (a continuation onto a new row) and archived
+ * rigs (an old generation's history) are excluded. When the subject session does not exist
+ * (`subjectNodeId === null`), returns `[]`.
+ */
+export function decideResumeTokenHoldersElsewhere(
+  subjectNodeId: NodeId | null,
+  holders: readonly ResumeTokenHolderRow[],
+): string[] {
+  if (subjectNodeId === null) return [];
+  const names: Set<string> = new Set();
+  for (const row of holders) {
+    if (!row.hasLiveRig) continue;
+    if (row.nodeId === subjectNodeId) continue;
+    names.add(row.sessionName);
+  }
+  return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** Query raw holder rows and subject facts from `SessionRecords` and apply the cross-node exclusivity policy. */
+export function findResumeTokenHoldersElsewhere(
+  records: Pick<SessionRecords, "resumeFactsOf" | "sessionRowsHoldingResumeToken">,
+  sessionId: string,
+  type: string,
+  token: string,
+): string[] {
+  const holders = records.sessionRowsHoldingResumeToken(type, token);
+  const subject = records.resumeFactsOf(sessionId);
+  return decideResumeTokenHoldersElsewhere(subject?.nodeId ?? null, holders);
+}
+
+/**
+ * workspaces-43k2.78 (U2, F214): Pure fork-claim conflict rule.
+ * A forked occupant (`continuityOutcome === "forked"`) must never record a token already held by
+ * ANY other session row (matching the exact stored token string), including rows in archived rigs:
+ * a fork whose parent rig was archived still inherited its parent's conversation id and must not
+ * claim that parent/predecessor id as its own.
+ */
+export function decideIsForkClaimingHeldToken(
+  sessionId: string,
+  continuityOutcome: string | null,
+  holders: readonly ResumeTokenHolderRow[],
+  exactToken: string,
+): boolean {
+  if (continuityOutcome !== "forked") return false;
+  return holders.some((row) => row.sessionId !== sessionId && row.resumeToken === exactToken);
+}
+
+/** Query raw fork continuity outcome and holder rows from `SessionRecords` and apply the fork-claim conflict policy. */
+export function isForkClaimingHeldToken(
+  records: Pick<SessionRecords, "continuityOutcomeOfSession" | "sessionRowsHoldingResumeToken">,
+  sessionId: string,
+  type: string,
+  token: string,
+): boolean {
+  const continuityOutcome = records.continuityOutcomeOfSession(sessionId);
+  if (continuityOutcome !== "forked") return false;
+  const holders = records.sessionRowsHoldingResumeToken(type, token);
+  return decideIsForkClaimingHeldToken(sessionId, continuityOutcome, holders, token);
+}
+
+/**
+ * workspaces-43k2.78 (U2, F214) / OF-162: The nominal capability key for marking a session's resume
+ * token `unproven`, mirroring `MintedResumeProof` (`domain/resume-proof.ts`). Only
+ * `markSessionResumeUnproven` in this module mints one after `canMarkResumeUnproven` passes; the
+ * adapter refuses any forged or unminted value at compile time (ES private field) and at run time
+ * (`unprovenMarkSessionOf` returns `null`), so no holder of `SessionRecords` can bypass OF-162
+ * `claude_id`-only eligibility.
+ */
+class MintedResumeUnprovenMark {
+  readonly #sessionId: string;
+  constructor(sessionId: string) {
+    this.#sessionId = sessionId;
+  }
+  static sessionOf(value: unknown): string | null {
+    return typeof value === "object" && value !== null && #sessionId in value ? value.#sessionId : null;
+  }
+}
+
+/** Capability minted only by `markSessionResumeUnproven` after OF-162 eligibility passes. */
+export type ResumeUnprovenMark = MintedResumeUnprovenMark;
+
+/** The session a minted unproven-mark names; null for anything this module did not mint. */
+export function unprovenMarkSessionOf(value: unknown): string | null {
+  return MintedResumeUnprovenMark.sessionOf(value);
+}
+
+/**
+ * workspaces-43k2.78 (U2, F214) / OF-162: Pure eligibility rule for marking a session's resume token unproven.
+ * Only a stored, non-blank `claude_id` token is eligible (Claude persists transcripts only once a prompt
+ * is submitted; Codex/Pi/empty tokens are not marked unproven).
+ */
+export function canMarkResumeUnproven(
+  facts: Pick<SessionResumeFacts, "resumeType" | "resumeToken"> | null,
+): boolean {
+  return (
+    facts !== null &&
+    facts.resumeType === "claude_id" &&
+    facts.resumeToken !== null &&
+    facts.resumeToken.trim().length > 0
+  );
+}
+
+/** Check OF-162 eligibility in domain, mint a `ResumeUnprovenMark`, and invoke `setResumeUnproven`. */
+export function markSessionResumeUnproven(
+  records: Pick<SessionRecords, "resumeFactsOf" | "setResumeUnproven">,
+  sessionId: string,
+): boolean {
+  if (!canMarkResumeUnproven(records.resumeFactsOf(sessionId))) return false;
+  return records.setResumeUnproven(new MintedResumeUnprovenMark(sessionId));
 }

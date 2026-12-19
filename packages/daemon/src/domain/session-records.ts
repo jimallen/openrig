@@ -15,14 +15,14 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
-import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan } from "./resume-identity.js";
+import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, ResumeUnprovenMark } from "./resume-identity.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult } from "./session-registry.js";
 import type { ResumeTokenWrite } from "./resume-token-policy.js";
 import type { Binding, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
-import type { Instant, StoredTime } from "./time-values.js";
+import type { Instant, StoredTime, TimeText } from "./time-values.js";
 import type { ResumeProof } from "./resume-proof.js";
 
 /** The session and rig identifiers returned by the existing session-by-name contract. */
@@ -39,6 +39,51 @@ export interface SessionOwner {
   logicalId: LogicalId;
   rigName: string;
   rigId: RigId;
+}
+
+/** Raw binding row matching a tmux session name, returned for domain ownership policy (workspaces-43k2.78 F210). */
+export interface SessionOwnershipBindingRow {
+  readonly nodeId: NodeId;
+  readonly logicalId: LogicalId;
+  readonly rigName: string;
+  readonly rigId: RigId;
+  readonly rigArchived: boolean;
+}
+
+/** Raw session row matching a tmux session name, returned for domain ownership policy (workspaces-43k2.78 F210). */
+export interface SessionOwnershipSessionRow {
+  readonly sessionId: string;
+  readonly nodeId: NodeId;
+  readonly logicalId: LogicalId;
+  readonly rigName: string;
+  readonly rigId: RigId;
+  readonly rigArchived: boolean;
+  readonly status: string;
+  readonly origin: string;
+  readonly createdAt: TimeText;
+}
+
+/** Raw binding and session rows matching a tmux session name (unfiltered). */
+export interface SessionOwnershipCandidates {
+  readonly bindings: readonly SessionOwnershipBindingRow[];
+  readonly sessions: readonly SessionOwnershipSessionRow[];
+}
+
+/** Raw session row holding a resume token of a given type (unfiltered by archive state or seat, workspaces-43k2.78 F214). */
+export interface ResumeTokenHolderRow {
+  readonly sessionId: string;
+  readonly nodeId: NodeId;
+  readonly sessionName: SessionName;
+  readonly resumeToken: string;
+  readonly hasLiveRig: boolean;
+}
+
+/** Stored resume metadata facts for a single session row (workspaces-43k2.78 F214). */
+export interface SessionResumeFacts {
+  readonly sessionId: string;
+  readonly nodeId: NodeId;
+  readonly resumeType: string | null;
+  readonly resumeToken: string | null;
 }
 
 /** An adopted session and the seat and binding it belongs to. */
@@ -180,9 +225,8 @@ export interface SessionRecords {
   fallbackSession(name: string): FallbackSession | null;
   /** Session-name resolution collaborator carried on this records port; it uses the same connection. */
   readonly sessionNameLookup: import("./session-name-lookup.js").SessionNameLookup;
-  /** The OTHER managed seat that currently owns `sessionName`, if any: a seat whose binding names it, or a seat with a live (not superseded, detached or
-   *  exited) session row under it. A name can be shared across rigs, so the name alone never proves which seat a session belongs to. */
-  ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null;
+  /** Raw binding and session candidate rows matching `sessionName` (unfiltered); domain ownership policy lives in `session-ownership.ts` (workspaces-43k2.78 F210). */
+  bindingsAndSessionsForName(sessionName: string): SessionOwnershipCandidates;
   /** The session leaves its seat without ending the process: status `detached`, by the status table (a refused move writes nothing). */
   markDetached(sessionId: string): StatusTransitionResult;
   /** A newer occupant took the seat: status `superseded`, by the status table. */
@@ -257,16 +301,19 @@ export interface SessionRecords {
   clearResumeToken(session: string): void;
   /** Whether the row holds exactly this id of this type (a blank type or token never matches). The stored credential is not returned. */
   resumeTokenMatches(session: string, type: string, token: string): boolean;
-  /** The seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that hold this id. Names only. Throws when it cannot be read, so a write fails closed. */
-  resumeTokenHoldersElsewhere(session: string, type: string, token: string): string[];
-  /** A forked occupant must never record an id another row holds: true when the row's seat is forked and another row holds this id. */
-  isForkClaimingHeldToken(session: string, type: string, token: string): boolean;
+  /** Raw session rows holding `token` (trimmed match) under `type`, unfiltered by archive state or seat (workspaces-43k2.78 F214). Throws when unreadable so callers fail closed. */
+  sessionRowsHoldingResumeToken(type: string, token: string): ResumeTokenHolderRow[];
+  /** Stored resume facts (nodeId, resumeType, resumeToken) for one session row, or null when absent (workspaces-43k2.78 F214). */
+  resumeFactsOf(session: string): SessionResumeFacts | null;
+  /** Stored `continuity_outcome` of the node backing `session`, or null when unset/absent; throws if unreadable (e.g. legacy schema without the column, workspaces-43k2.78 F214). */
+  continuityOutcomeOfSession(session: string): string | null;
   /** The context needed to set a resume id by session NAME: the newest row of that name, its seat and rig, its runtime and its current provenance; null when no row matches. */
   findResumeContextByName(sessionName: string): ResumeContext | null;
   /** Keep a resume target that was attempted but not verified, only into an EMPTY row (a concurrent stronger write wins), and never an id another seat holds. True when written. */
   recordResumeAttempt(session: string, type: string, token: string): boolean;
-  /** Keep a Claude row's id but not as a usable one (no prompt was seen submitted). True when a stored id was marked. */
-  markResumeUnproven(session: string): boolean;
+  /** Mark the session named by a domain-minted `ResumeUnprovenMark` unproven and clear its freshness stamp.
+   *  Anything not minted by `markSessionResumeUnproven` (`domain/resume-identity.ts`) is refused and nothing is written (workspaces-43k2.78 F214). */
+  setResumeUnproven(mark: ResumeUnprovenMark): boolean;
   /** Lift only the unproven mark, for a proof the resume-proof rule minted (a prompt was submitted in the current generation).
    *  Anything else is refused and nothing is written. True when a mark was lifted. */
   confirmResumeProven(proof: ResumeProof): boolean;
@@ -349,7 +396,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
     isNodeArchived: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.isNodeArchived"); },
     rigFacts: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.rigFacts"); },
   },
-  ownerOtherThan: () => { throw new SessionRecordsUnavailableError("ownerOtherThan"); },
+  bindingsAndSessionsForName: () => { throw new SessionRecordsUnavailableError("bindingsAndSessionsForName"); },
   markDetached: () => { throw new SessionRecordsUnavailableError("markDetached"); },
   markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },
   captureBindingOf: () => { throw new SessionRecordsUnavailableError("captureBindingOf"); },
@@ -384,11 +431,12 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   recapResumeTokenOf: () => { throw new SessionRecordsUnavailableError("recapResumeTokenOf"); },
   clearResumeToken: () => { throw new SessionRecordsUnavailableError("clearResumeToken"); },
   resumeTokenMatches: () => { throw new SessionRecordsUnavailableError("resumeTokenMatches"); },
-  resumeTokenHoldersElsewhere: () => { throw new SessionRecordsUnavailableError("resumeTokenHoldersElsewhere"); },
-  isForkClaimingHeldToken: () => { throw new SessionRecordsUnavailableError("isForkClaimingHeldToken"); },
+  sessionRowsHoldingResumeToken: () => { throw new SessionRecordsUnavailableError("sessionRowsHoldingResumeToken"); },
+  resumeFactsOf: () => { throw new SessionRecordsUnavailableError("resumeFactsOf"); },
+  continuityOutcomeOfSession: () => { throw new SessionRecordsUnavailableError("continuityOutcomeOfSession"); },
   findResumeContextByName: () => { throw new SessionRecordsUnavailableError("findResumeContextByName"); },
   recordResumeAttempt: () => { throw new SessionRecordsUnavailableError("recordResumeAttempt"); },
-  markResumeUnproven: () => { throw new SessionRecordsUnavailableError("markResumeUnproven"); },
+  setResumeUnproven: () => { throw new SessionRecordsUnavailableError("setResumeUnproven"); },
   confirmResumeProven: () => { throw new SessionRecordsUnavailableError("confirmResumeProven"); },
   markResumeProbeResult: () => { throw new SessionRecordsUnavailableError("markResumeProbeResult"); },
   restampResumeFreshness: () => { throw new SessionRecordsUnavailableError("restampResumeFreshness"); },

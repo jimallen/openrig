@@ -2,6 +2,7 @@ import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 import nodePath from "node:path";
 import type { SessionRecords } from "./session-records.js";
+import { isForkClaimingHeldToken } from "./resume-identity.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
 import type { ResumeTokenWrite } from "./resume-token-policy.js";
 import {
@@ -226,7 +227,7 @@ export class ResumeMetadataRefresher {
         const threadId = observed ? observedResumeTokenToWrite("codex", observed) : null;
         // A fork's pending id: only its own new conversation may fill it, never one an earlier
         // row (its parent or predecessor) holds; that stays honestly pending.
-        if (threadId && !this.sessionRecords.isForkClaimingHeldToken(session.sessionId, "codex_id", threadId)) {
+        if (threadId && !isForkClaimingHeldToken(this.sessionRecords, session.sessionId, "codex_id", threadId)) {
           this.noteWrite(session, this.sessionRecords.writeResumeToken(session.sessionId, "codex_id", threadId, "scrape"));
         }
         continue;
@@ -243,7 +244,7 @@ export class ResumeMetadataRefresher {
           }
           // workspaces-kpp: the fork-only rule, as at the Codex write above: a fork never fills its id with one another row holds.
           // workspaces-dnec: and a refused write is said once (noteWrite).
-          if (current && !this.sessionRecords.isForkClaimingHeldToken(session.sessionId, "claude_id", current)
+          if (current && !isForkClaimingHeldToken(this.sessionRecords, session.sessionId, "claude_id", current)
             && this.noteWrite(session, this.sessionRecords.writeResumeToken(session.sessionId, "claude_id", current, "scrape"))) {
             continue;
           }
@@ -257,7 +258,7 @@ export class ResumeMetadataRefresher {
           if (sidecar?.ok) {
             const token = sidecar.data.session_id;
             const writable = typeof token === "string" ? observedResumeTokenToWrite("claude-code", token) : null;
-            if (writable && !this.sessionRecords.isForkClaimingHeldToken(session.sessionId, "claude_id", writable)
+            if (writable && !isForkClaimingHeldToken(this.sessionRecords, session.sessionId, "claude_id", writable)
               && (await claudeSidecarAge(sidecar.data.sampled_at, session.sessionName, this.claudeProcessStartedAt)) === "current_or_unknown") {
               this.noteWrite(session, this.sessionRecords.writeResumeToken(session.sessionId, "claude_id", writable, "scrape"));
             }

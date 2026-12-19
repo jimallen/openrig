@@ -143,7 +143,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => { return; });
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() }),
+        sessionRecords: stubOf<SessionRecords>({ continuityOutcomeOfSession: () => null, sessionRowsHoldingResumeToken: () => [], writeResumeToken, clearResumeToken: vi.fn() }),
         tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt, clock: systemClock, monotonicClock: nodeMonotonicClock,
       });
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null }]);
@@ -156,7 +156,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => { return; });
       const restampResumeFreshness = vi.fn(() => true);
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness }),
+        sessionRecords: stubOf<SessionRecords>({ continuityOutcomeOfSession: () => null, sessionRowsHoldingResumeToken: () => [], writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness }),
         tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt, clock: systemClock, monotonicClock: nodeMonotonicClock,
       });
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });

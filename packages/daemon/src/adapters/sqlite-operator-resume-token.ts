@@ -13,6 +13,7 @@ import {
 } from "../domain/operator-resume-token.js";
 import type { ResumeType } from "../domain/resume-token-validation.js";
 import type { SessionRecords } from "../domain/session-records.js";
+import { findResumeTokenHoldersElsewhere } from "../domain/resume-identity.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import {
@@ -38,7 +39,7 @@ export class SqliteOperatorResumeTokenStore implements OperatorResumeTokenStore 
       findResumeContextByName: (sessionName: string) =>
         this.sessionRecords.findResumeContextByName(sessionName),
       resumeTokenHoldersElsewhere: (sessionId: string, resumeType: ResumeType, token: string) =>
-        this.sessionRecords.resumeTokenHoldersElsewhere(sessionId, resumeType, token),
+        findResumeTokenHoldersElsewhere(this.sessionRecords, sessionId, resumeType, token),
       writeResumeToken: (
         sessionId: string,
         resumeType: ResumeType,

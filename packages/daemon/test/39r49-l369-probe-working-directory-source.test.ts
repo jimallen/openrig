@@ -24,7 +24,8 @@ type ResumeMetadataRefresherDeps = ConstructorParameters<typeof ResumeMetadataRe
 
 function records(): SessionRecords {
   return stubOf<SessionRecords>({
-    isForkClaimingHeldToken: vi.fn(() => false),
+    continuityOutcomeOfSession: vi.fn(() => null),
+    sessionRowsHoldingResumeToken: vi.fn(() => []),
     writeResumeToken: vi.fn(() => ({ written: true as const })),
     clearResumeToken: vi.fn(),
     markResumeProbeResult: vi.fn(),

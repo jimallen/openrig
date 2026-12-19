@@ -33,6 +33,7 @@ import type { JsonlExchange } from "./session-jsonl.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { SessionOwner, SessionRecords } from "./session-records.js";
+import { findSessionOwnerOtherThan } from "./session-ownership.js";
 import { probePresence } from "./session-liveness.js";
 import { handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
@@ -1500,7 +1501,7 @@ export class SeatHandoverService {
   }
 
   private lookupManagedOwner(tmuxSession: SessionName, targetNodeId: NodeId, ignoreArchived: boolean): SessionOwner | null {
-    return this.sessionRecords.ownerOtherThan(tmuxSession, targetNodeId, { ignoreArchived });
+    return findSessionOwnerOtherThan(this.sessionRecords, tmuxSession, targetNodeId, { ignoreArchived });
   }
 
   private commit(input: {

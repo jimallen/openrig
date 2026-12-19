@@ -17,6 +17,7 @@ import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-iden
 import { createSqliteInPlaceRestartStore } from "../src/adapters/node-in-place-restart-io.js";
 import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { findSessionOwnerOtherThan } from "../src/domain/session-ownership.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
@@ -448,7 +449,7 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
       expect("session_name" in must(byName)).toBe(false);
       expect("rig_id" in must(byName)).toBe(false);
 
-      const owner = records.ownerOtherThan(sessA, nodeB);
+      const owner = findSessionOwnerOtherThan(records, sessA, nodeB);
       expect(owner).toEqual({ nodeId: nodeA, logicalId: logA, rigName: "rig-r3", rigId: rig });
       expect("node_id" in must(owner)).toBe(false);
       expect("logical_id" in must(owner)).toBe(false);

@@ -27,6 +27,7 @@ import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js
 import { markDeliberateStops, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { findSessionOwnerOtherThan } from "../src/domain/session-ownership.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "../src/domain/launch-ledger.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -549,9 +550,9 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
     const { fx, person, adoptedId } = unclaimThenLaunch();
     const other = fx.composedRigRepo.repository.addNode(fx.rig.id, mintLogicalId("other"), { runtime: "claude-code", cwd: "/tmp" });
     expect(fx.db.prepare("SELECT status, origin FROM sessions WHERE id = ?").get(adoptedId)).toEqual({ status: "superseded", origin: "claimed" });
-    expect(fx.sessionRecords.ownerOtherThan(person, other.id, { countReleased: true, ignoreArchived: true })?.nodeId).toBe(fx.node.id);
+    expect(findSessionOwnerOtherThan(fx.sessionRecords, person, other.id, { countReleased: true, ignoreArchived: true })?.nodeId).toBe(fx.node.id);
     // The seat itself is never held off its own name.
-    expect(fx.sessionRecords.ownerOtherThan(person, fx.node.id, { countReleased: true, ignoreArchived: true })).toBeNull();
+    expect(findSessionOwnerOtherThan(fx.sessionRecords, person, fx.node.id, { countReleased: true, ignoreArchived: true })).toBeNull();
   });
 
   it("atomicity/rollback: when node.launched event insert aborts, session, binding, and identity verdict all roll back", () => {

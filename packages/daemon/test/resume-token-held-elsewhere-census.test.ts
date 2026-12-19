@@ -154,7 +154,7 @@ describe("the registry: a token another live node's row holds is never written",
     const w = world();
     const prepare = w.db.prepare.bind(w.db);
     vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => {
-      if (sql.includes("dnec: held by another node")) throw new Error("disk I/O error");
+      if (sql.includes("dnec: resume token holders")) throw new Error("disk I/O error");
       return prepare(sql);
     });
     expect(updateResumeToken(w.reg, w.b.sessionId, "codex_id", T, "hook")).toBe(false);
@@ -175,7 +175,7 @@ describe("writeResumeToken says why a write did not happen (workspaces-dnec, ver
     expect(w.reg.writeResumeToken(w.a.sessionId, "codex_id", T, "operator")).toEqual({ written: true });
     expect(w.reg.writeResumeToken(w.c.sessionId, "codex_id", T, "hook")).toEqual({ written: false, reason: "held_by_other_seat", heldBy: [w.a.name] });
     expect(w.reg.writeResumeToken(w.a.sessionId, "codex_id", "0199c0de-0000-7000-8000-00000000d1e2", "scrape")).toEqual({ written: false, reason: "lower_rank" });
-    vi.spyOn(w.reg.sessionRecords, "resumeTokenHoldersElsewhere").mockImplementation(() => { throw new Error("unreadable (fixture)"); });
+    vi.spyOn(w.reg.sessionRecords, "sessionRowsHoldingResumeToken").mockImplementation(() => { throw new Error("unreadable (fixture)"); });
     expect(w.reg.writeResumeToken(w.b.sessionId, "codex_id", "0199c0de-0000-7000-8000-00000000d1e3", "hook")).toEqual({ written: false, reason: "holders_unreadable" });
   });
 });
@@ -271,7 +271,7 @@ describe("the operator route: refused unless overridden, and the override is rec
   it("a holder that appears between the preflight and the write: 409 naming it, no audit event, nothing written", async () => {
     const w = world();
     updateResumeToken(w.reg, w.a.sessionId, "codex_id", T, "hook");
-    vi.spyOn(SqliteSessionRecords.prototype, "resumeTokenHoldersElsewhere").mockImplementationOnce(() => []);
+    vi.spyOn(SqliteSessionRecords.prototype, "sessionRowsHoldingResumeToken").mockImplementationOnce(() => []);
     const { app } = createTestApp(w.db);
     const res = await post(app, w.b.name, { token: T, reason: "moving the conversation" });
     expect(res.status).toBe(409);
@@ -282,7 +282,7 @@ describe("the operator route: refused unless overridden, and the override is rec
 
   it("a holder check that cannot be read at the write: 503, no audit event, nothing written", async () => {
     const w = world();
-    vi.spyOn(SqliteSessionRecords.prototype, "resumeTokenHoldersElsewhere")
+    vi.spyOn(SqliteSessionRecords.prototype, "sessionRowsHoldingResumeToken")
       .mockImplementationOnce(() => [])
       .mockImplementationOnce(() => { throw new Error("holders unreadable (fixture)"); });
     const { app } = createTestApp(w.db);

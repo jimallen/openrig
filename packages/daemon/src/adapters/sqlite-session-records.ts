@@ -1,5 +1,6 @@
 import { timeTextOf } from "../domain/time-values.js";
-// The SQLite adapter of SessionRecords (workspaces-pocg.9 U12c, slices 1 and 2). It owns the ownership question's SQL (moved verbatim from session-owner.ts),
+// The SQLite adapter of SessionRecords (workspaces-pocg.9 U12c, slices 1 and 2; workspaces-43k2.78 U2 moved ownership & resume-identity policy to domain).
+// It owns the raw SQL reads/writes behind SessionRecords (unfiltered ownership candidates, resume token holder/fact queries, unconditional unproven marking,
 // the binding read and write (U12c-2, over its own connection only) and (U12c-6a) the session status writes, supersede and clear-binding SQL, moved verbatim from the SessionRegistry, whose copies stay until U12c-6b; the registry's remaining
 // methods move behind this adapter in the rest of U12c-6a. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
@@ -12,11 +13,11 @@ import { mintSessionRowId } from "../domain/session-row-id.js";
 import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
 import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
-import type { ClaimedSession, FallbackSession, LatestRestoreSession, MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, RestoreSession, SessionOwner, SessionRecords } from "../domain/session-records.js";
+import type { ClaimedSession, FallbackSession, LatestRestoreSession, MintTenureOptions, RegisterClaimedOptions, RegisterSessionOptions, RestoreSession, ResumeTokenHolderRow, SessionOwnershipCandidates, SessionRecords, SessionResumeFacts } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { LogicalId } from "../domain/logical-id.js";
-import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isLiveSessionStatus, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
+import { LIVE_SESSION_STATUSES, canTransition, isLiveSessionStatus, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
 import { hasTerminalAddress, registeredPaneSql } from "./sqlite-binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
@@ -24,7 +25,7 @@ import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js"
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/session-registry.js";
 import { observeWatchdogRegistration } from "../domain/watchdog-registration-observation.js";
 import { UNPROVEN_RESUME_STATUS, decideResumeAttempt, decideResumeTokenWrite, equalValueRestampPermitted, resumeAttemptTarget, type ResumeTokenWrite, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
-import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
+import { findResumeTokenHoldersElsewhere, isForkClaimingHeldToken, unprovenMarkSessionOf, type ResumeIdentityQuery, type ResumeIdentityRecordFacts, type ResumeLaunchPlan, type ResumeUnprovenMark, type TenureFact } from "../domain/resume-identity.js";
 import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
@@ -32,15 +33,43 @@ import type { PreviewStoredSession } from "../domain/session-records.js";
 
 const ulid = mintSessionRowId;
 
-interface SessionOwnerRow {
+interface OwnershipBindingDbRow {
   node_id: NodeId;
   logical_id: LogicalId;
   rig_name: string;
   rig_id: RigId;
+  rig_archived: number;
 }
 
-function rowToSessionOwner(row: SessionOwnerRow): SessionOwner {
-  return { nodeId: row.node_id, logicalId: row.logical_id, rigName: row.rig_name, rigId: row.rig_id };
+interface OwnershipSessionDbRow {
+  session_id: string;
+  node_id: NodeId;
+  logical_id: LogicalId;
+  rig_name: string;
+  rig_id: RigId;
+  rig_archived: number;
+  status: string;
+  origin: string;
+  created_at: string;
+}
+
+interface ResumeTokenHolderDbRow {
+  session_id: string;
+  node_id: NodeId;
+  session_name: SessionName;
+  resume_token: string;
+  has_live_rig: number;
+}
+
+interface SessionResumeFactsDbRow {
+  session_id: string;
+  node_id: NodeId;
+  resume_type: string | null;
+  resume_token: string | null;
+}
+
+interface SessionContinuityOutcomeDbRow {
+  continuity_outcome: string | null;
 }
 
 interface LatestNodeSessionRow {
@@ -259,38 +288,42 @@ export class SqliteSessionRecords implements SessionRecords {
       .get(latest.id) as FallbackSession | undefined ?? null;
   }
 
-  ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null {
-    const live = opts?.ignoreArchived ? " AND r.archived_at IS NULL" : "";
-    // A released adopted row holds its name while parked (detached, OF-68 F9), and still after a later launch, handover or restore of its
-    // seat supersedes it (workspaces-5rq6): the tmux session is the person's, whichever OpenRig move retired the row. A superseded one holds
-    // only while no newer row carries the name: tmux names are unique, so a newer row means the person's session ended or was adopted again,
-    // and the seat holding that newer row may kill its own session.
-    const released = opts?.countReleased
-      ? ` OR (s.origin = 'claimed' AND (s.status = 'detached' OR (s.status = 'superseded' AND NOT EXISTS (
-          SELECT 1 FROM sessions newer WHERE newer.session_name = s.session_name
-            AND (newer.created_at > s.created_at OR (newer.created_at = s.created_at AND newer.id > s.id))))))`
-      : "";
-    const excluded = [seat, ...(opts?.excludeNodeIds ?? [])];
-    const notExcluded = `n.id NOT IN (${excluded.map(() => "?").join(", ")})`;
-    const bindingOwner = this.db.prepare(`
-      SELECT n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id
+  bindingsAndSessionsForName(sessionName: string): SessionOwnershipCandidates {
+    const bindings = this.db.prepare<[string], OwnershipBindingDbRow>(`
+      SELECT n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id,
+        (r.archived_at IS NOT NULL) AS rig_archived
       FROM bindings b
       JOIN nodes n ON n.id = b.node_id
       JOIN rigs r ON r.id = n.rig_id
-      WHERE b.tmux_session = ? AND ${notExcluded}${live}
-      LIMIT 1
-    `).get(sessionName, ...excluded) as SessionOwnerRow | undefined;
-    if (bindingOwner) return rowToSessionOwner(bindingOwner);
+      WHERE b.tmux_session = ?
+    `).all(sessionName).map((row) => ({
+      nodeId: row.node_id,
+      logicalId: row.logical_id,
+      rigName: row.rig_name,
+      rigId: row.rig_id,
+      rigArchived: row.rig_archived !== 0,
+    }));
 
-    const sessionOwner = this.db.prepare(`
-      SELECT n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id
+    const sessions = this.db.prepare<[string], OwnershipSessionDbRow>(`
+      SELECT s.id AS session_id, n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id,
+        (r.archived_at IS NOT NULL) AS rig_archived, s.status, s.origin, s.created_at
       FROM sessions s
       JOIN nodes n ON n.id = s.node_id
       JOIN rigs r ON r.id = n.rig_id
-      WHERE s.session_name = ? AND ${notExcluded} AND (s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})${released})${live}
-      LIMIT 1
-    `).get(sessionName, ...excluded) as SessionOwnerRow | undefined;
-    return sessionOwner ? rowToSessionOwner(sessionOwner) : null;
+      WHERE s.session_name = ?
+    `).all(sessionName).map((row) => ({
+      sessionId: row.session_id,
+      nodeId: row.node_id,
+      logicalId: row.logical_id,
+      rigName: row.rig_name,
+      rigId: row.rig_id,
+      rigArchived: row.rig_archived !== 0,
+      status: row.status,
+      origin: row.origin,
+      createdAt: timeTextOf(row.created_at),
+    }));
+
+    return { bindings, sessions };
   }
 
   markDetached(sessionId: string): StatusTransitionResult {
@@ -900,37 +933,52 @@ export class SqliteSessionRecords implements SessionRecords {
     ).get(sessionId, type, token));
   }
 
-  /** workspaces-dnec: the seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that
-   *  hold this resume token. Two seats resuming one conversation would both write to it, so the write primitives refuse such a
-   *  token. Not counted: the row's own node (a continuation onto a new row) and an archived rig (an old generation's history).
-   *  Names only: the token is never returned. Throws when it cannot be read (the write primitives fail closed). */
-  resumeTokenHoldersElsewhere(sessionId: string, type: string, token: string): string[] {
-    const rows = this.db.prepare(
-      "SELECT DISTINCT o.session_name AS session_name FROM sessions o /* dnec: held by another node */ " +
-        "JOIN nodes n ON n.id = o.node_id JOIN rigs r ON r.id = n.rig_id " +
-        "WHERE o.resume_type = ? AND trim(o.resume_token) = ? AND r.archived_at IS NULL " +
-        "AND o.node_id != (SELECT s.node_id FROM sessions s WHERE s.id = ?) ORDER BY o.session_name",
-    ).all(type, token.trim(), sessionId) as { session_name: SessionName }[];
-    return rows.map((row) => row.session_name);
+  /** Raw session rows holding `token` (trimmed match) under `type`, unfiltered by archive state or seat (workspaces-43k2.78 F214). */
+  sessionRowsHoldingResumeToken(type: string, token: string): ResumeTokenHolderRow[] {
+    const rows = this.db.prepare<[string, string], ResumeTokenHolderDbRow>(
+      "SELECT o.id AS session_id, o.node_id, o.session_name, o.resume_token, " +
+        "(r.id IS NOT NULL AND r.archived_at IS NULL) AS has_live_rig " +
+        "FROM sessions o /* dnec: resume token holders */ LEFT JOIN nodes n ON n.id = o.node_id LEFT JOIN rigs r ON r.id = n.rig_id " +
+        "WHERE o.resume_type = ? AND trim(o.resume_token) = ?",
+    ).all(type, token.trim());
+    return rows.map((row) => ({
+      sessionId: row.session_id,
+      nodeId: row.node_id,
+      sessionName: row.session_name,
+      resumeToken: row.resume_token,
+      hasLiveRig: row.has_live_rig !== 0,
+    }));
+  }
+
+  /** Stored resume facts for one session row, or null when absent (workspaces-43k2.78 F214). */
+  resumeFactsOf(sessionId: string): SessionResumeFacts | null {
+    const row = this.db.prepare<[string], SessionResumeFactsDbRow>(
+      "SELECT id AS session_id, node_id, resume_type, resume_token FROM sessions WHERE id = ?",
+    ).get(sessionId);
+    if (!row) return null;
+    return {
+      sessionId: row.session_id,
+      nodeId: row.node_id,
+      resumeType: row.resume_type,
+      resumeToken: row.resume_token,
+    };
+  }
+
+  /** Stored `continuity_outcome` of the node backing `sessionId`, or null when unset/absent (workspaces-43k2.78 F214). */
+  continuityOutcomeOfSession(sessionId: string): string | null {
+    const row = this.db.prepare<[string], SessionContinuityOutcomeDbRow>(
+      "SELECT n.continuity_outcome FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ?",
+    ).get(sessionId);
+    return row ? row.continuity_outcome : null;
   }
 
   /** The write primitives' check: held elsewhere, or unreadable (refused: fail closed, as sl1's forkClaimsHeldToken). */
   private resumeTokenHeldElsewhere(sessionId: string, type: string, token: string): boolean {
     try {
-      return this.resumeTokenHoldersElsewhere(sessionId, type, token).length > 0;
+      return findResumeTokenHoldersElsewhere(this, sessionId, type, token).length > 0;
     } catch {
       return true;
     }
-  }
-
-  /** A forked occupant (nodes.continuity_outcome = 'forked') whose own id is still pending must never
-   *  record an id another session row already holds: in a fork's process that is its parent's
-   *  (or a predecessor's) conversation, not its own. */
-  isForkClaimingHeldToken(sessionId: string, type: string, token: string): boolean {
-    return Boolean(this.db.prepare(
-      "SELECT 1 FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ? AND n.continuity_outcome = 'forked' " +
-        "AND EXISTS (SELECT 1 FROM sessions o WHERE o.id != s.id AND o.resume_type = ? AND o.resume_token = ?)",
-    ).get(sessionId, type, token));
   }
 
   /** OPR.0.4.0.22 — resolve a canonical session name to the context needed to
@@ -1006,14 +1054,12 @@ export class SqliteSessionRecords implements SessionRecords {
     return row ? { type: row.resume_type, token: row.resume_token, provenance: row.resume_provenance, lastVerified: row.resume_last_verified, probeStatus: row.resume_last_probe_status } : null;
   }
 
-  /** OF-162: keep this Claude session's resume id, but not as a usable one. Called when a fresh launch's first message
-   *  was not seen submitted: Claude has then written no transcript, so `claude --resume <id>` would find nothing.
-   *  Restore previews show it as unverified, crash-cart discovery skips it, and a late hook re-writing the same id does
-   *  not certify it. Returns whether a stored Claude id was marked. */
-  markResumeUnproven(sessionId: string): boolean {
+  /** Mark the session named by a domain-minted `ResumeUnprovenMark` unproven and clear its freshness stamp; unminted values are refused (workspaces-43k2.78 F214). */
+  setResumeUnproven(mark: ResumeUnprovenMark): boolean {
+    const sessionId = unprovenMarkSessionOf(mark);
+    if (sessionId === null) return false;
     return this.db.prepare(
-      `UPDATE sessions SET resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}', resume_last_verified = NULL ` +
-      "WHERE id = ? AND resume_type = 'claude_id' AND resume_token IS NOT NULL AND trim(resume_token) != ''",
+      `UPDATE sessions SET resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}', resume_last_verified = NULL WHERE id = ?`,
     ).run(sessionId).changes > 0;
   }
 
@@ -1103,7 +1149,7 @@ export class SqliteSessionRecords implements SessionRecords {
       let holdersElsewhere: string[] | null = [];
       if (opts?.allowHeldByOtherSeat !== true && typeof token === "string") {
         try {
-          holdersElsewhere = this.resumeTokenHoldersElsewhere(sessionId, type, token);
+          holdersElsewhere = findResumeTokenHoldersElsewhere(this, sessionId, type, token);
         } catch {
           holdersElsewhere = null; // fail closed, as resumeTokenHeldElsewhere
         }
@@ -1181,7 +1227,7 @@ export class SqliteSessionRecords implements SessionRecords {
       let tokenHeldByAnotherRow: boolean | null = false;
       if (query.token !== null) {
         try {
-          forkClaimsHeldToken = this.isForkClaimingHeldToken(query.session, query.type, query.token);
+          forkClaimsHeldToken = isForkClaimingHeldToken(this, query.session, query.type, query.token);
         } catch {
           forkClaimsHeldToken = null;
           try {

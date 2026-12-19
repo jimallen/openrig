@@ -18,6 +18,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
@@ -48,13 +49,15 @@ function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
 }
 
 function mockRecords() {
-  const isForkClaimingHeldToken = vi.fn(() => false);
+  const continuityOutcomeOfSession = vi.fn<SessionRecords["continuityOutcomeOfSession"]>(() => null);
+  const sessionRowsHoldingResumeToken = vi.fn<SessionRecords["sessionRowsHoldingResumeToken"]>(() => []);
   const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
   const clearResumeToken = vi.fn();
   const markResumeProbeResult = vi.fn();
   const restampResumeFreshness = vi.fn(() => true);
   const records = stubOf<SessionRecords>({
-    isForkClaimingHeldToken,
+    continuityOutcomeOfSession,
+    sessionRowsHoldingResumeToken,
     writeResumeToken,
     clearResumeToken,
     markResumeProbeResult,
@@ -62,7 +65,8 @@ function mockRecords() {
   });
   return {
     records,
-    isForkClaimingHeldToken,
+    continuityOutcomeOfSession,
+    sessionRowsHoldingResumeToken,
     writeResumeToken,
     clearResumeToken,
     markResumeProbeResult,
@@ -582,10 +586,18 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   it("FR-4 rev1: a Codex thread id another seat already holds is not written (the port's held-token answer decides)", async () => {
-    const isForkClaimingHeldToken = vi.fn(() => true);
+    const heldToken = "019d45c3-e909-7152-b52e-34edab4070ed";
+    const continuityOutcomeOfSession = vi.fn<SessionRecords["continuityOutcomeOfSession"]>(() => "forked");
+    const sessionRowsHoldingResumeToken = vi.fn<SessionRecords["sessionRowsHoldingResumeToken"]>(() => [{
+      sessionId: "sess-parent",
+      nodeId: mintNodeId("node-parent"),
+      sessionName: mintSessionName("dev-parent@demo-rig"),
+      resumeToken: heldToken,
+      hasLiveRig: true,
+    }]);
     const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
     const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken, writeResumeToken, clearResumeToken: vi.fn() });
+      continuityOutcomeOfSession, sessionRowsHoldingResumeToken, writeResumeToken, clearResumeToken: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(), clock: systemClock, monotonicClock: nodeMonotonicClock,
       sessionRecords: records,
       tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
@@ -593,13 +605,14 @@ describe("ResumeMetadataRefresher", () => {
         { pid: 900, ppid: 1, command: "-zsh" },
         { pid: 901, ppid: 900, command: "codex" },
       ],
-      readCodexThreadIdByPid: (pid) => pid === 901 ? "019d45c3-e909-7152-b52e-34edab4070ed" : undefined,
+      readCodexThreadIdByPid: (pid) => pid === 901 ? heldToken : undefined,
       sleep: noopSleep,
     });
     await refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ], { fillNullOnly: true });
-    expect(isForkClaimingHeldToken).toHaveBeenCalledWith("sess-x", "codex_id", "019d45c3-e909-7152-b52e-34edab4070ed");
+    expect(continuityOutcomeOfSession).toHaveBeenCalledWith("sess-x");
+    expect(sessionRowsHoldingResumeToken).toHaveBeenCalledWith("codex_id", heldToken);
     expect(writeResumeToken).not.toHaveBeenCalled();
   });
 

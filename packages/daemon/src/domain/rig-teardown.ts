@@ -10,6 +10,7 @@ import nodePath from "node:path";
 import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "./managed-blocks.js";
 import { stripSeatHomeManagedBlocks, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
+import { findSessionOwnerOtherThan } from "./session-ownership.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle, TerminalServerState } from "./seat-terminal.js";
@@ -254,7 +255,7 @@ export class RigTeardownOrchestrator {
         // Keep that row's own token in the snapshot, just as the kill below
         // leaves the other owner's session alone.
         const refreshableSessions = !archived ? liveSessions : liveSessions.filter(
-          session => this.sessionRecords.ownerOtherThan(session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true }) === null,
+          session => findSessionOwnerOtherThan(this.sessionRecords, session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true }) === null,
         );
         await this.deps.resumeMetadataRefresher.refresh(refreshableSessions);
       }
@@ -366,7 +367,7 @@ export class RigTeardownOrchestrator {
     // That name cannot identify the archived rig's tmux session for a kill.
     // An OLDER row's name is only a historical label: any other live owner of that name
     // (OF-54) means the tmux session is not this seat's to kill, whatever the rig's state.
-    const ownedByAnotherRig = (older || c.archived) && this.sessionRecords.ownerOtherThan(session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true },
+    const ownedByAnotherRig = (older || c.archived) && findSessionOwnerOtherThan(this.sessionRecords, session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true },
     ) !== null;
     // OF-116 N3: an older launched row that carries the name of an adopted session of the SAME seat is not a second
     // session: the name is the person's. The row ends; the session is left running.

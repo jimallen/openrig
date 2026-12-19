@@ -17,6 +17,7 @@ import type { SeatStartupSpecReader } from "../domain/seat-startup-source.js";
 import { RestoreCheckService, type RestoreCheckDeps } from "../domain/restore-check-service.js";
 import { probeStoredStartupContext, restoreParityDeps, withOccupantStops } from "../domain/restore/restore-check-context.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../domain/session-records.js";
+import { findSessionOwnerOtherThan } from "../domain/session-ownership.js";
 import { savedRowDamage } from "../domain/node-row-damage.js";
 import { classifyRunningSessions } from "../domain/restore/restore-running-sessions.js";
 import { relayEventNames } from "../domain/provider/claude/claude-activity-hooks.js";
@@ -154,7 +155,7 @@ export function createRestoreCheckService(
         // The probe is global by tmux name: a live name may belong to ANOTHER seat or rig. Teardown asks the same question
         // (SessionRecords.ownerOtherThan, archived rigs ignored) before it kills; the advice must too.
         const owners = refusingRows.flatMap((s) => {
-          const owner = (opts.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).ownerOtherThan(s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
+          const owner = findSessionOwnerOtherThan(opts.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
           return owner ? [[s.id, owner] as const] : [];
         });
         const sessionOwners = Object.fromEntries(owners.map(([id, owner]) => [id, `${owner.logicalId}@${owner.rigName}`]));

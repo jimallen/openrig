@@ -8,6 +8,7 @@ import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
+import { markSessionResumeUnproven } from "./resume-identity.js";
 import type { SeatWriter } from "./seat/ports.js";
 import type { StartupFailureRecorder } from "./startup-failure-recorder.js";
 import { seatId, type SeatId } from "./seat/ports.js";
@@ -928,7 +929,7 @@ export class StartupOrchestrator {
     // OF-162: a fresh Claude launch whose first message was not seen submitted has no transcript on disk, so the id it
     // stored (launch scrape or SessionStart hook) must not be offered as a resume target until a prompt proves it.
     if (submission && continuityOutcome === "fresh" && input.adapter.runtime === "claude-code") {
-      try { this.sessionRecords.markResumeUnproven(input.sessionId); } catch { /* best-effort: the submission warning still stands */ }
+      try { markSessionResumeUnproven(this.sessionRecords, input.sessionId); } catch { /* best-effort: the submission warning still stands */ }
     }
     if (rewritesContinuity) {
       try {

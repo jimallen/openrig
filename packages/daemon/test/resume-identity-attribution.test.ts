@@ -207,7 +207,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
 
       it("the fork query failing: an id another row holds is still refused", async () => {
         const f = handedOver(runtime, resumeType, parent, true);
-        const spy = vi.spyOn(SqliteSessionRecords.prototype, "isForkClaimingHeldToken").mockImplementation(() => { throw new Error("fork-state read failed"); });
+        const spy = vi.spyOn(SqliteSessionRecords.prototype, "continuityOutcomeOfSession").mockImplementation(() => { throw new Error("fork-state read failed"); });
         try {
           expect(await f.post(runtime, parent, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
           expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBeNull();
@@ -216,7 +216,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
 
       it("the fork query and the held-elsewhere read both failing: nothing is written (fail closed)", async () => {
         const f = handedOver(runtime, resumeType, parent, true);
-        const fork = vi.spyOn(SqliteSessionRecords.prototype, "isForkClaimingHeldToken").mockImplementation(() => { throw new Error("fork-state read failed"); });
+        const fork = vi.spyOn(SqliteSessionRecords.prototype, "continuityOutcomeOfSession").mockImplementation(() => { throw new Error("fork-state read failed"); });
         const held = vi.spyOn(SqliteSessionRecords.prototype, "isTokenHeldByAnotherRow").mockImplementation(() => { throw new Error("sessions read failed"); });
         try {
           expect(await f.post(runtime, own, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });

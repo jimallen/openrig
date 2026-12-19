@@ -8,6 +8,7 @@ import type { HostEnvironment } from "./host-environment.js";
 import type { QueueRepository } from "./queue-repository.js";
 import { SYSTEM_FALLBACK_ACTOR } from "./queue/ports.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
+import { findSessionOwnerOtherThan } from "./session-ownership.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
@@ -388,7 +389,7 @@ export class RigLifecycleService {
     // addressed to it are the other seat's: removal neither kills it nor routes its work. Owners in
     // archived rigs don't count, since archiving keeps their stale bindings.
     const sessionOwner = node.latestSessionName
-      ? this.sessionRecords.ownerOtherThan(node.latestSessionName, node.nodeId, { countReleased: true, ignoreArchived: true })
+      ? findSessionOwnerOtherThan(this.sessionRecords, node.latestSessionName, node.nodeId, { countReleased: true, ignoreArchived: true })
       : null;
     const checkedSessionNames = this.ownedQitemSessionNames(rig.rig.name, node);
     const activeQitemIds = this.activeQitemIdsForSessionNames(checkedSessionNames, [node.nodeId]);
@@ -688,7 +689,7 @@ export class RigLifecycleService {
     ];
     const owned = candidates.filter((name, index) =>
       candidates.indexOf(name) === index
-      && !this.sessionRecords.ownerOtherThan(name, node.nodeId, ownerOpts),
+      && !findSessionOwnerOtherThan(this.sessionRecords, name, node.nodeId, ownerOpts),
     );
     return [...new Set([...owned, ...this.olderSessionNamesToKill(node, excludeNodeIds)])];
   }
@@ -762,7 +763,7 @@ export class RigLifecycleService {
     const names: string[] = [];
     for (const row of rows) {
       if (row.origin === "claimed" || adoptedNames.has(row.sessionName) || row.sessionName === node.latestSessionName || names.includes(row.sessionName)) continue;
-      if (this.sessionRecords.ownerOtherThan(row.sessionName, node.nodeId, { countReleased: true, ignoreArchived: true, excludeNodeIds }) !== null) continue;
+      if (findSessionOwnerOtherThan(this.sessionRecords, row.sessionName, node.nodeId, { countReleased: true, ignoreArchived: true, excludeNodeIds }) !== null) continue;
       names.push(row.sessionName);
     }
     return names;

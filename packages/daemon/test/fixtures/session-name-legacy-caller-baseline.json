@@ -32,8 +32,8 @@
     },
     {
       "file": "src/adapters/sqlite-session-records.ts",
-      "expression": "`\n      SELECT n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id\n      FROM sessions s\n      JOIN nodes n ON n.id = s.node_id\n      JOIN rigs r ON r.id = n.rig_id\n      WHERE s.session_name = ? AND ${notExcluded} AND (s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})${released})${live}\n      LIMIT 1\n    `",
-      "reason": "The owner lookup excludes the supplied nodes and applies its own options."
+      "expression": "`\n      SELECT s.id AS session_id, n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id,\n        (r.archived_at IS NOT NULL) AS rig_archived, s.status, s.origin, s.created_at\n      FROM sessions s\n      JOIN nodes n ON n.id = s.node_id\n      JOIN rigs r ON r.id = n.rig_id\n      WHERE s.session_name = ?\n    `",
+      "reason": "The raw session-ownership candidate query feeds pure domain policy in session-ownership.ts (workspaces-43k2.78 F210)."
     },
     {
       "file": "src/adapters/sqlite-session-records.ts",

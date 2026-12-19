@@ -12,6 +12,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { findSessionOwnerOtherThan } from "../src/domain/session-ownership.js";
 import type { OwnerLookup } from "../src/domain/session-records.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -83,15 +84,15 @@ describe("workspaces-5rq6: a released adopted session's name after its seat's ro
   it("control: while parked (detached) the name is held against another seat, and never against its own seat", () => {
     const w = released();
     expect(w.statusOf(w.adoptedId)).toBe("detached");
-    expect(w.records.ownerOtherThan(PERSON, N_QA, KILL)?.nodeId).toBe(N_DEV);
-    expect(w.records.ownerOtherThan(PERSON, N_DEV, KILL)).toBeNull();
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_QA, KILL)?.nodeId).toBe(N_DEV);
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_DEV, KILL)).toBeNull();
   });
 
   it.each(SUPERSEDING_MOVES)("%s: the row is superseded and its name is still held against another seat's kill", (_move, supersede) => {
     const w = released();
     supersede(w);
     expect(w.statusOf(w.adoptedId)).toBe("superseded");
-    expect(w.records.ownerOtherThan(PERSON, N_QA, KILL)?.nodeId).toBe(N_DEV);
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_QA, KILL)?.nodeId).toBe(N_DEV);
   });
 
   it.each(SUPERSEDING_MOVES)("%s: every lookup answers exactly as it did for the parked row (each ownerOtherThan caller's answer)", (_move, supersede) => {
@@ -100,7 +101,7 @@ describe("workspaces-5rq6: a released adopted session's name after its seat's ro
       undefined, { ignoreArchived: true }, { ignoreArchived: false }, KILL, { countReleased: true, ignoreArchived: false },
       { ...KILL, excludeNodeIds: [N_DEV] },
     ];
-    const ask = (): unknown[] => [N_QA, N_DEV].flatMap((asker: NodeId) => lookups.map((opts) => w.records.ownerOtherThan(PERSON, asker, opts)?.nodeId ?? null));
+    const ask = (): unknown[] => [N_QA, N_DEV].flatMap((asker: NodeId) => lookups.map((opts) => findSessionOwnerOtherThan(w.records, PERSON, asker, opts)?.nodeId ?? null));
     const parked = ask();
     supersede(w);
     expect(ask()).toEqual(parked);
@@ -111,21 +112,21 @@ describe("workspaces-5rq6: a released adopted session's name after its seat's ro
     expect(w.writer.supersedeForFreshLaunch(DEV).kind).toBe("done");
     const own = w.records.registerSession(N_QA, PERSON);
     expect(w.records.transition(own.id, "running").ok).toBe(true);
-    expect(w.records.ownerOtherThan(PERSON, N_QA, KILL)).toBeNull();
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_QA, KILL)).toBeNull();
   });
 
   it("over-hold guard: a superseded row OpenRig launched holds nothing, and without countReleased a superseded adopted row holds nothing", () => {
     const w = released();
     expect(w.writer.supersedeForFreshLaunch(DEV).kind).toBe("done");
-    expect(w.records.ownerOtherThan(PERSON, N_QA, { ignoreArchived: true })).toBeNull();
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_QA, { ignoreArchived: true })).toBeNull();
     w.db.prepare("UPDATE sessions SET origin = 'launched' WHERE id = ?").run(w.adoptedId);
-    expect(w.records.ownerOtherThan(PERSON, N_QA, KILL)).toBeNull();
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_QA, KILL)).toBeNull();
   });
 
   it("unchanged: a parked (detached) released row holds its name even beside a newer row, as before", () => {
     const w = released();
     const newer = w.records.registerSession(N_QA, PERSON);
     expect(w.records.transition(newer.id, "running").ok).toBe(true);
-    expect(w.records.ownerOtherThan(PERSON, N_QA, KILL)?.nodeId).toBe(N_DEV);
+    expect(findSessionOwnerOtherThan(w.records, PERSON, N_QA, KILL)?.nodeId).toBe(N_DEV);
   });
 });
