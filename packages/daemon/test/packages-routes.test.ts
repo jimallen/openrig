@@ -1023,7 +1023,7 @@ requirements:
     ]);
   });
 
-  it("emits no package event on validation refusal and emits only the conflict failure on install", async () => {
+  it("keeps validation refusal silent and conflict plan and install events exact", async () => {
     const request = (route: string, body: Record<string, unknown>) => app.request(`/api/packages/${route}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
@@ -1034,8 +1034,10 @@ requirements:
     fs.mkdirSync(path.dirname(conflictPath), { recursive: true });
     fs.writeFileSync(conflictPath, "# Different");
     const input = { sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" };
+    expect((await request("plan", input)).status).toBe(200);
     expect((await request("install", input)).status).toBe(409);
     expect(packageEvents()).toEqual([
+      { type: "package.planned", packageName: "test-pkg", actionable: 0, deferred: 0, conflicts: 1 },
       { type: "package.install_failed", packageName: "test-pkg", code: "conflict_blocked", message: "1 unresolved conflicts" },
     ]);
   });
@@ -1415,7 +1417,7 @@ requirements:
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Disk full", code: "apply_error" });
     const failed = getEvents(db).filter((e) => e.type === "package.install_failed").map((e) => parseJson(e.payload));
-    expect(failed.map((p) => [p.code, p.message])).toEqual([["apply_error", "Disk full"]]);
+    expect(failed).toEqual([{ type: "package.install_failed", packageName: "test-pkg", code: "apply_error", message: "Disk full" }]);
     vi.restoreAllMocks();
   });
 
