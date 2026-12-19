@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { NodeCodeModeExecutor } from "../src/adapters/code-mode-executor.js";
@@ -67,7 +69,6 @@ describe("Code Mode owned worktree access", () => {
 
 describe("Code Mode ownership inventory", () => {
   it("uses registered, valid owner markers and updates on the next call", async () => {
-    const { execFileSync } = await import("node:child_process");
     const { hermeticGitEnv } = await import("./helpers/hermetic-git-env.js");
     const { ownedCodeModeWorktrees } = await import("../src/adapters/code-mode-owned-worktrees.js");
     const { nodeWorktreeInventory } = await import("../src/adapters/node-worktree-inventory.js");
@@ -109,8 +110,6 @@ describe("Code Mode ownership inventory", () => {
       }).map((tree) => tree.path).sort();
       expect(judged).toEqual([owned]);
       expect(await ownedCodeModeWorktrees(seat, "build-impl2@openrig")).toEqual(judged);
-      const { spawnSync } = await import("node:child_process");
-      const { fileURLToPath } = await import("node:url");
       const server = fileURLToPath(new URL("../dist/adapters/code-mode-mcp-server.js", import.meta.url));
       const call = (seatArgs: string[], file: string) => {
         const request = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "openrig_code_exec", arguments: { code: `return await ws.readText(${JSON.stringify(file)});` } } };
@@ -134,7 +133,6 @@ describe("Code Mode ownership inventory", () => {
     } finally { vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); }
   });
   it("resolves ownership when the main checkout uses a separate metadata directory", async () => {
-    const { execFileSync } = await import("node:child_process");
     const { hermeticGitEnv } = await import("./helpers/hermetic-git-env.js");
     const { ownedCodeModeWorktrees } = await import("../src/adapters/code-mode-owned-worktrees.js");
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "code-owner-separate-")));
