@@ -1,6 +1,6 @@
 import type { MonotonicClock } from "./monotonic-clock.js";
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
-import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, nonSeatEnvelopeLines, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, frameSendArrival, admitReplaceKeySender, type HostDirectory, type RawArrivalOrigin } from "./seat-messaging/ports.js";
+import { MESSAGE_MAX_BYTES, TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, nonSeatEnvelopeLines, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, frameSendArrival, admitReplaceKeySender, type HostDirectory, type RawArrivalOrigin } from "./seat-messaging/ports.js";
 import { describeNativeQueuedHead, describeQueuedForSend, queuedListCommand, type NativeQueuedHead } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Clock, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
@@ -1159,7 +1159,7 @@ function promptAnswerStaged(pane: string | null, answer: string, runtime: string
 
 export const HANDED_TO_PUMP = "handed_to_pump";
 /** One limit, the held-message quota's: a row is stored, and a pumped one is retried until it arrives. */
-export const MESSAGE_MAX_BYTES: number = 1024 * 1024;
+export { MESSAGE_MAX_BYTES };
 
 /** `!cmd` runs in a Codex composer with no hook (s0 M7), so no gate records it and each resend would run it again. It stays a single send. */
 function startsLikeShellEscape(text: string): boolean {
