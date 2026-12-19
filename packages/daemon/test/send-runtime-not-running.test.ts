@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { submitThrough } from "./helpers/sender-alias.js";
@@ -94,7 +95,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   // The watchdog's deliver() makes exactly this call (startup.ts parked-owner delivery).
   const watchdogSend = (transport: SessionTransport, name: string) =>
     transport.send(name, "[OpenRig watchdog scheduler · policy: parked-owner-consumer] You are parked", {
-      deliveryId: "guard-watchdog-job-1", actorSession: "watchdog@system", auditPointer: "job-1",
+      deliveryId: "guard-watchdog-job-1", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-job-1"), actorSession: "watchdog@system", auditPointer: "job-1",
     });
 
   it.each([["claude-code", "zsh"], ["codex", "-bash"]])("%s seat showing %s: refused, nothing typed", async (runtime, shell) => {

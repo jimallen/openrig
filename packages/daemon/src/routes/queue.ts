@@ -17,8 +17,8 @@ import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
 import { InboxHandlerError } from "../domain/inbox-handler.js";
-import { DAEMON_OUTBOX_ID_PREFIXES, publicOutboxEntry, type OutboxCustody } from "../domain/outbox-handler.js";
-import { admitCallerOutboxId, admitSteeredWake } from "../domain/seat-messaging/message-admission.js";
+import { OutboxHandlerError, publicOutboxEntry, type OutboxCustody } from "../domain/outbox-handler.js";
+import { admitSteeredWake } from "../domain/seat-messaging/message-admission.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { aggregateAttention } from "../domain/feed/attention-aggregator.js";
 import type { AttentionItem } from "../domain/feed/attention-aggregator.js";
@@ -1586,9 +1586,6 @@ export function queueRoutes(): Hono {
     if (!body.destinationSession) return c.json({ error: "destinationSession is required" }, 400);
     if (!body.body) return c.json({ error: "body is required" }, 400);
     if (body.tags != null && !Array.isArray(body.tags)) return c.json({ error: "tags must be an array of strings" }, 400);
-    if (typeof body.outboxId === "string" && admitCallerOutboxId(body.outboxId)) {
-      return c.json({ error: `outboxId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")})` }, 400);
-    }
 
     let target;
     try { target = getRepo(c).targetAtAdmission(body.destinationSession); }
@@ -1596,19 +1593,26 @@ export function queueRoutes(): Hono {
       if (error instanceof TargetNodeAdmissionError) return c.json({ ok: false, reason: error.code, error: error.message }, 409);
       throw error;
     }
-    const entry = getOutbox(c).record({
-      outboxId: body.outboxId,
-      senderSession: identity.session,
-      destinationSession: body.destinationSession,
-      body: body.body,
-      tags: body.tags,
-      urgency: body.urgency,
-      auditPointer: body.auditPointer,
-      messageClass: "content", // workspaces-865n: an audit row of a plain send
-      origin: "manual-record", // OF-77: daemon-written, so RSI D8 can tell audit rows from send rows
-      identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
-    }, target);
-    return c.json(entry, 201);
+    try {
+      const entry = getOutbox(c).record({
+        outboxId: body.outboxId,
+        senderSession: identity.session,
+        destinationSession: body.destinationSession,
+        body: body.body,
+        tags: body.tags,
+        urgency: body.urgency,
+        auditPointer: body.auditPointer,
+        messageClass: "content", // workspaces-865n: an audit row of a plain send
+        origin: "manual-record", // OF-77: daemon-written, so RSI D8 can tell audit rows from send rows
+        identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
+      }, target);
+      return c.json(entry, 201);
+    } catch (error) {
+      if (error instanceof OutboxHandlerError && error.code === "reserved_outbox_id") {
+        return c.json({ error: error.message }, 400);
+      }
+      throw error;
+    }
   });
 
   app.get("/outbox/list", (c) => {

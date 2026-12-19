@@ -5,6 +5,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -521,7 +522,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     });
     tmux.messageHandOff = new PumpHandOff(store, f1Pump, f1Ports);
     const legacyFarId = crossHostMessageId(STU_HOST_ID, "f1-xh-legacy");
-    outbox.record({ outboxId: legacyFarId, senderSession: "unknown", destinationSession: TARGET, body: "xh legacy", messageClass: "content" }, target);
+    outbox.record({ outboxId: legacyFarId, daemonIdAuthority: daemonOutboxIdAuthority(legacyFarId), senderSession: "unknown", destinationSession: TARGET, body: "xh legacy", messageClass: "content" }, target);
     const xhLegacyRes = await app.request("/api/messages/accept-bound", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

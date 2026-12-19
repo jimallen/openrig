@@ -18,7 +18,7 @@ import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { createDb } from "../src/db/connection.js";
 import { failOverToTmux } from "../src/domain/native-inbox-settlement.js";
-import { labelForTmuxSend, type OutboxEntry } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, labelForTmuxSend, type OutboxEntry } from "../src/domain/outbox-handler.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -239,9 +239,9 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   });
   it("reports an ambiguous replay fate as unknown delivery before any write", async () => {
     const f = transportFixture();
-    f.outbox.record({ messageClass: "content", outboxId: "wake-intent-unknown", senderSession: "queue@system", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
+    f.outbox.record({ messageClass: "content", outboxId: "wake-intent-unknown", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-unknown"), senderSession: "queue@system", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
     vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
-    const result = await f.transport.send("a", "wake", { ownsOutboxRow: true, forceTmux: true, deliveryId: "wake-intent-unknown", expectedNodeId: mintNodeId("a") });
+    const result = await f.transport.send("a", "wake", { ownsOutboxRow: true, forceTmux: true, deliveryId: "wake-intent-unknown", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-unknown"), expectedNodeId: mintNodeId("a") });
     expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_unknown" });
     expect(f.commands).toEqual([]);
     f.db.close();
@@ -620,7 +620,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("reopens persisted preference/retention and reconciles attempted wakes without replay",async()=>{
     const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");await f.transport.send("worker@test","held",{deliveryId:"survivor"});
-    f.outbox.record({ messageClass: "content",outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
+    f.outbox.record({ messageClass: "content",outboxId:"wake-intent-crash",daemonIdAuthority:daemonOutboxIdAuthority("wake-intent-crash"),senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
     const db=new Database(f.db.serialize());f.db.close();
     const guard=composeSeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
     const outbox=new OutboxHandler(db);expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
@@ -639,7 +639,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
       if(source.occurrenceId===undefined)throw new Error("missing watchdog occurrence ID");
       const id=`guard-watchdog-${source.occurrenceId}`;
       const body=f.outbox.getById(id)?.body??formatWatchdogDeliveryMessage(source,request.message);
-      const result=await f.transport.send(request.targetSession,body,{deliveryId:id,actorSession:"watchdog@system",auditPointer:source.jobId});
+      const result=await f.transport.send(request.targetSession,body,{deliveryId:id,daemonIdAuthority:daemonOutboxIdAuthority(id),actorSession:"watchdog@system",auditPointer:source.jobId});
       return {status:result.outcome==="retained"?"retained":result.ok?"ok":"failed",outboxIds:result.outboxIds};
     }});
   const result=await engine.evaluate(job);
@@ -723,7 +723,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:mintSessionName("sibling@test"),rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
    readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{ return; },
    sendToSession:async(target,message,id)=>{
-    const result=await f.transport.send(target,f.outbox.getById(must(id))?.body??message,{deliveryId:id,actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};
+    const result=await f.transport.send(target,f.outbox.getById(must(id))?.body??message,{deliveryId:id,...(id?{daemonIdAuthority:daemonOutboxIdAuthority(id)}:{}),actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};
    },
    clock: systemClock,});
   await monitor.checkOnce();expect(recorded).toHaveLength(1);expect(must(recorded[0]).channels[0]).toMatchObject({status:"retained",target:"worker@test"});

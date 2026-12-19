@@ -308,7 +308,7 @@ import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js
 import { SqliteWorkflowStepTrails } from "./adapters/sqlite-workflow-step-trails.js";
 import { InboxHandler } from "./domain/inbox-handler.js";
 import { SqliteCompactionStageStore } from "./adapters/sqlite-compaction-stage-store.js";
-import { labelForTmuxSend } from "./domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, labelForTmuxSend } from "./domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
 import type { OutboxPorts } from "./domain/outbox-ports.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
@@ -3695,7 +3695,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           try {
             const previous = deliveryId ? outboxHandlerInstance.getById(deliveryId) : null;
             const payload = guardReplayBody(previous, () => message);
-            const result = await sessionTransport.send(target, payload, { deliveryId, actorSession: "model-monitor@system", auditPointer: deliveryId, freezeBody: true });
+            const result = await sessionTransport.send(target, payload, { deliveryId, ...(deliveryId ? { daemonIdAuthority: daemonOutboxIdAuthority(deliveryId) } : {}), actorSession: "model-monitor@system", auditPointer: deliveryId, freezeBody: true });
             return result.ok ? { ok: true, outcome: result.outcome } : { ok: false, error: result.error };
           } catch (err) {
             return { ok: false, error: err instanceof Error ? err.message : String(err) };

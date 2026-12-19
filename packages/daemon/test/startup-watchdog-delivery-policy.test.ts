@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { deliverWatchdogWake, guardReplayBody } from "../src/domain/watchdog-policy-engine.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 
 describe("startup watchdog delivery policy", () => {
   it("replays only a guard-bound body", () => {
@@ -21,7 +22,7 @@ describe("startup watchdog delivery policy", () => {
     expect(order).toEqual(["baton", "previous", "generation", "send"]);
     expect(previous).toHaveBeenCalledWith("guard-watchdog-occ-1");
     expect(send).toHaveBeenCalledWith("b@rig", "frozen body", {
-      deliveryId: "guard-watchdog-occ-1", actorSession: "watchdog@system", auditPointer: "job-1",
+      deliveryId: "guard-watchdog-occ-1", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-occ-1"), actorSession: "watchdog@system", auditPointer: "job-1",
       freezeBody: true, occupantGeneration: "generation-2",
     });
     expect(result).toMatchObject({ status: "ok", continuityActionCompleted: true });

@@ -143,7 +143,7 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect(nextPort).toBeGreaterThan(engine);
     const delivery = startup.slice(engine, nextPort);
     expect(delivery).toMatch(/deliver: \(request, source\) => deliverWatchdogWake\(request, source, \{[\s\S]*?generationOf: \(target\) => sessionRecords\.currentGenerationOfSessionName\(target\),\s*send: \(target, payload, options\) => sessionTransport\.send\(target, payload, options\)/);
-    expect(watchdog).toMatch(/const occupantGeneration = ports\.generationOf\(request\.targetSession\);\s*stage = "in-send";\s*const result = await ports\.send\(request\.targetSession, payload,\s*\{ deliveryId, actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
+    expect(watchdog).toMatch(/const occupantGeneration = ports\.generationOf\(request\.targetSession\);\s*stage = "in-send";\s*const result = await ports\.send\(request\.targetSession, payload,\s*\{ deliveryId, daemonIdAuthority: daemonOutboxIdAuthority\(deliveryId\), actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
   });
 
   it("post-restart commits to the pump itself on a gated seat, and the two consumers' checks are registered before the pump starts (S4b, S4c)", () => {

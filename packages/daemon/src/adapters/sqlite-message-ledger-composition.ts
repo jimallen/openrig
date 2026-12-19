@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { OutboxCustody } from "../domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, type OutboxCustody } from "../domain/outbox-handler.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import {
   MessageLedger,
@@ -19,7 +19,10 @@ export function composeMessageLedger(db: Database.Database, outbox: OutboxCustod
       db.transaction((): AcceptOutcome => {
         const decision = decide(outbox.getById(id) ?? undefined);
         if (decision.kind === "record") {
-          outbox.record(decision.entry, decision.target);
+          const entry = decision.entry.outboxId !== undefined
+            ? { ...decision.entry, daemonIdAuthority: daemonOutboxIdAuthority(decision.entry.outboxId) }
+            : decision.entry;
+          outbox.record(entry, decision.target);
         }
         return decision.outcome;
       }).immediate(),

@@ -14,7 +14,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { publicOutboxEntry, WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, publicOutboxEntry, WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
   ClaudeNativeInbox, nativeMarker, parseNativeMarkers, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeEndpointRow, type NativeInboxDeps, type NativeSeatGate, type ProcessRow,
@@ -967,7 +967,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("committed wake rows are adopted (one marker each); nothing written returns them to sending, unlabelled", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const ids = ["w1", "w2"].map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
+    const ids = ["w1", "w2"].map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}${s}`), senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = must(f.outbox.claimDelivery(ids, "wake"));
     const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "w1\nw2", endpoint, committedOutboxIds: ids, deliveryCustody });
     expect(res.outboxIds).toEqual(ids);
@@ -975,7 +975,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     expect(new Set(parseNativeMarkers(contentOf(must(f.writes[0]))).map((m) => m.nonce)).size).toBe(2);
     const f2 = make();
     const endpoint2 = await eligible(f2);
-    const ids2 = ["w3"].map((s) => f2.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f2.db, new SqliteSessionRecords(f2.db)), SEAT)).outboxId);
+    const ids2 = ["w3"].map((s) => f2.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}${s}`), senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f2.db, new SqliteSessionRecords(f2.db)), SEAT)).outboxId);
     const deliveryCustody2 = must(f2.outbox.claimDelivery(ids2, "wake"));
     f2.writeResult = "none";
     await f2.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "w3", endpoint: endpoint2, committedOutboxIds: ids2, deliveryCustody: deliveryCustody2 });
@@ -1336,7 +1336,7 @@ describe("OF-181 N3: the default ack window is 1.5 s", () => {
 describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   type Eligible = Extract<Awaited<ReturnType<ClaudeNativeInbox["eligibility"]>>, { ok: true }>;
   async function wakeGroup(f: Fake, names: string[], sender: string, eligibleFor: Eligible) {
-    const ids = names.map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: sender, destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
+    const ids = names.map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}${s}`), senderSession: sender, destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = must(f.outbox.claimDelivery(ids, "wake"));
     await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: sender, text: names.join("\n"), endpoint: eligibleFor.endpoint, committedOutboxIds: ids, deliveryCustody });
     return ids;
@@ -1384,7 +1384,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     const f = make(); await register(f);
     const e = await eligibleFor(f);
     const staged = ["blocker-9", "blocker-10", "blocker-11"]; // staged (and written) in this order
-    const ids = staged.map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
+    const ids = staged.map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}${s}`), senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = must(f.outbox.claimDelivery(ids, "wake"));
     await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: staged.join("\n"), endpoint: e.endpoint, committedOutboxIds: ids, deliveryCustody });
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
@@ -1430,7 +1430,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   it("wake rows of one write time and sender for different seats are not merged", async () => {
     const f = make(); await register(f);
     const e = await eligibleFor(f);
-    const mk = (id: string, dest: string) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${id}`, senderSession: "queue@system", destinationSession: dest, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), dest)).outboxId;
+    const mk = (id: string, dest: string) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${id}`, daemonIdAuthority: daemonOutboxIdAuthority(`${WAKE_INTENT_PREFIX}${id}`), senderSession: "queue@system", destinationSession: dest, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), dest)).outboxId;
     const a = mk("a1", SEAT); const b = mk("b1", SENDER); // SENDER is a second running claude seat (node-b)
     const custodyA = must(f.outbox.claimDelivery([a], "wake")); const custodyB = must(f.outbox.claimDelivery([b], "wake"));
     await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "a1", endpoint: e.endpoint, committedOutboxIds: [a], deliveryCustody: custodyA });

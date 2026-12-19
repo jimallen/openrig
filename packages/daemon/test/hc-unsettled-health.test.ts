@@ -9,7 +9,7 @@ import { createDaemon } from "../src/startup.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { HcUnsettledHealthSource, outboxHcUnsettledRows } from "../src/domain/terminal/hc-unsettled-health.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";
@@ -75,7 +75,7 @@ describe("HcUnsettledHealthSource", () => {
 
   /** A wake intent a daemon claimed (`sending`) and then died on, dispatched `agoMin` minutes before T0. */
   function abandonedClaim(id: string, agoMin: number): void {
-    outbox.record({ messageClass: "content", outboxId: id, senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
+    outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(T0 - agoMin * MIN), id);
     expect(outbox.claimForDelivery(id)).toBe(true);
   }
@@ -171,7 +171,7 @@ describe("the daemon's `rig health` carries it", () => {
     migrate(seeded, ALL_MIGRATIONS);
     const outbox = new OutboxHandler(seeded);
     const add = (id: string, ageMin: number) => {
-      outbox.record({ messageClass: "content", outboxId: id, senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       seeded.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - ageMin * MIN), id);
       outbox.markIndeterminate(id, labelForTmuxSend({ ok: false, path: "hc", reason: "waiting_on_person", hcPending: PENDING }));
     };
@@ -199,7 +199,7 @@ describe("the daemon's `rig health` carries it", () => {
     migrate(seeded, ALL_MIGRATIONS);
     const outbox = new OutboxHandler(seeded);
     for (const [id, ageMin] of [["wake-intent-crashed", 45], ["wake-intent-crashed-young", 2]] as const) {
-      outbox.record({ messageClass: "content", outboxId: id, senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       seeded.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - ageMin * MIN), id);
       expect(outbox.claimForDelivery(id)).toBe(true);  // `sending`: the process died here
     }
