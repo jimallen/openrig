@@ -11,6 +11,43 @@ import {
 } from "./watchdog-jobs-repository.js";
 import type { WatchdogHistoryEntry, WatchdogHistory } from "./watchdog-history-log.js";
 import type { WatchdogEvaluationUnitOfWork } from "./watchdog-evaluation-unit-of-work.js";
+import { watchdogDeliveryOutcome, watchdogThrownOutcome, type WatchdogSendResult } from "./watchdog-delivery-status.js";
+
+/** A guard-bound retry reuses its recorded bytes, even when the caller would format new text. */
+export function guardReplayBody(previous: { guardBinding?: unknown; body: string } | null | undefined, proposed: string): string {
+  return previous?.guardBinding ? previous.body : proposed;
+}
+
+/** Execute one wake with a stable replay ID, durable baton before send, and honest thrown status. */
+export async function deliverWatchdogWake(
+  request: DeliveryRequest,
+  source: WatchdogDeliverySource,
+  ports: {
+    createBaton: (action: NonNullable<DeliveryRequest["continuityAction"]>) => Promise<unknown>;
+    previous: (deliveryId: string) => { guardBinding?: unknown; body: string } | null | undefined;
+    generationOf: (targetSession: string) => string | null;
+    send: (targetSession: string, payload: string, options: { deliveryId: string; actorSession: string; auditPointer: string; freezeBody: true; occupantGeneration: string | null }) => Promise<WatchdogSendResult>;
+  },
+): Promise<DeliveryOutcome> {
+  let continuityActionCompleted = false;
+  let stage: "before-send" | "in-send" = "before-send";
+  try {
+    if (request.continuityAction) {
+      await ports.createBaton(request.continuityAction);
+      continuityActionCompleted = true;
+    }
+    const deliveryId = `guard-watchdog-${source.occurrenceId ?? source.jobId}`;
+    const previous = ports.previous(deliveryId);
+    const payload = guardReplayBody(previous, formatWatchdogDeliveryMessage(source, request.message));
+    const occupantGeneration = ports.generationOf(request.targetSession);
+    stage = "in-send";
+    const result = await ports.send(request.targetSession, payload,
+      { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration });
+    return watchdogDeliveryOutcome(result, continuityActionCompleted);
+  } catch (error) {
+    return watchdogThrownOutcome(stage, error, continuityActionCompleted);
+  }
+}
 
 /**
  * Watchdog policy engine (PL-004 Phase C R1).

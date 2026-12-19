@@ -167,7 +167,7 @@ import { BlockedSeatNotices } from "./domain/seat-messaging/blocked-seat-notice.
 import { RunnerHeldEscalations } from "./domain/seat-messaging/runner-held-escalation.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "./domain/gateway/destination-resolver.js";
 import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
-import { watchdogDeliveryOutcome, watchdogThrownOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
+import { watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
 import { resolveOnPath } from "./adapters/tmux-exec.js";
 import { createHerdrAppCli } from "./adapters/herdr-app-cli.js";
 import { HcAdapter } from "./adapters/hc-adapter.js";
@@ -333,7 +333,8 @@ import { SqliteWatchdogHistory } from "./adapters/sqlite-watchdog-history.js";
 import { SqliteWatchdogEvaluationUnitOfWork } from "./adapters/sqlite-watchdog-unit-of-work.js";
 import { composeWatchdogAutoRegistration } from "./adapters/sqlite-watchdog-registration-facts.js";
 import {
-  formatWatchdogDeliveryMessage,
+  deliverWatchdogWake,
+  guardReplayBody,
   WatchdogPolicyEngine,
 } from "./domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "./domain/watchdog-scheduler.js";
@@ -3462,26 +3463,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       historyLog: watchdogHistoryLogInstance,
       evaluationUnitOfWork: watchdogEvaluationUnitOfWork,
       pumpCarries: (session) => tmuxAdapter.messageHandOff?.takes(session) === true,
-      deliver: async ({ targetSession, message, continuityAction }, source) => {
-        let continuityActionCompleted = false;
-        let stage: "before-send" | "in-send" = "before-send";
-        try {
-          if (continuityAction) {
-            await createContinuityCutoverBaton(continuityAction, queueRepoInstance);
-            continuityActionCompleted = true;
-          }
-          const deliveryId = `guard-watchdog-${source.occurrenceId ?? source.jobId}`;
-          const previous = outboxHandlerInstance.getById(deliveryId);
-          const payload = previous?.guardBinding ? previous.body : formatWatchdogDeliveryMessage(source, message);
-          const occupantGeneration = sessionRecords.currentGenerationOfSessionName(targetSession);
-          stage = "in-send";
-          const result = await sessionTransport.send(targetSession, payload,
-            { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration });
-          return watchdogDeliveryOutcome(result, continuityActionCompleted);
-        } catch (err) {
-          return watchdogThrownOutcome(stage, err, continuityActionCompleted);
-        }
-      },
+      deliver: (request, source) => deliverWatchdogWake(request, source, {
+        createBaton: (action) => createContinuityCutoverBaton(action, queueRepoInstance),
+        previous: (id) => outboxHandlerInstance.getById(id),
+        generationOf: (target) => sessionRecords.currentGenerationOfSessionName(target),
+        send: (target, payload, options) => sessionTransport.send(target, payload, options),
+      }),
       // (i-c) fire-time target-generation gate: resolve the target's LIVE occupant-generation (P12
       // occupant_tenures) so a generation-bound wake is refused once the target has handed over.
       // UNKNOWN (null) fails open → deliver. A drop of this line disables the gate silently (gen-bound
@@ -3756,7 +3743,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         sendToSession: async (target, message, deliveryId) => {
           try {
             const previous = deliveryId ? outboxHandlerInstance.getById(deliveryId) : null;
-            const payload = previous?.guardBinding ? previous.body : message;
+            const payload = guardReplayBody(previous, message);
             const result = await sessionTransport.send(target, payload, { deliveryId, actorSession: "model-monitor@system", auditPointer: deliveryId, freezeBody: true });
             return result.ok ? { ok: true, outcome: result.outcome } : { ok: false, error: result.error };
           } catch (err) {
