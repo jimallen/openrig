@@ -18,7 +18,6 @@ export interface CancelSeatMessagePorts {
   readonly handOff?: Pick<MessageHandOff, "cancel"> | undefined;
   readonly settledCancel?: ((id: MessageId, reason: string, actor: string | null) => boolean) | undefined;
   readonly operatorSeat: () => string | null | undefined;
-  readonly now: () => Instant;
 }
 
 export interface CancelSeatMessageInput {
@@ -27,6 +26,7 @@ export interface CancelSeatMessageInput {
   /** Authenticated seat session, or null/undefined for a plain shell (human operator at keyboard). */
   readonly actingSession: string | null | undefined;
   readonly reason: unknown;
+  readonly at: Instant;
 }
 
 export type CancelSeatMessageResult =
@@ -71,7 +71,7 @@ export function cancelSeatMessage(
     ? ports.handOff.cancel(id, reason, actor)
     : ports.settledCancel
       ? ports.settledCancel(id, reason, actor)
-      : ports.store.cancel(id, reason, ports.now(), actor);
+      : ports.store.cancel(id, reason, input.at, actor);
   return cancelled ? { kind: "cancelled", id } : { kind: "not_open", id };
 }
 
@@ -80,7 +80,6 @@ export interface CancelSeatRedeliveriesPorts {
   readonly handOff?: Pick<MessageHandOff, "cancel"> | undefined;
   readonly settledCancel?: ((id: MessageId, reason: string, actor: string | null) => boolean) | undefined;
   readonly operatorSeat: () => string | null | undefined;
-  readonly now: () => Instant;
 }
 
 export interface CancelSeatRedeliveriesInput {
@@ -88,6 +87,7 @@ export interface CancelSeatRedeliveriesInput {
   /** Authenticated seat session, or null/undefined for a plain shell (human operator at keyboard). */
   readonly actingSession: string | null | undefined;
   readonly reason: unknown;
+  readonly at: Instant;
 }
 
 export type CancelSeatRedeliveriesResult =
@@ -116,7 +116,7 @@ export function cancelSeatRedeliveries(
   if (!allowed) {
     return { kind: "forbidden", actor, seat };
   }
-  const at = ports.now();
+  const at = input.at;
   const cancelled = ports.store.openRedeliveries(seat).filter((id) =>
     ports.handOff
       ? ports.handOff.cancel(id, reason, actor)
