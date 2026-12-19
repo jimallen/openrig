@@ -54,10 +54,16 @@ export interface DerivedSubprocessTargets {
 }
 
 export function classifyDynamicReachIndicators(source: string): DynamicReachClassification;
+export interface DerivedRootBatchResult {
+  readonly localTargets: readonly string[];
+  readonly localUnderivable: readonly string[];
+}
+
 export function deriveSubprocessTargetsForFile(
   startFile: string,
   fileSources: { get(relPath: string): string | undefined },
   resolveImport: (fromFile: string, spec: string) => string | null,
+  derivedRootCache?: Map<string, DerivedRootBatchResult> | null,
 ): DerivedSubprocessTargets;
 export function extractImportSpecifiers(source: string): string[];
 export function isSlowTestFile(relPath: string): boolean;

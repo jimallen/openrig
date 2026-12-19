@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { processTable } from "./helpers/process-table.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

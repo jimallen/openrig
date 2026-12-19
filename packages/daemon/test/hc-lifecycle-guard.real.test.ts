@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";

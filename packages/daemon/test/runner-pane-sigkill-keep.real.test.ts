@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-215: a Pi runner killed by SIGKILL cannot reset the scroll region its console set (rows 1..R-2), and a `hc keep` shell left in the pane was
 // argued to inherit it: its prompt on the last row outside the region, so it would scroll only the upper area until `reset`. Measured instead,
 // through a PRIVATE hc core (own HOME, HC_SESSION and XDG paths via helpers/hc-scratch.ts), hc 0.1.16 on Linux and 0.1.17 on macOS: the kept shell

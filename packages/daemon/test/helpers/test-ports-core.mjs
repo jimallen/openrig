@@ -18,6 +18,9 @@ import { closeSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readF
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TEST_PORT_PROBE_SCRIPT = fileURLToPath(new URL("./test-port-probe.mjs", import.meta.url));
 
 export const TEST_PORT_HOST = "127.0.0.1";
 
@@ -98,7 +101,7 @@ export async function probeStablePort() {
 export function probeStablePortSync() {
   for (let i = 0; i < 200; i++) {
     const port = stableCandidate();
-    const tried = spawnSync(process.execPath, ["-e", "const s=require('node:net').createServer();s.once('error',()=>process.exit(1));s.listen(Number(process.argv[1]),'127.0.0.1',()=>s.close(()=>process.exit(0)))", String(port)], { encoding: "utf8" });
+    const tried = spawnSync(process.execPath, [TEST_PORT_PROBE_SCRIPT, String(port)], { encoding: "utf8" });
     if (tried.status === 0) return port;
   }
   throw new Error("no free loopback port in the stable band after 200 tries");

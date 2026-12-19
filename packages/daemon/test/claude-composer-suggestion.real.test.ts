@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/stub-claude-composer.mjs
 // workspaces-6lw1 T3: the Claude last hop on a private hc core, with stub Claude seats (no Claude here; evidence/6lw1 holds the live
 // paint). A composer that holds only Claude's faint suggestion takes the paste; the same text shown plain is a person's draft and is held.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

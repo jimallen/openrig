@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/wake-pump-daemon.ts
 // Delivery S4d on a private core: a real daemon process, a real pty and the real ladder tick, with a stub agent. The seat's gate is the stub
 // program's own, so what "arrived once" means here is that program's log. The design's case: the cap passes while the seat is stopped, the
 // notice goes once, and the wake still arrives when the seat comes back, through a daemon crash in between.

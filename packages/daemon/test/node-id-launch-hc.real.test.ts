@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { systemClock } from "../src/adapters/system-clock.js";

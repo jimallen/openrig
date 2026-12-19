@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/lifecycle-ops-daemon.ts
 // A real private daemon and private hc core; the occupant and successor use a stub runtime, never a live seat.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HC, PrivateCore } from "./hc-private-core.js";

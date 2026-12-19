@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/compaction-pump-daemon.ts
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4e: a real daemon process killed in the middle of a compaction sequence, on a private core. The daemon is the real createDaemon

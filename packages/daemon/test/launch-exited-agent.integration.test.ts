@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 import { it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

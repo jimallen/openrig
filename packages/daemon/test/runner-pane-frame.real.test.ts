@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-213 (widened): the Pi runner's pane has a console. Jim: "It looks just like Output rather than a terminal with an input." The real
 // runner is the program of a terminal on a PRIVATE hc core (own HOME, HC_SESSION and XDG paths via helpers/hc-scratch.ts; the host's
 // core and app are never contacted), against an offline fake `pi`. The rows read the core's own screen and scrollback.

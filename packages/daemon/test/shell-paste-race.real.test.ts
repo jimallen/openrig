@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // OF-200: a message pasted into a seat can run in the seat's login shell (finding-shell-paste-race-20261102.md).
 //
 // The core accepts a send and may HOLD it (0.45 s measured on a seat that has just been active, seconds on one that keeps repainting) before it
