@@ -150,4 +150,70 @@ describe("scopes routes", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("R217 F1: real-HTTP mission.yaml symlink outside root never leaks metadata.status in summary, detail, or overview across default and ?project= modes", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "scopes-r217-f1-"));
+    try {
+      const outsideDir = path.join(tmp, "outside");
+      const ws = path.join(tmp, "ws");
+      const projectRoot = path.join(ws, "proj");
+      const missionsRoot = path.join(projectRoot, "missions");
+      fs.mkdirSync(outsideDir, { recursive: true });
+      fs.mkdirSync(path.join(missionsRoot, "m-myaml", "slices", "01-ok"), { recursive: true });
+      fs.mkdirSync(path.join(missionsRoot, "m-ok", "slices", "01-ok"), { recursive: true });
+
+      fs.writeFileSync(path.join(ws, "workspace.yaml"), "projects:\n  - id: proj\n    root: proj\n");
+      fs.writeFileSync(path.join(projectRoot, "project.yaml"), "metadata:\n  id: proj\n  name: Proj\n");
+      fs.writeFileSync(path.join(projectRoot, "SPEC.md"), "---\nid: proj\n---\n# Proj\n");
+
+      const outsideMissionYaml = path.join(outsideDir, "evil-mission.yaml");
+      fs.writeFileSync(outsideMissionYaml, "kind: mission\nmetadata:\n  status: SENT-MISSIONYAML\n");
+      fs.writeFileSync(path.join(missionsRoot, "m-myaml", "SPEC.md"), "---\nid: m-myaml\n---\n# M-myaml\n");
+      fs.symlinkSync(outsideMissionYaml, path.join(missionsRoot, "m-myaml", "mission.yaml"));
+      fs.writeFileSync(
+        path.join(missionsRoot, "m-myaml", "slices", "01-ok", "README.md"),
+        "---\nid: s1\nstatus: in-progress\n---\n# S1\n\n## Proof Contract\n- [ ] item\n",
+      );
+      fs.writeFileSync(path.join(missionsRoot, "m-ok", "SPEC.md"), "---\nid: m-ok\n---\n# M-ok\n");
+      fs.writeFileSync(path.join(missionsRoot, "m-ok", "mission.yaml"), "kind: mission\nmetadata:\n  status: active\n");
+      fs.writeFileSync(
+        path.join(missionsRoot, "m-ok", "slices", "01-ok", "README.md"),
+        "---\nid: s2\nstatus: in-progress\n---\n# S2\n",
+      );
+
+      const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
+      app.use("*", async (c, next) => {
+        c.set("fileIo", createNodeFileIo());
+        c.set("settingsStore", {
+          resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : path.join(ws, "workspace.yaml") }),
+        });
+        c.set("sliceIndexer", { isReady: () => true, slicesRoot: missionsRoot });
+        await next();
+      });
+      app.route("/api/scopes", scopesRoutes());
+
+      for (const projectQuery of ["", "&project=proj"]) {
+        for (const detailQuery of ["", "&detail=1"]) {
+          const res = await app.request(`/api/scopes?mission=m-myaml${detailQuery}${projectQuery}`);
+          expect(res.status).toBe(200);
+          const raw = await res.text();
+          expect(raw).not.toContain("SENT-MISSIONYAML");
+          const parsed: unknown = JSON.parse(raw);
+          expect(parsed).toMatchObject({
+            mission: "m-myaml",
+            readiness: { state: "unknown", historicalStatus: null },
+          });
+        }
+
+        const overviewUrl = projectQuery ? "/api/scopes?project=proj" : "/api/scopes";
+        const overviewRes = await app.request(overviewUrl);
+        expect(overviewRes.status).toBe(200);
+        const overviewRaw = await overviewRes.text();
+        expect(overviewRaw).not.toContain("SENT-MISSIONYAML");
+        expect(overviewRaw).toContain('"historicalStatus":"active"');
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

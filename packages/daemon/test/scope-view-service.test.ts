@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   ScopeViewProjectionService,
+  createContainedProofFs,
+  createContainedScopeFs,
   isValidScopeSegment,
 } from "../src/domain/scope/scope-view-service.js";
 import type { ScopeFsDeps } from "../src/domain/scope/scope-view-projection.js";
@@ -89,6 +91,10 @@ function makeMemoryEnv(opts: {
     isSymbolicLink: (p) => p in realPaths,
     listDir,
     readFile: readText,
+    readBytes: (p) => {
+      const text = readText(p);
+      return text === null ? null : Buffer.from(text, "utf8");
+    },
     realpath: (p) => {
       if (!exists(p)) throw new Error(`ENOENT: ${p}`);
       return resolveReal(p);
@@ -318,6 +324,154 @@ describe("ScopeViewProjectionService (workspaces-43k2.95 U18 F238)", () => {
         expect(JSON.stringify(proofMission.view)).not.toContain("SECRET-PROOF");
       }
     }
+  });
+
+  it("R217 F1: refuses symlinked mission.yaml and member slice.yaml escaping root in readMissionReadiness across summary/detail and both modes", () => {
+    const outsideMissionYaml = "kind: mission\nmetadata:\n  status: SENT-MISSIONYAML\n";
+    const outsideSliceYaml = "kind: slice\nmetadata:\n  id: SENT-SLICEYAML\n";
+    const inRootMissionYaml = "kind: mission\nmetadata:\n  status: active\nslices:\n  - path: slices/01-member/slice.yaml\n";
+    const env = makeMemoryEnv({
+      files: {
+        "/outside/evil-mission.yaml": outsideMissionYaml,
+        "/outside/evil-slice.yaml": outsideSliceYaml,
+        "/ws/missions/m-myaml/SPEC.md": "---\nid: m-myaml\n---\n# M-myaml\n",
+        "/ws/missions/m-myaml/mission.yaml": outsideMissionYaml,
+        "/ws/missions/m-myaml/slices/01-ok/README.md": SLICE_README,
+        "/ws/missions/m-member/SPEC.md": "---\nid: m-member\n---\n# M-member\n",
+        "/ws/missions/m-member/mission.yaml": inRootMissionYaml,
+        "/ws/missions/m-member/slices/01-member/README.md": SLICE_README,
+        "/ws/missions/m-member/slices/01-member/slice.yaml": outsideSliceYaml,
+        "/ws/missions/m-ok/SPEC.md": "---\nid: m-ok\n---\n# M-ok\n",
+        "/ws/missions/m-ok/mission.yaml": "kind: mission\nmetadata:\n  status: active\n",
+        "/ws/missions/m-ok/slices/01-ok/README.md": SLICE_README,
+      },
+      realPaths: {
+        "/ws/missions/m-myaml/mission.yaml": "/outside/evil-mission.yaml",
+        "/ws/missions/m-member/slices/01-member/slice.yaml": "/outside/evil-slice.yaml",
+      },
+    });
+    const readPaths: string[] = [];
+    const spyingProofFs: ProofReadFs = {
+      ...env.proofFs,
+      readFile: (p) => {
+        readPaths.push(p);
+        return env.proofFs.readFile(p);
+      },
+    };
+    const selected: ProjectRead = {
+      id: "proj",
+      name: "proj",
+      root: "/ws",
+      sourcePath: "/ws/SPEC.md",
+      missionsRoot: "/ws/missions",
+    };
+    const service = new ScopeViewProjectionService({
+      fs: env.fs,
+      proofFs: spyingProofFs,
+      projectReader: () => env.reader,
+      validateProjectMission: (project, mission) => projectMission(env.reader, project, mission),
+    });
+
+    for (const sel of [null, selected]) {
+      for (const wantDetail of [false, true]) {
+        const res = service.readMission({
+          missionsRoot: "/ws/missions",
+          mission: "m-myaml",
+          wantDetail,
+          selectedProject: sel,
+        });
+        expect(res.ok).toBe(true);
+        if (res.ok) {
+          expect(JSON.stringify(res.view)).not.toContain("SENT-MISSIONYAML");
+          expect(res.view.readiness?.historicalStatus).toBeNull();
+          expect(res.view.readiness?.state).toBe("unknown");
+          expect(res.view.readiness?.issues.join(" ")).toMatch(/outside (?:scope root|selected project)/i);
+        }
+
+        const memberRes = service.readMission({
+          missionsRoot: "/ws/missions",
+          mission: "m-member",
+          wantDetail,
+          selectedProject: sel,
+        });
+        expect(memberRes.ok).toBe(true);
+        if (memberRes.ok) {
+          expect(JSON.stringify(memberRes.view)).not.toContain("SENT-SLICEYAML");
+          expect(memberRes.view.readiness?.state).toBe("unknown");
+        }
+      }
+
+      const overview = service.listMissions({
+        missionsRoot: "/ws/missions",
+        wantDetail: false,
+        selectedProject: sel,
+      });
+      expect(JSON.stringify(overview)).not.toContain("SENT-MISSIONYAML");
+      expect(JSON.stringify(overview)).not.toContain("SENT-SLICEYAML");
+      const okMission = overview.missions.find((m) => m.mission === "m-ok");
+      expect(okMission?.readiness?.historicalStatus).toBe("active");
+    }
+    expect(readPaths).not.toContain("/ws/missions/m-myaml/mission.yaml");
+    expect(readPaths).not.toContain("/ws/missions/m-member/slices/01-member/slice.yaml");
+  });
+
+  it("R217 N2/N7: readBytes throws fail-closed on escaping proof and non-proof files without reading outside bytes", () => {
+    const env = makeMemoryEnv({
+      files: {
+        "/outside/secret.md": "OUTSIDE-BYTES-SECRET",
+        "/ws/missions/m1/slices/01-ok/README.md": "OUTSIDE-BYTES-SECRET",
+        "/ws/missions/m1/slices/01-ok/proof/evidence.md": "OUTSIDE-BYTES-SECRET",
+        "/ws/missions/m1/slices/01-ok/proof/in-root.md": "IN-ROOT-BYTES",
+      },
+      realPaths: {
+        "/ws/missions/m1/slices/01-ok/README.md": "/outside/secret.md",
+        "/ws/missions/m1/slices/01-ok/proof/evidence.md": "/outside/secret.md",
+      },
+    });
+    let scopeReadBytesCalls = 0;
+    let proofReadBytesCalls = 0;
+    const spyingScopeFs: ScopeFsDeps = {
+      ...env.fs,
+      readBytes: (p) => {
+        scopeReadBytesCalls += 1;
+        return env.fs.readBytes ? env.fs.readBytes(p) : null;
+      },
+    };
+    const spyingProofFs: ProofReadFs = {
+      ...env.proofFs,
+      readBytes: (p) => {
+        proofReadBytesCalls += 1;
+        return env.proofFs.readBytes ? env.proofFs.readBytes(p) : null;
+      },
+    };
+    const selected: ProjectRead = {
+      id: "proj",
+      name: "proj",
+      root: "/ws",
+      sourcePath: "/ws/SPEC.md",
+      missionsRoot: "/ws/missions",
+    };
+
+    for (const sel of [null, selected]) {
+      const root = sel ? sel.root : "/ws/missions";
+      const reader = sel ? env.reader : null;
+      const containedScope = createContainedScopeFs(spyingScopeFs, root, sel, reader);
+      const containedProof = createContainedProofFs(spyingProofFs, root, sel, reader);
+
+      // Escaping direct proof file throws on readBytes (kills N2 and N7) rather than returning null or reading bytes.
+      expect(() => containedScope.readBytes?.("/ws/missions/m1/slices/01-ok/proof/evidence.md")).toThrow(/outside (?:scope root|selected project)/i);
+      expect(() => containedScope.readBytes?.("/ws/missions/m1/slices/01-ok/README.md")).toThrow(/outside (?:scope root|selected project)/i);
+      expect(() => containedProof.readBytes?.("/ws/missions/m1/slices/01-ok/proof/evidence.md")).toThrow(/outside (?:scope root|selected project)/i);
+      expect(() => containedProof.readBytes?.("/ws/missions/m1/slices/01-ok/README.md")).toThrow(/outside (?:scope root|selected project)/i);
+    }
+    expect(scopeReadBytesCalls).toBe(0);
+    expect(proofReadBytesCalls).toBe(0);
+
+    // Control: in-root readBytes returns exact bytes.
+    const containedScope = createContainedScopeFs(spyingScopeFs, "/ws/missions", null, null);
+    const containedProof = createContainedProofFs(spyingProofFs, "/ws/missions", null, null);
+    expect(Buffer.from(containedScope.readBytes?.("/ws/missions/m1/slices/01-ok/proof/in-root.md") ?? []).toString("utf8")).toBe("IN-ROOT-BYTES");
+    expect(Buffer.from(containedProof.readBytes?.("/ws/missions/m1/slices/01-ok/proof/in-root.md") ?? []).toString("utf8")).toBe("IN-ROOT-BYTES");
   });
 
   it("refuses symlink path escapes in default-workspace mode across mission, slice, narrative, and overview listing", () => {

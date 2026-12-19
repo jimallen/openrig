@@ -124,6 +124,152 @@ function errorMessageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+export function createContainedScopeFs(
+  baseFs: ScopeFsDeps,
+  containmentRoot: string,
+  selected: ProjectRead | null,
+  reader: ProjectReader | null,
+): ScopeFsDeps {
+  const containmentResolved = path.resolve(containmentRoot);
+
+  const assertTargetContained = (target: string): void => {
+    if (selected && reader) {
+      insideProject(reader, selected.root, target);
+    } else {
+      assertInsideScopeRoot(baseFs, containmentRoot, target);
+    }
+  };
+
+  const isAncestorManifest = (target: string): boolean => {
+    if (selected) return false;
+    const baseName = path.basename(target);
+    if (baseName !== "project.yaml" && baseName !== "mission.yaml") return false;
+    const targetDir = path.dirname(path.resolve(target));
+    const rel = path.relative(targetDir, containmentResolved);
+    if (isRelativeEscape(rel)) return false;
+    assertInsideScopeRoot(baseFs, targetDir, target);
+    return true;
+  };
+
+  const isDirectProofFile = (target: string): boolean => {
+    const resolved = path.resolve(target);
+    return (
+      path.basename(path.dirname(resolved)) === "proof" &&
+      baseFs.exists(target) &&
+      !baseFs.isDirectory(target)
+    );
+  };
+
+  const checkFileRead = (target: string, mode: "text" | "bytes"): boolean => {
+    if (isAncestorManifest(target)) return true;
+    if (isDirectProofFile(target)) {
+      try {
+        assertTargetContained(target);
+        return true;
+      } catch (err) {
+        // For C1 drop text reads (`readFile`), refuse/skip escaping proof files without
+        // reading outside bytes (so swapped evidence symlinks still let `readSliceReadiness`
+        // surface `unknown` state honestly), while `readBytes` throws fail-closed.
+        if (mode === "text") return false;
+        throw err;
+      }
+    }
+    assertTargetContained(target);
+    return true;
+  };
+
+  return {
+    exists: (p) => baseFs.exists(p),
+    isDirectory: (p) => baseFs.isDirectory(p),
+    listDir: (p) => {
+      if (!isAncestorManifest(p) && baseFs.exists(p)) {
+        assertTargetContained(p);
+      }
+      return baseFs.listDir(p);
+    },
+    readFile: (p) => {
+      if (!baseFs.exists(p)) return null;
+      if (!checkFileRead(p, "text")) return null;
+      return baseFs.readFile(p);
+    },
+    ...(baseFs.readBytes
+      ? {
+          readBytes: (p) => {
+            if (!baseFs.exists(p)) return null;
+            checkFileRead(p, "bytes");
+            return baseFs.readBytes ? baseFs.readBytes(p) : null;
+          },
+        }
+      : {}),
+    ...(baseFs.realpath ? { realpath: (p) => (baseFs.realpath ? baseFs.realpath(p) : p) } : {}),
+  };
+}
+
+/**
+ * Wrap `ProofReadFs` so every manifest, slice manifest, judgment, and evidence read
+ * performed by `readMissionReadiness` / `readSliceReadiness` enforces containment to
+ * `containmentRoot` fail-closed before reading any bytes (workspaces-43k2.95, R217 F1).
+ */
+export function createContainedProofFs(
+  baseProofFs: ProofReadFs,
+  containmentRoot: string,
+  selected: ProjectRead | null,
+  reader: ProjectReader | null,
+): ProofReadFs {
+  const containmentResolved = path.resolve(containmentRoot);
+
+  const assertTargetContained = (target: string): void => {
+    if (selected && reader) {
+      insideProject(reader, selected.root, target);
+    } else {
+      assertInsideScopeRoot(baseProofFs, containmentRoot, target);
+    }
+  };
+
+  const isAncestorManifest = (target: string): boolean => {
+    if (selected) return false;
+    const baseName = path.basename(target);
+    if (baseName !== "project.yaml" && baseName !== "mission.yaml") return false;
+    const targetDir = path.dirname(path.resolve(target));
+    const rel = path.relative(targetDir, containmentResolved);
+    if (isRelativeEscape(rel)) return false;
+    assertInsideScopeRoot(baseProofFs, targetDir, target);
+    return true;
+  };
+
+  return {
+    exists: (p) => baseProofFs.exists(p),
+    isDirectory: (p) => baseProofFs.isDirectory(p),
+    isFile: (p) => baseProofFs.isFile(p),
+    isSymbolicLink: (p) => baseProofFs.isSymbolicLink(p),
+    realpath: (p) => baseProofFs.realpath(p),
+    listDir: (p) => {
+      if (baseProofFs.exists(p)) {
+        assertTargetContained(p);
+      }
+      return baseProofFs.listDir(p);
+    },
+    readFile: (p) => {
+      if (!baseProofFs.exists(p)) return null;
+      if (!isAncestorManifest(p)) {
+        assertTargetContained(p);
+      }
+      return baseProofFs.readFile(p);
+    },
+    ...(baseProofFs.readBytes
+      ? {
+          readBytes: (p) => {
+            if (!baseProofFs.exists(p)) return null;
+            if (!isAncestorManifest(p)) {
+              assertTargetContained(p);
+            }
+            return baseProofFs.readBytes ? baseProofFs.readBytes(p) : null;
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Domain service owning mission/slice scope projection and uniform identifier +
  * root-containment enforcement across both `?project=` and default-workspace reads
@@ -165,81 +311,24 @@ export class ScopeViewProjectionService {
     containmentRoot: string,
     selected: ProjectRead | null,
   ): ScopeFsDeps {
-    const baseFs = this.deps.fs;
-    const containmentResolved = path.resolve(containmentRoot);
-    const reader = selected ? this.requireReader() : null;
+    return createContainedScopeFs(
+      this.deps.fs,
+      containmentRoot,
+      selected,
+      selected ? this.requireReader() : null,
+    );
+  }
 
-    const assertTargetContained = (target: string): void => {
-      if (selected && reader) {
-        insideProject(reader, selected.root, target);
-      } else {
-        assertInsideScopeRoot(baseFs, containmentRoot, target);
-      }
-    };
-
-    const isAncestorManifest = (target: string): boolean => {
-      if (selected) return false;
-      const baseName = path.basename(target);
-      if (baseName !== "project.yaml" && baseName !== "mission.yaml") return false;
-      const targetDir = path.dirname(path.resolve(target));
-      const rel = path.relative(targetDir, containmentResolved);
-      if (isRelativeEscape(rel)) return false;
-      assertInsideScopeRoot(baseFs, targetDir, target);
-      return true;
-    };
-
-    const isDirectProofFile = (target: string): boolean => {
-      const resolved = path.resolve(target);
-      return (
-        path.basename(path.dirname(resolved)) === "proof" &&
-        baseFs.exists(target) &&
-        !baseFs.isDirectory(target)
-      );
-    };
-
-    const checkFileRead = (target: string, mode: "text" | "bytes"): boolean => {
-      if (isAncestorManifest(target)) return true;
-      if (isDirectProofFile(target)) {
-        try {
-          assertTargetContained(target);
-          return true;
-        } catch (err) {
-          // For C1 drop text reads (`readFile`), refuse/skip escaping proof files without
-          // reading outside bytes (so swapped evidence symlinks still let `readSliceReadiness`
-          // surface `unknown` state honestly), while `readBytes` throws fail-closed.
-          if (mode === "text") return false;
-          throw err;
-        }
-      }
-      assertTargetContained(target);
-      return true;
-    };
-
-    return {
-      exists: (p) => baseFs.exists(p),
-      isDirectory: (p) => baseFs.isDirectory(p),
-      listDir: (p) => {
-        if (!isAncestorManifest(p) && baseFs.exists(p)) {
-          assertTargetContained(p);
-        }
-        return baseFs.listDir(p);
-      },
-      readFile: (p) => {
-        if (!baseFs.exists(p)) return null;
-        if (!checkFileRead(p, "text")) return null;
-        return baseFs.readFile(p);
-      },
-      ...(baseFs.readBytes
-        ? {
-            readBytes: (p) => {
-              if (!baseFs.exists(p)) return null;
-              checkFileRead(p, "bytes");
-              return baseFs.readBytes ? baseFs.readBytes(p) : null;
-            },
-          }
-        : {}),
-      ...(baseFs.realpath ? { realpath: (p) => (baseFs.realpath ? baseFs.realpath(p) : p) } : {}),
-    };
+  private createContainedProofFs(
+    containmentRoot: string,
+    selected: ProjectRead | null,
+  ): ProofReadFs {
+    return createContainedProofFs(
+      this.deps.proofFs,
+      containmentRoot,
+      selected,
+      selected ? this.requireReader() : null,
+    );
   }
 
   private detailFor(
@@ -273,7 +362,7 @@ export class ScopeViewProjectionService {
         } else {
           assertInsideScopeRoot(this.deps.fs, missionsRoot, detail.progressPath);
         }
-        narrative = this.deps.fs.readFile(detail.progressPath);
+        narrative = containedFs.readFile(detail.progressPath);
       }
       return {
         ...detail,
@@ -309,21 +398,19 @@ export class ScopeViewProjectionService {
     selected: ProjectRead | null,
     readPolicy: ProofPolicyRead,
     containedFs: ScopeFsDeps,
+    containedProofFs: ProofReadFs,
   ): ScopeMissionView {
     const dir = this.assertMissionValidAndContained(missionsRoot, name, selected);
     const slicesDir = path.join(dir, "slices");
-    if (!selected && this.deps.fs.exists(slicesDir)) {
-      assertInsideScopeRoot(this.deps.fs, missionsRoot, slicesDir);
-    }
-    const slices = this.deps.fs
+    const slices = containedFs
       .listDir(slicesDir)
-      .filter((s) => this.deps.fs.isDirectory(path.join(slicesDir, s)))
+      .filter((s) => containedFs.isDirectory(path.join(slicesDir, s)))
       .map((s) => this.detailFor(missionsRoot, name, s, selected, readPolicy, containedFs))
       .filter((s): s is ScopeSliceDetailRow => s !== null);
     return {
       mission: name,
       slices: wantDetail ? slices : slices.map(toSummaryRow),
-      readiness: readMissionReadiness(dir, this.deps.proofFs, readPolicy, selected?.root),
+      readiness: readMissionReadiness(dir, containedProofFs, readPolicy, selected?.root),
     };
   }
 
@@ -334,17 +421,16 @@ export class ScopeViewProjectionService {
     readonly selectedProject: ProjectRead | null;
   }): ScopeMissionReadResult {
     const readPolicy = this.deps.proofPolicy ? this.deps.proofPolicy() : createProofPolicyRead();
-    const containedFs = this.createContainedScopeFs(
-      input.selectedProject ? input.selectedProject.root : input.missionsRoot,
-      input.selectedProject,
-    );
+    const containmentRoot = input.selectedProject ? input.selectedProject.root : input.missionsRoot;
+    const containedFs = this.createContainedScopeFs(containmentRoot, input.selectedProject);
+    const containedProofFs = this.createContainedProofFs(containmentRoot, input.selectedProject);
     const dir = this.assertMissionValidAndContained(input.missionsRoot, input.mission, input.selectedProject);
-    if (!this.deps.fs.isDirectory(dir)) {
+    if (!containedFs.isDirectory(dir)) {
       return { ok: false, error: "mission_not_found", mission: input.mission };
     }
     return {
       ok: true,
-      view: this.projectMission(input.missionsRoot, input.mission, input.wantDetail, input.selectedProject, readPolicy, containedFs),
+      view: this.projectMission(input.missionsRoot, input.mission, input.wantDetail, input.selectedProject, readPolicy, containedFs, containedProofFs),
     };
   }
 
@@ -354,13 +440,12 @@ export class ScopeViewProjectionService {
     readonly selectedProject: ProjectRead | null;
   }): ScopeMissionsOverview {
     const readPolicy = this.deps.proofPolicy ? this.deps.proofPolicy() : createProofPolicyRead();
-    const containedFs = this.createContainedScopeFs(
-      input.selectedProject ? input.selectedProject.root : input.missionsRoot,
-      input.selectedProject,
-    );
-    const missionNames = this.deps.fs
+    const containmentRoot = input.selectedProject ? input.selectedProject.root : input.missionsRoot;
+    const containedFs = this.createContainedScopeFs(containmentRoot, input.selectedProject);
+    const containedProofFs = this.createContainedProofFs(containmentRoot, input.selectedProject);
+    const missionNames = containedFs
       .listDir(input.missionsRoot)
-      .filter((entry) => this.deps.fs.isDirectory(path.join(input.missionsRoot, entry)));
+      .filter((entry) => containedFs.isDirectory(path.join(input.missionsRoot, entry)));
     const readErrors: string[] = [];
     const sources: Record<string, string> = {};
     const missions: ScopeMissionView[] = missionNames.map((name) => {
@@ -373,7 +458,7 @@ export class ScopeViewProjectionService {
             false,
           );
         }
-        return this.projectMission(input.missionsRoot, name, input.wantDetail, input.selectedProject, readPolicy, containedFs);
+        return this.projectMission(input.missionsRoot, name, input.wantDetail, input.selectedProject, readPolicy, containedFs, containedProofFs);
       } catch (err) {
         return { mission: name, slices: [], error: errorMessageOf(err) };
       }
@@ -436,7 +521,9 @@ export class ScopeViewProjectionService {
       assertInsideScopeRoot(this.deps.fs, input.missionsRoot, path.join(input.missionsRoot, input.mission, "slices", input.slice));
       assertInsideScopeRoot(this.deps.fs, input.missionsRoot, narrativePath);
     }
-    const content = this.deps.fs.readFile(narrativePath);
+    const containmentRoot = input.selectedProject ? input.selectedProject.root : input.missionsRoot;
+    const containedFs = this.createContainedScopeFs(containmentRoot, input.selectedProject);
+    const content = containedFs.readFile(narrativePath);
     return content !== null
       ? { ok: true, path: narrativePath, content }
       : { ok: false, error: "narrative_not_found" };
