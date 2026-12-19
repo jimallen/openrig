@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,6 +73,10 @@ describe("Code Mode ownership inventory", () => {
     const { nodeWorktreeInventory } = await import("../src/adapters/node-worktree-inventory.js");
     const { seatOwnsTree } = await import("../src/domain/worktree/ports.js");
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "code-owner-inv-")));
+    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) vi.stubEnv(key, undefined);
+    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+    vi.stubEnv("GIT_CONFIG_SYSTEM", "/dev/null");
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
     const repo = path.join(root, "repo"); fs.mkdirSync(repo);
     const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", env: { ...hermeticGitEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
     try {
@@ -127,7 +131,7 @@ describe("Code Mode ownership inventory", () => {
       fs.writeFileSync(marker(owned), "session=build-impl3@openrig\n");
       fs.writeFileSync(marker(unmarked), "session=build-impl2@openrig\n");
       expect(await ownedCodeModeWorktrees(seat, "build-impl2@openrig")).toEqual([unmarked]);
-    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    } finally { vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); }
   });
   it("resolves ownership when the main checkout uses a separate metadata directory", async () => {
     const { execFileSync } = await import("node:child_process");
