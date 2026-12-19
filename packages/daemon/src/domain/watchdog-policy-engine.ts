@@ -14,8 +14,8 @@ import type { WatchdogEvaluationUnitOfWork } from "./watchdog-evaluation-unit-of
 import { watchdogDeliveryOutcome, watchdogThrownOutcome, type WatchdogSendResult } from "./watchdog-delivery-status.js";
 
 /** A guard-bound retry reuses its recorded bytes, even when the caller would format new text. */
-export function guardReplayBody(previous: { guardBinding?: unknown; body: string } | null | undefined, proposed: string): string {
-  return previous?.guardBinding ? previous.body : proposed;
+export function guardReplayBody(previous: { guardBinding?: unknown; body: string } | null | undefined, proposed: () => string): string {
+  return previous?.guardBinding ? previous.body : proposed();
 }
 
 /** Execute one wake with a stable replay ID, durable baton before send, and honest thrown status. */
@@ -38,7 +38,7 @@ export async function deliverWatchdogWake(
     }
     const deliveryId = `guard-watchdog-${source.occurrenceId ?? source.jobId}`;
     const previous = ports.previous(deliveryId);
-    const payload = guardReplayBody(previous, formatWatchdogDeliveryMessage(source, request.message));
+    const payload = guardReplayBody(previous, () => formatWatchdogDeliveryMessage(source, request.message));
     const occupantGeneration = ports.generationOf(request.targetSession);
     stage = "in-send";
     const result = await ports.send(request.targetSession, payload,

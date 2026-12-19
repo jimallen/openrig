@@ -134,6 +134,7 @@ describe("every daemon send into SessionTransport is classified", () => {
 
   it("startup persists the enforcer's stages and binds a watchdog fire to its occupant", () => {
     const startup = readFileSync(join(SRC, "startup.ts"), "utf8");
+    const watchdog = readFileSync(join(SRC, "domain/watchdog-policy-engine.ts"), "utf8");
     expect(startup).toContain("stageStore: new SqliteCompactionStageStore(db)");
     // A watchdog fire is bound to its occupant before sending, so the generation gate can hold at attempt time (design-delivery-s4 N5).
     const engine = startup.indexOf("const watchdogPolicyEngine = new WatchdogPolicyEngine({");
@@ -141,8 +142,8 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect(engine).toBeGreaterThanOrEqual(0);
     expect(nextPort).toBeGreaterThan(engine);
     const delivery = startup.slice(engine, nextPort);
-    expect(delivery.match(/deliver: async \(\{ targetSession, message, continuityAction \}, source\)/g)).toHaveLength(1);
-    expect(delivery).toMatch(/deliver: async \(\{ targetSession, message, continuityAction \}, source\) => \{[\s\S]*?const occupantGeneration = sessionRecords\.currentGenerationOfSessionName\(targetSession\);\s*stage = "in-send";\s*const result = await sessionTransport\.send\(targetSession, payload,\s*\{ deliveryId, actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
+    expect(delivery).toMatch(/deliver: \(request, source\) => deliverWatchdogWake\(request, source, \{[\s\S]*?generationOf: \(target\) => sessionRecords\.currentGenerationOfSessionName\(target\),\s*send: \(target, payload, options\) => sessionTransport\.send\(target, payload, options\)/);
+    expect(watchdog).toMatch(/const occupantGeneration = ports\.generationOf\(request\.targetSession\);\s*stage = "in-send";\s*const result = await ports\.send\(request\.targetSession, payload,\s*\{ deliveryId, actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
   });
 
   it("post-restart commits to the pump itself on a gated seat, and the two consumers' checks are registered before the pump starts (S4b, S4c)", () => {
@@ -161,7 +162,8 @@ describe("every daemon send into SessionTransport is classified", () => {
   });
 
   it("every retrying caller freezes its body, so a rebuilt stamp is not an identity conflict", () => {
-    const files: [string, number][] = [["startup.ts", 2], ["domain/queue-repository.ts", 1], ["domain/post-restart-notifier.ts", 2], ["domain/claude-compaction-enforcer.ts", 3]];
+    // The watchdog domain file states freezeBody in both its send-port type and its call.
+    const files: [string, number][] = [["startup.ts", 1], ["domain/watchdog-policy-engine.ts", 2], ["domain/queue-repository.ts", 1], ["domain/post-restart-notifier.ts", 2], ["domain/claude-compaction-enforcer.ts", 3]];
     for (const [file, n] of files) expect((readFileSync(join(SRC, file), "utf8").match(/freezeBody: true/g) ?? []).length, file).toBe(n);
   });
 

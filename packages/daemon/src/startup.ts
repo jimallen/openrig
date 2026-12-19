@@ -3644,8 +3644,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // (no daemon-side cross-host send seam exists yet — the deferral names that, never silence).
     {
       const { ModelDivergenceMonitor, oversightSeatForModelDivergence } = await import("./domain/model-divergence/model-divergence-monitor.js");
-      const { readClaudeEffectiveModel, readCodexEffectiveModel } = await import("./domain/model-divergence/effective-model-readers.js");
-      const { resolveIdentityVerifiedClaudeRecord, resolveIdentityVerifiedCodexRecord } = await import("./domain/model-divergence/current-generation-record.js");
+      const { readCurrentGenerationEffectiveModel } = await import("./domain/model-divergence/current-generation-effective-model.js");
       const { readCodexRolloutHeader } = await import("./adapters/node-codex-rollout-header.js");
       const nodeFs = await import("node:fs");
       const seatReader = new SqliteSeatReader(db);
@@ -3673,56 +3672,29 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // verified pane identity, never a name, registry token, or transcript recency lookup. A
         // retained predecessor may keep writing under the canonical launch-time name forever.
         // Every missing or ambiguous identity join is an explicit no-answer.
-        readEffectiveModel: async (seat, cycle) => {
-          // OPR.0.5.3.10 mini-req 1 — the poll-scoped census (one ps per pass) when the
-          // monitor threads it; the shared coalescing census otherwise.
-          const genDeps = cycle ? { ...currentGenDeps, listProcesses: cycle.listProcesses } : currentGenDeps;
-          if (seat.runtime === "codex") {
-            // 43k2.59 F412: the same record-identity guard as the generation-record route (domain resolveIdentityVerifiedCodexThread).
-            const tenure = sessionRecords.currentTenureOf(seat.nodeId);
-            const binding = sessionRecords.bindingOf(seat.nodeId);
-            const record = await resolveIdentityVerifiedCodexRecord({
-              sessionName: seat.sessionName,
-              generation: seat.generation,
-              occupantBootAt: tenure?.bootAt.text ?? null,
-              binding: binding ? { tmuxSession: binding.tmuxSession, tmuxPane: registeredPaneOf(binding) } : null,
-              identity: seatReader.identityForNode(seat.nodeId),
-            }, genDeps, {
-              generation: () => sessionRecords.currentTenureOf(seat.nodeId)?.generationUuid ?? null,
-              pane: () => registeredPaneOf(sessionRecords.bindingOf(seat.nodeId)),
-            }, (threadId, sessionName) => contextUsageStore.readCodexAndNormalize({ threadId, sessionName }).transcriptPath,
-            readCodexRolloutHeader);
-            if (!record.ok) return { ok: false as const, reason: record.reason };
-            const rollout = record.path;
-            const model = readCodexEffectiveModel(rollout, nodeEffectiveModelFileReader);
-            return model ? { ok: true as const, model } : { ok: false as const, reason: `no model signal in the bounded read of ${rollout}` };
-          }
-          if (seat.runtime === "claude-code") {
-            const tenure = sessionRecords.currentTenureOf(seat.nodeId);
-            const sidecar = contextUsageStore.readSidecar(seat.sessionName);
-            const binding = sessionRecords.bindingOf(seat.nodeId);
-            const selection = await resolveIdentityVerifiedClaudeRecord({
-              sessionName: seat.sessionName,
-              generation: seat.generation,
-              occupantBootAt: tenure?.bootAt.text ?? null,
-              binding: binding ? { tmuxSession: binding.tmuxSession, tmuxPane: registeredPaneOf(binding) } : null,
-              identity: seatReader.identityForNode(seat.nodeId),
-              sidecar: sidecar.ok ? sidecar.data : null,
-            }, genDeps, (path) => {
-              try { return nodeFs.statSync(path).isFile(); } catch { return false; }
-            });
-            if (!selection.ok) return { ok: false as const, reason: selection.reason };
-            const model = readClaudeEffectiveModel(selection.path, nodeEffectiveModelFileReader);
-            return model
-              ? { ok: true as const, model }
-              : { ok: false as const, reason: `no assistant turn yet in the current occupant record ${selection.path} (selected from ${selection.source})` };
-          }
-          return { ok: false as const, reason: `runtime ${seat.runtime ?? "unknown"} has no effective-model reader yet` };
-        },
+        readEffectiveModel: (seat, cycle) => readCurrentGenerationEffectiveModel(seat, cycle, {
+          process: currentGenDeps,
+          bootAtOf: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.bootAt.text ?? null,
+          generationOf: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
+          bindingOf: (nodeId) => {
+            const binding = sessionRecords.bindingOf(nodeId);
+            return binding ? { tmuxSession: binding.tmuxSession, tmuxPane: registeredPaneOf(binding) } : null;
+          },
+          paneOf: (nodeId) => registeredPaneOf(sessionRecords.bindingOf(nodeId)),
+          identityOf: (nodeId) => seatReader.identityForNode(nodeId),
+          sidecarOf: (sessionName) => {
+            const sidecar = contextUsageStore.readSidecar(sessionName);
+            return sidecar.ok ? sidecar.data : null;
+          },
+          codexPath: (threadId, sessionName) => contextUsageStore.readCodexAndNormalize({ threadId, sessionName }).transcriptPath,
+          readCodexHeader: readCodexRolloutHeader,
+          fileExists: (path) => { try { return nodeFs.statSync(path).isFile(); } catch { return false; } },
+          files: nodeEffectiveModelFileReader,
+        }),
         sendToSession: async (target, message, deliveryId) => {
           try {
             const previous = deliveryId ? outboxHandlerInstance.getById(deliveryId) : null;
-            const payload = guardReplayBody(previous, message);
+            const payload = guardReplayBody(previous, () => message);
             const result = await sessionTransport.send(target, payload, { deliveryId, actorSession: "model-monitor@system", auditPointer: deliveryId, freezeBody: true });
             return result.ok ? { ok: true, outcome: result.outcome } : { ok: false, error: result.error };
           } catch (err) {
