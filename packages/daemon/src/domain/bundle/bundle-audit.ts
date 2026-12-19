@@ -6,8 +6,8 @@
  * Pack v0 — no new SQLite schema or migration.
  *
  * Default location is ~/.openrig/bundle-audit.jsonl. The writer is a pure
- * data sink: callers (the /api/bundles/install route handler) compose the
- * record at the right moment in the install lifecycle and hand it to
+ * data sink: BundleInstallOperation composes the record at the right moment
+ * in the install lifecycle and hands it to
  * BundleAuditWriter.append. The reader exposes a small filter API
  * (rig name + since timestamp) for the /api/bundles/history endpoint and
  * the `rig bundle history` CLI subcommand (both land at Checkpoint 5.2).

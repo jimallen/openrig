@@ -26,6 +26,7 @@ const ADDED = [
   "bundle-routing-failures", // 43k2.38: routing-failure wording split out so bundle/ports.ts can publish it without a load cycle
   "bundle-create-decision", // 43k2.50.9: the bundle create decision moved out of routes/bundles.ts (F320)
   "bundle-install-policy", // 43k2.57: bundle entry conflict policies belong to the bundle context
+  "bundle-install-operation", // 43k2.83: the bundle install entry policy and audit lifecycle
 ];
 
 

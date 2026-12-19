@@ -3,6 +3,7 @@ import { BundleInstallOperation, type BundleInstallRequest } from "../src/domain
 import type { BootstrapResult } from "../src/domain/bootstrap-orchestrator.js";
 import type { BundleContentRouting } from "../src/domain/bundle/bundle-content-routing.js";
 import { rigId } from "../src/domain/rig-id.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const request: BundleInstallRequest = {
   bundlePath: "/bundles/team.rigbundle", plan: false, autoApprove: true,
@@ -33,14 +34,8 @@ function fixture(result: BootstrapResult, routing: BundleContentRouting = {}) {
     },
     factsAvailable: true,
     lifecycleHeld: () => undefined,
-    auditFsOps: {
-      appendFile: (_path, content) => { audit.push(content); },
-      readFile: () => "",
-      exists: () => false,
-      mkdirp: () => undefined,
-    },
-    auditPath: () => "/home/bundle-audit.jsonl",
-    now: () => "2026-01-01T00:00:00Z",
+    audit: { append: (record) => { audit.push(`${JSON.stringify(record)}\n`); } },
+    clock: { now: () => parseInstant("2026-01-01T00:00:00.000Z") },
     daemonVersion: () => "4.5.6",
   });
   return { operation, audit, precheck, bootstrap, routeBundleContents, failRun };
@@ -77,7 +72,7 @@ describe("bundle install operation", () => {
     });
     expect(setup.routeBundleContents).toHaveBeenCalledExactlyOnceWith(request.bundlePath);
     expect(JSON.parse(setup.audit[0] ?? "{}")).toMatchObject({
-      installedAt: "2026-01-01T00:00:00Z", outcome: "success", bundlePath: request.bundlePath,
+      installedAt: "2026-01-01T00:00:00.000Z", outcome: "success", bundlePath: request.bundlePath,
       targetRigId: "rig-1", targetRigName: "team", sourceHost: "author-host",
       cliVersion: "1.2.3", daemonVersion: "4.5.6",
       routingFailures: [{ kind: "skills", error: "unreadable" }],

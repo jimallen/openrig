@@ -1,7 +1,7 @@
 import type { BootstrapOrchestrator, BootstrapResult } from "../bootstrap-orchestrator.js";
 import type { LifecycleHeld } from "../running-name-guard.js";
-import type { BundleAuditFsOps, BundleAuditRecord } from "./bundle-audit.js";
-import { BundleAuditWriter } from "./bundle-audit.js";
+import type { Clock } from "../time-values.js";
+import type { BundleAuditRecord } from "./bundle-audit.js";
 import { normalizeProvenanceBlock } from "./bundle-types.js";
 import { routingFailureWarnings } from "./bundle-routing-failures.js";
 import type { BundleInstallContext } from "./bundle-install-context.js";
@@ -46,9 +46,8 @@ export class BundleInstallOperation {
     lifecycle: InstallLifecycle;
     factsAvailable: boolean;
     lifecycleHeld: () => LifecycleHeld | undefined;
-    auditFsOps: BundleAuditFsOps;
-    auditPath: () => string;
-    now: () => string;
+    audit: { append(record: BundleAuditRecord): void };
+    clock: Clock;
     daemonVersion: () => string;
   };
 
@@ -117,12 +116,9 @@ export class BundleInstallOperation {
     routingFailures?: BundleAuditRecord["routingFailures"],
   ): void {
     try {
-      const writer = new BundleAuditWriter({
-        opts: { auditPath: this.deps.auditPath() }, fsOps: this.deps.auditFsOps,
-      });
       const provenance = normalizeProvenanceBlock(metadata.bundleManifest["provenance"]);
       const record: BundleAuditRecord = {
-        installedAt: this.deps.now(), bundlePath: request.bundlePath, outcome,
+        installedAt: this.deps.clock.now(), bundlePath: request.bundlePath, outcome,
       };
       if (result?.rigId && outcome !== "failed") record.targetRigId = result.rigId;
       if (metadata.rigName) record.targetRigName = metadata.rigName;
@@ -130,7 +126,7 @@ export class BundleInstallOperation {
       record.daemonVersion = this.deps.daemonVersion();
       if (provenance?.sourceHost) record.sourceHost = provenance.sourceHost;
       if (routingFailures?.length) record.routingFailures = routingFailures;
-      writer.append(record);
+      this.deps.audit.append(record);
     } catch {
       // Audit is a best-effort side channel and cannot change an install outcome.
     }

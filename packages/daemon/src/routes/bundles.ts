@@ -16,7 +16,7 @@ import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundle
 import type { BundleProvenance, BundleCompatibility } from "../domain/bundle/bundle-types.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import { BundleAuditReader } from "../domain/bundle/bundle-audit.js";
+import { BundleAuditReader, BundleAuditWriter } from "../domain/bundle/bundle-audit.js";
 import { BundleInstallOperation } from "../domain/bundle/bundle-install-operation.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { packageDigest } from "../domain/bundle/bundle-identity.js";
@@ -604,9 +604,10 @@ bundleRoutes.post("/install", async (c) => {
     lifecycle: bootstrapOrchestrator,
     factsAvailable: Boolean(rigRepo),
     lifecycleHeld: () => lifecycleHeldOf(tmuxAdapter),
-    auditFsOps: bundleIo.fsOps.audit,
-    auditPath: bundleAuditPath,
-    now: () => new Date().toISOString(),
+    audit: { append: (record) => new BundleAuditWriter({
+      opts: { auditPath: bundleAuditPath() }, fsOps: bundleIo.fsOps.audit,
+    }).append(record) },
+    clock: systemClock,
     daemonVersion: getDaemonVersion,
   });
   const outcome = await operation.execute({

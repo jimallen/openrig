@@ -1779,7 +1779,7 @@ describe("Bundle API routes", () => {
    * Each test stubs setup.bootstrapOrchestrator.bootstrap with vi.fn() to force
    * a specific outcome, then asserts the exact outcome ends up in
    * /api/bundles/history. Discriminator: disabling each branch's
-   * writeInstallAudit call must fail its paired test specifically.
+   * install operation audit call must fail its paired test specifically.
    */
   async function runApplyAuditTest(opts: {
     bundleName: string;
