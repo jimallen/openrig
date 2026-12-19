@@ -442,11 +442,12 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       breakOnlyCopy(s2);
       for (const pre of h.db.prepare("SELECT id FROM snapshots WHERE kind = 'pre_restore'").all() as { id: string }[]) breakOnlyCopy(pre.id);
       const refused = await launchSeat(seat.rigId);
-      const refusedNode = refused.ok ? must(must(refused.launched)[0]) : null;
-      expect(refusedNode?.status, JSON.stringify(refused)).toBe("failed");
-      expect(refusedNode?.error).toMatch(/^Fresh start refused: dev\.impl: no snapshot of this rig holds a readable copy of its startup files, and its saved startup context cannot be used: /);
-      expect(refusedNode?.error).toContain("There is no spec to re-read for this seat");
-      expect(refusedNode?.error).toMatch(/No session was started\.$/);
+      expect(refused.ok).toBe(false);
+      const refusedNode = must(must(refused.launched)[0]);
+      expect(refusedNode.status, JSON.stringify(refused)).toBe("failed");
+      expect(refusedNode.error).toMatch(/^Fresh start refused: dev\.impl: no snapshot of this rig holds a readable copy of its startup files, and its saved startup context cannot be used: /);
+      expect(refusedNode.error).toContain("There is no spec to re-read for this seat");
+      expect(refusedNode.error).toMatch(/No session was started\.$/);
       expect(h.delivered).toEqual([]);
       expect(await tmuxSessions()).toEqual([]);
     });

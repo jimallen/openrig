@@ -1296,11 +1296,9 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
       adapters: { codex: fakeCodexAdapter },
       snapshotId: snap.id,
     });
-    expect(res.ok).toBe(true);
-    if (res.ok) {
-      expect(res.launched?.[0]?.error).toContain("joined restore proof is incomplete");
-      expect(res.launched?.[0]?.status).toBe("attention_required");
-    }
+    expect(res.ok).toBe(false);
+    expect(res.launched?.[0]?.error).toContain("joined restore proof is incomplete");
+    expect(res.launched?.[0]?.status).toBe("attention_required");
     const latest = db.prepare("SELECT startup_status FROM sessions WHERE node_id = ? ORDER BY rowid DESC LIMIT 1").get(node.id) as { startup_status: string };
     expect(latest.startup_status).toBe("attention_required");
   });

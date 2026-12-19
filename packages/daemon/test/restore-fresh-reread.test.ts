@@ -801,7 +801,8 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
 
     const launched = await launchWithoutFresh(seat.rigId);
 
-    expect(launched.ok, JSON.stringify(launched)).toBe(true);
+    expect(launched.ok, JSON.stringify(launched)).toBe(false);
+    expect(launched.launched?.[0]?.status).toBe("attention_required");
     expect(releaseOf(delivered.flat())).toEqual([]);
     expect(storedReads(seat.nodeId)).toBe("startup_context_malformed");
   });
@@ -865,7 +866,8 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
 
     const launched = await launchWithoutFresh(seat.rigId);
 
-    expect(launched.ok, JSON.stringify(launched)).toBe(true);
+    expect(launched.ok, JSON.stringify(launched)).toBe(false);
+    expect(launched.launched?.[0]?.status).toBe("attention_required");
     expect(releaseOf(delivered.flat())).toEqual([]);
     expect(storedReads(seat.nodeId)).toBe("startup_context_malformed");
   });

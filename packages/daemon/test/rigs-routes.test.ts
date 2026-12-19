@@ -1001,5 +1001,34 @@ describe("Rig CRUD routes", () => {
       expect(res.status).toBe(500);
       expect(await jsonOf<UpResponse>(res)).toEqual({ error: "Restore orchestrator not available" });
     });
+
+    it("captures eligible current state before reporting an unavailable restore executor", async () => {
+      const setup = createTestApp(db);
+      const deps = setup.appDependencies;
+      const rig = deps.rigRepo.createRig("explorer-no-orch-current");
+      const node = deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+      const session = deps.sessionRegistry.registerSession(node.id, mintSessionName("worker@explorer-no-orch-current"));
+      forceSessionStatus(deps.sessionRegistry, session.id, "stopped");
+      forceStartupStatus(deps.sessionRegistry, session.id, "failed");
+      insertStartupContextRow(db, node.id);
+      const bare = new Hono();
+      bare.use("*", async (c, next) => {
+        c.set("rigRepo", deps.rigRepo);
+        c.set("snapshotRepo", deps.snapshotRepo);
+        c.set("sessionRegistry", deps.sessionRegistry);
+        c.set("eventBus", deps.eventBus);
+        c.set("startupReadPorts", setup.restoreOrchestrator.startupStore);
+        c.set("snapshotCapture", deps.snapshotCapture);
+        c.set("continuityStates", new SqliteContinuityStates(db));
+        c.set("seatLeases", deps.seatLeases);
+        c.set("seatInventory", deps.seatInventory);
+        await next();
+      });
+      bare.route("/api/rigs", rigsRoutes);
+      const res = await bare.request(`/api/rigs/${rig.id}/up`, { method: "POST" });
+      expect(res.status).toBe(500);
+      expect(await jsonOf<UpResponse>(res)).toEqual({ error: "Restore orchestrator not available" });
+      expect(deps.snapshotRepo.listSnapshots(rig.id).map((snapshot) => snapshot.kind)).toEqual(["auto-rehydrate"]);
+    });
   });
 });
