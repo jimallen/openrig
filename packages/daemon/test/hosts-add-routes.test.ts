@@ -300,6 +300,32 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     expect(existsSync(join(home, "hosts.yaml"))).toBe(false);
   });
 
+  it("R214 N1 (workspaces-43k2.90): refuses padded secret key (' token ') as no_secret_values and legacy case variant ('Bearer_Env') as invalid_host_entry", async () => {
+    const sentinel = "PADDED-SECRET-SENTINEL-7741";
+    const paddedRes = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433", " token ": sentinel }),
+    });
+    expect(paddedRes.status).toBe(400);
+    const paddedRaw = await paddedRes.text();
+    expect(paddedRaw).not.toContain(sentinel);
+    const paddedBody: unknown = JSON.parse(paddedRaw);
+    expect(paddedBody).toMatchObject({ error: "no_secret_values" });
+    expect(typeof paddedBody === "object" && paddedBody !== null && "message" in paddedBody && typeof paddedBody.message === "string" ? paddedBody.message : "").toContain("field 'token'");
+
+    const legacyCaseRes = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433", Bearer_Env: "X" }),
+    });
+    expect(legacyCaseRes.status).toBe(400);
+    const legacyCaseBody: unknown = JSON.parse(await legacyCaseRes.text());
+    expect(legacyCaseBody).toMatchObject({ error: "invalid_host_entry" });
+    expect(typeof legacyCaseBody === "object" && legacyCaseBody !== null && "message" in legacyCaseBody && typeof legacyCaseBody.message === "string" ? legacyCaseBody.message : "").toContain("'Bearer_Env' is no longer a host field");
+    expect(existsSync(join(home, "hosts.yaml"))).toBe(false);
+  });
+
   it("reserved ids surface the validator error verbatim (FR-7 at the daemon door)", async () => {
     const res = await app.request("/api/hosts/add", {
       method: "POST",

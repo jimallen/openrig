@@ -96,4 +96,22 @@ describe("addHostEntry (rig host add write path)", () => {
     }
     expect(fs.existsSync(regPath)).toBe(false);
   });
+
+  it("R214 N1 (workspaces-43k2.90): refuses padded secret key (' token ') as no_secret_values and legacy case variant ('Bearer_Env') without writing", () => {
+    const sentinel = "CLI-PADDED-SECRET-SENTINEL-8832";
+    const padded = addHostEntry({ id: "h1", transport: "http", url: "http://h1:7433", " token ": sentinel }, regPath);
+    expect(padded.ok).toBe(false);
+    if (!padded.ok) {
+      expect(padded.code).toBe("no_secret_values");
+      expect(padded.error).toContain("field 'token'");
+      expect(padded.error).not.toContain(sentinel);
+    }
+    const legacyCase = addHostEntry({ id: "h1", transport: "http", url: "http://h1:7433", Bearer_Env: "X" }, regPath);
+    expect(legacyCase.ok).toBe(false);
+    if (!legacyCase.ok) {
+      expect(legacyCase.code).toBeUndefined();
+      expect(legacyCase.error).toContain("'Bearer_Env' is no longer a host field");
+    }
+    expect(fs.existsSync(regPath)).toBe(false);
+  });
 });

@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Host registry add refuses case, whitespace, and nested secret-shaped fields and legacy bearer case variants (workspaces-43k2.90)
+
+- P2 secret-value rejection moved from `POST /api/hosts/add` into the daemon domain (`hosts-registry-writer.ts`) and its CLI twin (`host-registry.ts`), running before any registry read or write.
+- **Stricter matching (CoS ruling R214 F1).** Secret-shaped fields (`token`, `password`, `bearer_value`, `bearer_token`, `secret`) are now refused (`400 no_secret_values`) case-insensitively, after trimming surrounding whitespace (e.g. `" token "`), and inside nested objects or arrays, and legacy bearer keys (`bearer_env`, `bearer_file`) are refused (`400 invalid_host_entry`) case-insensitively (e.g. `Bearer_Env`). Previously, stray case/whitespace/nested variants were silently dropped by the loader while writing the entry. No legitimate host registry field (`id`, `transport`, `target`, `user`, `url`, `notes`) is affected.
+
 ### A send or nudge no longer types onto a Claude composer of faint words around a plain space (workspaces-i7zx4)
 
 The activity read that decides whether a Claude seat may take a message read faint words around a plain space (or with a plain
