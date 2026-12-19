@@ -158,8 +158,8 @@ describe("the node process table scans through its gate (workspaces-dd32)", () =
     const ps = installCountingPs("PID PPID\n1 0\n");
     const table = createNodeProcessTable();
     // The first ask starts a scan at once; the seven asked after it started are answered by one scan that starts when it ends (FRESH + SHARED).
-    const outs = await Promise.all(Array.from({ length: 8 }, () => table.snapshot("lineage")));
-    expect(new Set(outs)).toEqual(new Set(["PID PPID\n1 0\n"]));
+    const outs = await Promise.all(Array.from({ length: 8 }, () => table.listLineage()));
+    expect(outs).toEqual(Array.from({ length: 8 }, () => []));
     expect(ps.runs()).toEqual(["-Ao pid,ppid,pgid,tpgid,ucomm,lstart,command", "-Ao pid,ppid,pgid,tpgid,ucomm,lstart,command"]);
   });
 
@@ -182,7 +182,7 @@ describe("the node process table scans through its gate (workspaces-dd32)", () =
     const table = createNodeProcessTable();
     await nativeInboxListerOf(table)();
     await foregroundGroupProgramsOf(table)(1);
-    await table.snapshot("lineage");
+    await table.listLineage();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["-A en_GB.UTF-8", "-A en_GB.UTF-8", "-Ao C"]);
   });
 
@@ -201,7 +201,7 @@ describe("the node process table scans through its gate (workspaces-dd32)", () =
     ].join("\n"), { mode: 0o755 });
     vi.stubEnv("PATH", `${dir}:/usr/bin:/bin`);
     const table = createNodeProcessTable();
-    await Promise.all((["lineage", "start-times", "memory-watch", "argv", "foreground-groups"] as const).map((f) => table.snapshot(f)));
+    await Promise.all([table.listLineage(), table.listStartTimes(), table.listMemoryWatch(), table.listArgv(), table.listForegroundGroups(1)]);
     const peaks = fs.readFileSync(path.join(dir, "peaks.log"), "utf8").trim().split("\n").map(Number);
     expect(peaks).toHaveLength(5);
     expect(Math.max(...peaks)).toBeLessThanOrEqual(MAX_CONCURRENT_PROCESS_TABLE_SCANS);

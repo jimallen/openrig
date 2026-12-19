@@ -1,3 +1,5 @@
+import { memoryWatchResult } from "./process-table-fixture.js";
+import { UNAVAILABLE_PROCESS_TABLE } from "../src/domain/process-table.js";
 // workspaces-goc1 U2 (lane=irreversible): Threat-line, never-kill barrier, PID-reuse re-check,
 // kill-alert routing, and isolated real-process dummy-tree proof for host memory/swap watch kill authority.
 import { spawn } from "node:child_process";
@@ -759,7 +761,8 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.resolve(psRaw),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(psRaw)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),
@@ -849,9 +852,10 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => opts.failTable
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => opts.failTable
           ? Promise.reject(new ProcessTableUnavailableError("test", new Error("ps failed")))
-          : Promise.resolve(psRaw),
+          : Promise.resolve(psRaw)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([
@@ -1188,7 +1192,8 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         hostname: "stu",
         platform: "darwin",
         processTable: {
-          snapshot: () => Promise.resolve(psRaw),
+        ...UNAVAILABLE_PROCESS_TABLE,
+          listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(psRaw)),
           homeOf: () => Promise.resolve(undefined),
           codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map([

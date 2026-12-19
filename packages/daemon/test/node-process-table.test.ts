@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DarwinProcessFactsIo } from "../src/adapters/darwin-process-facts.js";
-import { createNodeProcessTable, parseProcEnviron, readProcEnvironFile, type ProcEnvironFileHandle } from "../src/adapters/node-process-table.js";
+import { createNodeProcessTable, parseProcEnviron, readProcEnvironFile, type ProcEnvironFileHandle, type ProcessTableFormat } from "../src/adapters/node-process-table.js";
 import { homeResolverOf } from "../src/domain/codex-thread-id.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
-import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
+import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "../src/domain/process-table.js";
 import { must } from "./helpers/must.js";
 
 /**
@@ -36,13 +36,13 @@ afterEach(() => {
 describe("the node ProcessTable", () => {
   it("snapshot('lineage') runs ps for the lineage columns in the C locale", async () => {
     stubPs("echo HEADER");
-    await createNodeProcessTable().snapshot("lineage");
+    await createNodeProcessTable().listLineage();
     expect(fs.readFileSync(log, "utf8").trim()).toBe("C|-Ao pid,ppid,pgid,tpgid,ucomm,lstart,command");
   });
 
   it("snapshot('start-times') runs ps for the start-time columns in the C locale", async () => {
     stubPs("echo HEADER");
-    await createNodeProcessTable().snapshot("start-times");
+    await createNodeProcessTable().listStartTimes();
     expect(fs.readFileSync(log, "utf8").trim()).toBe("C|-Ao pid,ppid,lstart,command");
   });
 
@@ -254,7 +254,11 @@ describe("which snapshot each domain reader asks for", () => {
     const formats: ProcessTableFormat[] = [];
     const paths: number[][] = [];
     const table: ProcessTable = {
-      snapshot: (format) => { formats.push(format); return Promise.resolve("HEADER\n"); },
+      listLineage: () => { formats.push("lineage"); return Promise.resolve([]); },
+      listStartTimes: () => { formats.push("start-times"); return Promise.resolve([]); },
+      listMemoryWatch: () => { formats.push("memory-watch"); return Promise.resolve({ ok: false, reason: "empty_output" }); },
+      listArgv: () => { formats.push("argv"); return Promise.resolve([]); },
+      listForegroundGroups: () => { formats.push("foreground-groups"); return Promise.resolve([]); },
       homeOf: () => Promise.resolve(undefined),
       codexEnvironmentOf: () => Promise.resolve(undefined),
       executablePathsOf: (pids) => { paths.push([...pids]); return Promise.resolve(new Map()); },
@@ -264,9 +268,12 @@ describe("which snapshot each domain reader asks for", () => {
 
   it("the native process lister reads the lineage table, and asks for executable paths only of the rows that need one", async () => {
     const seen = recording();
-    seen.table.snapshot = (format) => {
-      seen.formats.push(format);
-      return Promise.resolve(["HEADER", "10 1 10 10 2.1.289 Sun Oct  4 15:21:03 2026 claude --resume token", "11 1 11 11 zsh Sun Oct  4 15:21:03 2026 -zsh"].join("\n"));
+    seen.table.listLineage = () => {
+      seen.formats.push("lineage");
+      return Promise.resolve([
+        { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "2.1.289", startedAt: "start-10", command: "claude --resume token" },
+        { pid: 11, ppid: 1, pgid: 11, tpgid: 11, executableName: "zsh", startedAt: "start-11", command: "-zsh" },
+      ]);
     };
     const rows = await listNativeProcesses(seen.table);
     expect(seen.formats).toEqual(["lineage"]);

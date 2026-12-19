@@ -490,23 +490,10 @@ function mayBeClaudeRuntime(row: NativeProcessRow): boolean {
 export async function listNativeProcesses(table: ProcessTable): Promise<NativeProcessRow[]> {
   try {
     const output = await runAsyncSite("codex.runtime.list_processes", async () => {
-      return table.snapshot("lineage");
+      return table.listLineage();
     });
     reportProcessTableRead("codex.runtime.list_processes");
-    let rows: NativeProcessRow[] = output.split("\n").slice(1).flatMap((line) => {
-      // ucomm may contain spaces on every platform: macOS app helpers (`Slack Helper`), and on
-      // Linux task names set by prctl(PR_SET_NAME) or process.title (`tmux: server`,
-      // `node (vitest 1)`). lstart always begins with a weekday word and runs to the year, and
-      // ucomm (16 bytes at most) is too short to contain such a date, so matching ucomm lazily
-      // up to the first date is exact.
-      const match = /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/.exec(line.trim());
-      const executableName = match?.[5];
-      const startedAt = match?.[6];
-      const command = match?.[7];
-      return match && executableName !== undefined && startedAt !== undefined && command !== undefined
-        ? [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), tpgid: Number(match[4]), executableName, startedAt, command }]
-        : [];
-    });
+    let rows: NativeProcessRow[] = output;
     rows = await withTrueStartTimes(rows);
     const candidates = rows.filter(needsClaudeExecutablePath);
     if (candidates.length > 0) {

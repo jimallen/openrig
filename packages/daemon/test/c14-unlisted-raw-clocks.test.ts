@@ -1,3 +1,5 @@
+import { memoryWatchResult } from "./process-table-fixture.js";
+import { UNAVAILABLE_PROCESS_TABLE } from "../src/domain/process-table.js";
 // workspaces-43k2.76.14 (C14): unlisted raw clocks & duplicate clock ports across 24 daemon domain files
 // (25 active clock sites + 1 dead field removal).
 //
@@ -2004,7 +2006,8 @@ describe("R104 F2 wall-vs-monotonic divergence proofs for mixed wall/elapsed ser
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.resolve(psRaw),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(psRaw)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),
@@ -2076,7 +2079,8 @@ describe("R104 F2 wall-vs-monotonic divergence proofs for mixed wall/elapsed ser
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.resolve(psRaw),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(psRaw)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),

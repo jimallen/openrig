@@ -3,7 +3,7 @@
 // (node-process-table.ts) supplies the scan. It imports nothing: no clock, no I/O.
 //
 // The rules, by name:
-//   - ONE PER KIND: at most one scan of a kind (a ProcessTableFormat) runs at a time.
+//   - ONE PER KIND: at most one scan of a kind (an operation) runs at a time.
 //   - FRESH: a caller is only ever answered by a scan that STARTED AFTER it asked. A caller that asks while a scan of its kind is running waits for the
 //     next one, never the running one, which may have read the table before the caller's own action (a launch, a kill). So a poll loop sees exactly
 //     what it saw before the gate. There is deliberately no time cache: launch and settle polls read the table every 100-250 ms with a bounded

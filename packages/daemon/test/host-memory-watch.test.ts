@@ -1,3 +1,5 @@
+import { memoryWatchResult } from "./process-table-fixture.js";
+import { UNAVAILABLE_PROCESS_TABLE } from "../src/domain/process-table.js";
 // workspaces-goc1 U1: Pure domain, service, and adapter tests for the kernel host memory/swap watch.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +30,6 @@ import {
   parseLinuxMeminfo,
   parseLinuxMemoryPressure,
   parseLinuxProcessStatusMemory,
-  parseMemoryWatchProcessTable,
   planHostMemoryAlerts,
   type HostMemoryAlertState,
   type HostMemoryNotice,
@@ -40,6 +41,7 @@ import {
 import { HostMemoryWatchService, type TimerHandle } from "../src/domain/host-memory-watch-service.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { formatPsLstart } from "../src/domain/process-start-clock.js";
+import { parseMemoryWatchProcessTable } from "../src/adapters/node-process-table.js";
 import { ProcessTableTooLargeError, ProcessTableUnavailableError, type ProcessTable } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { must } from "./helpers/must.js";
@@ -553,11 +555,12 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.resolve([
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve([
           "PID PPID UID RSS UCOMM STARTED",
           `66905 1 501 23068672 krunkit ${started}`,
           `362 1 0 17616076 fseventsd ${started}`,
-        ].join("\n")),
+        ].join("\n"))),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[66905, "/opt/homebrew/bin/krunkit"]])),
@@ -783,7 +786,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
 
     const brokenTable: ProcessTable = {
-      snapshot: () => Promise.reject(new ProcessTableTooLargeError(["-Ao"], 256 * 1024 * 1024)),
+        ...UNAVAILABLE_PROCESS_TABLE,
+      listMemoryWatch: () => memoryWatchResult(() => Promise.reject(new ProcessTableTooLargeError("memory-watch", 256 * 1024 * 1024))),
       homeOf: () => Promise.resolve(undefined),
       codexEnvironmentOf: () => Promise.resolve(undefined),
       executablePathsOf: () => Promise.resolve(new Map()),
@@ -843,7 +847,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => snapshotGate,
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => snapshotGate),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map([[777, "/usr/bin/swiftpm-testing-helper"]])),
@@ -899,10 +904,11 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         hostname: "stu",
         platform: "darwin",
         processTable: {
-          snapshot: () => Promise.resolve([
+        ...UNAVAILABLE_PROCESS_TABLE,
+          listMemoryWatch: () => memoryWatchResult(() => Promise.resolve([
             "PID PPID UID RSS UCOMM STARTED",
             `901 1 501 2097152 swiftpm-testing ${started}`,
-          ].join("\n")),
+          ].join("\n"))),
           homeOf: () => Promise.resolve(undefined),
           codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map([[901, "/usr/bin/swiftpm-testing-helper"]])),
@@ -963,7 +969,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
@@ -1001,7 +1008,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
@@ -1051,7 +1059,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       hostname: "stu",
       platform: "darwin",
       processTable: {
-        snapshot: () => Promise.reject(new ProcessTableUnavailableError("test", new Error("ps down"))),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => memoryWatchResult(() => Promise.reject(new ProcessTableUnavailableError("test", new Error("ps down")))),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
@@ -1258,7 +1267,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         hostname: "stu",
         platform: "darwin",
         processTable: {
-          snapshot: () => Promise.resolve(rawPs),
+        ...UNAVAILABLE_PROCESS_TABLE,
+          listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(rawPs)),
           homeOf: () => Promise.resolve(undefined),
           codexEnvironmentOf: () => Promise.resolve(undefined),
           executablePathsOf: () => Promise.resolve(new Map()),

@@ -27,7 +27,6 @@ import {
   evaluateHostMemoryProcesses,
   formatGiB,
   isInterestingForTargetedProbes,
-  parseMemoryWatchProcessTable,
   planHostMemoryAlerts,
   type HostMemoryAlertLedger,
   type HostMemoryAlertSink,
@@ -479,8 +478,7 @@ export class HostMemoryWatchService {
     | { readonly ok: false; readonly reason: string }
   > {
     try {
-      const raw = await this.processTable.snapshot("memory-watch");
-      const parsed = parseMemoryWatchProcessTable(raw);
+      const parsed = await this.processTable.listMemoryWatch();
       if (!parsed.ok) return parsed;
       const adjusted = await withTrueStartTimes(parsed.rows.map((row) => ({ ...row })));
       return {

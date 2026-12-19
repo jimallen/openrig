@@ -1,3 +1,4 @@
+import { UNAVAILABLE_PROCESS_TABLE } from "../src/domain/process-table.js";
 // workspaces-alskr class, inotify: one inotify condition files ONE queue row, to the coordinator of the rig owning the largest
 // attributed holder (human@kernel otherwise). Holding seats are named in the body with their remedy, never sent a copy.
 import { describe, expect, it } from "vitest";
@@ -10,7 +11,6 @@ import {
 } from "../src/domain/host-inotify-watch.js";
 import { HostInotifyWatchService } from "../src/domain/host-inotify-watch-service.js";
 import { HOST_MEMORY_WATCH_HUMAN, type HostMemoryNotice, type RigChiefOfStaffResult } from "../src/domain/host-memory-watch.js";
-import { formatPsLstart } from "../src/domain/process-start-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 
@@ -70,18 +70,22 @@ describe("one inotify condition, one row, one coordinator", () => {
     const filed: HostMemoryNotice[] = [];
     let state: InotifyAlertState = EMPTY_INOTIFY_ALERT_STATE;
     let nowMs = NOW_MS;
-    const started = formatPsLstart(NOW_MS - 600_000);
     const svc = new HostInotifyWatchService({
       hostname: "sparky",
       reader: { read: () => Promise.resolve({ kind: "ok", maxUserWatches: 1000, holders: [{ pid: 9101, watches: 500 }, { pid: 9201, watches: 400 }], unreadableProcesses: 0 }) },
       processTable: {
-        snapshot: () => Promise.resolve([
-          "PID PPID UID RSS UCOMM STARTED",
-          "9100 1 1000 1024 claude " + started,
-          "9101 9100 1000 1024 node " + started,
-          "9200 1 1000 1024 claude " + started,
-          "9201 9200 1000 1024 node " + started,
-        ].join("\n")),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => Promise.resolve({
+          ok: true,
+          rows: [
+            { pid: 9100, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: "start-9100" },
+            { pid: 9101, ppid: 9100, uid: 1000, rssBytes: 1048576, ucomm: "node", startedAt: "start-9101" },
+            { pid: 9200, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: "start-9200" },
+            { pid: 9201, ppid: 9200, uid: 1000, rssBytes: 1048576, ucomm: "node", startedAt: "start-9201" },
+          ],
+          skippedRows: 0,
+          skippedReasons: [],
+        }),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),

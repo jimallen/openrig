@@ -49,55 +49,33 @@ export function writeSocketLines(socketPath: string, lines: unknown[], timeoutMs
   });
 }
 
-/** Every process's pid, parent pid and full argv, read from `table` (its `argv` snapshot; workspaces-dd32: through the host's one scan gate). */
+/** Every process's pid, parent pid and full argv, read from `table` through the host's one scan gate. */
 export const nativeInboxListerOf = (table: ProcessTable) => async (): Promise<ProcessRow[]> => {
-  let stdout: string;
   try {
-    stdout = await table.snapshot("argv");
+    const rows = await table.listArgv();
+    reportProcessTableRead("native_inbox.list_processes");
+    return rows;
   } catch (err) {
     reportProcessTableFailure("native_inbox.list_processes", err);
     throw err;
   }
-  reportProcessTableRead("native_inbox.list_processes");
-  const out: ProcessRow[] = [];
-  for (const line of stdout.split("\n")) {
-    const m = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(line);
-    if (m) {
-      const args = m[3];
-      if (args === undefined) throw new Error("unreachable: process argv regex match missing args group");
-      out.push({ pid: Number(m[1]), ppid: Number(m[2]), args });
-    }
-  }
-  return out;
 };
 
 /** The processes of a process group, while it is its terminal's foreground group: each one's OS name and argv[0]. Empty when it is not, which
  *  is what a bare prompt with an agent in the background looks like, and when `ps` cannot answer: nothing may be typed on doubt. */
 export const foregroundGroupProgramsOf = (table: ProcessTable) => async (pgid: number): Promise<{ name: string; argv0: string }[]> => {
-  let stdout: string;
   try {
-    stdout = await table.snapshot("foreground-groups");
+    const rows = await table.listForegroundGroups(pgid);
+    reportProcessTableRead("native_inbox.foreground_group");
+    return rows;
   } catch (err) {
     reportProcessTableFailure("native_inbox.foreground_group", err);
     return [];
   }
-  reportProcessTableRead("native_inbox.foreground_group");
-  return parseForegroundGroup(stdout, pgid);
 };
 
 /** `comm` is one word on Linux, and may be a full path with spaces on macOS: the split that matters is to `args`, whose first word is argv[0]. */
-export function parseForegroundGroup(ps: string, pgid: number): { name: string; argv0: string }[] {
-  const out: { name: string; argv0: string }[] = [];
-  for (const line of ps.split("\n")) {
-    const m = /^\s*(\d+)\s+(-?\d+)\s+(.*)$/.exec(line);
-    if (!m || Number(m[1]) !== pgid || Number(m[2]) !== pgid) continue;
-    const rest = m[3];
-    if (rest === undefined) throw new Error("unreachable: foreground group regex match missing command group");
-    const [name = "", argv0 = ""] = rest.trim().split(/\s+/);
-    out.push({ name, argv0: argv0 === "" ? name : argv0 });
-  }
-  return out;
-}
+export { parseForegroundGroup } from "./node-process-table.js";
 
 /** Whether `path` contains `needle`, read in chunks with an overlap so a match across a chunk edge is found. False when
  *  the file cannot be read. A plain byte search: it does not depend on the file's format. */

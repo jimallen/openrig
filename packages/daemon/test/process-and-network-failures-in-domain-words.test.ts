@@ -119,7 +119,7 @@ describe("the process-table log line reads no platform code", () => {
   });
   it("a domain error is logged by its message, without its code in front", async () => {
     const { ProcessTableTooLargeError } = await processTable();
-    const err = new ProcessTableTooLargeError(["-A"], 10);
+    const err = new ProcessTableTooLargeError("process table read", 10);
     const line = await warned("ca02-6.too-large", err);
     expect(line).toContain(`could not read the process table: ${err.message}.`);
     expect(line).not.toContain("PROCESS_TABLE_TOO_LARGE");

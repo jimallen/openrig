@@ -1,5 +1,5 @@
-// workspaces-pocg.3 step 4: the node implementation of the domain's ProcessTable port (domain/process-table.ts): `ps`, /proc and osascript. The domain parses what
-// this returns and judges it; nothing here judges.
+// Node implementation of the ProcessTable port: reads and parses ps output, /proc, and osascript into typed host facts.
+// Domain consumers judge those facts without parsing ps output.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import {
@@ -11,11 +11,14 @@ import {
 import { readNativeExecutablePaths } from "./node-process-executable.js";
 import { runAsyncSite } from "../domain/sync-site-wrap.js";
 import {
-  PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type CodexProcessEnvironment, type ProcessTable, type ProcessTableFormat,
+  PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type CodexProcessEnvironment, type ProcessTable,
 } from "../domain/process-table.js";
+import { parsePsLstartMs } from "../domain/process-start-clock.js";
+import type { ProcessMemoryRow, ProcessTableParseResult } from "../domain/process-table.js";
 import { ProcessTableScanGate } from "../domain/process-table-scan-gate.js";
 
 const MAX_PID = 2_147_483_647;
+export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch" | "argv" | "foreground-groups";
 
 /** Runs `ps` with `args` and returns all it prints, read as a stream with no buffer smaller than `maxBytes`
  *  (default PROCESS_TABLE_MAX_BYTES). Rejects with ProcessTableTooLargeError past the bound (and stops `ps` at once),
@@ -28,7 +31,7 @@ const MAX_PID = 2_147_483_647;
  *  The one way every full process-table listing reads `ps` (artery: native process observation). */
 export function readProcessTable(
   args: readonly string[],
-  opts: { env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number } = {},
+  opts: { env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number; operation?: string } = {},
 ): Promise<string> {
   const maxBytes = opts.maxBytes ?? PROCESS_TABLE_MAX_BYTES;
   const quietMs = opts.timeoutMs ?? PROCESS_TABLE_TIMEOUT_MS;
@@ -60,7 +63,7 @@ export function readProcessTable(
       clearTimeout(quiet);
       armQuiet();
       bytes += chunk.length;
-      if (bytes > maxBytes) fail(new ProcessTableTooLargeError(args, maxBytes));
+      if (bytes > maxBytes) fail(new ProcessTableTooLargeError(opts.operation ?? "process table read", maxBytes));
       else chunks.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => { if (stderr.length < 4096) stderr += chunk.toString("utf8"); });
@@ -199,8 +202,54 @@ const NATIVE_INBOX_ARGS: Record<"argv" | "foreground-groups", readonly string[]>
 /** One scan of `format`. lstart is locale-formatted, so the `-Ao` formats run in a child-only C locale (the English date the parsers expect); the native
  *  inbox's formats never had it, and keep the daemon's locale (argv bytes print as they always did). */
 function scanOf(format: ProcessTableFormat): Promise<string> {
-  if (format === "argv" || format === "foreground-groups") return readProcessTable(NATIVE_INBOX_ARGS[format]);
-  return readProcessTable(["-Ao", SNAPSHOT_COLUMNS[format]], { env: { ...process.env, LC_ALL: "C" } });
+  if (format === "argv" || format === "foreground-groups") return readProcessTable(NATIVE_INBOX_ARGS[format], { operation: format });
+  return readProcessTable(["-Ao", SNAPSHOT_COLUMNS[format]], { env: { ...process.env, LC_ALL: "C" }, operation: format });
+}
+
+/** Decode the host's C-locale lineage listing at the OS boundary. */
+export function parseProcessLineage(raw: string): import("../domain/process-table.js").ProcessLineageRow[] {
+  return raw.split("\n").slice(1).flatMap((line) => {
+    const match = /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/.exec(line.trim());
+    const executableName = match?.[5];
+    const startedAt = match?.[6];
+    const command = match?.[7];
+    return match && executableName !== undefined && startedAt !== undefined && command !== undefined
+      ? [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), tpgid: Number(match[4]), executableName, startedAt, command }]
+      : [];
+  });
+}
+
+export function parseProcessStartTimes(raw: string): import("../domain/process-table.js").ProcessStartTimeRow[] {
+  return raw.split("\n").slice(1).map((line) => line.trim()).filter(Boolean).flatMap((line) => {
+    const match = /^(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.*)$/.exec(line);
+    return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), startedAt: match[3] ?? "", command: match[4] ?? "" }] : [];
+  });
+}
+
+export function parseProcessArgv(raw: string): import("../domain/process-table.js").ProcessArgvRow[] {
+  const rows: import("../domain/process-table.js").ProcessArgvRow[] = [];
+  for (const line of raw.split("\n")) {
+    const match = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(line);
+    if (match) {
+      const args = match[3];
+      if (args === undefined) throw new Error("unreachable: process argv regex match missing args group");
+      rows.push({ pid: Number(match[1]), ppid: Number(match[2]), args });
+    }
+  }
+  return rows;
+}
+
+export function parseForegroundGroup(ps: string, pgid: number): import("../domain/process-table.js").ForegroundGroupProgram[] {
+  const out: import("../domain/process-table.js").ForegroundGroupProgram[] = [];
+  for (const line of ps.split("\n")) {
+    const m = /^\s*(\d+)\s+(-?\d+)\s+(.*)$/.exec(line);
+    if (!m || Number(m[1]) !== pgid || Number(m[2]) !== pgid) continue;
+    const rest = m[3];
+    if (rest === undefined) throw new Error("unreachable: foreground group regex match missing command group");
+    const [name = "", argv0 = ""] = rest.trim().split(/\s+/);
+    out.push({ name, argv0: argv0 === "" ? name : argv0 });
+  }
+  return out;
 }
 
 /** The host's process table. Every snapshot goes through one ProcessTableScanGate, held by this table and by nothing else (no module state): build ONE
@@ -211,9 +260,110 @@ export function createNodeProcessTable(options: NodeProcessTableOptions = {}): P
   const readProcEnviron = options.readProcEnviron ?? readLinuxProcEnviron;
   const gate = new ProcessTableScanGate();
   return {
-    snapshot: (format) => gate.read(format, () => scanOf(format)),
+    listLineage: async () => parseProcessLineage(await gate.read("lineage", () => scanOf("lineage"))),
+    listStartTimes: async () => parseProcessStartTimes(await gate.read("start-times", () => scanOf("start-times"))),
+    listMemoryWatch: async () => parseMemoryWatchProcessTable(await gate.read("memory-watch", () => scanOf("memory-watch"))),
+    listArgv: async () => parseProcessArgv(await gate.read("argv", () => scanOf("argv"))),
+    listForegroundGroups: async (pgid) => parseForegroundGroup(await gate.read("foreground-groups", () => scanOf("foreground-groups")), pgid),
     homeOf: async (pid) => (await readCodexEnvironment(pid, platform, darwinIo, readProcEnviron))?.HOME,
     codexEnvironmentOf: (pid) => readCodexEnvironment(pid, platform, darwinIo, readProcEnviron),
     executablePathsOf: (pids) => readNativeExecutablePaths([...pids]),
   };
+}
+
+const PS_HEADER_RE = /\bPID\b.*\bPPID\b.*\bUID\b.*\bRSS\b/i;
+const PS_HEADER_TRAILING_COL_RE = /\bSTARTED\s+\S/i;
+const PS_LSTART_FRAGMENT_RE = /\b[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\b/;
+// Signed UID (`-?\d+`) handles macOS negative uid_t formatting (e.g. `nobody` = -2) (workspaces-x7u4).
+const PS_MEMORY_WATCH_ROW_RE =
+  /^(\d+)\s+(\d+)\s+(-?\d+)\s+(\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
+// Matches a row carrying trailing argv tokens after lstart (e.g. `... <lstart> /usr/bin/node --secret=x`).
+const PS_TRAILING_ARGV_ROW_RE =
+  /^\d+\s+\d+\s+-?\d+\s+\d+\s+.+?\s+[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\s+\S/;
+const MAX_SKIPPED_ROW_REASONS = 5;
+
+/** Parse `ps -Ao pid,ppid,uid,rss,ucomm,lstart` (C locale; no argv/command column).
+ *  Accepts signed UIDs (e.g. macOS nobody=-2). Argv-bearing output (trailing tokens after lstart,
+ *  an lstart-shaped date inside ucomm from date-ending argv, or a trailing header column after STARTED)
+ *  ALWAYS fails the entire snapshot closed so argv secrets can never reach watch.jsonl. Plainly
+ *  unparseable rows are skipped and counted in `skippedRows` / redacted `skippedReasons` (never raw text)
+ *  so one bad row does not hide the table; kill authority checks `skippedRows === 0` and stays fail-closed
+ *  on partial tables. Empty output, missing header, zero rows, or all-bad snapshots still fail closed. */
+export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResult {
+  const lines = raw.split(/\r?\n/);
+  const firstNonEmptyIdx = lines.findIndex((line) => line.trim().length > 0);
+  if (firstNonEmptyIdx === -1) {
+    return { ok: false, reason: "empty_output" };
+  }
+  const header = lines[firstNonEmptyIdx];
+  if (header === undefined || !PS_HEADER_RE.test(header)) {
+    return { ok: false, reason: "invalid_header" };
+  }
+  const rows: ProcessMemoryRow[] = [];
+  let skippedRows = 0;
+  const skippedReasons: string[] = [];
+  const recordSkipped = (reason: string): void => {
+    skippedRows += 1;
+    if (skippedReasons.length < MAX_SKIPPED_ROW_REASONS) {
+      skippedReasons.push(reason);
+    }
+  };
+  for (let i = firstNonEmptyIdx + 1; i < lines.length; i += 1) {
+    const rawLine = lines[i];
+    if (rawLine === undefined) continue;
+    const trimmed = rawLine.trim();
+    if (trimmed.length === 0) continue;
+    const match = PS_MEMORY_WATCH_ROW_RE.exec(trimmed);
+    const rawUcomm = match?.[5];
+    const rawStartedAt = match?.[6];
+    if (!match || rawUcomm === undefined || rawStartedAt === undefined) {
+      if (PS_TRAILING_ARGV_ROW_RE.test(trimmed)) {
+        return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
+      }
+      recordSkipped(`malformed_row_at_line_${String(i + 1)}`);
+      continue;
+    }
+    const pid = Number(match[1]);
+    const ppid = Number(match[2]);
+    const rawUid = Number(match[3]);
+    const uid = rawUid === 0 ? 0 : rawUid;
+    const rssKiB = Number(match[4]);
+    const ucomm = rawUcomm.trim();
+    const startedAt = rawStartedAt.trim();
+    // F1 (workspaces-x7u4): if lazy ucomm swallowed an earlier lstart + argv up to a trailing date token,
+    // fail the ENTIRE snapshot closed so argv secrets can never be logged.
+    if (PS_LSTART_FRAGMENT_RE.test(ucomm)) {
+      return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
+    }
+    if (
+      !Number.isSafeInteger(pid) || pid <= 0
+      || !Number.isSafeInteger(ppid) || ppid < 0
+      || !Number.isSafeInteger(uid)
+      || !Number.isSafeInteger(rssKiB) || rssKiB < 0
+      || ucomm.length === 0
+      || Number.isNaN(parsePsLstartMs(startedAt))
+    ) {
+      recordSkipped(`invalid_fields_at_line_${String(i + 1)}`);
+      continue;
+    }
+    rows.push({
+      pid,
+      ppid,
+      uid,
+      rssBytes: rssKiB * 1024,
+      ucomm,
+      startedAt,
+    });
+  }
+  if (PS_HEADER_TRAILING_COL_RE.test(header)) {
+    return { ok: false, reason: "unexpected_trailing_column_in_header" };
+  }
+  if (rows.length === 0) {
+    const firstSkippedReason = skippedReasons[0];
+    if (firstSkippedReason !== undefined) {
+      return { ok: false, reason: firstSkippedReason };
+    }
+    return { ok: false, reason: "zero_process_rows" };
+  }
+  return { ok: true, rows, skippedRows, skippedReasons };
 }

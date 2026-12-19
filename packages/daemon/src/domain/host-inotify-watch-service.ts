@@ -6,7 +6,6 @@
 
 import {
   HOST_MEMORY_WATCH_SOURCE,
-  parseMemoryWatchProcessTable,
   type AttributionContext,
   type HostMemoryOwnerLookup,
   type HostProcessCwdsReader,
@@ -161,7 +160,7 @@ export class HostInotifyWatchService {
   private async attributionContext() {
     let rows: readonly ProcessMemoryRow[] = [];
     try {
-      const parsed = parseMemoryWatchProcessTable(await this.processTable.snapshot("memory-watch"));
+      const parsed = await this.processTable.listMemoryWatch();
       if (parsed.ok) rows = parsed.rows;
     } catch (err) {
       this.ports.log(`[host-inotify-watch] process table unreadable (holders stay unattributed): ${errorMessage(err)}`);

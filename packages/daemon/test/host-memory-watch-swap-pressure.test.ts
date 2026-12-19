@@ -1,3 +1,4 @@
+import { UNAVAILABLE_PROCESS_TABLE } from "../src/domain/process-table.js";
 // workspaces-alskr: swap use alone is not memory pressure, and one pressure condition files one queue row, to the
 // coordinator of the rig that owns the largest attributed consumer, never a copy per top-5 seat.
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +14,6 @@ import {
   type RigChiefOfStaffResult,
 } from "../src/domain/host-memory-watch.js";
 import { HostMemoryWatchService } from "../src/domain/host-memory-watch-service.js";
-import { formatPsLstart } from "../src/domain/process-start-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 import { must } from "./helpers/must.js";
@@ -166,7 +166,6 @@ describe("workspaces-alskr: one pressure condition files one row, to one coordin
     let nowMs = NOW_MS;
     let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     const filed: HostMemoryNotice[] = [];
-    const started = formatPsLstart(NOW_MS - 600_000);
     const seats = [
       { rigId: openrig, rigName: "openrig", seat: "build-arch2@openrig", cwd: "/work/openrig/.workspaces/build-arch2", panePid: 9100 },
       { rigId: openrig, rigName: "openrig", seat: "build-impl2@openrig", cwd: "/work/openrig/.workspaces/build-impl2", panePid: 9200 },
@@ -175,13 +174,18 @@ describe("workspaces-alskr: one pressure condition files one row, to one coordin
       hostname: "sparky",
       platform: "linux",
       processTable: {
-        snapshot: () => Promise.resolve([
-          "PID PPID UID RSS UCOMM STARTED",
-          "9100 1 1000 1024 claude " + started,
-          "9101 9100 1000 3145728 node " + started,
-          "9200 1 1000 1024 claude " + started,
-          "9201 9200 1000 2097152 node " + started,
-        ].join("\n")),
+        ...UNAVAILABLE_PROCESS_TABLE,
+        listMemoryWatch: () => Promise.resolve({
+          ok: true,
+          rows: [
+            { pid: 9100, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: "start-9100" },
+            { pid: 9101, ppid: 9100, uid: 1000, rssBytes: 3221225472, ucomm: "node", startedAt: "start-9101" },
+            { pid: 9200, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: "start-9200" },
+            { pid: 9201, ppid: 9200, uid: 1000, rssBytes: 2147483648, ucomm: "node", startedAt: "start-9201" },
+          ],
+          skippedRows: 0,
+          skippedReasons: [],
+        }),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),

@@ -47,24 +47,8 @@ export type MemoryHeldMetric = "rss" | "phys_footprint" | "vm_rss_plus_swap";
 export type AttributionBasis = "pane_lineage" | "seat_cwd" | "worktree_owner" | "rig_repo" | "unowned";
 export type HostMemoryAlertKind = "swap_high" | "free_low" | "probe_unavailable" | "kill" | "kill_refused";
 
-export interface ProcessMemoryRow {
-  readonly pid: number;
-  readonly ppid: number;
-  readonly uid: number;
-  readonly rssBytes: number;
-  readonly ucomm: string;
-  readonly startedAt: string;
-  readonly executablePath?: string | undefined;
-}
-
-export type ProcessTableParseResult =
-  | {
-      readonly ok: true;
-      readonly rows: readonly ProcessMemoryRow[];
-      readonly skippedRows: number;
-      readonly skippedReasons: readonly string[];
-    }
-  | { readonly ok: false; readonly reason: string };
+import type { ProcessMemoryRow } from "./process-table.js";
+export type { ProcessMemoryRow, ProcessTableParseResult } from "./process-table.js";
 
 export interface LinuxPsiMetric {
   readonly avg10: number;
@@ -289,103 +273,6 @@ export type HostProcessCwdsReader = () => Promise<ProcessCwds>;
 // ---------------------------------------------------------------------------
 // Pure parsers (strict fail-closed)
 // ---------------------------------------------------------------------------
-
-const PS_HEADER_RE = /\bPID\b.*\bPPID\b.*\bUID\b.*\bRSS\b/i;
-const PS_HEADER_TRAILING_COL_RE = /\bSTARTED\s+\S/i;
-const PS_LSTART_FRAGMENT_RE = /\b[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\b/;
-// Signed UID (`-?\d+`) handles macOS negative uid_t formatting (e.g. `nobody` = -2) (workspaces-x7u4).
-const PS_MEMORY_WATCH_ROW_RE =
-  /^(\d+)\s+(\d+)\s+(-?\d+)\s+(\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
-// Matches a row carrying trailing argv tokens after lstart (e.g. `... <lstart> /usr/bin/node --secret=x`).
-const PS_TRAILING_ARGV_ROW_RE =
-  /^\d+\s+\d+\s+-?\d+\s+\d+\s+.+?\s+[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\s+\S/;
-const MAX_SKIPPED_ROW_REASONS = 5;
-
-/** Parse `ps -Ao pid,ppid,uid,rss,ucomm,lstart` (C locale; no argv/command column).
- *  Accepts signed UIDs (e.g. macOS nobody=-2). Argv-bearing output (trailing tokens after lstart,
- *  an lstart-shaped date inside ucomm from date-ending argv, or a trailing header column after STARTED)
- *  ALWAYS fails the entire snapshot closed so argv secrets can never reach watch.jsonl. Plainly
- *  unparseable rows are skipped and counted in `skippedRows` / redacted `skippedReasons` (never raw text)
- *  so one bad row does not hide the table; kill authority checks `skippedRows === 0` and stays fail-closed
- *  on partial tables. Empty output, missing header, zero rows, or all-bad snapshots still fail closed. */
-export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResult {
-  const lines = raw.split(/\r?\n/);
-  const firstNonEmptyIdx = lines.findIndex((line) => line.trim().length > 0);
-  if (firstNonEmptyIdx === -1) {
-    return { ok: false, reason: "empty_output" };
-  }
-  const header = lines[firstNonEmptyIdx];
-  if (header === undefined || !PS_HEADER_RE.test(header)) {
-    return { ok: false, reason: "invalid_header" };
-  }
-  const rows: ProcessMemoryRow[] = [];
-  let skippedRows = 0;
-  const skippedReasons: string[] = [];
-  const recordSkipped = (reason: string): void => {
-    skippedRows += 1;
-    if (skippedReasons.length < MAX_SKIPPED_ROW_REASONS) {
-      skippedReasons.push(reason);
-    }
-  };
-  for (let i = firstNonEmptyIdx + 1; i < lines.length; i += 1) {
-    const rawLine = lines[i];
-    if (rawLine === undefined) continue;
-    const trimmed = rawLine.trim();
-    if (trimmed.length === 0) continue;
-    const match = PS_MEMORY_WATCH_ROW_RE.exec(trimmed);
-    const rawUcomm = match?.[5];
-    const rawStartedAt = match?.[6];
-    if (!match || rawUcomm === undefined || rawStartedAt === undefined) {
-      if (PS_TRAILING_ARGV_ROW_RE.test(trimmed)) {
-        return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
-      }
-      recordSkipped(`malformed_row_at_line_${String(i + 1)}`);
-      continue;
-    }
-    const pid = Number(match[1]);
-    const ppid = Number(match[2]);
-    const rawUid = Number(match[3]);
-    const uid = rawUid === 0 ? 0 : rawUid;
-    const rssKiB = Number(match[4]);
-    const ucomm = rawUcomm.trim();
-    const startedAt = rawStartedAt.trim();
-    // F1 (workspaces-x7u4): if lazy ucomm swallowed an earlier lstart + argv up to a trailing date token,
-    // fail the ENTIRE snapshot closed so argv secrets can never be logged.
-    if (PS_LSTART_FRAGMENT_RE.test(ucomm)) {
-      return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
-    }
-    if (
-      !Number.isSafeInteger(pid) || pid <= 0
-      || !Number.isSafeInteger(ppid) || ppid < 0
-      || !Number.isSafeInteger(uid)
-      || !Number.isSafeInteger(rssKiB) || rssKiB < 0
-      || ucomm.length === 0
-      || Number.isNaN(parsePsLstartMs(startedAt))
-    ) {
-      recordSkipped(`invalid_fields_at_line_${String(i + 1)}`);
-      continue;
-    }
-    rows.push({
-      pid,
-      ppid,
-      uid,
-      rssBytes: rssKiB * 1024,
-      ucomm,
-      startedAt,
-    });
-  }
-  if (PS_HEADER_TRAILING_COL_RE.test(header)) {
-    return { ok: false, reason: "unexpected_trailing_column_in_header" };
-  }
-  if (rows.length === 0) {
-    const firstSkippedReason = skippedReasons[0];
-    if (firstSkippedReason !== undefined) {
-      return { ok: false, reason: firstSkippedReason };
-    }
-    return { ok: false, reason: "zero_process_rows" };
-  }
-  return { ok: true, rows, skippedRows, skippedReasons };
-}
 
 function parseByteUnit(numStr: string, unit: string): number | null {
   const value = Number(numStr);

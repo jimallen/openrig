@@ -439,31 +439,15 @@ export async function defaultListProcessesStrict(table: ProcessTable): Promise<{
     // holding last cycle's identity can invalidate without any extra spawn.
     // lstart is locale-formatted; the child-only C locale keeps the English date the parser expects.
     try {
-      const stdout = await table.snapshot("start-times");
+      const rows = await table.listStartTimes();
       reportProcessTableRead("resume_metadata.list_processes");
-      return stdout;
+      return rows;
     } catch (err) {
       reportProcessTableFailure("resume_metadata.list_processes", err);
       throw err;
     }
   });
-  return withTrueStartTimes(output
-    .split("\n")
-    .slice(1)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      // lstart is a fixed 5-token block: "Sun Aug 23 18:52:01 2026".
-      const match = /^(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.*)$/.exec(line);
-      if (!match) return null;
-      return {
-        pid: Number(match[1]),
-        ppid: Number(match[2]),
-        startedAt: match[3] ?? "",
-        command: match[4] ?? "",
-      };
-    })
-    .filter((row): row is { pid: number; ppid: number; command: string; startedAt: string } => row !== null));
+  return withTrueStartTimes(output);
 }
 
 function findCodexDescendantPids(
