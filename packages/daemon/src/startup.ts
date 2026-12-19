@@ -302,7 +302,6 @@ import { createNodeEventLoopProbe } from "./adapters/node-event-loop-probe.js";
 import { nodeLoopYield } from "./adapters/node-loop-yield.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
-import { isBlockerLive } from "./domain/queue-repository.js";
 import type { NudgeFailureEvidence } from "./domain/nudge-failure-class.js";
 import { createWorkflowFrontierPredicate } from "./domain/workflow/workflow-frontier-guard.js";
 import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js";
@@ -358,11 +357,10 @@ import { SqliteWorkflowRigDirectory } from "./adapters/sqlite-workflow-rig-direc
 import { EdgWorkflowExecutor } from "./domain/workflow/ports.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
-import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-consumer.js";
+import { appendParkedOwnerNote, makeParkedOwnerConsumerPolicy, openParkedOwnerIds } from "./domain/policies/parked-owner-consumer.js";
 import { reconcileParkedOwnerJobs } from "./domain/policies/parked-owner-lifecycle.js";
 import { listRunningSeatsOfRig, SqliteParkedOwnerRigSource } from "./adapters/sqlite-parked-owner-rigs.js";
 import { diagnoseRigParked } from "./domain/parked-query.js";
-import { isPriorNodeDestination } from "./domain/queue/queue-destination-node.js";
 import { SpecReviewService } from "./domain/spec-review-service.js";
 import { SpecLibraryService } from "./domain/spec-library-service.js";
 // Phase 3a slice 3.3 — plugin discovery service.
@@ -3562,28 +3560,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               queueRepoInstance
                 .listTransitions(qitemId)
                 .map((t) => ({ ts: t.tsText, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
-            appendNote: (qitemId: QitemId, note: string) => {
-              const row = queueRepoInstance.getById(qitemId);
-              if (!row || !isBlockerLive(row.state)) return { ok: false };
-              queueRepoInstance.update({
-                qitemId,
-                actorSession: "watchdog@system",
-                viaDaemonInternal: true,
-                transitionNote: note,
-              });
-              return { ok: true };
-            },
+            appendNote: (qitemId: QitemId, note: string) => appendParkedOwnerNote(queueRepoInstance, qitemId, note),
             recordNudgeResult: (qitemId: QitemId, result: string, failure: NudgeFailureEvidence) => { queueRepoInstance.recordNudgeAttempt(qitemId, result, failure); },
-            listOpenIds: (destinationSession: string) => {
-              const listed = queueRepoInstance.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 });
-              const destTargets = queueRepoInstance.destinationTargetsByIds(listed.map((r) => r.qitemId));
-              return listed
-                .filter((r) => {
-                  const target = destTargets.get(r.qitemId) ?? queueRepoInstance.destinationTargetOf(r.qitemId);
-                  return !isPriorNodeDestination(queueRepoInstance.classifyDestinationTarget(r.destinationSession, target));
-                })
-                .map((r) => r.qitemId);
-            },
+            listOpenIds: (destinationSession: string) => openParkedOwnerIds(queueRepoInstance, destinationSession),
           },
           occupantGeneration: (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
         }),

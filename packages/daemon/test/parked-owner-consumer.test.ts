@@ -25,6 +25,8 @@ import {
   DELIVERED_PREFIX,
   NUDGE_FAIL_PREFIX,
   PARKED_OWNER_POLICY_NAME,
+  appendParkedOwnerNote,
+  openParkedOwnerIds,
   type ParkedOwnerConsumerDeps,
   type ParkedSeatDiagnosisView,
   type RowTransitionView,
@@ -34,7 +36,6 @@ import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { NudgeFailureEvidence } from "../src/domain/nudge-failure-class.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { isBlockerLive } from "../src/domain/queue-repository.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
@@ -653,17 +654,21 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     return {
       // As startup.ts maps it.
       listTransitions: (q) => repo.listTransitions(q).map((t) => ({ ts: t.tsText, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
-      appendNote: (q, note) => {
-        const row = repo.getById(q);
-        if (!row || !isBlockerLive(row.state)) return { ok: false };
-        repo.update({ qitemId: q, actorSession: "watchdog@system", transitionNote: note });
-        return { ok: true };
-      },
+      appendNote: (q, note) => appendParkedOwnerNote(repo, q, note),
       recordNudgeResult: (q, result) => { repo.recordNudgeAttempt(q, result); },
-      listOpenIds: (dest) =>
-        repo.list({ destinationSession: dest, state: ["pending", "in-progress", "blocked"], limit: 500 }).map((r) => r.qitemId),
+      listOpenIds: (dest) => openParkedOwnerIds(repo, dest),
     };
   }
+
+  it("reserves only an open row and lists only current open obligations", async () => {
+    const qitemId = await mkClaimedRow();
+    expect(openParkedOwnerIds(repo, SEAT)).toContain(qitemId);
+    expect(appendParkedOwnerNote(repo, qitemId, "parked receipt")).toEqual({ ok: true });
+    expect(repo.listTransitions(qitemId).at(-1)).toMatchObject({ actorSession: "watchdog@system", transitionNote: "parked receipt" });
+    db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(qitemId);
+    expect(appendParkedOwnerNote(repo, qitemId, "late receipt")).toEqual({ ok: false });
+    expect(openParkedOwnerIds(repo, SEAT)).not.toContain(qitemId);
+  });
 
   it("at the real seam: a resume and re-park with nothing changed skips; the seat's own note re-arms one wake", async () => {
     const qitemId = await mkClaimedRow();

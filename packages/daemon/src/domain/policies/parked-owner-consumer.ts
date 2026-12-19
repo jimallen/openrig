@@ -28,6 +28,26 @@ import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { SessionName } from "../session-name.js";
 import { storedInstantMs } from "../time-values.js";
 import { isHeldInputRefusal, legacyIsInteractivePromptRefusalText, type NudgeFailureEvidence } from "../nudge-failure-class.js";
+import { isBlockerLive, type QueueRepository } from "../queue-repository.js";
+import { isPriorNodeDestination } from "../queue/queue-destination-node.js";
+
+/** Reserve the row-side note only while its obligation is still live. */
+export function appendParkedOwnerNote(rows: Pick<QueueRepository, "getById" | "update">, qitemId: QitemId, note: string): { ok: boolean } {
+  const row = rows.getById(qitemId);
+  if (!row || !isBlockerLive(row.state)) return { ok: false };
+  rows.update({ qitemId, actorSession: "watchdog@system", viaDaemonInternal: true, transitionNote: note });
+  return { ok: true };
+}
+
+/** Recheck current-node open obligations at the send boundary, using the bounded queue listing. */
+export function openParkedOwnerIds(rows: Pick<QueueRepository, "list" | "destinationTargetsByIds" | "destinationTargetOf" | "classifyDestinationTarget">, destinationSession: string): QitemId[] {
+  const listed = rows.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 });
+  const targets = rows.destinationTargetsByIds(listed.map((row) => row.qitemId));
+  return listed.filter((row) => {
+    const target = targets.get(row.qitemId) ?? rows.destinationTargetOf(row.qitemId);
+    return !isPriorNodeDestination(rows.classifyDestinationTarget(row.destinationSession, target));
+  }).map((row) => row.qitemId);
+}
 
 /** Structural view of the shipped SeatParkedDiagnosis (parked-query.ts). */
 export interface ParkedSeatDiagnosisView {
