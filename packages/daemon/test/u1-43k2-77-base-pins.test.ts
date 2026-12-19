@@ -5,7 +5,7 @@
 //   - F226: reserved daemon outbox/delivery ID prefix refusal on all 3 HTTP route surfaces
 //   - F232: anti-spoofing local envelope restamping (and exemptions) + cross-host arrival framing on /send & /accept
 //   - F239: cross-host POST /send-far admission, idempotency replay/conflict, bound/far_unbound, FAR_WAIT_MS cap, far_held
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { createDb } from "../src/db/connection.js";
@@ -425,10 +425,12 @@ describe("U1 base pin — F226 & F239 cross-host /accept and /send-far", () => {
     expect(typeof okRaw === "object" && okRaw !== null && "outcome" in okRaw && (okRaw.outcome === "accepted" || okRaw.outcome === "received")).toBe(true);
 
     // Far side stored arrival-framed From/Reply lines (pump delivers asynchronously on tick)
-    const deadline = Date.now() + 2000;
-    while (farSide.db.prepare<[], { body: string }>("SELECT body FROM outbox_entries").all().length === 0 && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    await vi.waitFor(
+      () => {
+        expect(farSide.db.prepare<[], { body: string }>("SELECT body FROM outbox_entries").all()).toHaveLength(1);
+      },
+      { timeout: 2000 },
+    );
     const farRows = farSide.db.prepare<[], { body: string }>("SELECT body FROM outbox_entries").all();
     expect(farRows).toHaveLength(1);
     const farBody = must(farRows[0]).body;
