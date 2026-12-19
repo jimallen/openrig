@@ -317,7 +317,7 @@ import { SqliteNativeEndpoints } from "./adapters/sqlite-native-endpoints.js";
 import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
 import { settingsFileSignature } from "./adapters/node-settings-signature.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
-import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-inbox-settlement.js";
+import { createNativeSettlementHandler, failOverToTmux, isNativeInboxAgentSender } from "./domain/native-inbox-settlement.js";
 import { claudeOnPath, foregroundGroupProgramsOf, nativeInboxListerOf, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
 import { ProjectClassifier } from "./domain/project-classifier.js";
 import { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
@@ -2377,7 +2377,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     recordNudgeAttempt: (qitemId: QitemId, result: string, failure?: NudgeFailureEvidence) => { queueRepoInstance.recordNudgeAttempt(qitemId, result, failure); },
     recordNativeTargetReplaced: (qitemId: QitemId) => { queueRepoInstance.recordNativeTargetReplaced(qitemId); },
     sendNotice: (to: string, text: string) => nativeNotice.send?.(to, text) ?? Promise.resolve(undefined),
-    isAgentSeat: (sender: string) => !sender.endsWith("@system") && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
+    isAgentSeat: (sender: string) => isNativeInboxAgentSender(sender, (name) => claudeNativeInbox.isNativeSender(name)),
   };
   assertNativeInboxConnections(db, { sessionNames: sessionRecords.sessionNameLookup, eventLog: eventBus.eventLog, outbox: outboxHandlerInstance });
   const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({ clock: systemClock, monotonicClock: nodeMonotonicClock,

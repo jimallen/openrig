@@ -11,6 +11,11 @@ import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { SeatDirectory } from "./seat-messaging/ports.js";
 import { storedInstantOf } from "./time-values.js";
 
+/** Notices after native settlement go only to managed agent senders. */
+export function isNativeInboxAgentSender(sender: string, isNativeSender: (sender: string) => boolean): boolean {
+  return !sender.endsWith("@system") && sender !== "daemon@kernel" && isNativeSender(sender);
+}
+
 export interface NativeSettlementDeps {
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem (a watchdog job id). */
   recordNudgeAttempt: (qitemId: QitemId, result: string, failure?: NudgeFailureEvidence) => void;
