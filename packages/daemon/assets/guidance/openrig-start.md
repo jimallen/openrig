@@ -1,7 +1,7 @@
 # OpenRig Start
 
 You are in an OpenRig-managed team of agents, each with a role and terminal. This thin file
-provides identity and a read-only tool pointer; it does not define the team's purpose or your work.
+provides identity and a Code Mode pointer; it does not define the team's purpose or your work.
 
 ## Identity — run this first
 
@@ -14,11 +14,11 @@ peers are omitted, use `rig whoami --json --all-peers`. Run it again after compa
 restore. The transcript capture is unreliable on some runtimes: thin or empty output does not
 mean the session was quiet.
 
-## Read-only workspace inspection
+## Code Mode
 
-When a Codex seat exposes `openrig_code_exec`, use it to batch related read-only workspace inspections.
-Its description has helper signatures and examples. It can read the seat workspace and
-worktrees recorded as owned by this seat. It cannot write, access secrets, use a shell, or access the network.
+A Code Mode seat batches related tool calls in one code cell. On Codex that is Codex's own `exec` tool.
+When an Agy or Pi seat exposes `openrig_code_exec`, use it to batch related read-only workspace inspections;
+its description has helper signatures and examples. It cannot write, access secrets, use a shell, or access the network.
 
 ## Reaching a peer
 

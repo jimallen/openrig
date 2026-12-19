@@ -1282,7 +1282,8 @@ Examples:
 Updates only nodes.code_mode (effective on the next fresh launch); never mutates a live seat or active conversation.
 Supported runtimes:
   claude-code  native CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (requires claude_config_dir; incompatible with remote_control)
-  codex, agy   projects the read-only openrig_code_mode stdio MCP server exposing openrig_code_exec
+  codex        Codex's native code mode (--enable code_mode_host); no openrig MCP server
+  agy          projects the read-only openrig_code_mode stdio MCP server exposing openrig_code_exec
   pi           projects the read-only openrig-core/pi/code-mode-extension.cjs tool guarded by pi/rig-body-guard.cjs
 Examples:
   rig seat set-code-mode build-impl@my-rig on --reason "enable read-only Code Mode for next fresh launch"

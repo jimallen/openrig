@@ -57,7 +57,7 @@ export {
   buildAgyCodeModeMcpConfigJson,
   stripAgyCodeModeMcpConfigJson,
   codeModeDriverOf,
-  renderCodexCodeModeMcpArg,
+  renderCodexNativeCodeModeArg,
   supportsCodeMode,
   type CodeModeDriver,
 } from "./code-mode.js";

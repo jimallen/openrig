@@ -396,11 +396,11 @@ describe("CodexResumeAdapter", () => {
   });
 });
 
-describe("legacy Codex restore Code Mode seat identity", () => {
-  it("passes the seat to the MCP server", async () => {
+describe("legacy Codex restore of a Code Mode seat (workspaces-vf4pb.4)", () => {
+  it("resumes in Codex's native code mode with no openrig MCP server", async () => {
     const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
     const adapter = new CodexResumeAdapter(mockTmux({ sendText }), { settleMs: 0 });
     await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", null, undefined, null, null, false, false, false, undefined, true);
-    expect(must(sendText.mock.calls[0])[1]).toContain('"--seat","r99-demo1-impl"');
+    expect(must(sendText.mock.calls[0])[1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' --enable code_mode_host resume 'uuid-123'");
   });
 });

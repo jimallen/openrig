@@ -1,10 +1,11 @@
 // workspaces-q0ygw.5: Runtime-agnostic Code Mode capability & driver classification.
 // - claude-code -> native_claude (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1, requires claude_config_dir, incompatible with remote_control)
-// - codex, agy  -> mcp_code_exec (projects read-only openrig_code_mode stdio MCP server exposing openrig_code_exec)
+// - codex       -> native_codex  (Codex's own code mode: its `exec` tool, served by codex-code-mode-host; workspaces-vf4pb.4)
+// - agy         -> mcp_code_exec (projects read-only openrig_code_mode stdio MCP server exposing openrig_code_exec)
 // - pi          -> pi_code_exec  (projects Pi extension openrig-core/pi/code-mode-extension.cjs guarded by pi/rig-body-guard.cjs)
 // - terminal, stub, omp, unknown -> null (unsupported, fail closed)
 
-export type CodeModeDriver = "native_claude" | "mcp_code_exec" | "pi_code_exec";
+export type CodeModeDriver = "native_claude" | "native_codex" | "mcp_code_exec" | "pi_code_exec";
 
 export const CODE_MODE_SUPPORTED_RUNTIMES: readonly string[] = [
   "claude-code",
@@ -18,6 +19,7 @@ export function codeModeDriverOf(runtime: string | null | undefined): CodeModeDr
     case "claude-code":
       return "native_claude";
     case "codex":
+      return "native_codex";
     case "agy":
       return "mcp_code_exec";
     case "pi":
@@ -43,30 +45,17 @@ export function applyCodeModeToLaunch<T extends { codeMode?: boolean | undefined
   return copy;
 }
 
-function escapeTomlString(value: string): string {
-  return JSON.stringify(value);
-}
+/** The Codex feature that runs Codex's native code mode: with it off, Codex says Code Mode "will fail closed"
+ *  (measured, Codex 0.178.0). It is on by default; a code_mode seat pins it so a profile cannot turn it off. */
+export const CODEX_NATIVE_CODE_MODE_FEATURE = "code_mode_host";
 
 /**
- * Render Codex's `-c 'mcp_servers.openrig_code_mode=...'` CLI override when Code Mode is active.
+ * Render a Codex Code Mode seat's launch flag, ` --enable code_mode_host`: Codex's own code mode. No openrig MCP server
+ * is attached: inside Codex's `exec` tool an MCP tool is deferred and was never called (workspaces-vf4pb.4).
  * Returns `""` when `codeMode !== true` so standard Codex launches remain byte-identical.
  */
-export function renderCodexCodeModeMcpArg(
-  codeMode: boolean | undefined,
-  opts: {
-    readonly nodeBinary: string;
-    readonly mcpServerPath: string;
-    readonly workspaceRoot: string;
-    readonly sessionName?: string | undefined;
-    readonly quote: (value: string) => string;
-  },
-): string {
-  if (codeMode !== true) return "";
-  const args = [opts.mcpServerPath, "--workspace", opts.workspaceRoot];
-  if (opts.sessionName) args.push("--seat", opts.sessionName);
-  const argsToml = args.map(escapeTomlString).join(",");
-  const inline = `mcp_servers.openrig_code_mode={command=${escapeTomlString(opts.nodeBinary)},args=[${argsToml}],enabled_tools=["openrig_code_exec"]}`;
-  return ` -c ${opts.quote(inline)}`;
+export function renderCodexNativeCodeModeArg(codeMode: boolean | undefined): string {
+  return codeMode === true ? " --enable " + CODEX_NATIVE_CODE_MODE_FEATURE : "";
 }
 
 /**

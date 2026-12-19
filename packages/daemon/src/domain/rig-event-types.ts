@@ -52,7 +52,7 @@ export type RigEvent =
   // A seat's own Claude config home set or cleared (rig seat set-claude-home); paths only (null = the daemon's own).
   | { type: "node.claude_home_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
   // Cross-harness Code Mode declaration switched on or off for a seat's next fresh launch (rig seat set-code-mode, workspaces-q0ygw.5).
-  | { type: "node.code_mode_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; runtime: string; driver: "native_claude" | "mcp_code_exec" | "pi_code_exec"; from: boolean; to: boolean; reason: string; operator: string | null }
+  | { type: "node.code_mode_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; runtime: string; driver: "native_claude" | "native_codex" | "mcp_code_exec" | "pi_code_exec"; from: boolean; to: boolean; reason: string; operator: string | null }
   // A Pi seat's own env_passthrough names set or cleared (rig seat set-env-passthrough, workspaces-qfjq.3); variable NAMES only, never values.
   | { type: "node.env_passthrough_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string[]; to: string[]; added: string[]; removed: string[]; reason: string; actor: string }
   // Per-seat Codex MCP servers (rig seat set-mcp): one server switched on or off for one seat instance.

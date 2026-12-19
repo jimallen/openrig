@@ -209,6 +209,19 @@ describe("workspaces-3akt: a socket seat's switched-on MCP servers go to its app
     expect(server.argv.some((w) => w.includes("model_reasoning_effort"))).toBe(false);
   });
 
+  // workspaces-vf4pb.4: a code_mode seat's native code-mode feature runs the thread too, so it rides with the MCP servers to the server.
+  it.each(["fresh", "resume", "fork"] as const)("%s: a code_mode seat's server enables code_mode_host and attaches no openrig MCP server; the TUI neither", async (kind) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = fixture();
+    const rows = await f.run(await f.launch(kind, { on: true }, { mcp: { ok: true, servers: [] }, binding: { codeMode: true } }));
+    const [server, tui] = rows as [typeof rows[0], typeof rows[0]];
+    expect(server.argv.slice(-3)).toEqual(["app-server", "--listen", "unix://" + f.socket]);
+    expect(server.argv[server.argv.indexOf("code_mode_host") - 1]).toBe("--enable");
+    expect(server.argv.filter((w) => w === "code_mode_host")).toHaveLength(1);
+    expect(tui.argv).not.toContain("code_mode_host");
+    expect(rows.flatMap((r) => mcpWords(r.argv))).toEqual([]);
+  });
+
   it("control: a seat with none switched on gives the server no override", async () => {
     const f = fixture();
     const rows = await f.run(await f.launch("resume", { on: true }, { mcp: { ok: true, servers: [] } }));

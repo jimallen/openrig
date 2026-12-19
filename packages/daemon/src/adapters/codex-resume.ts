@@ -1,6 +1,5 @@
 import { codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
-import { renderCodexCodeModeMcpArg } from "../domain/provider/code-mode.js";
-import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
+import { renderCodexNativeCodeModeArg } from "../domain/provider/code-mode.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
 import { postureFor } from "../domain/permission-policy/ports.js";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -165,13 +164,8 @@ export class CodexResumeAdapter implements CodexSeatResume {
     const workspaceArg = permissionPosture.codexWorkspaceRootsGrant
       ? codexTeamWorkspaceArg(this.options.prepareTeamWorkspace, tmuxSessionName)
       : "";
-    const codeModeArg = renderCodexCodeModeMcpArg(codeMode, {
-      nodeBinary: process.execPath,
-      mcpServerPath: resolveCodeModeMcpServerPath(),
-      workspaceRoot: cwd,
-      sessionName: tmuxSessionName,
-      quote: shellQuote,
-    });
+    // workspaces-vf4pb.4: Codex's native code mode, not the openrig_code_mode MCP server.
+    const codeModeArg = renderCodexNativeCodeModeArg(codeMode);
     const cmd = buildCodexResumeCore(
       resumeToken ?? "",
       codexConfigProfile,

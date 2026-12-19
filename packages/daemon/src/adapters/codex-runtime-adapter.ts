@@ -1,6 +1,5 @@
 import { codexSocketSeatCommand, codexSocketSupervisorSh } from "./codex-socket-supervisor-sh.js";
-import { renderCodexCodeModeMcpArg } from "../domain/provider/code-mode.js";
-import { resolveCodeModeMcpServerPath } from "./code-mode-executor.js";
+import { renderCodexNativeCodeModeArg } from "../domain/provider/code-mode.js";
 import { codexSeatHomePath } from "../domain/provider/codex/codex-seat-home.js";
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { systemClock } from "./system-clock.js";
@@ -101,7 +100,8 @@ interface PreparedCodexLaunch {
   daemonOptOut: boolean;
   daemonArg: string;
   networkArg: string;
-  /** The seat's switched-on Codex MCP servers, one ` -c 'mcp_servers.<name>={...}'` each; "" when none. */
+  /** The seat's switched-on Codex MCP servers, one ` -c 'mcp_servers.<name>={...}'` each, then a code_mode seat's
+   *  ` --enable code_mode_host` (workspaces-vf4pb.4); "" when neither. */
   mcpArg: string;
 }
 
@@ -722,13 +722,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       this.mcpTrustIo);
     if (!mcp.ok) return { ok: false, error: mcp.error };
     for (const warning of mcp.warnings) console.warn(`[openrig] ${name}: ${warning}`);
-    const mcpArg = mcp.arg + renderCodexCodeModeMcpArg(binding.codeMode, {
-      nodeBinary: process.execPath,
-      mcpServerPath: resolveCodeModeMcpServerPath(),
-      workspaceRoot: binding.cwd,
-      sessionName: name,
-      quote: shellQuote,
-    });
+    // workspaces-vf4pb.4: a code_mode seat runs Codex's native code mode; it rides with the MCP servers so the socket
+    // path puts it on the app-server that owns the thread, like them.
+    const mcpArg = mcp.arg + renderCodexNativeCodeModeArg(binding.codeMode);
 
     if (running) {
       if (this.tmux.hostKind === "hc") {

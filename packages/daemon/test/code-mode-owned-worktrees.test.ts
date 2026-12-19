@@ -164,17 +164,16 @@ describe("Code Mode tool instructions", () => {
       "ws.rigRead(args: string[])", 'ws.rigRead(["ps"])',
     ]) expect(description).toContain(fragment);
     const guidance = fs.readFileSync(new URL("../assets/guidance/openrig-start.md", import.meta.url), "utf8");
-    expect(guidance).toContain("Codex seat exposes `openrig_code_exec`");
-    expect(guidance).toContain("worktrees recorded as owned by this seat");
+    // workspaces-vf4pb.4: a Codex seat's Code Mode is Codex's own exec tool; openrig_code_exec is the Agy and Pi tool.
+    expect(guidance).toContain("On Codex that is Codex's own `exec` tool");
+    expect(guidance).toContain("When an Agy or Pi seat exposes `openrig_code_exec`");
+    expect(guidance).not.toContain("Codex seat exposes `openrig_code_exec`");
   });
 });
 
-describe("Codex Code Mode seat identity", () => {
-  it("projects the trusted seat name and parses it at the server", async () => {
-    const { renderCodexCodeModeMcpArg } = await import("../src/domain/provider/code-mode.js");
+describe("Code Mode MCP server seat identity", () => {
+  it("parses the trusted seat name at the server", async () => {
     const { parseCodeModeMcpServerArgs } = await import("../src/adapters/code-mode-mcp-server.js");
-    const value = renderCodexCodeModeMcpArg(true, { nodeBinary: "/node", mcpServerPath: "/server.js", workspaceRoot: "/seat", sessionName: "build-impl2@openrig", quote: (x) => x });
-    expect(value).toContain('"--seat","build-impl2@openrig"');
     expect(parseCodeModeMcpServerArgs(["--workspace", "/seat", "--seat", "build-impl2@openrig"])).toEqual({ workspaceRoot: "/seat", sessionName: "build-impl2@openrig" });
     expect(parseCodeModeMcpServerArgs(["--workspace", "/seat"])).toEqual({ workspaceRoot: "/seat" });
     expect(parseCodeModeMcpServerArgs(["--workspace", "/seat", "--seat", ""])).toEqual({ workspaceRoot: "/seat" });

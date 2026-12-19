@@ -2092,28 +2092,55 @@ describe("persona raw delivery evidence", () => {
   });
 });
 
-describe("Code Mode seat identity in Codex launch paths", () => {
+// workspaces-vf4pb.4 (Jim, 2026-12-19: "Native counts"): a Codex seat's Code Mode is Codex's own code mode (its `exec`
+// tool, served by codex-code-mode-host). Measured on Codex 0.178.0: `--disable code_mode_host` makes Code Mode fail
+// closed, and the openrig_code_mode MCP tool was deferred inside `exec` and never called. So a code_mode Codex launch
+// pins the host feature on and attaches no openrig_code_mode MCP server.
+describe("Code Mode on a Codex seat is Codex's native code mode", () => {
   const seat = mintSessionName("dev-qa@test-rig");
-  it("passes the seat to the MCP server on a fresh launch", async () => {
+  const NATIVE = " --enable code_mode_host";
+  it("a fresh launch pins the native code-mode host and attaches no openrig MCP server", async () => {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     await adapter.launchHarness({ ...makeBinding(), codeMode: true }, { name: seat });
     const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
-    expect(command).toContain('"--seat","dev-qa@test-rig"');
+    expect(command).toContain(NATIVE);
+    expect(command).not.toContain("openrig_code_mode");
   });
-  it("passes the seat on a restore launch", async () => {
+  it("a restore launch pins the native code-mode host and attaches no openrig MCP server", async () => {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     await adapter.launchHarness({ ...makeBinding(), codeMode: true }, { name: seat, resumeToken: "sess-456" });
     const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
-    expect(command).toContain('"--seat","dev-qa@test-rig"');
+    expect(command).toContain(NATIVE);
+    expect(command).not.toContain("openrig_code_mode");
   });
-  it("passes the seat on keep-conversation restart", async () => {
+  it("a fork launch pins the native code-mode host and attaches no openrig MCP server", async () => {
+    const tmux = mockTmux();
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    await adapter.launchHarness({ ...makeBinding(), codeMode: true }, { name: seat, forkSource: { kind: "native_id", value: "parent-thread-id" } });
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
+    expect(command).toContain(" fork");
+    expect(command).toContain(NATIVE);
+    expect(command).not.toContain("openrig_code_mode");
+  });
+  it("a keep-conversation restart pins the native code-mode host and attaches no openrig MCP server", async () => {
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs() });
     const built = await adapter.buildResumeCommand({ ...makeBinding(), codeMode: true }, {
       name: seat, resumeToken: "sess-456", running: { networkOverride: false, daemonOptOut: true, addDirs: [] },
     });
     expect(built.ok).toBe(true);
-    if (built.ok) expect(built.core).toContain('"--seat","dev-qa@test-rig"');
+    if (built.ok) {
+      expect(built.core).toContain(NATIVE);
+      expect(built.core).not.toContain("openrig_code_mode");
+    }
+  });
+  it("a seat without code_mode launches with neither", async () => {
+    const tmux = mockTmux();
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    await adapter.launchHarness(makeBinding(), { name: seat });
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
+    expect(command).not.toContain("code_mode_host");
+    expect(command).not.toContain("openrig_code_mode");
   });
 });

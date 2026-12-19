@@ -29,7 +29,7 @@ import {
 } from "../src/adapters/code-mode-mcp-server.js";
 import {
   codeModeDriverOf,
-  renderCodexCodeModeMcpArg,
+  renderCodexNativeCodeModeArg,
   supportsCodeMode,
 } from "../src/domain/provider/ports.js";
 import { agySeatPaths, projectAgyCodeModeMcpConfig } from "../src/adapters/agy-protocol.js";
@@ -719,17 +719,16 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
 
     it("projects Code Mode cleanly across Codex, Agy, and Pi (and stays byte-identical when off)", () => {
       expect(codeModeDriverOf("claude-code")).toBe("native_claude");
-      expect(codeModeDriverOf("codex")).toBe("mcp_code_exec");
+      expect(codeModeDriverOf("codex")).toBe("native_codex");
       expect(codeModeDriverOf("agy")).toBe("mcp_code_exec");
       expect(codeModeDriverOf("pi")).toBe("pi_code_exec");
       expect(supportsCodeMode("terminal")).toBe(false);
 
-      // Codex: empty when off, inline MCP override when on.
+      // Codex: empty when off; on, the native code-mode host feature and no MCP server (workspaces-vf4pb.4).
       const serverPath = resolveCodeModeMcpServerPath();
-      expect(renderCodexCodeModeMcpArg(false, { nodeBinary: process.execPath, mcpServerPath: serverPath, workspaceRoot: workspaceDir, quote: (v) => `'${v}'` })).toBe("");
-      const codexArg = renderCodexCodeModeMcpArg(true, { nodeBinary: process.execPath, mcpServerPath: serverPath, workspaceRoot: workspaceDir, quote: (v) => `'${v}'` });
-      expect(codexArg).toContain("mcp_servers.openrig_code_mode=");
-      expect(codexArg).toContain("openrig_code_exec");
+      expect(renderCodexNativeCodeModeArg(false)).toBe("");
+      expect(renderCodexNativeCodeModeArg(undefined)).toBe("");
+      expect(renderCodexNativeCodeModeArg(true)).toBe(" --enable code_mode_host");
 
       // Agy: merges openrig_code_mode into confined mcp_config.json preserving disabled entries; no-op when off.
       const agyStateRoot = path.join(tmp, "agy-state");
@@ -813,7 +812,7 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         });
         expect(onRes.status).toBe(200);
         const onBody = (await onRes.json()) as Record<string, unknown>;
-        expect(onBody).toMatchObject({ ok: true, runtime: "codex", driver: "mcp_code_exec", from: false, to: true, changed: true });
+        expect(onBody).toMatchObject({ ok: true, runtime: "codex", driver: "native_codex", from: false, to: true, changed: true });
         expect(String(onBody["effect"])).toContain("next fresh launch only");
 
         // C6 proof: nodes.code_mode changed to 1, while live sessions.code_mode stays NULL and status stays 'running'.
