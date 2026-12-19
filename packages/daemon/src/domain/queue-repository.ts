@@ -1114,7 +1114,7 @@ export class QueueRepository {
     if (target && (admitted.kind !== "node" || admitted.nodeId !== target.nodeId)) {
       throw new QueueRepositoryError("guard_target_changed", "The destination node changed before the wake could be retained.");
     }
-    if (target) this.outbox.retain(record, target);
+    if (target) this.outbox.retain({ ...record, daemonIdAuthority: daemonOutboxIdAuthority(input.outboxId) }, target);
     else {
       this.outbox.record({ ...record, daemonIdAuthority: daemonOutboxIdAuthority(input.outboxId) }, admitted);
       const binding = this.transport?.deliveryTarget?.(input.toSession);

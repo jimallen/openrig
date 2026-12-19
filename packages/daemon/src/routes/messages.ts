@@ -5,7 +5,7 @@ import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { crossHostMessageId, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { sendFarMessage } from "../domain/seat-messaging/far-send.js";
 import { admitRemoteMessageArrival, messageId, type HostDirectory } from "../domain/seat-messaging/ports.js";
-import { HANDED_TO_PUMP, isPumpableText, type SessionTransport } from "../domain/session-transport.js";
+import { HANDED_TO_PUMP, type SessionTransport } from "../domain/session-transport.js";
 import { replaceKeyNotHere, requireSeatMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
@@ -44,7 +44,6 @@ function refusedAcceptWireShape(body: AcceptBody): string | null {
   if (typeof body.seat !== "string" || !body.seat) return "seat is required";
   if (typeof body.body !== "string" || !body.body) return "body is required";
   if (body.urgency !== undefined && body.urgency !== "urgent" && body.urgency !== "routine") return "urgency must be urgent or routine";
-  if (!isPumpableText(body.body)) return "this text cannot be carried by the pump";
   return null;
 }
 
@@ -134,6 +133,8 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
       },
     );
     if (decision.kind === "reserved_id") return c.json({ error: "id may not start with wake-intent- or guard-", code: "invalid_accept" }, 400);
+    if (decision.kind === "text_unpumpable") return c.json({ error: "this text cannot be carried by the pump", code: "invalid_accept" }, 400);
+    if (decision.kind === "message_too_large") return c.json({ error: "Message exceeds maximum size limit.", code: "message_too_large" }, 413);
     if (decision.kind === "invalid_envelope") {
       const msg = decision.reason === "invalid_class"
         ? "class must be content or nudge: lifecycle text and commands stay on their own daemon"

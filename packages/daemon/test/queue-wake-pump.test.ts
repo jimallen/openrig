@@ -547,7 +547,8 @@ describe("a wake on a seat the pump serves", () => {
   describe("controls: a seat with no gate keeps its ladder", () => {
     it("a held row on an ungated seat is not the pump's", async () => {
       const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
-      new OutboxHandler(db).retain({ outboxId: `wake-intent-${plain.qitemId}`, senderSession: "relay@hr", destinationSession: PLAIN, body: "w", auditPointer: plain.qitemId, messageClass: "nudge" }, { nodeId: mintNodeId("n"), session: PLAIN, occupant: null, pane: null });
+      const plainWakeId = `wake-intent-${plain.qitemId}`;
+      new OutboxHandler(db).retain({ outboxId: plainWakeId, daemonIdAuthority: daemonOutboxIdAuthority(plainWakeId), senderSession: "relay@hr", destinationSession: PLAIN, body: "w", auditPointer: plain.qitemId, messageClass: "nudge" }, { nodeId: mintNodeId("n"), session: PLAIN, occupant: null, pane: null });
       expect(repo.pumpedWake(plain.qitemId)).toBeNull();
     });
 
