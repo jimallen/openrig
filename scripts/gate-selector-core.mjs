@@ -398,8 +398,8 @@ function isLeadingLineComment(source, offset) {
  * identifier-level dynamic-eval rules so string literals like `"eval"` or fish shell
  * templates do not false-positive while `${eval(code)}` and bare `eval(...)` still hit.
  */
-function stripStringsAndComments(source) {
-  const clean = stripComments(source);
+function stripStringsAndComments(source, preClean) {
+  const clean = preClean === undefined ? stripComments(source) : preClean;
   let out = "";
   let i = 0;
   const n = clean.length;
@@ -857,9 +857,12 @@ function readIdentEndingAt(src, endExclusive) {
  * fail-closed accounting ensures any raw-text `vi` loader token not resolved to a literal
  * target forces `hasDynamicTarget = true` so the test RUNS.
  */
-export function extractVitestLoaderCalls(source) {
+export function extractVitestLoaderCalls(source, preClean) {
   if (!source) return { literalSpecifiers: [], hasDynamicTarget: false };
-  const clean = stripComments(source);
+  const clean = preClean === undefined ? stripComments(source) : preClean;
+  if (!/vitest|\bvi\b|importActual|importMock|doMock/.test(clean)) {
+    return { literalSpecifiers: [], hasDynamicTarget: false };
+  }
   const { viAliases, nsAliases, loaderAliases, loaderDeclRanges, loaderDeclOffsets } = collectVitestBindings(clean);
   const literalSpecifiers = [];
   const seen = new Set();
@@ -1096,8 +1099,8 @@ export function extractVitestLoaderCalls(source) {
 }
 
 /** Extract static ESM imports/re-exports, dynamic `import(...)`, `require(...)`, and literal Vitest loader specifiers. */
-export function extractImportSpecifiers(source) {
-  const clean = stripComments(source);
+export function extractImportSpecifiers(source, preClean, preVitestCalls) {
+  const clean = preClean === undefined ? stripComments(source) : preClean;
   const specs = [];
   const seen = new Set();
   const patterns = [
@@ -1115,7 +1118,8 @@ export function extractImportSpecifiers(source) {
       }
     }
   }
-  for (const spec of extractVitestLoaderCalls(source).literalSpecifiers) {
+  const vitestCalls = preVitestCalls === undefined ? extractVitestLoaderCalls(source, clean) : preVitestCalls;
+  for (const spec of vitestCalls.literalSpecifiers) {
     if (!seen.has(spec)) {
       seen.add(spec);
       specs.push(spec);
@@ -1327,10 +1331,9 @@ const HARD_EVAL_CODE_PATTERNS = Object.freeze([
  * (eval, Function, dynamic import/require, process.getBuiltinModule/dlopen/binding,
  * unaccounted Vitest loader) ALWAYS fails closed.
  */
-export function classifyDynamicReachIndicators(source) {
+export function classifyDynamicReachIndicators(source, preClean, preVitestCalls) {
   if (!source) return { subprocess: null, hard: null };
-  const clean = stripComments(source);
-  const codeOnly = stripStringsAndComments(source);
+  const clean = preClean === undefined ? stripComments(source) : preClean;
 
   let subprocess = null;
   for (const rule of SUBPROCESS_REACH_RULES) {
@@ -1341,37 +1344,47 @@ export function classifyDynamicReachIndicators(source) {
   }
 
   let hard = null;
+  let codeOnly = null;
+  const getCodeOnly = () => {
+    if (codeOnly === null) codeOnly = stripStringsAndComments(source, clean);
+    return codeOnly;
+  };
+  const maybeNeedsCodeOnly = /eval|Function|constructor|\bimport\s*\(|\brequire\s*\(/.test(clean);
+
   if (HARD_DYNAMIC_MODULE_PATTERNS.some((re) => re.test(clean))) {
     hard = "dynamic-module-load";
   } else if (
     HARD_EVAL_CLEAN_PATTERNS.some((re) => re.test(clean)) ||
-    HARD_EVAL_CODE_PATTERNS.some((re) => re.test(codeOnly))
+    (maybeNeedsCodeOnly && HARD_EVAL_CODE_PATTERNS.some((re) => re.test(getCodeOnly())))
   ) {
     hard = "dynamic-eval";
   }
 
-  if (hard === null) {
+  if (hard === null && maybeNeedsCodeOnly && /\bimport\s*\(/.test(clean)) {
     const dynImportRe = /\bimport\s*\(([^)]+)\)/g;
     let m;
-    while ((m = dynImportRe.exec(codeOnly)) !== null) {
+    while ((m = dynImportRe.exec(getCodeOnly())) !== null) {
       if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
         hard = "dynamic-import";
         break;
       }
     }
   }
-  if (hard === null) {
+  if (hard === null && maybeNeedsCodeOnly && /\brequire\s*\(/.test(clean)) {
     const dynRequireRe = /\brequire\s*\(([^)]+)\)/g;
     let m;
-    while ((m = dynRequireRe.exec(codeOnly)) !== null) {
+    while ((m = dynRequireRe.exec(getCodeOnly())) !== null) {
       if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
         hard = "dynamic-require";
         break;
       }
     }
   }
-  if (hard === null && extractVitestLoaderCalls(source).hasDynamicTarget) {
-    hard = "vi-loader-dynamic";
+  if (hard === null) {
+    const vitestCalls = preVitestCalls === undefined ? extractVitestLoaderCalls(source, clean) : preVitestCalls;
+    if (vitestCalls.hasDynamicTarget) {
+      hard = "vi-loader-dynamic";
+    }
   }
 
   return { subprocess, hard };
@@ -1754,8 +1767,8 @@ function parsePlainStringOrNoInterpTemplate(raw) {
   return null;
 }
 
-function extractFileStaticEnv(filePath, source, importedPathBindings, importedExtBins, fileSources, resolveImport) {
-  const clean = stripComments(source);
+function extractFileStaticEnv(filePath, source, importedPathBindings, importedExtBins, fileSources, resolveImport, preClean) {
+  const clean = preClean === undefined ? stripComments(source) : preClean;
   const dir = posixDirname(filePath);
   const pkgM = /^(packages\/[^/]+)\//.exec(filePath);
   const pkgRoot = pkgM ? pkgM[1] : "";
@@ -2641,6 +2654,111 @@ const SHELL_DYNAMIC_EXEC_RE = /(?:^|[;&|]\s*)(?:eval\b|exec\s+["']?\$|(?:\/(?:us
  * closures (`root !== normStart`) so repeated calls across 100+ slow tests do not re-analyze
  * shared entrypoints (e.g. `packages/daemon/src/index.ts`) redundantly.
  */
+/**
+ * Create an explicit, non-global analysis cache that can be shared across related
+ * `selectGatePlan` and `deriveSubprocessTargetsForFile` calls (workspaces-qfr4f R206).
+ *
+ * Every cache entry is validated against exact source text and resolver identity (and
+ * per-root derived closures validate every file in their closure), so sharing a cache
+ * across audit calls with single-file overrides or mutated launchers never returns stale
+ * results and never collapses distinct derived roots under one key.
+ */
+export function createGateAnalysisCache() {
+  return {
+    derivedRootCache: new Map(),
+    fileParseCache: new Map(),
+    resolveCacheByFn: new WeakMap(),
+  };
+}
+
+function normalizeAnalysisCache(cacheOrMap) {
+  if (cacheOrMap && typeof cacheOrMap === "object" && !(cacheOrMap instanceof Map) && cacheOrMap.derivedRootCache instanceof Map) {
+    return cacheOrMap;
+  }
+  if (cacheOrMap instanceof Map) {
+    if (!cacheOrMap.__analysisCache) {
+      cacheOrMap.__analysisCache = {
+        derivedRootCache: cacheOrMap,
+        fileParseCache: new Map(),
+        resolveCacheByFn: new WeakMap(),
+      };
+    }
+    return cacheOrMap.__analysisCache;
+  }
+  return createGateAnalysisCache();
+}
+
+function getResolverCache(analysisCache, resolveImport) {
+  let map = analysisCache.resolveCacheByFn.get(resolveImport);
+  if (!map) {
+    map = new Map();
+    analysisCache.resolveCacheByFn.set(resolveImport, map);
+  }
+  return map;
+}
+
+function resolveImportCached(cur, spec, resolveImport, resolveCache) {
+  const key = `${cur}\0${spec}`;
+  if (resolveCache.has(key)) return resolveCache.get(key);
+  const raw = resolveImport(cur, spec);
+  const norm = raw ? normalizeRelPath(raw) : null;
+  resolveCache.set(key, norm);
+  return norm;
+}
+
+function getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache) {
+  const cached = analysisCache.fileParseCache.get(cur);
+  if (cached && cached.rawSrc === rawSrc && cached.resolveImport === resolveImport) {
+    return cached;
+  }
+  const clean = stripComments(rawSrc);
+  const vitestCalls = extractVitestLoaderCalls(rawSrc, clean);
+  const indicators = classifyDynamicReachIndicators(rawSrc, clean, vitestCalls);
+  const specs = extractImportSpecifiers(rawSrc, clean, vitestCalls);
+  const resolvedSpecs = [];
+  const targets = [];
+  let unresolvedLocalSpec = null;
+  let unallowedExternalSpec = null;
+  for (const spec of specs) {
+    const normTarget = resolveImportCached(cur, spec, resolveImport, resolveCache);
+    resolvedSpecs.push({ spec, normTarget });
+    if (normTarget) {
+      targets.push(normTarget);
+    } else if (isLocalOrWorkspaceSpec(spec)) {
+      if (unresolvedLocalSpec === null) unresolvedLocalSpec = spec;
+    } else if (!isAllowedExternalImport(spec)) {
+      if (unallowedExternalSpec === null) unallowedExternalSpec = spec;
+    }
+  }
+  const entry = {
+    rawSrc,
+    resolveImport,
+    clean,
+    hardInd: indicators.hard,
+    subprocessInd: indicators.subprocess,
+    namedImports: null,
+    resolvedSpecs,
+    targets,
+    unresolvedLocalSpec,
+    unallowedExternalSpec,
+    standaloneEnv: null,
+    standaloneEnvProbes: null,
+    standaloneClassify: null,
+  };
+  analysisCache.fileParseCache.set(cur, entry);
+  return entry;
+}
+
+function probesMatchFileSources(probes, fileSources) {
+  for (let i = 0; i < probes.length; i += 1) {
+    const [p, expectedPresent] = probes[i];
+    const src = fileSources.get(p);
+    const present = typeof src === "string" && src.length > 0;
+    if (present !== expectedPresent) return false;
+  }
+  return true;
+}
+
 export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveImport, derivedRootCache = null) {
   const normStart = normalizeRelPath(startFile);
   const importedByStart = new Set([normStart]);
@@ -2650,24 +2768,16 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
   const allTargets = new Set();
   const underivable = [];
   const pendingRoots = [normStart];
-  const fileParseCache = derivedRootCache?.__fileParseCache ?? new Map();
-  if (derivedRootCache && !derivedRootCache.__fileParseCache) {
-    derivedRootCache.__fileParseCache = fileParseCache;
-  }
+  const analysisCache = normalizeAnalysisCache(derivedRootCache);
+  const rootCache = derivedRootCache ? analysisCache.derivedRootCache : null;
+  const resolveCache = getResolverCache(analysisCache, resolveImport);
+  const cachedResolve = (from, spec) => resolveImportCached(from, spec, resolveImport, resolveCache);
 
   const getParsedFile = (cur, rawSrc) => {
-    const cached = fileParseCache.get(cur);
-    if (cached && cached.rawSrc === rawSrc) return cached;
-    const hardInd = classifyDynamicReachIndicators(rawSrc).hard;
-    const clean = stripComments(rawSrc);
-    const namedImports = extractNamedImportMap(clean, cur, resolveImport);
-    const specs = extractImportSpecifiers(rawSrc);
-    const resolvedSpecs = specs.map((spec) => {
-      const target = resolveImport(cur, spec);
-      return { spec, normTarget: target ? normalizeRelPath(target) : null };
-    });
-    const entry = { rawSrc, hardInd, clean, namedImports, resolvedSpecs, standaloneEnv: null };
-    fileParseCache.set(cur, entry);
+    const entry = getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache);
+    if (entry.namedImports === null) {
+      entry.namedImports = extractNamedImportMap(entry.clean, cur, cachedResolve);
+    }
     return entry;
   };
 
@@ -2687,7 +2797,12 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
           localUnderivable.push(`${root}:shell-dynamic-exec`);
         }
       }
-      return { localTargets: [], localUnderivable };
+      return {
+        localTargets: [],
+        localUnderivable,
+        closureSources: [[root, rawSrc]],
+        resolveImport,
+      };
     }
 
     const batchOrder = [];
@@ -2696,11 +2811,14 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
     const localEnvs = isStartRoot ? envs : new Map();
     const localImportMap = isStartRoot ? importMapByFile : new Map();
     const localUnderivable = [];
+    const closureSources = [];
+    const batchProbes = [];
 
     while (bfsQueue.length > 0) {
       const cur = bfsQueue.shift();
       batchOrder.push(cur);
       const rawSrc = fileSources.get(cur);
+      closureSources.push([cur, rawSrc]);
       if (rawSrc === undefined) {
         if (!isStartRoot || cur !== normStart) localUnderivable.push(`${cur}:unreadable-subprocess-target`);
         continue;
@@ -2754,17 +2872,40 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
             }
           }
         }
+        const parsed = analysisCache.fileParseCache.get(f);
+        const preClean = parsed && parsed.rawSrc === src ? parsed.clean : undefined;
         if (importedPaths.size === 0 && importedExts.size === 0) {
-          const parsed = fileParseCache.get(f);
-          if (parsed && parsed.rawSrc === src) {
-            if (!parsed.standaloneEnv) {
-              parsed.standaloneEnv = extractFileStaticEnv(f, src, emptyMap, emptyMap, fileSources, resolveImport);
+          if (parsed && parsed.rawSrc === src && parsed.resolveImport === resolveImport) {
+            if (!parsed.standaloneEnv || !probesMatchFileSources(parsed.standaloneEnvProbes, fileSources)) {
+              const probes = [];
+              const trackedSources = {
+                get(p) {
+                  const val = fileSources.get(p);
+                  probes.push([p, typeof val === "string" && val.length > 0]);
+                  return val;
+                },
+              };
+              parsed.standaloneEnv = extractFileStaticEnv(f, src, emptyMap, emptyMap, trackedSources, cachedResolve, preClean);
+              parsed.standaloneEnvProbes = probes;
+              parsed.standaloneClassify = null;
+            }
+            if (pass === 1 && parsed.standaloneEnvProbes.length > 0) {
+              for (const probe of parsed.standaloneEnvProbes) batchProbes.push(probe);
             }
             localEnvs.set(f, parsed.standaloneEnv);
             continue;
           }
         }
-        localEnvs.set(f, extractFileStaticEnv(f, src, importedPaths, importedExts, fileSources, resolveImport));
+        const trackedSources = pass === 1
+          ? {
+              get(p) {
+                const val = fileSources.get(p);
+                batchProbes.push([p, typeof val === "string" && val.length > 0]);
+                return val;
+              },
+            }
+          : fileSources;
+        localEnvs.set(f, extractFileStaticEnv(f, src, importedPaths, importedExts, trackedSources, cachedResolve, preClean));
       }
     }
 
@@ -2780,7 +2921,7 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
     for (const f of batchOrder) {
       const env = localEnvs.get(f);
       if (!env) continue;
-      const parsed = fileParseCache.get(f);
+      const parsed = analysisCache.fileParseCache.get(f);
       if (parsed && env === parsed.standaloneEnv && parsed.standaloneClassify) {
         for (const t of parsed.standaloneClassify.addedTargets) localTargets.add(t);
         for (const u of parsed.standaloneClassify.underivable) localUnderivable.push(u);
@@ -2798,6 +2939,9 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
     return {
       localTargets: [...localTargets].filter((t) => !batchVisited.has(t)),
       localUnderivable,
+      closureSources,
+      batchProbes,
+      resolveImport,
     };
   };
 
@@ -2808,12 +2952,18 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
 
     const isStartRoot = root === normStart;
     let batchResult;
-    if (!isStartRoot && derivedRootCache && derivedRootCache.has(root)) {
-      batchResult = derivedRootCache.get(root);
+    const cachedBatch = !isStartRoot && rootCache ? rootCache.get(root) : undefined;
+    if (
+      cachedBatch &&
+      cachedBatch.resolveImport === resolveImport &&
+      cachedBatch.closureSources.every(([f, expectedSrc]) => fileSources.get(f) === expectedSrc) &&
+      (!cachedBatch.batchProbes || probesMatchFileSources(cachedBatch.batchProbes, fileSources))
+    ) {
+      batchResult = cachedBatch;
     } else {
       batchResult = analyzeBatch(root, isStartRoot);
-      if (!isStartRoot && derivedRootCache) {
-        derivedRootCache.set(root, batchResult);
+      if (!isStartRoot && rootCache) {
+        rootCache.set(root, batchResult);
       }
     }
 
@@ -2837,54 +2987,34 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
   };
 }
 
-function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
-  // Memoize per-file local edges, unresolved local/workspace imports, unallowed external
-  // imports, and syntax-level dynamic-reach indicators once so 100+ slow tests share a
-  // single parse per file.
-  const nodeCache = new Map();
-  const resolveCache = new Map();
+function makeReachAnalyzer(changedSet, fileSources, resolveImport, injectedCache = null) {
+  const analysisCache = injectedCache ? normalizeAnalysisCache(injectedCache) : createGateAnalysisCache();
+  const resolveCache = getResolverCache(analysisCache, resolveImport);
   // Separate memos so a declared test's discharged subprocess/external closure NEVER
-  // pollutes strict fail-closed analysis for an undeclared slow test.
+  // pollutes strict fail-closed analysis for an undeclared slow test, and stay local to
+  // each selectGatePlan call because they depend on `changedSet`.
   const strictCleanMemo = new Set();
   const declaredCleanMemo = new Set();
-  const derivedRootCache = new Map();
 
   const inspectFile = (file) => {
-    if (nodeCache.has(file)) return nodeCache.get(file);
     const src = fileSources.get(file);
-    const targets = [];
-    let unresolvedLocalSpec = null;
-    let unallowedExternalSpec = null;
-    const indicators = src ? classifyDynamicReachIndicators(src) : { subprocess: null, hard: null };
-    if (src) {
-      for (const spec of extractImportSpecifiers(src)) {
-        const key = `${file}\0${spec}`;
-        let target;
-        if (resolveCache.has(key)) {
-          target = resolveCache.get(key);
-        } else {
-          const raw = resolveImport(file, spec);
-          target = raw ? normalizeRelPath(raw) : null;
-          resolveCache.set(key, target);
-        }
-        if (target) {
-          targets.push(target);
-        } else if (isLocalOrWorkspaceSpec(spec)) {
-          if (unresolvedLocalSpec === null) unresolvedLocalSpec = spec;
-        } else if (!isAllowedExternalImport(spec)) {
-          if (unallowedExternalSpec === null) unallowedExternalSpec = spec;
-        }
-      }
+    if (!src) {
+      return {
+        targets: [],
+        unresolvedLocalSpec: null,
+        unallowedExternalSpec: null,
+        subprocessIndicator: null,
+        hardIndicator: null,
+      };
     }
-    const info = {
-      targets,
-      unresolvedLocalSpec,
-      unallowedExternalSpec,
-      subprocessIndicator: indicators.subprocess,
-      hardIndicator: indicators.hard,
+    const parsed = getOrParseFile(file, src, resolveImport, analysisCache, resolveCache);
+    return {
+      targets: parsed.targets,
+      unresolvedLocalSpec: parsed.unresolvedLocalSpec,
+      unallowedExternalSpec: parsed.unallowedExternalSpec,
+      subprocessIndicator: parsed.subprocessInd,
+      hardIndicator: parsed.hardInd,
     };
-    nodeCache.set(file, info);
-    return info;
   };
 
   return (startFile) => {
@@ -2925,7 +3055,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport) {
       // Static derivation enforcement (workspaces-qfr4f R187): a declaration may only skip a
       // file when every spawn target in its test/helper closure is statically derivable AND
       // covered by the declaration. Otherwise fail closed (RUN).
-      const derived = deriveSubprocessTargetsForFile(startFile, fileSources, resolveImport, derivedRootCache);
+      const derived = deriveSubprocessTargetsForFile(startFile, fileSources, resolveImport, analysisCache);
       if (derived.underivable.length > 0) {
         return {
           kind: "uncertain-dynamic-reach",
@@ -3042,6 +3172,7 @@ export function selectGatePlan({
   nowMs,
   maxNightlyAgeMs = MAX_NIGHTLY_AGE_MS,
   binEntryFiles = [],
+  analysisCache = null,
 }) {
   let normChanged = [];
   let arteryHits = [];
@@ -3087,7 +3218,7 @@ export function selectGatePlan({
       };
     }
 
-    const analyzeReach = makeReachAnalyzer(changedSet, fileSources, resolveImport);
+    const analyzeReach = makeReachAnalyzer(changedSet, fileSources, resolveImport, analysisCache);
     const identifierMatchers = changedIdentifiers.map((ident) => ({
       ident,
       re: ident.startsWith("/") ? new RegExp(escapeRegExp(ident)) : new RegExp(`\\b${escapeRegExp(ident)}\\b`),

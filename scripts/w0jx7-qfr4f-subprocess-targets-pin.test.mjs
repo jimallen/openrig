@@ -832,3 +832,78 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
   assert.equal(r204DataOnlySibling.packages.daemon.excludedSlow.length, 1, "R204 F1 data-only src sibling helper control must SKIP on unrelated diff");
   assert.equal(runSrcSiblingPlan("export function run() { return 42; }\n", srcSiblingHelper).packages.daemon.selectedSlow[0]?.reason, `import-graph:${srcSiblingHelper}`);
 });
+
+test("qfr4f-pin-8: R206 per-root cache-key neutrality and invalidation across mutated launchers under shared analysisCache", async () => {
+  const coreMod = await import("./gate-selector-core.mjs");
+  const fixedTest = "packages/daemon/test/r206-fixed.real.test.ts";
+  const dynamicTest = "packages/daemon/test/r206-dynamic.real.test.ts";
+  const fixedLauncher = "packages/daemon/src/adapters/r206-fixed-launcher.mjs";
+  const dynamicLauncher = "packages/daemon/src/adapters/r206-dynamic-launcher.mjs";
+  const unrelated = "packages/daemon/src/domain/r206-unrelated.ts";
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const nightly = [
+    {
+      filename: "2026-12-19.md",
+      content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n`,
+    },
+  ];
+
+  const runBoth = (dynamicLauncherSrc, sharedCache = null) => {
+    const files = {
+      [fixedTest]: `// @gate-subprocess-targets: ${fixedLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${fixedLauncher}']);\n`,
+      [dynamicTest]: `// @gate-subprocess-targets: ${dynamicLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${dynamicLauncher}']);\n`,
+      [fixedLauncher]: "console.log('fixed-only');\n",
+      [dynamicLauncher]: dynamicLauncherSrc,
+      [unrelated]: "export const x = 1;\n",
+    };
+    return selectGatePlan({
+      baseRef: "a".repeat(40),
+      headRef: "b".repeat(40),
+      changedFiles: [unrelated],
+      diffText: `diff --git a/${unrelated} b/${unrelated}\n+export const y = 2;\n`,
+      packageTests: { daemon: [fixedTest, dynamicTest], cli: [], tui: [] },
+      fileSources: { get: (f) => files[f] },
+      resolveImport: () => null,
+      nightlyEntries: nightly,
+      nowMs: Date.now(),
+      ...(sharedCache ? { analysisCache: sharedCache } : {}),
+    });
+  };
+
+  const dynSrc = "import { spawn } from 'node:child_process';\nspawn(process.execPath, [process.env.SCRIPT]);\n";
+  const dataSrc = "console.log('data-only');\n";
+
+  const caches = [null];
+  if (typeof coreMod.createGateAnalysisCache === "function") {
+    caches.push(coreMod.createGateAnalysisCache());
+  }
+
+  for (const sharedCache of caches) {
+    const p1 = runBoth(dynSrc, sharedCache);
+    assert.equal(p1.mode, "reach-only");
+    assert.deepEqual(
+      p1.packages.daemon.excludedSlow.map((x) => x.pkgRel),
+      ["test/r206-fixed.real.test.ts"],
+      "fixed launcher must SKIP while env-derived launcher RUNs in same plan",
+    );
+    assert.deepEqual(
+      p1.packages.daemon.selectedSlow.map((x) => x.pkgRel),
+      ["test/r206-dynamic.real.test.ts"],
+      "env-derived launcher must RUN in same plan (kills coarse single-key cache mutant)",
+    );
+
+    const p2 = runBoth(dataSrc, sharedCache);
+    assert.deepEqual(
+      p2.packages.daemon.excludedSlow.map((x) => x.pkgRel),
+      ["test/r206-dynamic.real.test.ts", "test/r206-fixed.real.test.ts"],
+      "mutating dynamic launcher to data-only must flip to SKIP",
+    );
+
+    const p3 = runBoth(dynSrc, sharedCache);
+    assert.deepEqual(
+      p3.packages.daemon.selectedSlow.map((x) => x.pkgRel),
+      ["test/r206-dynamic.real.test.ts"],
+      "mutating back to env-derived launcher must flip back to RUN",
+    );
+  }
+});
