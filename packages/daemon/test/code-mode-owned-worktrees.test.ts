@@ -107,10 +107,10 @@ describe("Code Mode ownership inventory", () => {
       expect(await ownedCodeModeWorktrees(seat, "build-impl2@openrig")).toEqual(judged);
       const { spawnSync } = await import("node:child_process");
       const { fileURLToPath } = await import("node:url");
-      const server = fileURLToPath(new URL("../src/adapters/code-mode-mcp-server.ts", import.meta.url));
+      const server = fileURLToPath(new URL("../dist/adapters/code-mode-mcp-server.js", import.meta.url));
       const call = (seatArgs: string[], file: string) => {
         const request = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "openrig_code_exec", arguments: { code: `return await ws.readText(${JSON.stringify(file)});` } } };
-        const proc = spawnSync(process.execPath, ["--import", "tsx", server, "--workspace", seat, ...seatArgs], {
+        const proc = spawnSync(process.execPath, [server, "--workspace", seat, ...seatArgs], {
           input: `${JSON.stringify(request)}\n`, encoding: "utf8", timeout: 15_000,
           env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: path.join(root, "private-openrig"), OPENRIG_SESSION_NAME: "build-impl2@openrig" },
         });
