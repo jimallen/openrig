@@ -16,9 +16,9 @@ import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundle
 import type { BundleProvenance, BundleCompatibility } from "../domain/bundle/bundle-types.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import { BundleAuditReader, BundleAuditWriter, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
+import { BundleAuditReader } from "../domain/bundle/bundle-audit.js";
+import { BundleInstallOperation } from "../domain/bundle/bundle-install-operation.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
-import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle/ports.js";
 import { packageDigest } from "../domain/bundle/bundle-identity.js";
 import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
@@ -135,7 +135,7 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   if (typeof p["notes"] === "string") result.notes = p["notes"];
   return Object.keys(result).length > 0 ? result : undefined;
 }
-import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { Hono } from "hono";
 
@@ -170,47 +170,6 @@ function bundleExportRefusal(result: Extract<ConformanceResult, { conforms: fals
  */
 function bundleAuditPath(): string {
   return getDefaultOpenRigPath("bundle-audit.jsonl");
-}
-
-/**
- * Item 4 / slice-05 Checkpoint 5.3: append a bundle install audit record.
- * Best-effort — audit failures are logged via the eventBus shape but never
- * fail the install response (the install already happened or failed; the
- * audit is a side-channel record). bundleManifest is optional; when present,
- * provenance.source_host is mirrored into the record.
- */
-function writeInstallAudit(opts: {
-  auditFsOps: BundleIo["fsOps"]["audit"];
-  bundlePath: string;
-  outcome: "success" | "failed" | "partial";
-  targetRigId?: RigId | undefined;
-  targetRigName?: string | undefined;
-  cliVersion?: string | undefined;
-  bundleManifest?: Record<string, unknown>;
-  routingFailures?: { kind: string; error: string }[] | undefined;
-}): void {
-  try {
-    const writer = new BundleAuditWriter({
-      opts: { auditPath: bundleAuditPath() },
-      fsOps: opts.auditFsOps,
-    });
-    const provenance = normalizeProvenanceBlock(opts.bundleManifest?.["provenance"]);
-    const record: BundleAuditRecord = {
-      installedAt: new Date().toISOString(),
-      bundlePath: opts.bundlePath,
-      outcome: opts.outcome,
-    };
-    if (opts.targetRigId) record.targetRigId = opts.targetRigId;
-    if (opts.targetRigName) record.targetRigName = opts.targetRigName;
-    if (opts.cliVersion) record.cliVersion = opts.cliVersion;
-    record.daemonVersion = getDaemonVersion();
-    if (provenance?.sourceHost) record.sourceHost = provenance.sourceHost;
-    if (opts.routingFailures?.length) record.routingFailures = opts.routingFailures;
-    writer.append(record);
-  } catch {
-    // Audit-write failure is side-channel; never fail the install response.
-    // Future enhancement: surface via eventBus (out of scope this commit).
-  }
 }
 
 /** Describe this artifact; inspecting an older archive never substitutes the current daemon's version. */
@@ -641,87 +600,34 @@ bundleRoutes.post("/install", async (c) => {
     }
   }
 
-  const maybeDep = <T>(value: T): T | undefined => value;
-  const resolvedRigRepo = maybeDep(rigRepo);
-  const conflict = bootstrapOrchestrator.bundleConflictPrecheck({
-    policy: "bundle_install", force, rigName: installMeta.rigName ?? "", factsAvailable: Boolean(resolvedRigRepo),
-    offered: {
-      name: typeof installMeta.bundleManifest.name === "string" ? installMeta.bundleManifest.name : (installMeta.rigName ?? ""),
-      version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
-      source: bundlePath,
-    },
+  const operation = new BundleInstallOperation({
+    lifecycle: bootstrapOrchestrator,
+    factsAvailable: Boolean(rigRepo),
     lifecycleHeld: () => lifecycleHeldOf(tmuxAdapter),
+    auditFsOps: bundleIo.fsOps.audit,
+    auditPath: bundleAuditPath,
+    now: () => new Date().toISOString(),
+    daemonVersion: getDaemonVersion,
   });
-  if (conflict !== null) return c.json(conflict, 400);
-
-  if (plan) {
-    // Plan mode: no run lifecycle
-    try {
-      const result = await bootstrapOrchestrator.bootstrap({
-        mode: "plan", sourceRef: bundlePath, sourceKind: "rig_bundle", bundleInstallPolicy: "bundle_install", cwdOverride, skipVersionCheck, cliVersion: clientCliVersion,
-      });
-      // The orchestrator settled the run and published its outcome (workspaces-43k2.43).
-      if (result.status === "planned") return c.json(result, 200);
-      // Plan failed — structured mapping (same as bootstrap plan route)
-      const failure = bootstrapFailureResponse(result, "plan");
+  const outcome = await operation.execute({
+    bundlePath, plan, autoApprove, nonInterruptive, targetRoot, cwdOverride,
+    skipVersionCheck, cliVersion: clientCliVersion, force,
+  }, installMeta);
+  switch (outcome.kind) {
+    case "conflict": return c.json(outcome.conflict, 400);
+    case "plan": {
+      if (outcome.result.status === "planned") return c.json(outcome.result, 200);
+      const failure = bootstrapFailureResponse(outcome.result, "plan");
       return c.json(failure.body, failure.status);
-    } catch (err) {
-      return c.json({ error: (err as Error).message }, 500);
     }
-  }
-
-  // Apply mode: the run starts (running, with bootstrap.started, in one commit); the orchestrator settles it once (workspaces-43k2.43).
-  const run = bootstrapOrchestrator.startRun("rig_bundle", bundlePath);
-
-  try {
-    const result = await bootstrapOrchestrator.bootstrap({
-      mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle", bundleInstallPolicy: "bundle_install",
-      autoApprove, nonInterruptive, targetRoot, cwdOverride, runId: run.id, skipVersionCheck, cliVersion: clientCliVersion,
-    });
-
-    if (result.status === "completed" || result.status === "partial") {
-      // A pod-aware (v2) bundle routes its declared skills, plugins, workflow
-      // specs, context packs and agent images in bootstrap's pre-launch hook,
-      // before any seat launches, and reports the outcome on the result. A
-      // legacy v1 bundle has no hook, so it keeps routing after a completed
-      // install. Routing never fails the install; failures are reported in
-      // routingFailures and the audit.
-      const { bundleRouting, ...bootstrapResult } = result;
-      const routing: BundleContentRouting | undefined = bundleRouting
-        ?? (result.status === "completed" ? await bootstrapOrchestrator.routeBundleContents(bundlePath) : undefined);
-      // The hook already put its failures in warnings; the legacy fallback adds its own here.
-      const resultWarnings = maybeDep(result.warnings) ?? [];
-      const warnings = bundleRouting ? resultWarnings : [...resultWarnings, ...routingFailureWarnings(routing)];
-      const responseBody = routing ? { ...bootstrapResult, ...routing, warnings } : { ...bootstrapResult, warnings };
-      writeInstallAudit({
-        auditFsOps: bundleIo.fsOps.audit,
-        bundlePath, outcome: result.status === "completed" ? "success" : "partial", targetRigId: result.rigId,
-        targetRigName: installMeta.rigName, cliVersion: clientCliVersion,
-        bundleManifest: installMeta.bundleManifest,
-        routingFailures: routing?.routingFailures,
-      });
-      return c.json(responseBody, result.status === "completed" ? 201 : 200);
+    case "plan_error": return c.json({ error: outcome.error }, 500);
+    case "completed": return c.json(outcome.response, 201);
+    case "partial": return c.json(outcome.response, 200);
+    case "failed": {
+      const failure = bootstrapFailureResponse(outcome.result, "apply");
+      return c.json(failure.body, failure.status);
     }
-    // The pre-launch hook may have routed contents before a later failure; the result carries what it did.
-    writeInstallAudit({
-      auditFsOps: bundleIo.fsOps.audit,
-      bundlePath, outcome: "failed",
-      targetRigName: installMeta.rigName, cliVersion: clientCliVersion,
-      bundleManifest: installMeta.bundleManifest,
-      routingFailures: result.bundleRouting?.routingFailures,
-    });
-    const failure = bootstrapFailureResponse(result, "apply");
-    return c.json(failure.body, failure.status);
-  } catch (err) {
-    // The run settles as failed unless it already settled: a throw after a settled outcome does not rewrite it.
-    bootstrapOrchestrator.failRun(run, (err as Error).message);
-    writeInstallAudit({
-      auditFsOps: bundleIo.fsOps.audit,
-      bundlePath, outcome: "failed",
-      targetRigName: installMeta.rigName, cliVersion: clientCliVersion,
-      bundleManifest: installMeta.bundleManifest,
-    });
-    return c.json({ runId: run.id, status: "failed", error: (err as Error).message }, 500);
+    case "apply_error": return c.json({ runId: outcome.runId, status: "failed", error: outcome.error }, 500);
   }
   } finally { bootstrapOrchestrator.release(bundlePath); }
 });
