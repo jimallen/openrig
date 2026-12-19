@@ -30,11 +30,13 @@ import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { addHostEntry as daemonAddHostEntry } from "../src/domain/hosts/hosts-registry-writer.js";
+import { addHostEntry as daemonAddHostEntry, SECRET_SHAPED_FIELDS } from "../src/domain/hosts/hosts-registry-writer.js";
 import { nodeHostRegistryFileWriter } from "../src/adapters/node-host-registry-writer.js";
-import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js";
+import { addHostEntry as cliAddHostEntry, SECRET_SHAPED_FIELDS as CLI_SECRET_SHAPED_FIELDS } from "../../cli/src/host-registry.js";
 import { hostsRoutes } from "../src/routes/hosts.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
 
 type HostsApp = Hono<{ Variables: { queueRepo: QueueRepository } }>;
 function buildApp(queueRepo: QueueRepository): HostsApp {
@@ -108,6 +110,117 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
     }
     expect(existsSync(pathA)).toBe(false);
     expect(existsSync(pathB)).toBe(false);
+  });
+
+  it("P2 parity (workspaces-43k2.90 F233): both daemon and CLI addHostEntry reject every SECRET_SHAPED_FIELD, case variant, and nested secret with identical code/error and zero writes", () => {
+    expect(CLI_SECRET_SHAPED_FIELDS).toEqual(SECRET_SHAPED_FIELDS);
+    const pathA = join(dirA, "hosts.yaml");
+    const pathB = join(dirB, "hosts.yaml");
+    const sentinel = "SUPER-SECRET-SENTINEL-VALUE-99182";
+    const nullProtoEntry: Record<string, unknown> = {
+      id: "vps-null",
+      transport: "http",
+      url: "http://vps-null:7433",
+      password: sentinel,
+    };
+    Object.setPrototypeOf(nullProtoEntry, null);
+    const cyclicEntry: Record<string, unknown> = {
+      id: "vps-cyc",
+      transport: "http",
+      url: "http://vps-cyc:7433",
+      nested: { secret: sentinel },
+    };
+    cyclicEntry["self"] = cyclicEntry;
+
+    const cases: { label: string; entry: Record<string, unknown>; expectedField: string }[] = [
+      ...SECRET_SHAPED_FIELDS.map((field) => ({
+        label: `exact ${field}`,
+        entry: { id: "vps-p2", transport: "http", url: "http://vps-p2:7433", [field]: sentinel },
+        expectedField: field,
+      })),
+      {
+        label: "mixed-case Token",
+        entry: { id: "vps-p2", transport: "http", url: "http://vps-p2:7433", Token: sentinel },
+        expectedField: "Token",
+      },
+      {
+        label: "uppercase PASSWORD",
+        entry: { id: "vps-p2", transport: "http", url: "http://vps-p2:7433", PASSWORD: sentinel },
+        expectedField: "PASSWORD",
+      },
+      {
+        label: "nested auth.bearer_token",
+        entry: { id: "vps-p2", transport: "http", url: "http://vps-p2:7433", auth: { bearer_token: sentinel } },
+        expectedField: "bearer_token",
+      },
+      {
+        label: "nested array item secret",
+        entry: { id: "vps-p2", transport: "http", url: "http://vps-p2:7433", extra: [{ bearer_value: sentinel }] },
+        expectedField: "bearer_value",
+      },
+      {
+        label: "null-prototype object password",
+        entry: nullProtoEntry,
+        expectedField: "password",
+      },
+      {
+        label: "cyclic object with nested secret",
+        entry: cyclicEntry,
+        expectedField: "secret",
+      },
+      {
+        label: "secret precedes legacy bearer_env",
+        entry: { id: "vps-p2", transport: "http", url: "http://vps-p2:7433", bearer_env: "X", token: sentinel },
+        expectedField: "token",
+      },
+    ];
+
+    let writerCalls = 0;
+    const spyingWriter = {
+      exists: () => {
+        writerCalls += 1;
+        return false;
+      },
+      writeAtomically: () => {
+        writerCalls += 1;
+      },
+    };
+    const throwingReader = {
+      read: () => {
+        writerCalls += 1;
+        throw new Error("reader must not be called when P2 rejects");
+      },
+      inspect: () => {
+        writerCalls += 1;
+        throw new Error("reader.inspect must not be called when P2 rejects");
+      },
+    };
+
+    for (const tc of cases) {
+      const a = cliAddHostEntry(tc.entry, pathA);
+      const b = daemonAddHostEntry(throwingReader, tc.entry, pathB, spyingWriter);
+      expect(a.ok, tc.label).toBe(false);
+      expect(b.ok, tc.label).toBe(false);
+      if (!a.ok && !b.ok) {
+        expect(a.code, tc.label).toBe("no_secret_values");
+        expect(b.code, tc.label).toBe("no_secret_values");
+        expect(b.error, tc.label).toBe(a.error);
+        expect(b.error, tc.label).toContain(`field '${tc.expectedField}'`);
+        expect(b.error, tc.label).not.toContain(sentinel);
+      }
+    }
+    expect(writerCalls).toBe(0);
+    expect(existsSync(pathA)).toBe(false);
+    expect(existsSync(pathB)).toBe(false);
+  });
+
+  it("keeps routes/hosts.ts thin by delegating P2 secret-field rejection to domain addHostEntry", () => {
+    const daemonRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const routeSource = readFileSync(join(daemonRoot, "src/routes/hosts.ts"), "utf8");
+    expect(routeSource).toContain("addHostEntry");
+    expect(routeSource).not.toContain("SECRET_SHAPED_FIELDS");
+    expect(routeSource).not.toContain("bearer_value");
+    expect(routeSource).not.toContain("bearer_token");
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { addHostEntry, loadHostRegistry, validateHostRegistry } from "../src/host-registry.js";
+import { addHostEntry, loadHostRegistry, SECRET_SHAPED_FIELDS, validateHostRegistry } from "../src/host-registry.js";
 
 // OPR.0.4.4.13 FR-1 — the registry write path: ONE validation source (the
 // loader's rules, verbatim), atomic write, duplicate refusal, and the
@@ -69,5 +69,31 @@ describe("addHostEntry (rig host add write path)", () => {
     const res = addHostEntry({ id: "x", transport: "ssh" }, regPath);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("target: required");
+  });
+
+  it("P2 (workspaces-43k2.90 F233): rejects every secret-shaped field, case variant, and nested secret without writing", () => {
+    const sentinel = "CLI-SECRET-SENTINEL-5521";
+    for (const field of SECRET_SHAPED_FIELDS) {
+      const res = addHostEntry({ id: "h1", transport: "http", url: "http://h1:7433", [field]: sentinel }, regPath);
+      expect(res.ok, field).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe("no_secret_values");
+        expect(res.error).toContain(`field '${field}'`);
+        expect(res.error).not.toContain(sentinel);
+      }
+    }
+    const mixed = addHostEntry({ id: "h1", transport: "http", url: "http://h1:7433", Secret: sentinel }, regPath);
+    expect(mixed.ok).toBe(false);
+    if (!mixed.ok) {
+      expect(mixed.code).toBe("no_secret_values");
+      expect(mixed.error).not.toContain(sentinel);
+    }
+    const nested = addHostEntry({ id: "h1", transport: "http", url: "http://h1:7433", auth: { password: sentinel } }, regPath);
+    expect(nested.ok).toBe(false);
+    if (!nested.ok) {
+      expect(nested.code).toBe("no_secret_values");
+      expect(nested.error).not.toContain(sentinel);
+    }
+    expect(fs.existsSync(regPath)).toBe(false);
   });
 });
