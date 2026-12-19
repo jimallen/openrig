@@ -36,6 +36,10 @@ export interface GateSelectionPlan {
   readonly packages: Record<"daemon" | "cli" | "tui", GatePackagePlan>;
 }
 
+export interface GateAnalysisCache {
+  readonly derivedRootCache: Map<string, DerivedRootBatchResult>;
+}
+
 export interface GatePlanInput {
   readonly baseRef: string;
   readonly headRef: string;
@@ -46,6 +50,7 @@ export interface GatePlanInput {
   readonly resolveImport: (fromFile: string, spec: string) => string | null;
   readonly nightlyEntries: readonly { readonly filename: string; readonly content: string }[];
   readonly nowMs: number;
+  readonly analysisCache?: GateAnalysisCache | null;
 }
 
 export interface DerivedSubprocessTargets {
@@ -59,11 +64,12 @@ export interface DerivedRootBatchResult {
   readonly localUnderivable: readonly string[];
 }
 
+export function createGateAnalysisCache(): GateAnalysisCache;
 export function deriveSubprocessTargetsForFile(
   startFile: string,
   fileSources: { get(relPath: string): string | undefined },
   resolveImport: (fromFile: string, spec: string) => string | null,
-  derivedRootCache?: Map<string, DerivedRootBatchResult> | null,
+  derivedRootCache?: Map<string, DerivedRootBatchResult> | GateAnalysisCache | null,
 ): DerivedSubprocessTargets;
 export function extractImportSpecifiers(source: string): string[];
 export function isSlowTestFile(relPath: string): boolean;

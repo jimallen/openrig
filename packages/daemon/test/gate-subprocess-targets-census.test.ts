@@ -9,10 +9,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   classifyDynamicReachIndicators,
+  createGateAnalysisCache,
   deriveSubprocessTargetsForFile,
   isSlowTestFile,
   parseSubprocessTargetDeclaration,
   selectGatePlan,
+  type GateAnalysisCache,
 } from "../../../scripts/gate-selector-core.mjs";
 import { collectPackageTests, makeRepoImportResolver } from "../../../scripts/gate-selector.mjs";
 
@@ -69,7 +71,9 @@ function auditSlowSubprocessDeclarations(
   slowByPkg: Record<"daemon" | "cli" | "tui", string[]>,
   readSource: (relPath: string) => string,
   resolveImport: (fromFile: string, spec: string) => string | null,
+  sharedCache?: GateAnalysisCache,
 ): SlowAuditReport {
+  const analysisCache = sharedCache ?? createGateAnalysisCache();
   const allSlow = [...slowByPkg.daemon, ...slowByPkg.cli, ...slowByPkg.tui];
   const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const unrelatedPlan = selectGatePlan({
@@ -88,6 +92,7 @@ function auditSlowSubprocessDeclarations(
       },
     ],
     nowMs: Date.now(),
+    analysisCache,
   });
   expect(unrelatedPlan.mode).toBe("reach-only");
 
@@ -110,11 +115,10 @@ function auditSlowSubprocessDeclarations(
   let declaredCount = 0;
   let underivableCount = 0;
 
-  const derivedRootCache: Map<string, { readonly localTargets: readonly string[]; readonly localUnderivable: readonly string[] }> = new Map();
   for (const sf of allSlow) {
     const src = readSource(sf);
     const decl = parseSubprocessTargetDeclaration(src);
-    const derived = deriveSubprocessTargetsForFile(sf, { get: readSource }, resolveImport, derivedRootCache);
+    const derived = deriveSubprocessTargetsForFile(sf, { get: readSource }, resolveImport, analysisCache);
     if (derived.underivable.length > 0) underivableCount += 1;
 
     if (decl.present) {
@@ -179,9 +183,10 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
     cli: pkgTests.cli.filter((f) => isSlowTestFile(f)),
     tui: pkgTests.tui.filter((f) => isSlowTestFile(f)),
   };
+  const suiteCache = createGateAnalysisCache();
 
   it("every declared slow test covers all statically derived spawn targets and underivable slow tests RUN unconditionally", () => {
-    const report = auditSlowSubprocessDeclarations(slowByPkg, readCached, resolveImport);
+    const report = auditSlowSubprocessDeclarations(slowByPkg, readCached, resolveImport, suiteCache);
 
     expect(report.slowCount, "positive control: slow test population must be non-trivial").toBeGreaterThanOrEqual(90);
     expect(report.invalidDecls, "malformed @gate-subprocess-targets declarations").toEqual([]);
@@ -204,6 +209,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
   });
 
   it("catches all three R187 reviewer mutants (wrong none, omitted target, missing path), underivable override, and F1 activity-relay reach", () => {
+    const testCache = suiteCache;
     const withOverride = (file: string, nextContent: string) => (relPath: string): string =>
       relPath === file ? nextContent : readCached(relPath);
 
@@ -229,6 +235,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       { daemon: [syntheticFile], cli: [], tui: [] },
       withSynthetic(`// @gate-subprocess-targets: none\n${syntheticBody}\n`),
       resolveWithSynthetic,
+      testCache,
     );
     expect(m1.missingDerivedTargets).toEqual([
       `${syntheticFile}: missing ${syntheticRelay}, ${portProbe}`,
@@ -240,6 +247,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       { daemon: [syntheticFile], cli: [], tui: [] },
       withSynthetic(`// @gate-subprocess-targets: ${portProbe}\n${syntheticBody}\n`),
       resolveWithSynthetic,
+      testCache,
     );
     expect(m2.missingDerivedTargets).toEqual([
       `${syntheticFile}: missing ${syntheticRelay}`,
@@ -251,6 +259,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       { daemon: [syntheticFile], cli: [], tui: [] },
       withSynthetic(`// @gate-subprocess-targets: packages/daemon/src/nonexistent-r187-target.ts\n${syntheticBody}\n`),
       resolveWithSynthetic,
+      testCache,
     );
     expect(m3.unresolvedTargets).toEqual([`${syntheticFile} -> packages/daemon/src/nonexistent-r187-target.ts`]);
     expect(m3.selectedReasons.get(syntheticFile) ?? "").toMatch(/unresolved-subprocess-target:/);
@@ -263,6 +272,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       { daemon: [shFile], cli: [], tui: [] },
       withOverride(shFile, shWithDecl),
       resolveImport,
+      testCache,
     );
     expect(m4.underivableWithDecl.length).toBe(1);
     expect(m4.selectedReasons.get(shFile) ?? "").toMatch(/underivable-subprocess-target:/);
@@ -273,6 +283,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       { daemon: [], cli: [whoamiFile], tui: [] },
       withOverride(whoamiFile, whoamiWithDecl),
       resolveImport,
+      testCache,
     );
     expect(m4b.underivableWithDecl.length).toBe(1);
     expect(m4b.selectedReasons.get(whoamiFile) ?? "").toMatch(/underivable-subprocess-target:/);
@@ -283,6 +294,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       { daemon: [rvFile], cli: [], tui: [] },
       withOverride(rvFile, rvWithDecl),
       resolveImport,
+      testCache,
     );
     expect(m4c.underivableWithDecl.length).toBe(1);
     expect(m4c.selectedReasons.get(rvFile) ?? "").toMatch(/underivable-subprocess-target:/);
@@ -308,6 +320,7 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
         },
       ],
       nowMs: Date.now(),
+      analysisCache: testCache,
     });
     expect(relayPlan.mode).toBe("reach-only");
     const synthSelected = relayPlan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/synthetic-r187-probe.real.test.ts");
