@@ -14,7 +14,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { OUTBOX_DELIVERY_STATES } from "../src/domain/outbox-handler.js";
+import { OUTBOX_DELIVERY_STATES, daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -243,7 +243,7 @@ describe("a seat message's row", () => {
     });
 
     it("a committed wake row is counted, and the drain keeps it: no message state", async () => {
-      outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-q1"), senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake");
       expect(deliveryCustody).not.toBeNull();
       await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], deliveryCustody: must(deliveryCustody), actorSession: "a@rig" });
@@ -360,7 +360,7 @@ describe("a seat message's row", () => {
 
     it("B4a closes every open row by what it is, keeps wake rows pending, and leaves none for the pump", () => {
       const open = (id: string, attempts: number, cls: string) => {
-        outbox.record({ outboxId: id, senderSession: "a@rig", destinationSession: SEAT, body: id, messageState: attempts ? "attempting" : "accepted", messageClass: cls as "content" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+        outbox.record({ outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "a@rig", destinationSession: SEAT, body: id, messageState: attempts ? "attempting" : "accepted", messageClass: cls as "content" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
         db.prepare("UPDATE outbox_entries SET attempts = ? WHERE outbox_id = ?").run(attempts, id);
       };
       open("c-tried", 1, "content"); open("c-new", 0, "content"); open("l", 1, "lifecycle"); open("wake-intent-w", 1, "nudge");

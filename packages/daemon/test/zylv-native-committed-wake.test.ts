@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -54,7 +55,7 @@ try {
  const send = vi.spyOn(transport, "send");
  const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { clock: systemClock, monotonicClock: nodeMonotonicClock,validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
- const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
+ const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,daemonIdAuthority:daemonOutboxIdAuthority(wake),senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
  repo.attachOutbox(ports.outbox,ports.seatDirectory);repo.attachTransport(transport);
  const outcome=await repo["deliverWakeIntent"](wake);
  assert.ok(nodeLookup.mock.calls.some(([name,id])=>name===seat && id===a.id));

@@ -1,4 +1,5 @@
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { parseInstant } from "../src/domain/time-values.js";
@@ -307,7 +308,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
       readEffectiveModel: () => ({ ok: true as const, model: "gpt-b" }),
       // As startup.ts wires it.
       sendToSession: async (to, message, deliveryId) => {
-        const result = await transport.send(to, message, { deliveryId, actorSession: "model-monitor@system", auditPointer: deliveryId, freezeBody: true });
+        const result = await transport.send(to, message, { deliveryId, ...(deliveryId ? { daemonIdAuthority: daemonOutboxIdAuthority(deliveryId) } : {}), actorSession: "model-monitor@system", auditPointer: deliveryId, freezeBody: true });
         return result.ok ? { ok: true, outcome: result.outcome } : { ok: false, error: result.error };
       },
       resolveOrchSeats: () => [], resolveOperatorSeat: () => SEAT, resolveOversightSeat: () => null, recordProclamation: () => undefined, warn: () => undefined,

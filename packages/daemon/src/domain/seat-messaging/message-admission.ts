@@ -1,6 +1,8 @@
-import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../outbox-handler.js";
+import { admitCallerOutboxId } from "../outbox-handler.js";
 import type { FarBoundTarget, FarCapability, FarSeatAnswer } from "./far-daemon.js";
 import type { NodeId } from "../node-id.js";
+
+export { admitCallerOutboxId };
 
 /** A steer is meaningful only when the operation will wake the destination. */
 export function admitSteeredWake(input: { steer?: unknown; nudge?: unknown }): "invalid_steer_type" | "steer_without_wake" | null {
@@ -13,11 +15,6 @@ export function admitSteeredWake(input: { steer?: unknown; nudge?: unknown }): "
 export function admitReplaceKeySender(input: { hasKey: boolean; sender: string | null }): "sender_required" | null {
   const sender = input.sender?.trim();
   return input.hasKey && (!sender || sender.toLowerCase() === "unknown") ? "sender_required" : null;
-}
-
-/** Names the daemon itself may mint and later execute or settle. */
-export function admitCallerOutboxId(id: string, origin: "local" | "remote" = "local"): "reserved" | null {
-  return DAEMON_OUTBOX_ID_PREFIXES.some((prefix) => (origin !== "remote" || prefix !== SEAT_MESSAGE_ID_PREFIX) && id.startsWith(prefix)) ? "reserved" : null;
 }
 
 const ORIGIN_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;

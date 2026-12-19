@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { c5ClockFromDate } from "./helpers/c5-real-clocks.js";
@@ -131,7 +132,7 @@ describe("a wake on a seat the pump serves", () => {
   it("does not hand another attempt's claimed wake to the pump", async () => {
     const outbox = new OutboxHandler(db);
     const id = "wake-intent-custody";
-    outbox.record({ messageClass: "content", outboxId: id, senderSession: LEAD, destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    outbox.record({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: LEAD, destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(outbox.claimDelivery([id], "wake")).not.toBeNull();
     const result = await transport.send(SEAT, "wake", { committedOutboxIds: [id], actorSession: LEAD });
     expect(result).toMatchObject({ ok: false, sent: false, reason: "delivery_in_flight" });
@@ -458,7 +459,7 @@ describe("a wake on a seat the pump serves", () => {
       const second = await repo.create({ sourceSession: "sender@hr", destinationSession: "relay@hr", body: "more", nudge: false });
       const { created } = await repo.handoff({ qitemId: second.qitemId, fromSession: "relay@hr", toSession: SEAT, nudge: false });
       const secondWake = `wake-intent-${created.qitemId}`;
-      new OutboxHandler(db).record({ messageClass: "content", outboxId: secondWake, senderSession: "relay@hr", destinationSession: SEAT, body: "second wake", tags: [tag], auditPointer: created.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+      new OutboxHandler(db).record({ messageClass: "content", outboxId: secondWake, daemonIdAuthority: daemonOutboxIdAuthority(secondWake), senderSession: "relay@hr", destinationSession: SEAT, body: "second wake", tags: [tag], auditPointer: created.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       await repo.deliverWakeForSuccessor(created.qitemId, SEAT, true);
       await pump.tick();
       expect(row(first.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "attempting" });
@@ -477,11 +478,11 @@ describe("a wake on a seat the pump serves", () => {
       const outbox = new OutboxHandler(db);
       const gated = await baton();
       db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
-      outbox.record({ messageClass: "content", outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+      outbox.record({ messageClass: "content", outboxId: gated.wakeId, daemonIdAuthority: daemonOutboxIdAuthority(gated.wakeId), senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       expect(outbox.claimForDelivery(gated.wakeId)).toBe(true);
       const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
       const plainWake = `wake-intent-${plain.qitemId}`;
-      outbox.record({ messageClass: "content", outboxId: plainWake, senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
+      outbox.record({ messageClass: "content", outboxId: plainWake, daemonIdAuthority: daemonOutboxIdAuthority(plainWake), senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
       expect(outbox.claimForDelivery(plainWake)).toBe(true);
       hopTexts = [];
 
@@ -502,11 +503,11 @@ describe("a wake on a seat the pump serves", () => {
       const outbox = new OutboxHandler(db);
       const gated = await baton();
       db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
-      outbox.record({ messageClass: "content", outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+      outbox.record({ messageClass: "content", outboxId: gated.wakeId, daemonIdAuthority: daemonOutboxIdAuthority(gated.wakeId), senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       outbox.claimForDelivery(gated.wakeId);
       const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
       const plainWake = `wake-intent-${plain.qitemId}`;
-      outbox.record({ messageClass: "content", outboxId: plainWake, senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
+      outbox.record({ messageClass: "content", outboxId: plainWake, daemonIdAuthority: daemonOutboxIdAuthority(plainWake), senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
       outbox.claimForDelivery(plainWake);
 
       expect(repo.reconcileAbandonedWakeIntents()).toBe(1);

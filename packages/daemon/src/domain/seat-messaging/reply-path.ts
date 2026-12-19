@@ -183,3 +183,97 @@ export function arrivalSender(
   if (earlier === null || earlier === undefined || earlier === current) return current;
   return earlier === nonSeatOriginSender(origin, NAMES_NONE, isKnownSeat) ? earlier : current;
 }
+
+/** Raw cross-host origin claim attached to a send or remote acceptance. */
+export interface RawArrivalOrigin {
+  readonly host?: unknown;
+  readonly sender?: unknown;
+  readonly label?: unknown;
+}
+
+/** workspaces-43k2.77 (U1, F232): Authoritative anti-spoofing restamping and cross-host arrival framing
+ *  for a send. Mirrors the exact rules previously living in `routes/transport.ts`:
+ *   - `dangerouslyInteract` or empty text rides untouched;
+ *   - cross-host `origin` with `hosts` and an id restamps via `arrivalBody` and attributes non-seat
+ *     senders via `arrivalSender`;
+ *   - local unauthenticated sends (`!derivedActor && !origin`) restamp any spoofed envelope via
+ *     `restampLocalSpoofedEnvelope` and derive non-seat display attribution via `formatNonSeatSender`
+ *     from the raw envelope label (preserving exact fallback-to-osUser precedence on rejected labels). */
+export function frameSendArrival(input: {
+  readonly text: string;
+  readonly dangerouslyInteract?: boolean | undefined;
+  readonly derivedActor: string | null;
+  readonly origin?: RawArrivalOrigin | null | undefined;
+  readonly hosts?: HostDirectory | undefined;
+  readonly deliveryId?: string | undefined;
+  readonly priorBody?: string | null | undefined;
+  readonly priorSender?: string | null | undefined;
+  readonly localHost: string;
+  readonly osUser: string | null;
+  readonly operatorLabel?: string | null | undefined;
+  readonly isKnownSeat?: ((name: string) => boolean) | undefined;
+}): { readonly text: string; readonly senderDisplay: string | null } {
+  const { text, derivedActor, origin, hosts, deliveryId, localHost, osUser, operatorLabel, isKnownSeat } = input;
+  const parsedNonSeatOrigin = !derivedActor && origin
+    ? originOf(origin.host, origin.sender, text, origin.label, isKnownSeat)
+    : null;
+  const senderDisplay = derivedActor
+    ? null
+    : parsedNonSeatOrigin && !parsedNonSeatOrigin.seat
+      ? arrivalSender(input.priorSender, parsedNonSeatOrigin, hosts ?? NAMES_NONE, isKnownSeat)
+      : formatNonSeatSender({
+          label: envelopeLabelFromEnveloped(text) ?? operatorLabel,
+          host: localHost,
+          osUser,
+          isKnownSeat,
+        });
+
+  if (!text || input.dangerouslyInteract) {
+    return { text, senderDisplay };
+  }
+  if (hosts && deliveryId && origin) {
+    const parsedOrigin = originOf(origin.host, origin.sender, text, origin.label, isKnownSeat);
+    return {
+      text: parsedOrigin ? arrivalBody(input.priorBody, text, parsedOrigin, hosts) : text,
+      senderDisplay,
+    };
+  }
+  if (!derivedActor && !origin) {
+    return {
+      text: restampLocalSpoofedEnvelope(text, {
+        host: localHost,
+        osUser,
+        operatorLabel: operatorLabel ?? null,
+        ...(isKnownSeat !== undefined ? { isKnownSeat } : {}),
+      }),
+      senderDisplay,
+    };
+  }
+  return { text, senderDisplay };
+}
+
+/** workspaces-43k2.77 (U1, F232): Authoritative arrival framing and sender attribution for a remote
+ *  `/api/messages/accept` or `/accept-bound` delivery. Content arrivals restamp via `arrivalBody` when
+ *  `hosts` is provided; nudges keep the sender's text untouched. */
+export function frameRemoteAcceptance(input: {
+  readonly body: string;
+  readonly messageClass: "content" | "nudge";
+  readonly origin: { readonly host: string; readonly sender: string; readonly label?: unknown };
+  readonly hosts?: HostDirectory | undefined;
+  readonly priorBody?: string | null | undefined;
+  readonly priorSender?: string | null | undefined;
+  readonly isKnownSeat?: ((name: string) => boolean) | undefined;
+}): { readonly body: string; readonly resolvedSender: string; readonly isNonSeat: boolean } {
+  const { body, messageClass, origin, hosts, priorBody, priorSender, isKnownSeat } = input;
+  const parsedOrigin = originOf(origin.host, origin.sender, body, origin.label, isKnownSeat);
+  const isNonSeat = origin.sender === "unknown";
+  const resolvedSender = isNonSeat
+    ? (parsedOrigin
+        ? arrivalSender(priorSender, parsedOrigin, hosts ?? NAMES_NONE, isKnownSeat)
+        : formatNonSeatSender({ host: hosts?.nameFor(origin.host) ?? origin.host, isKnownSeat }))
+    : origin.sender;
+  const framedBody = hosts && messageClass === "content" && parsedOrigin
+    ? arrivalBody(priorBody, body, parsedOrigin, hosts)
+    : body;
+  return { body: framedBody, resolvedSender, isNonSeat };
+}

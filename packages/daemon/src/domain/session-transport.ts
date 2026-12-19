@@ -1,6 +1,6 @@
 import type { MonotonicClock } from "./monotonic-clock.js";
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
-import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, admitReplaceKeySender } from "./seat-messaging/ports.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, nonSeatEnvelopeLines, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, frameSendArrival, admitReplaceKeySender, type HostDirectory, type RawArrivalOrigin } from "./seat-messaging/ports.js";
 import { describeNativeQueuedHead, describeQueuedForSend, queuedListCommand, type NativeQueuedHead } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Clock, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
@@ -25,7 +25,7 @@ import {
   stripComposerPromptGlyph,
 } from "./composer-prompts.js";
 export { inspectStartupStagedText } from "./startup-submission-evidence.js";
-import { OutboxHandlerError, WAKE_INTENT_PREFIX, type DeliveryCustody, type OutboxCustody, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
+import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, WAKE_INTENT_PREFIX, admitCallerOutboxId, daemonOutboxIdAuthority, isDaemonOutboxIdAuthorized, type DaemonOutboxIdAuthority, type DeliveryCustody, type OutboxCustody, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
 import type { OutboxPorts } from "./outbox-ports.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -1195,6 +1195,20 @@ export interface SendOpts {
   beforeWrite?: () => void;
   /** Stable caller request ID, reused for readback after transport uncertainty. */
   deliveryId?: string | undefined;
+  /** Internal daemon-only authority token for reserved deliveryId prefixes (F226); never client-supplied. */
+  daemonIdAuthority?: DaemonOutboxIdAuthority | undefined;
+  /** workspaces-43k2.77 (F232): optional cross-host origin claim framed inside SessionTransport.send. */
+  origin?: RawArrivalOrigin | null | undefined;
+  /** workspaces-43k2.77 (F232): optional host directory override for cross-host arrival framing. */
+  hosts?: HostDirectory | undefined;
+  /** workspaces-43k2.77 (F232): optional local host display name override when selfHostId is unset. */
+  localHost?: string | undefined;
+  /** workspaces-43k2.77 (F232): optional OS username override for non-seat display attribution. */
+  osUser?: string | null | undefined;
+  /** workspaces-43k2.77 (F232): configured operator label used when restamping non-seat envelopes. */
+  operatorLabel?: string | null | undefined;
+  /** workspaces-43k2.77 (F226): optional callback notified with the assigned message id (caller-supplied or daemon-minted). */
+  onAssignedId?: ((id: string) => void) | undefined;
   auditPointer?: string | undefined;
   /** Internal queue seam: already committed original members, never client-supplied. */
   committedOutboxIds?: string[] | undefined;
@@ -1278,6 +1292,28 @@ export interface SendOpts {
   expectedStagedLineCount?: number | undefined;
 }
 
+/** workspaces-43k2.77 (F226): Admit a deliveryId at the SessionTransport boundary.
+ *  IDs accompanied by a branded DaemonOutboxIdAuthority minted for that exact ID, or backed by
+ *  branded DeliveryCustody/PumpCustody, pass; plain caller strings under daemon-reserved prefixes are refused. */
+function admitTransportDeliveryId(
+  opts?: Pick<SendOpts, "deliveryId" | "daemonIdAuthority" | "deliveryCustody" | "pumpCustody">,
+): { ok: true } | { ok: false; error: string } {
+  const id = opts?.deliveryId;
+  if (id === undefined) return { ok: true };
+  if (isDaemonOutboxIdAuthorized(id, opts?.daemonIdAuthority)) return { ok: true };
+  if (admitCallerOutboxId(id) === "reserved") {
+    const heldByCustody = opts?.deliveryCustody?.ids.includes(id) === true
+      || opts?.pumpCustody?.ids.includes(messageId(id)) === true;
+    if (!heldByCustody) {
+      return {
+        ok: false,
+        error: `deliveryId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")}). No text was sent.`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
 /** Prompt interaction cannot simultaneously wait for an idle prompt. */
 export function interactionWaitRefusal(opts?: Pick<SendOpts, "dangerouslyInteract" | "waitForIdleMs">): { ok: false; reason: "invalid_dangerously_interact"; error: string } | null {
   return opts?.dangerouslyInteract && opts.waitForIdleMs !== undefined
@@ -1299,6 +1335,9 @@ type AttemptAuthority =
 // `rig broadcast` (raw-to-all, unchanged) and for the CLI --raw / --dangerously-interact paths.
 export interface BroadcastOpts extends SendOpts {
   envelopeSender?: string | undefined;
+  /** workspaces-43k2.77 (F232): true when the caller requests per-recipient enveloping; for an unauthenticated
+   *  sender (`!actorSession`), `broadcast()` builds the sanitized non-seat envelope lines in the domain. */
+  enveloped?: boolean | undefined;
   /** workspaces-utzs: non-seat From and closing reply lines for an enveloped fan-out with no seat actor. */
   nonSeatEnvelope?: { fromLine: string; replyLine: string } | undefined;
   // stampISO (ruling 03c35295: the transport ISO stamp, computed ONCE at send-time, injectable for
@@ -1915,9 +1954,55 @@ export class SessionTransport {
    * was told, and the next attempt under the id opens the row again. An hc send the core may still deliver settles `indeterminate`
    * with its pending record, which the sweep settles and `rig health` lists. A row that cannot be committed refuses the send.
    */
-  async send(sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
-    const optionRefusal = interactionWaitRefusal(opts);
+  async send(sessionName: string, rawText: string, rawOpts?: SendOpts): Promise<SendResult> {
+    const idCheck = admitTransportDeliveryId(rawOpts);
+    if (!idCheck.ok) {
+      return { ok: false, sessionName, sent: false, reason: "invalid_delivery_id", error: idCheck.error };
+    }
+    const baseOpts = rawOpts;
+    const optionRefusal = interactionWaitRefusal(baseOpts);
     if (optionRefusal) return { ...optionRefusal, sessionName, sent: false };
+    // workspaces-43k2.77 (F232): Enforce anti-spoofing local envelope restamping and cross-host arrival framing
+    // inside SessionTransport.send so in-process callers cannot bypass spoof protection or origin framing.
+    const skipFraming = baseOpts?.submitOnly === true
+      || baseOpts?.pumpAttempt === true
+      || baseOpts?.ownsOutboxRow === true
+      || (baseOpts?.committedOutboxIds !== undefined && baseOpts.committedOutboxIds.length > 0);
+    const callerSuppliedId = baseOpts?.deliveryId !== undefined;
+    const assignedId = baseOpts?.deliveryId ?? (!skipFraming && !baseOpts?.dangerouslyInteract ? mintMessageId() : undefined);
+    if (assignedId !== undefined && !baseOpts?.submitOnly) {
+      baseOpts?.onAssignedId?.(assignedId);
+    }
+    let text = rawText;
+    let opts: SendOpts | undefined = baseOpts;
+    if (!skipFraming) {
+      const hosts = baseOpts?.hosts;
+      const selfId = getSelfHostId();
+      const localHost = baseOpts?.localHost ?? (selfId ? (hosts?.nameFor(selfId) ?? selfId) : "local");
+      const osUser = baseOpts?.osUser !== undefined ? baseOpts.osUser : this.hostOsUser();
+      let priorForArrival: OutboxEntry | null = null;
+      if (baseOpts?.origin && baseOpts.deliveryId) {
+        try { priorForArrival = this.outboxPorts.outbox.getById(baseOpts.deliveryId); } catch { priorForArrival = null; }
+      }
+      const framed = frameSendArrival({
+        text: rawText,
+        dangerouslyInteract: baseOpts?.dangerouslyInteract,
+        derivedActor: baseOpts?.actorSession ?? null,
+        origin: baseOpts?.origin,
+        hosts,
+        deliveryId: assignedId,
+        priorBody: priorForArrival?.body,
+        priorSender: priorForArrival?.senderSession,
+        localHost,
+        osUser,
+        operatorLabel: baseOpts?.operatorLabel,
+        isKnownSeat: (name) => this.isKnownSeat(name),
+      });
+      text = framed.text;
+      if (baseOpts?.senderDisplay === undefined && framed.senderDisplay !== null) {
+        opts = { ...baseOpts, senderDisplay: framed.senderDisplay };
+      }
+    }
     // OF-148: before any wait, hold or retention. `--dangerously-interact` is exempt here only because it may turn out to
     // send unbracketed key input; sendUnguarded refuses again at the bracketed delivery if it did not.
     if (!opts?.dangerouslyInteract && containsPasteTerminator(text)) return pasteTerminatorRefusal(sessionName);
@@ -1953,7 +2038,7 @@ export class SessionTransport {
       return { ok: false, sessionName, sent: false, reason: "delivery_in_flight", error: "The wake does not hold delivery custody; no input was sent." };
     }
     const handOff = this.tmuxAdapter.messageHandOff?.takes(sessionName) ? this.tmuxAdapter.messageHandOff : null;
-    if (handOff && isPumpMessage(text, opts)) return this.handToPump(handOff, sessionName, text, opts);
+    if (handOff && isPumpMessage(text, opts)) return this.handToPump(handOff, sessionName, text, assignedId ? { ...opts, deliveryId: assignedId } : opts);
     // A person's answer to a prompt writes no row: it can be a credential, and it is audited, not delivered.
     if (opts?.submitOnly || opts?.dangerouslyInteract || opts?.ownsOutboxRow) return this.attempt(sessionName, text, opts, { kind: opts.ownsOutboxRow ? "native-fallback" : "interaction" });
     if (opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX)) {
@@ -1977,13 +2062,13 @@ export class SessionTransport {
     try {
       // A retry is still for the node recorded at its first admission, even if the name is now ambiguous.
       accepted = ledger.accept({
-        id: opts?.deliveryId ?? mintMessageId(), seat: sessionName, body: text, sender,
+        id: assignedId ?? mintMessageId(), seat: sessionName, body: text, sender,
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
       }, prior?.targetNode ?? targetNodeAtAdmission(this.outboxPorts.seatDirectory, sessionName));
     } catch (error) {
       if (error instanceof TargetNodeAdmissionError) return { ok: false, sessionName, sent: false, reason: error.code, error: error.message };
-      if (prior || opts?.deliveryId) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." };
+      if (prior || callerSuppliedId) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." };
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
     }
     if (accepted.kind === "conflict") {
@@ -3738,6 +3823,11 @@ export class SessionTransport {
   }
 
   async broadcast(target: TargetSpec, text: string, opts?: BroadcastOpts): Promise<BroadcastResult> {
+    const idCheck = admitTransportDeliveryId(opts);
+    if (!idCheck.ok) {
+      return { total: 0, sent: 0, failed: 1, results: [{ ok: false, sessionName: "", sent: false, reason: "invalid_delivery_id", error: idCheck.error }] };
+    }
+    const baseDeliveryId = opts?.deliveryId;
     const optionRefusal = interactionWaitRefusal(opts);
     if (optionRefusal) return { total: 0, sent: 0, failed: 1, results: [{ ...optionRefusal, sessionName: "", sent: false }] };
     // Explicit lists remain all-or-nothing at resolution. Report every unavailable
@@ -3772,6 +3862,19 @@ export class SessionTransport {
     const recipientNames = resolved.sessions.map((s) => s.sessionName);
     const scope = scopeForTarget("rig" in target && target.rig ? { ...target, rig: this.rigLabel(target.rig) } : target, recipientNames);
     const stampISO = opts?.stampISO ?? this.wallClock.now();
+    const selfId = getSelfHostId();
+    const localHost = opts?.localHost ?? (selfId ? (opts?.hosts?.nameFor(selfId) ?? selfId) : "local");
+    const osUser = opts?.osUser !== undefined ? opts.osUser : this.hostOsUser();
+    const derivedNonSeatEnvelope = opts?.nonSeatEnvelope ?? (
+      opts?.enveloped && !opts.actorSession
+        ? nonSeatEnvelopeLines({
+            label: opts.operatorLabel,
+            host: localHost,
+            osUser,
+            isKnownSeat: (name) => this.isKnownSeat(name),
+          })
+        : undefined
+    );
     // GHOST-STAGE (g): resolve the SENDER's occupant generation ONCE per fan-out (same sender for
     // every recipient), at the same seam as stampISO. Local sender ⇒ its atom-B generation-uuid;
     // a cross-host --from relay (sender not a local session) resolves to null ⇒ UNKNOWN ⇒ the
@@ -3786,17 +3889,17 @@ export class SessionTransport {
     // runs in sequence); a send that throws stops new work and is the broadcast's error once everything in flight has settled (nothing
     // is left running behind the caller).
     const perRecipientText = (sessionName: string): string => {
-      if (opts?.nonSeatEnvelope) {
-        const header = [`From: ${opts.nonSeatEnvelope.fromLine}`, renderToLine(sessionName, scope)];
-        if (!opts.deliveryId) header.push(`Sent: ${renderShortStamp(stampISO)}`);
-        return [...header, "---", text, "---", opts.nonSeatEnvelope.replyLine].join("\n");
+      if (derivedNonSeatEnvelope) {
+        const header = [`From: ${derivedNonSeatEnvelope.fromLine}`, renderToLine(sessionName, scope)];
+        if (!baseDeliveryId) header.push(`Sent: ${renderShortStamp(stampISO)}`);
+        return [...header, "---", text, "---", derivedNonSeatEnvelope.replyLine].join("\n");
       }
       return opts?.envelopeSender
         // OPR.0.4.3.30 — per-recipient From/To envelope for `rig send` fan-out, rendered daemon-side (the CLI can't wrap per recipient
         // because it doesn't know each resolved seat). Ruling 03c35295: the To line projects the SCALE + a Sent stamp, so a recipient
         // tells DM from broadcast header-alone (anti-storm). Raw paths (--raw / --dangerously-interact) still deliver unwrapped.
         // A fan-out under a caller's id carries no Sent stamp: a repeat under the id must be the same bytes (invariant 2).
-        ? wrapPaneEnvelope(opts.envelopeSender, sessionName, text, { scope, stampISO: opts.deliveryId ? undefined : stampISO, genUuid })
+        ? wrapPaneEnvelope(opts.envelopeSender, sessionName, text, { scope, stampISO: baseDeliveryId ? undefined : stampISO, genUuid })
         : text;
     };
     const results: SendResult[] = new Array<SendResult>(resolved.sessions.length);
@@ -3814,8 +3917,10 @@ export class SessionTransport {
           if (!session) continue;
           try {
             // (h) thread the resolved stampISO so send()'s delivered-latency calc measures from the SAME compose stamp the envelope carries.
-            results[index] = await this.send(session.sessionName, perRecipientText(session.sessionName), { ...opts, stampISO,
-              deliveryId: opts?.deliveryId ? `${opts.deliveryId}:${markableIdPart(session.sessionName)}` : undefined });
+            const perRecipientId = baseDeliveryId ? `${baseDeliveryId}:${markableIdPart(session.sessionName)}` : undefined;
+            results[index] = await this.send(session.sessionName, perRecipientText(session.sessionName), { ...opts, stampISO, localHost, osUser,
+              deliveryId: perRecipientId,
+              ...(perRecipientId ? { daemonIdAuthority: daemonOutboxIdAuthority(perRecipientId) } : {}) });
           } catch (error) {
             broadcastState.failure ??= { error };
             return;

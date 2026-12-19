@@ -3,20 +3,24 @@ import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { interactionWaitRefusal, type SessionTransport, type TargetSpec } from "../domain/session-transport.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
-import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
-import { admitCallerOutboxId, admitReplaceKeySender } from "../domain/seat-messaging/message-admission.js";
-import { mintMessageId } from "../domain/seat-messaging/ports.js";
-import { messageId } from "../domain/seat-messaging/ports.js";
-import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, restampLocalSpoofedEnvelope, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
-import { formatNonSeatSender, nonSeatEnvelopeLines } from "../domain/seat-messaging/non-seat-sender.js";
+import { daemonOutboxIdAuthority, OutboxHandlerError } from "../domain/outbox-handler.js";
+import { admitReplaceKeySender } from "../domain/seat-messaging/message-admission.js";
+import {
+  cancelSeatMessage,
+  cancelSeatRedeliveries,
+  frameSendArrival,
+  messageId,
+  mintMessageId,
+  UNATTRIBUTED_OPERATOR,
+  type HostDirectory,
+} from "../domain/seat-messaging/ports.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import { operatorSeatName } from "./operator-seat-name.js";
-import { mayAccessSeatMessages } from "../domain/seat-messaging/redelivery-cancel.js";
 import { ReplaceKeyError, replaceKeyOf, type ReplaceKey } from "../domain/seat-messaging/replace-key.js";
 import { setOff } from "../domain/active-occupant.js";
 import { instantOf } from "../domain/time-values.js";
 
-const NAMES_NONE: HostDirectory = { nameFor: () => null };
+export { UNATTRIBUTED_OPERATOR };
 
 function localHostName(hosts?: HostDirectory): string {
   const selfId = getSelfHostId();
@@ -59,12 +63,10 @@ export function refusedUrgent(urgent: unknown): { ok: false; reason: "invalid_ur
   return urgent !== undefined && typeof urgent !== "boolean" ? { ok: false, reason: "invalid_urgent", error: "urgent must be true or false. No text was sent." } : null;
 }
 
-/** Why a caller may not name this id, or null. A daemon prefix is refused because the row now commits before the send: a caller's
- *  `wake-intent-x` left pending would be executed by the boot drain. */
+/** Wire-format check on a caller's deliveryId (marker alphabet only; reserved daemon prefix admission lives in domain SessionTransport / OutboxCustody). */
 export function refusedMessageId(id: unknown): string | null {
   if (id === undefined) return null;
   if (typeof id !== "string" || !CALLER_MESSAGE_ID.test(id)) return "deliveryId must be 1-128 characters of letters, digits, '.', '_', ':' or '-', starting with a letter or digit. No text was sent.";
-  if (admitCallerOutboxId(id)) return `deliveryId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")}). No text was sent.`;
   return null;
 }
 
@@ -97,9 +99,6 @@ export const REPLACE_KEY_NEEDS_SENDER: BodyRefusal = {
 export function replaceKeyNotHere(raw: unknown, where: string): BodyRefusal | null {
   return raw === undefined ? null : { ok: false, reason: "replace_key_unsupported", error: `A replace key applies only to a single local send (${setOff("rig send <seat> --replace-key")}); ${where} cannot honour one. No text was sent.` };
 }
-
-/** Recorded as `retired_by` when the close came from a shell with no seat identity (no X-OpenRig-Session header). */
-export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
 
 function requireSessionTransport(c: Context): SessionTransport {
   const transport = c.get("sessionTransport");
@@ -191,43 +190,47 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       return c.json({ ok: false, error: resolved.error }, status);
     }
 
-    // The row commits inside transport.send, before any write, and every send from here is settled there. The id is the answer's:
-    // a repeat under it is the same message.
-    const messageId = body.submitOnly ? undefined : body.deliveryId ?? mintMessageId();
-    const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
-    const nonSeatOrigin = !derivedActor && body.origin
-      ? originOf(body.origin.host, body.origin.sender, body.text ?? "", body.origin.label, isKnownSeat)
-      : null;
+    // The row commits inside transport.send, before any write, and every send from here is settled there.
+    // Anti-spoofing restamping, cross-host arrival framing, and reserved deliveryId admission are owned by the domain
+    // (`frameSendArrival` + `SessionTransport.send`); calling `frameSendArrival` here keeps stubbed transport tests
+    // identical while `SessionTransport.send` enforces the same idempotent rule for every direct caller.
+    const mintedId = !body.submitOnly && !body.deliveryId ? mintMessageId() : undefined;
+    const deliveryId = body.submitOnly ? undefined : (body.deliveryId ?? mintedId);
+    let assignedMessageId: string | undefined = deliveryId;
     const localHost = localHostName(opts?.hosts);
     const osUser = localOsUser(transport);
-    const opLabel = operatorSeatName(c);
-    const prior = messageId ? c.get("outboxHandler")?.getById(messageId) : undefined;
-    const senderDisplay = derivedActor
-      ? null
-      : nonSeatOrigin && !nonSeatOrigin.seat
-        ? arrivalSender(prior?.senderSession, nonSeatOrigin, opts?.hosts ?? NAMES_NONE, isKnownSeat)
-        : formatNonSeatSender({
-            label: envelopeLabelFromEnveloped(body.text ?? "") ?? opLabel,
-            host: localHost,
-            osUser,
-            isKnownSeat,
-          });
-    const deliveredText = arrivalText(c, opts?.hosts, messageId, body, {
+    const operatorLabel = operatorSeatName(c);
+    const prior = deliveryId ? c.get("outboxHandler")?.getById(deliveryId) : undefined;
+    const framed = frameSendArrival({
+      text: body.text ?? "",
+      dangerouslyInteract: body.dangerouslyInteract,
       derivedActor,
+      origin: body.origin,
+      hosts: opts?.hosts,
+      deliveryId,
+      priorBody: prior?.body,
+      priorSender: prior?.senderSession,
       localHost,
       osUser,
-      operatorLabel: opLabel,
-      isKnownSeat,
+      operatorLabel,
+      isKnownSeat: (name) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false),
     });
-    const result = await transport.send(body.session, deliveredText, {
-      deliveryId: messageId,
+    const result = await transport.send(body.session, framed.text, {
+      deliveryId,
+      ...(mintedId ? { daemonIdAuthority: daemonOutboxIdAuthority(mintedId) } : {}),
+      onAssignedId: body.submitOnly ? undefined : (id) => { assignedMessageId = id; },
+      origin: body.origin,
+      hosts: opts?.hosts,
+      localHost,
+      osUser,
+      operatorLabel,
+      senderDisplay: framed.senderDisplay,
       verify: body.verify,
       force: body.force,
       waitForIdleMs: body.waitForIdleMs,
       dangerouslyInteract: body.dangerouslyInteract,
       reason: body.reason,
       actorSession: derivedActor, // transport-derived, never the body claim
-      senderDisplay,
       // Mechanics-gate fix (d9b3989a): the walk retry's bare-Enter mode, guarded in the
       // transport by the expected-staged-text precheck.
       submitOnly: body.submitOnly,
@@ -237,12 +240,14 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       ...(keyRead.key !== undefined ? { replaceKey: keyRead.key } : {}),
     });
 
-    const stored = messageId ? c.get("outboxHandler")?.getById(messageId) : null;
-    const answer = messageId ? { ...result, messageId, ...(stored ? { urgency: stored.urgency } : {}) } : result;
+    const resolvedMessageId = body.submitOnly ? undefined : (assignedMessageId ?? result.outboxIds?.[0]);
+    const stored = resolvedMessageId ? c.get("outboxHandler")?.getById(resolvedMessageId) : null;
+    const answer = resolvedMessageId ? { ...result, messageId: resolvedMessageId, ...(stored ? { urgency: stored.urgency } : {}) } : result;
     if (result.outcome === "retained") return c.json(answer);
 
     if (!result.ok) {
       const statusMap: Record<string, number> = {
+        invalid_delivery_id: 400,
         typing_guard_enabled: 409,
         guard_target_unknown: 409,
         guard_target_changed: 409,
@@ -306,32 +311,43 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (unproven) return unproven;
     const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
-    const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
-    if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
-    const acting = actingSenderSession(c, "transport.cancel-message");
-    const id = messageId(c.req.param("id"));
-    if (outbox.getById(id)?.destinationSession !== c.req.param("seat")) return c.json({ error: `No message ${id} for ${c.req.param("seat")}` }, 404);
-    // Whose close this is. A plain shell has no seat identity: that is the person at the keyboard, the one this verb exists for, and it is
-    // recorded as such (as retire-unsettled does). A named seat must be the message's sender or the configured operator seat: any other
-    // seat could otherwise end a message it did not send, with nothing on the row to say who. workspaces-ulss: a relaunch's re-delivery
-    // may also be ended by a seat of the destination's own rig (redelivery-cancel.ts); it is recorded by name, as every close is.
     const store = c.get("seatMessages");
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
-    const seat = c.req.param("seat");
-    const actor = acting ?? UNATTRIBUTED_OPERATOR;
-    if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, () => operatorSeatName(c),
-      () => store.isRedeliveryTo(id, seat) && store.actorSharesRigWith(actor, seat), false, () => store.senderOf(id))) {
-      return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
-    }
-    // Through the pump when there is one: it also clears the message's text from the seat's spool. Without it, through the transport's cancel,
-    // which settles the message's replacement return (workspaces-pocg.34 Q605); the bare row only where neither is composed.
+    const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     const transport = c.get("sessionTransport");
-    const handOff = transport?.messageHandOff;
-    const settledCancel = transport?.messageCancel;
-    const cancelled = handOff ? handOff.cancel(id, body.reason, actor)
-      : settledCancel ? settledCancel(id, body.reason, actor)
-      : store.cancel(id, body.reason, instantOf(new Date()), actor);
-    return cancelled ? c.json({ ok: true, id }) : c.json({ error: `Message ${id} is not open; nothing was changed.` }, 409);
+    const outcome = cancelSeatMessage(
+      {
+        seat: c.req.param("seat"),
+        id: messageId(c.req.param("id")),
+        actingSession: actingSenderSession(c, "transport.cancel-message"),
+        reason: body.reason,
+      },
+      {
+        outbox,
+        store,
+        handOff: transport?.messageHandOff,
+        settledCancel: transport?.messageCancel,
+        operatorSeat: () => operatorSeatName(c),
+        now: () => instantOf(new Date()),
+      },
+    );
+    switch (outcome.kind) {
+      case "invalid_reason":
+        return c.json({ error: "A reason is required" }, 400);
+      case "not_found":
+        return c.json({ error: `No message ${outcome.id} for ${outcome.seat}` }, 404);
+      case "forbidden":
+        return c.json(
+          {
+            error: `${outcome.actor} did not send message ${outcome.id} and is not the operator seat; only the sender or the operator may cancel it${outcome.isRedelivery ? `, or, since it is a re-delivery, a seat of ${outcome.seat}'s own rig` : ""}. Nothing was changed.`,
+          },
+          403,
+        );
+      case "not_open":
+        return c.json({ error: `Message ${outcome.id} is not open; nothing was changed.` }, 409);
+      case "cancelled":
+        return c.json({ ok: true, id: outcome.id });
+    }
   });
 
   // workspaces-ulss: rig seat cancel-redeliveries ends every open re-delivery to a seat, with one reason: a failed launch can leave dozens
@@ -345,22 +361,34 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     const store = c.get("seatMessages");
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
-    if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
-    const acting = actingSenderSession(c, "transport.cancel-redeliveries");
-    const seat = c.req.param("seat");
-    const actor = acting ?? UNATTRIBUTED_OPERATOR;
-    if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {
-      return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
-    }
     const transport = c.get("sessionTransport");
-    const handOff = transport?.messageHandOff;
-    const settledCancel = transport?.messageCancel;
-    const reason = body.reason;
-    const atIso = instantOf(new Date());
-    const cancelled = store.openRedeliveries(seat).filter((id) => (handOff ? handOff.cancel(id, reason, actor)
-      : settledCancel ? settledCancel(id, reason, actor)
-      : store.cancel(id, reason, atIso, actor)));
-    return c.json({ ok: true, seat, cancelled: [...cancelled].sort() });
+    const outcome = cancelSeatRedeliveries(
+      {
+        seat: c.req.param("seat"),
+        actingSession: actingSenderSession(c, "transport.cancel-redeliveries"),
+        reason: body.reason,
+      },
+      {
+        store,
+        handOff: transport?.messageHandOff,
+        settledCancel: transport?.messageCancel,
+        operatorSeat: () => operatorSeatName(c),
+        now: () => instantOf(new Date()),
+      },
+    );
+    switch (outcome.kind) {
+      case "invalid_reason":
+        return c.json({ error: "A reason is required" }, 400);
+      case "forbidden":
+        return c.json(
+          {
+            error: `${outcome.actor} is not a seat of ${outcome.seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.`,
+          },
+          403,
+        );
+      case "cancelled":
+        return c.json({ ok: true, seat: outcome.seat, cancelled: outcome.cancelled });
+    }
   });
 
   // The operator's close of an unsettled hc send (rig seat retire-unsettled-send): the person has looked at the seat. Audited with
@@ -486,38 +514,30 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
             : { global: true };
 
     const transport = requireSessionTransport(c);
-    const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
-    const localHost = localHostName(opts?.hosts);
-    const osUser = localOsUser(transport);
-    const opLabel = operatorSeatName(c);
-    const senderDisplay = derivedActor
-      ? null
-      : formatNonSeatSender({ label: opLabel, host: localHost, osUser, isKnownSeat });
-
     // P21 I4 + workspaces-utzs: the From: line rendered into every recipient's terminal MUST DERIVE from
-    // the transport identity, never the body value. Without a seat identity, an enveloped fan-out shows
-    // the sanitized non-seat label (or OS user) and host, visibly marked as a shell with no reply address.
+    // the transport identity, never the body value. Non-seat enveloping & anti-spoofing run in SessionTransport.
     const enveloped = body.envelopeSender !== undefined && body.envelopeSender !== null;
     const envelopeSender = enveloped && derivedActor ? derivedActor : undefined;
-    const nonSeatEnvelope = enveloped && !derivedActor
-      ? nonSeatEnvelopeLines({ label: opLabel, host: localHost, osUser, isKnownSeat })
-      : undefined;
 
     const result = await transport.broadcast(target, body.text, {
       deliveryId: body.deliveryId,
+      hosts: opts?.hosts,
+      localHost: localHostName(opts?.hosts),
+      osUser: localOsUser(transport),
+      operatorLabel: operatorSeatName(c),
       verify: body.verify,
       force: body.force,
       waitForIdleMs: body.waitForIdleMs,
       dangerouslyInteract: body.dangerouslyInteract,
       reason: body.reason,
       actorSession: derivedActor, // transport-derived, never the body claim
-      senderDisplay,
+      enveloped,
       envelopeSender, // the From: is the DERIVED identity (never the body value) — orch ruling (a)
-      nonSeatEnvelope,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
 
-    const optionRefusal = result.total === 0 && result.results.length === 1 && result.results[0]?.reason === "invalid_dangerously_interact"
+    const optionRefusal = result.total === 0 && result.results.length === 1
+      && (result.results[0]?.reason === "invalid_dangerously_interact" || result.results[0]?.reason === "invalid_delivery_id")
       ? result.results[0] : undefined;
     if (optionRefusal) return c.json({ ok: false, reason: optionRefusal.reason, error: optionRefusal.error }, 400);
 
@@ -534,30 +554,4 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   });
 
   return router;
-}
-
-/** A send from another host names that host and says whether a seat here can answer it (workspaces-o9o.16). Only a send that states its
- *  origin is restamped for cross-host; a local non-seat envelope that spoofs a seat-like From: line is also restamped (workspaces-utzs). */
-function arrivalText(
-  c: Context,
-  hosts: HostDirectory | undefined,
-  id: string | undefined,
-  body: { text?: string; dangerouslyInteract?: boolean; origin?: { host?: unknown; sender?: unknown; label?: unknown } | null },
-  local: { derivedActor: string | null; localHost: string; osUser: string | null; operatorLabel: string | null; isKnownSeat: (name: string) => boolean },
-): string {
-  const text = body.text ?? "";
-  if (!text || body.dangerouslyInteract) return text;
-  if (hosts && id && body.origin) {
-    const origin = originOf(body.origin.host, body.origin.sender, text, body.origin.label, local.isKnownSeat);
-    return origin ? arrivalBody(c.get("outboxHandler")?.getById(id)?.body, text, origin, hosts) : text;
-  }
-  if (!local.derivedActor && !body.origin) {
-    return restampLocalSpoofedEnvelope(text, {
-      host: local.localHost,
-      osUser: local.osUser,
-      operatorLabel: local.operatorLabel,
-      isKnownSeat: local.isKnownSeat,
-    });
-  }
-  return text;
 }

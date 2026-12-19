@@ -142,7 +142,7 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect(nextPort).toBeGreaterThan(engine);
     const delivery = startup.slice(engine, nextPort);
     expect(delivery.match(/deliver: async \(\{ targetSession, message, continuityAction \}, source\)/g)).toHaveLength(1);
-    expect(delivery).toMatch(/deliver: async \(\{ targetSession, message, continuityAction \}, source\) => \{[\s\S]*?const occupantGeneration = sessionRecords\.currentGenerationOfSessionName\(targetSession\);\s*stage = "in-send";\s*const result = await sessionTransport\.send\(targetSession, payload,\s*\{ deliveryId, actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
+    expect(delivery).toMatch(/deliver: async \(\{ targetSession, message, continuityAction \}, source\) => \{[\s\S]*?const occupantGeneration = sessionRecords\.currentGenerationOfSessionName\(targetSession\);\s*stage = "in-send";\s*const result = await sessionTransport\.send\(targetSession, payload,\s*\{ deliveryId, daemonIdAuthority: daemonOutboxIdAuthority\(deliveryId\), actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
   });
 
   it("post-restart commits to the pump itself on a gated seat, and the two consumers' checks are registered before the pump starts (S4b, S4c)", () => {

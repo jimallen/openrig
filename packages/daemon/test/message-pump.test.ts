@@ -1,4 +1,5 @@
 import { clockFromDate } from "./helpers/clock-from-date.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
@@ -969,7 +970,7 @@ describe("the message pump", () => {
   describe("one driver per row", () => {
     it("a wake row the pump owns is not in the boot drain's list; a legacy one still is", () => {
       const outbox = new OutboxHandler(db);
-      outbox.record({ messageClass: "content", outboxId: "wake-intent-legacy", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-legacy", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-legacy"), senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       accept("wake-intent-pumped");
       expect(outbox.listPending("wake-intent-").map((e) => e.outboxId)).toEqual(["wake-intent-legacy"]);
     });
