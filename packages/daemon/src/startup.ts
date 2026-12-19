@@ -2255,7 +2255,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   // workspaces-l6g3 (b): the rig's Chief of Staff and the operator are told once when a seat's pane is gone and a Claude background session holds a conversation in
   // its folder (a restart is refused while it runs). It runs `claude agents --json` only when a pane has read gone on two passes; started post-bind by index.ts.
-  const { BackgroundHeldSeatNotifier } = await import("./domain/background-held-seat-notice.js");
+  const { BackgroundHeldSeatNotifier, isWatchableHeldClaudeSeat } = await import("./domain/background-held-seat-notice.js");
   const { claudeAgentsListing } = await import("./adapters/claude-agents-listing.js");
   const { classifyClaudePane } = await import("./domain/native-process-lineage.js");
   const backgroundHeldSeatNotifier = new BackgroundHeldSeatNotifier({
@@ -2265,7 +2265,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const listProcesses = () => (table ??= Promise.resolve(nativeListProcesses()));
       const seats: import("./domain/background-held-seat.js").WatchedSeat[] = [];
       for (const entry of inventoryOfLiveRigs(archivedRigFacts, seatInventory)) {
-        if (entry.runtime !== "claude-code" || !entry.canonicalSessionName || !entry.cwd) continue;
+        if (!isWatchableHeldClaudeSeat(entry)) continue;
         seats.push({
           sessionName: entry.canonicalSessionName, logicalId: entry.logicalId, rigId: entry.rigId, rigName: entry.rigName, cwd: entry.cwd,
           home: seatClaudeHomes.homeOfRunningNode(entry.nodeId),

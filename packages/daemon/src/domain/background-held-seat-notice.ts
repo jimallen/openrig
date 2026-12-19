@@ -11,6 +11,12 @@
 //   - a listing that cannot be read is never "no sessions": it is logged once and files nothing; a failed filing is tried again next pass.
 //   - one pass at a time; a pass never throws.
 import { backgroundHeldSeatNotice, judgeBackgroundHeldSeats, type BackgroundSession, type ClaudeSessionListing, type PaneObservation, type WatchedSeat } from "./background-held-seat.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
+
+/** Only a Claude occupant with a canonical session and folder can be watched for a background hold. */
+export function isWatchableHeldClaudeSeat(entry: NodeInventoryEntry): entry is NodeInventoryEntry & { canonicalSessionName: NonNullable<NodeInventoryEntry["canonicalSessionName"]>; cwd: string } {
+  return entry.runtime === "claude-code" && Boolean(entry.canonicalSessionName) && Boolean(entry.cwd);
+}
 import type { QueueCreateInput } from "./queue-repository.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
 import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
