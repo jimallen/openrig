@@ -13,6 +13,7 @@ import { RigNotFoundError } from "../domain/errors.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
 import { nodeRuntimeProbeExec } from "../adapters/node-runtime-probe-failure.js";
+import { createNodeCodexProfileProbe } from "../adapters/node-codex-profile-probe.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
 import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
@@ -302,6 +303,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       ...podInstantiator.catalogJudge(),
       hostSelector: typeof podInstantiator.resolveSpecHostSelector === "function" ? podInstantiator.resolveSpecHostSelector() : {},
       probeExec: nodeRuntimeProbeExec(exec),
+      probeCodexProfile: createNodeCodexProfileProbe(exec),
       ...(includeFootprints ? { includeFootprints: true } : {}),
       probeSeatRuntime: typeof podInstantiator.runtimePorts === "function" ? podInstantiator.runtimePorts().probeSeatRuntime : undefined,
     });

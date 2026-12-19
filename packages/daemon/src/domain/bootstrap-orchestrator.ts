@@ -124,6 +124,8 @@ interface BootstrapOrchestratorDeps {
   host: Pick<HostEnvironment, "tempDir" | "homeDir" | "openrigHome" | "environment">;
   /** Runs the preflight's runtime probes (`<runtime> --version`), paired with the describer of their failures; the node adapter in production. */
   preflightExec: RuntimeProbeExec;
+  /** Runs the preflight's Codex profile-LOAD probe; the node adapter in production (workspaces-43k2.87). */
+  preflightCodexProfileProbe?: import("./provider/ports.js").CodexProfileProbe | undefined;
   bootstrapRepo: BootstrapRepository;
   /** The run lifecycle (workspaces-43k2.43): every run settles through it, once, with its event. */
   bootstrapRuns: BootstrapRuns;
@@ -1003,6 +1005,7 @@ export class BootstrapOrchestrator {
           ...podInstantiator.catalogJudge(),
           hostSelector,
           probeExec: this.deps.preflightExec,
+          probeCodexProfile: this.deps.preflightCodexProfileProbe,
           probeSeatRuntime: typeof podInstantiator.runtimePorts === "function" ? podInstantiator.runtimePorts().probeSeatRuntime : undefined,
         });
 

@@ -106,6 +106,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
 
     if (codexConfigProfile?.trim()) {
       const { verifyCodexProfileLoads } = await import("../domain/provider/codex/codex-profile-preflight.js");
+      const { createNodeCodexProfileProbe } = await import("./node-codex-profile-probe.js");
       const execFn = this.options.exec ?? (async (cmd: string) => {
         const { execSync } = await import("node:child_process");
         return runSyncSite("codex.resume.profile_preflight", () =>
@@ -115,7 +116,12 @@ export class CodexResumeAdapter implements CodexSeatResume {
         );
       });
       const envCodexHome = process.env["CODEX_HOME"];
-      const probeResult = await verifyCodexProfileLoads(codexConfigProfile, execFn, undefined, this.options.codexHome ?? (envCodexHome !== undefined && envCodexHome.length > 0 ? envCodexHome : "~/.codex"));
+      const probeResult = await verifyCodexProfileLoads(
+        codexConfigProfile,
+        createNodeCodexProfileProbe(execFn),
+        undefined,
+        this.options.codexHome ?? (envCodexHome !== undefined && envCodexHome.length > 0 ? envCodexHome : "~/.codex"),
+      );
       if (!probeResult.ok) {
         return {
           ok: false,

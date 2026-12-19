@@ -4,7 +4,7 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import type { ProbeFailureDescriber, RuntimeProbeExec } from "./runtime-probe-failure.js";
-import { piVersionNotice } from "./provider/ports.js";
+import { piVersionNotice, type CodexProfileProbe } from "./provider/ports.js";
 import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js";
 import type { PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
@@ -239,10 +239,12 @@ export interface PreflightSpecContext {
     ResolvedPolicyAttachment,
     "ref" | "origin" | "resolvedTarget" | "declaringDir" | "launchPosture"
   > | undefined;
-  /** OPR.0.3.4.7 — exec for async probes (Codex profile-LOAD, Pi version), paired with the describer of their failures
+  /** OPR.0.3.4.7 — exec for async probes (Pi version), paired with the describer of their failures
    *  (workspaces-ca02.8: present or absent together). When omitted, those probes are skipped (backwards-compatible for
    *  callers that cannot provide exec, e.g. legacy sync-only test paths). */
   probeExec?: RuntimeProbeExec | undefined;
+  /** OPR.0.3.4.7 / workspaces-43k2.87 — typed Codex profile-LOAD probe port. When omitted, Codex profile probing is skipped. */
+  probeCodexProfile?: CodexProfileProbe | undefined;
   /** workspaces-o9o.65: the Pi a seat would launch, probed on the seat's PATH (see RigSpecPreflightDeps.probeSeatRuntime). */
   probeSeatRuntime?: SeatRuntimeProbe | undefined;
   /** Managed Claude activity-hook delivery asset paths (relay + canonical manifest). Defaults to
@@ -341,7 +343,7 @@ function seatCwdPresenceError(resolvedCwd: string, ctx: PreflightSpecContext): s
  * @param input - rig spec YAML, rig root, and filesystem ops
  * @returns PreflightResult
  */
-export async function rigPreflight(input: RigPreflightInput & { probeExec?: RuntimeProbeExec | undefined; probeSeatRuntime?: SeatRuntimeProbe | undefined }): Promise<PreflightResult> {
+export async function rigPreflight(input: RigPreflightInput & { probeExec?: RuntimeProbeExec | undefined; probeCodexProfile?: CodexProfileProbe | undefined; probeSeatRuntime?: SeatRuntimeProbe | undefined }): Promise<PreflightResult> {
   // FRONT-END (OPR.0.3.3.24): YAML is only the input adapter. Parse + validate +
   // normalize, then delegate every actual check to the structured core so
   // callers holding an already-parsed+validated spec (expand / add_member)
@@ -377,6 +379,7 @@ export async function rigPreflight(input: RigPreflightInput & { probeExec?: Runt
     rigNameOverride: input.rigNameOverride,
     inheritedPermissionPolicy: input.inheritedPermissionPolicy,
     probeExec: input.probeExec,
+    probeCodexProfile: input.probeCodexProfile,
     probeSeatRuntime: input.probeSeatRuntime,
     claudeActivityAssets: input.claudeActivityAssets,
     ...(input.includeFootprints ? { includeFootprints: true } : {}),
@@ -580,17 +583,21 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
     }
   }
 
-  // OPR.0.3.4.7 — Codex profile-LOAD probe, integrated into preflight.
-  // Runs only when exec is provided and the sync checks passed.
-  if (errors.length === 0 && preflightCtx.probeExec) {
-    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.probeExec.run, () => {
-      const codexHome = preflightCtx.host.environment()["CODEX_HOME"];
-      return codexHome !== undefined && codexHome.length > 0 ? codexHome : "~/.codex";
-    });
-    errors.push(...profileErrors);
-    // The daemon's PATH may differ from the pane's login-shell PATH.
-    const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.probeExec, warnings, preflightCtx.probeSeatRuntime);
-    errors.push(...piErrors);
+  // OPR.0.3.4.7 — Codex profile-LOAD and Pi availability probes, integrated into preflight.
+  // Run only when their respective ports are provided and the sync checks passed.
+  if (errors.length === 0) {
+    if (preflightCtx.probeCodexProfile) {
+      const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.probeCodexProfile, () => {
+        const codexHome = preflightCtx.host.environment()["CODEX_HOME"];
+        return codexHome !== undefined && codexHome.length > 0 ? codexHome : "~/.codex";
+      });
+      errors.push(...profileErrors);
+    }
+    if (preflightCtx.probeExec) {
+      // The daemon's PATH may differ from the pane's login-shell PATH.
+      const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.probeExec, warnings, preflightCtx.probeSeatRuntime);
+      errors.push(...piErrors);
+    }
   }
 
   // §6 RECONCILIATION — WARNING EMISSION ORDER (PM ruling 2026-08-05): ACTIVITY-HOOK-FIRST,
@@ -670,7 +677,7 @@ function piAvailabilityFailure(err: unknown, describe: ProbeFailureDescriber, wa
  */
 export async function verifyCodexProfiles(
   rigSpec: PodRigSpec,
-  exec: (cmd: string) => Promise<string>,
+  probe: CodexProfileProbe,
   codexHome: () => string,
 ): Promise<string[]> {
   const { verifyCodexProfileLoads } = await import("./provider/ports.js");
@@ -683,7 +690,7 @@ export async function verifyCodexProfiles(
       if (!profile) continue;
       if (checkedProfiles.has(profile)) continue;
       checkedProfiles.add(profile);
-      const result = await verifyCodexProfileLoads(profile, exec, undefined, codexHome());
+      const result = await verifyCodexProfileLoads(profile, probe, undefined, codexHome());
       if (!result.ok) {
         errors.push(`${pod.id}.${member.id}: ${result.error}${result.migrationHint ? ` Fix: ${result.migrationHint}` : ""}`);
       }
