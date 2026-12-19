@@ -1,8 +1,28 @@
 import { admitCallerOutboxId } from "../outbox-handler.js";
+import { containsPasteTerminator } from "../packet-text.js";
+import { splitMarkedBlock } from "../seat-gate-marker.js";
+import { startsLikeCommand } from "../terminal/ports.js";
 import type { FarBoundTarget, FarCapability, FarSeatAnswer } from "./far-daemon.js";
 import type { NodeId } from "../node-id.js";
 
 export { admitCallerOutboxId };
+
+const PUMP_MESSAGE_MAX_BYTES = 1024 * 1024;
+const PUMP_UTF8_ENCODER = new TextEncoder();
+
+/** Whether a message body can be carried by the durable seat-message pump (not a slash/bang command,
+ *  no paste terminator, and non-blank after marker stripping). Byte size is checked separately so
+ *  oversized bodies report HTTP 413 rather than 400. */
+export function isPumpableMessageText(text: string): boolean {
+  if (startsLikeCommand(text) || /^\s*!/.test(text)) return false;
+  if (containsPasteTerminator(text)) return false;
+  return splitMarkedBlock(text).text.trim() !== "";
+}
+
+/** Whether a message body fits within the 1 MiB seat-message byte cap. */
+export function isMessageWithinByteLimit(text: string): boolean {
+  return PUMP_UTF8_ENCODER.encode(text).length <= PUMP_MESSAGE_MAX_BYTES;
+}
 
 /** A steer is meaningful only when the operation will wake the destination. */
 export function admitSteeredWake(input: { steer?: unknown; nudge?: unknown }): "invalid_steer_type" | "steer_without_wake" | null {

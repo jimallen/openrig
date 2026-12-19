@@ -2440,8 +2440,8 @@ export class SessionTransport {
             for (const id of ids) {
               const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
               if (opts?.committedOutboxIds && (prior?.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
-              outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? opts?.messageClass ?? "content", messageState: prior.messageState ?? undefined } : {
-                outboxId: id, senderSession: this.resolveAttributedSender(text, opts), destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
+              outbox.retain(prior ? { ...prior, outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? opts?.messageClass ?? "content", messageState: prior.messageState ?? undefined } : {
+                outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: this.resolveAttributedSender(text, opts), destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
                 messageClass: opts?.messageClass ?? "content",
               }, target, !!opts?.committedOutboxIds);
             }

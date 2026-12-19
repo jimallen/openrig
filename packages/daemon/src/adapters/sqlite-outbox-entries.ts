@@ -306,6 +306,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   /** Retention shares the existing outbox ID. Committed wakes preserve each member,
    * even if guard activation happened after staging and quota is now exhausted. */
   retain(input: OutboxRecordInput & { outboxId: string }, binding: NonNullable<OutboxEntry["guardBinding"]>, precommitted = false): OutboxEntry {
+    assertAdmittedOutboxId(input.outboxId, input.daemonIdAuthority);
     return this.db.transaction(() => {
       const existing = this.getById(input.outboxId);
       if (existing) {
@@ -324,7 +325,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         throw new OutboxHandlerError("outbox_not_found", "Precommitted delivery is missing; no replacement custody is created.");
       }
       if (!precommitted) this.assertRetentionCapacity(binding.nodeId, input.body);
-      if (!existing) this.record({ ...input, daemonIdAuthority: daemonOutboxIdAuthority(input.outboxId) }, targetNode.node(binding.nodeId));
+      if (!existing) this.record(input, targetNode.node(binding.nodeId));
       // OF-179 F1/F2: a hold is labelled here, where the row moves, so a wake the typing guard retains is labelled even
       // though the drain's later finalize finds the row no longer `sending`. Nothing was typed; the guard is the tmux path's.
       const set = this.labelSet({ path: "tmux", evidence: "retained" });

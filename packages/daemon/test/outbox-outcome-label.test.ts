@@ -17,7 +17,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../src/domain/gateway/destination-resolver.js";
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { daemonOutboxIdAuthority, WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -94,7 +94,8 @@ describe("OutboxHandler: settling with a label", () => {
   it("finalizeDelivery labels a claimed wake intent", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}x1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const x1Id = `${WAKE_INTENT_PREFIX}x1`;
+    const id = outbox.record({ messageClass: "content", outboxId: x1Id, daemonIdAuthority: daemonOutboxIdAuthority(x1Id), senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     expect(outbox.claimForDelivery(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "send_timeout", detail: "verify timeout" });
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "verify timeout" });
@@ -103,8 +104,10 @@ describe("OutboxHandler: settling with a label", () => {
   it("startup reconciliation labels an abandoned claim crash_reconciled, and only the claimed rows", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const claimed = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}c1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
-    const pending = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}p1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const c1Id = `${WAKE_INTENT_PREFIX}c1`;
+    const p1Id = `${WAKE_INTENT_PREFIX}p1`;
+    const claimed = outbox.record({ messageClass: "content", outboxId: c1Id, daemonIdAuthority: daemonOutboxIdAuthority(c1Id), senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const pending = outbox.record({ messageClass: "content", outboxId: p1Id, daemonIdAuthority: daemonOutboxIdAuthority(p1Id), senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(claimed);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
     expect(labelOf(db, claimed)).toEqual({ delivery_path: "tmux", ack_evidence: "crash_reconciled", ack_detail: null });
@@ -132,10 +135,11 @@ describe("OutboxHandler: settling with a label", () => {
   it("retain labels the hold tmux/retained, and a later finalize of the retained row cannot unlabel it", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const r1Id = `${WAKE_INTENT_PREFIX}r1`;
+    const id = outbox.record({ messageClass: "content", outboxId: r1Id, daemonIdAuthority: daemonOutboxIdAuthority(r1Id), senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(id);
     const binding = { nodeId: mintNodeId("n1"), session: "b@r", occupant: null, pane: null };
-    outbox.retain({ messageClass: "content", outboxId: id, senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
+    outbox.retain({ messageClass: "content", outboxId: id, daemonIdAuthority: daemonOutboxIdAuthority(id), senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
     // the drain's finalize finds the row no longer `sending` (the typing guard moved it) and changes nothing
     outbox.finalizeDelivery(id, "retained", { path: "tmux", evidence: "send_ok" });
     expect(must(outbox.getById(id)).deliveryState).toBe("retained");

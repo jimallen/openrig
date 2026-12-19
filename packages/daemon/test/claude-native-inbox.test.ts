@@ -998,7 +998,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const f = make();
     const endpoint = await eligible(f);
     const binding = { nodeId: mintNodeId("node-a"), session: SEAT, occupant: null, pane: null };
-    const id = f.outbox.retain({ messageClass: "content", outboxId: "guard-watchdog-1", senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
+    const id = f.outbox.retain({ messageClass: "content", outboxId: "guard-watchdog-1", daemonIdAuthority: daemonOutboxIdAuthority("guard-watchdog-1"), senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
     const beforeWrite = vi.fn();
     await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id, beforeWrite })).rejects.toThrow(/not claimable/);
     f.outbox.retire(id, binding.nodeId, "operator@rig1", "done");

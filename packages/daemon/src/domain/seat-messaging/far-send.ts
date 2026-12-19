@@ -2,12 +2,9 @@
 // bound vs far_unbound target selection, FAR_WAIT_MS cap, and far_held outcome classification.
 // Lives in the `seat-messaging` bounded context beside `remote-acceptance.ts` so HTTP routes stay thin.
 import { DAEMON_OUTBOX_ID_PREFIXES, admitCallerOutboxId, type OutboxCustody } from "../outbox-handler.js";
-import { containsPasteTerminator } from "../packet-text.js";
-import { splitMarkedBlock } from "../seat-gate-marker.js";
-import { startsLikeCommand } from "../terminal/ports.js";
 import { farSeatName, type FarDaemons } from "./far-daemon.js";
 import type { MessageHandOff } from "./hand-off.js";
-import { admitFarTarget, farSendFallback } from "./message-admission.js";
+import { admitFarTarget, farSendFallback, isMessageWithinByteLimit, isPumpableMessageText } from "./message-admission.js";
 import { isSameMessage, storedIdentityOf } from "./message-identity.js";
 import { mintMessageId } from "./message-ids.js";
 import type { SeatMessages } from "./message-store.js";
@@ -19,17 +16,7 @@ import { targetNode } from "./target-node.js";
 /** How long `send-far` waits for the far accept before it says `accepted`. Over the pump's tick, so a far daemon that answers is `held` at once. */
 export const FAR_WAIT_MS = 8_000;
 
-/** Maximum byte size for a pump-carried cross-host message (mirrors `MESSAGE_MAX_BYTES`). */
-const FAR_MESSAGE_MAX_BYTES = 1024 * 1024;
 const CALLER_MESSAGE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const UTF8_ENCODER = new TextEncoder();
-
-function isFarTextPumpable(text: string): boolean {
-  if (startsLikeCommand(text) || /^\s*!/.test(text)) return false;
-  if (containsPasteTerminator(text)) return false;
-  if (splitMarkedBlock(text).text.trim() === "") return false;
-  return UTF8_ENCODER.encode(text).length <= FAR_MESSAGE_MAX_BYTES;
-}
 
 export interface SendFarMessageInput {
   readonly host: string;
@@ -99,7 +86,7 @@ export async function sendFarMessage(
   const selfHost = handOff && far ? far.selfHost : null;
   const farFallback = farSendFallback({
     pumpAvailable: Boolean(selfHost),
-    textPumpable: isFarTextPumpable(text),
+    textPumpable: isPumpableMessageText(text) && isMessageWithinByteLimit(text),
   });
   if (farFallback === "pump_off" || !handOff || !far || !selfHost) {
     return { kind: "far_legacy", reason: "this daemon's message pump is off", unbound: false };
