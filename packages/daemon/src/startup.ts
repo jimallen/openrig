@@ -2020,7 +2020,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PendingRenewalRunner } = await import("./adapters/pending-renewal-runner.js");
   const { liveStateOf } = await import("./domain/idle-seat-alert-notice.js");
   const { claudeSeatBackgroundJobs } = await import("./domain/seat-background-jobs.js");
-  const { renewalBackgroundJobs } = await import("./domain/seat-pending-renewal.js");
+  const { renewalBackgroundJobs, renewalSeatIsRunning, renewalNeedsSelfReport } = await import("./domain/seat-pending-renewal.js");
   const { rigChiefOfStaff: renewalChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const pendingRenewals = new SqlitePendingRenewal(db);
   const pendingRenewalRunner = new PendingRenewalRunner(pendingRenewals, async (row) => {
@@ -2038,13 +2038,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const now = new Date();
     return {
       facts: {
-        seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
+        seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: renewalSeatIsRunning(e) },
         history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName, e.nodeId),
         liveState: liveStateOf(e.agentActivity), backgroundJobs: jobs, orchestrator: chief.ok ? chief.session : null, now, thresholdMinutes: 0,
       },
       backgroundEvidence,
       historyProvenance: agentActivityStore.historyProvenance(e.nodeId),
-      ...(e.runtime === "agy" ? { selfReport: readAgySelfReportForRenewal(getOpenRigHome(), e.canonicalSessionName, now.getTime()) } : {}),
+      ...(renewalNeedsSelfReport(e.runtime) ? { selfReport: readAgySelfReportForRenewal(getOpenRigHome(), e.canonicalSessionName, now.getTime()) } : {}),
     };
   });
   // workspaces-o2ic U2: when a rig comes back, sweep its repos' worktrees and file one notice to its Chief of Staff listing those that need a look

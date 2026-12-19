@@ -5,6 +5,17 @@ import { endsTheSeat, type IdleSeatFacts } from "./idle-seat-alert.js";
 import { parseHandoverSource } from "./seat-handover-planner.js";
 import { blockingChecks, type RelaunchChecks } from "./relaunch-checks.js";
 import type { Clock } from "./time-values.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
+
+/** A renewal observes only a ready, running occupant that was not intentionally stopped. */
+export function renewalSeatIsRunning(seat: Pick<NodeInventoryEntry, "sessionStatus" | "startupStatus" | "intentionallyStopped">): boolean {
+  return seat.sessionStatus === "running" && seat.startupStatus === "ready" && seat.intentionallyStopped !== true;
+}
+
+/** Only agy provides the sidecar used as renewal self-report evidence. */
+export function renewalNeedsSelfReport(runtime: string | null): boolean {
+  return runtime === "agy";
+}
 
 /** Preserve the distinction between an unregistered runtime and a registered one without a reader. */
 export async function renewalBackgroundJobs(runtime: string | null, registered: boolean, read: () => Promise<number | null>): Promise<{ jobs: number | null; backgroundEvidence: RenewalBackgroundEvidence }> {
