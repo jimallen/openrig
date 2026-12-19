@@ -904,6 +904,13 @@ describe("workspaces-bo7ji: every guarded_exec executable refusal states that on
     expect(refusal.reason).toContain(INTERPRETER);
   });
 
+  it("the evaluator's unresolved_executable refusal (argv[0] with no verified realpath)", () => {
+    const refusal = refusalOf(evaluateGuardedExecPolicy({ policy: policyAllowing(["npm"]), provenance, argv: ["npm"] }));
+    expect(refusal.code).toBe("unresolved_executable");
+    expect(refusal.reason).toContain(SCOPE);
+    expect(refusal.reason).toContain(INTERPRETER);
+  });
+
   it("the evaluator's refusal of a forbidden resolved realpath", () => {
     const refusal = refusalOf(evaluateGuardedExecPolicy({ policy: policyAllowing(["innocent-tool"]), provenance, argv: ["innocent-tool"], resolvedExecutablePath: "/usr/bin/bash" }));
     expect(refusal.code).toBe("forbidden_executable");

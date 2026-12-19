@@ -125,7 +125,10 @@ export type ExecutableResolutionResult =
   | { readonly ok: true; readonly resolvedPath: string }
   | { readonly ok: false; readonly reason: string };
 
-/** Outbound port resolving argv[0] to its OS-truth realpath (adapter: adapters/node-guarded-executable-resolver.ts). */
+/**
+ * Outbound port resolving argv[0] to its OS-truth realpath (adapter: adapters/node-guarded-executable-resolver.ts). The core
+ * judges only the name and the realpath this port returns, never the file's contents: {@link GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}.
+ */
 export interface GuardedExecutableResolver {
   resolve(executable: string): ExecutableResolutionResult;
 }
@@ -376,7 +379,7 @@ export function evaluateGuardedExecPolicy(input: {
     return {
       allowed: false,
       code: "unresolved_executable",
-      reason: `guarded_exec executable "${executable}" could not be resolved to a verified OS realpath (fail-closed; symlinks to shells/interpreters cannot be ruled out without realpath resolution).`,
+      reason: `guarded_exec executable "${executable}" could not be resolved to a verified OS realpath (fail-closed; symlinks to shells/interpreters cannot be ruled out without realpath resolution; ${GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).`,
     };
   }
   if (!isAbsoluteExecutablePath(resolvedExecutablePath) || !isAllowedGuardedExecutable(resolvedExecutablePath)) {
