@@ -24,13 +24,15 @@ describe("watchdogDeliveryOutcome", () => {
 // neighbour the same way: a drop of this line silently turns every unconfirmed hc wake back into a "failed" one that is sent again).
 describe("the daemon's watchdog deliver uses it", () => {
   const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-  const start = startup.indexOf('const deliveryId = `guard-watchdog-');
-  const closure = startup.slice(start, startup.indexOf("resolveTargetGeneration", start));
+  const operation = readFileSync(new URL("../src/domain/watchdog-policy-engine.ts", import.meta.url), "utf8");
+  const start = operation.indexOf('const deliveryId = `guard-watchdog-');
+  const delivery = operation.slice(start, operation.indexOf("} catch (error)", start));
 
   it("returns the mapper's outcome for the transport result, and builds no status of its own", () => {
     expect(start).toBeGreaterThan(0);
-    expect(closure).toContain("return watchdogDeliveryOutcome(result, continuityActionCompleted);");
-    expect(closure).not.toMatch(/status: "(ok|failed)"[^\n]*result\.(ok|error)/);
+    expect(delivery).toContain("return watchdogDeliveryOutcome(result, continuityActionCompleted);");
+    expect(delivery).not.toMatch(/status: "(ok|failed)"[^\n]*result\.(ok|error)/);
+    expect(startup).toContain("deliver: (request, source) => deliverWatchdogWake(request, source, {");
   });
   it("asks the queue whether a timer owns its own schedule", () => {
     expect(startup).toContain("isParkGeneratedTimer: ({ jobId }) => queueRepoInstance.isParkGeneratedTimer(jobId)");
