@@ -200,4 +200,4 @@ export type { Supersession } from "./supersession.js";
 
 export { admitRemoteMessage, admitRemoteMessageArrival } from "./remote-acceptance.js";
 export type { AdmitRemoteArrivalDecision, AdmitRemoteArrivalInput, FramedRemoteDelivery } from "./remote-acceptance.js";
-export { admitCallerOutboxId, admitReplaceKeySender, admitSteeredWake } from "./message-admission.js";
+export { MESSAGE_MAX_BYTES, admitCallerOutboxId, admitReplaceKeySender, admitSteeredWake } from "./message-admission.js";

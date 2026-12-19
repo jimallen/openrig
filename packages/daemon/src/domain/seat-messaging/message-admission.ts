@@ -7,7 +7,8 @@ import type { NodeId } from "../node-id.js";
 
 export { admitCallerOutboxId };
 
-const PUMP_MESSAGE_MAX_BYTES = 1024 * 1024;
+/** One limit, the held-message quota's: a row is stored, and a pumped one is retried until it arrives. */
+export const MESSAGE_MAX_BYTES: number = 1024 * 1024;
 const PUMP_UTF8_ENCODER = new TextEncoder();
 
 /** Whether a message body can be carried by the durable seat-message pump (not a slash/bang command,
@@ -21,7 +22,7 @@ export function isPumpableMessageText(text: string): boolean {
 
 /** Whether a message body fits within the 1 MiB seat-message byte cap. */
 export function isMessageWithinByteLimit(text: string): boolean {
-  return PUMP_UTF8_ENCODER.encode(text).length <= PUMP_MESSAGE_MAX_BYTES;
+  return PUMP_UTF8_ENCODER.encode(text).length <= MESSAGE_MAX_BYTES;
 }
 
 /** A steer is meaningful only when the operation will wake the destination. */
