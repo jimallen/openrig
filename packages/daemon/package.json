@@ -80,6 +80,10 @@
       "types": "./dist/context-pack-taxonomy-surface.d.ts",
       "import": "./dist/context-pack-taxonomy-surface.js"
     },
+    "./context-pack-manifest": {
+      "types": "./dist/context-pack-manifest-surface.d.ts",
+      "import": "./dist/context-pack-manifest-surface.js"
+    },
     "./context-pack-audit": {
       "types": "./dist/context-pack-audit-surface.d.ts",
       "import": "./dist/context-pack-audit-surface.js"

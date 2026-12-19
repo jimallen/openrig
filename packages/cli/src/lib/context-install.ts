@@ -1,17 +1,10 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { extname, isAbsolute, join } from "node:path";
-import { parse as parseYaml } from "yaml";
-import { ATOM_TAXONOMIES, TAXONOMY_TEACHING } from "@openrig/daemon/context-pack-taxonomy";
+import { extname, join } from "node:path";
+import { parseManifest } from "@openrig/daemon/context-pack-manifest";
 
 // Slice-03 Atom 2 — mirror the daemon's per-segment ref contract at the
 // local install boundary. This must run before creating the context store.
 const SAFE_REF_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
-// Slice-03 lineage repair (R2 HIGH-2): the install boundary mirrors the daemon
-// bounded, delimiter-free version token (ref-safety.SAFE_VERSION) so an unsafe
-// version is rejected BEFORE any local write — matching the per-segment ref
-// mirror above.
-const SAFE_INSTALL_VERSION = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$/;
 
 export function assertSafeInstallRef(ref: string): void {
   const safe =
@@ -69,69 +62,27 @@ export function assertDestinationNamespaceContained(targetRoot: string, installN
   }
 }
 
-// Kept in lockstep with the daemon parser's ALLOWED_FILE_SUFFIXES (manifest-parser.ts).
-// Helper scripts are served as text, never executed by the install validator.
-const ALLOWED_CONTEXT_PACK_SUFFIXES = new Set([".md", ".markdown", ".yaml", ".yml", ".txt", ".sh", ".ts", ".mjs", ".py"]);
+// Keep the CLI's existing copy-boundary suffix refusal for bare dotfiles such
+// as `.md`, which the daemon parser accepts but the old CLI did not.
+const CLI_COPY_SUFFIXES = new Set([".md", ".markdown", ".yaml", ".yml", ".txt", ".sh", ".ts", ".mjs", ".py"]);
 
 export function validateContextPackManifestForInstall(manifestPath: string): void {
-  let parsed: unknown;
+  let rawYaml: string;
   try {
-    parsed = parseYaml(readFileSync(manifestPath, "utf-8"));
+    rawYaml = readFileSync(manifestPath, "utf-8");
   } catch (err) {
     throw new Error(`manifest at ${manifestPath} is not valid YAML: ${(err as Error).message}`, { cause: err });
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`manifest at ${manifestPath} must be a YAML object at the root`);
-  }
-  const obj = parsed as Record<string, unknown>;
-  if (typeof obj["name"] !== "string" || obj["name"].length === 0) {
-    throw new Error(`manifest at ${manifestPath} is missing required field 'name' (string)`);
-  }
-  if (obj["version"] === undefined || obj["version"] === null) {
-    throw new Error(`manifest at ${manifestPath} is missing required field 'version'`);
-  }
-  const rawVersion = obj["version"];
-  const versionStr = typeof rawVersion === "string" || typeof rawVersion === "number" || typeof rawVersion === "boolean"
-    ? String(rawVersion)
-    : JSON.stringify(rawVersion);
-  if (!SAFE_INSTALL_VERSION.test(versionStr)) {
-    throw new Error(
-      `manifest at ${manifestPath} has an invalid version '${versionStr}' — a version must be a single bounded ` +
-        `token [A-Za-z0-9][A-Za-z0-9._+-]{0,31} (no ':' or separator, no whitespace, ≤32 chars).`,
-    );
-  }
-  // OPR.0.5.6.10 — teach the classification refusal at ADD time, not first
-  // daemon scan (desk ruling T2). Enum + teaching text imported from the
-  // daemon's one definition site; never a second value list here.
-  const taxonomy = obj["taxonomy"];
-  if (taxonomy === undefined || taxonomy === null) {
-    throw new Error(`manifest at ${manifestPath} is missing required field 'taxonomy' — every context pack declares what kind of context it is. ${TAXONOMY_TEACHING}`);
-  }
-  if (typeof taxonomy !== "string" || !(ATOM_TAXONOMIES as readonly string[]).includes(taxonomy)) {
-    throw new Error(`manifest at ${manifestPath} has invalid taxonomy ${JSON.stringify(taxonomy)}. ${TAXONOMY_TEACHING}`);
-  }
-  const files = obj["files"];
-  if (!Array.isArray(files)) {
-    throw new Error(`manifest at ${manifestPath} must declare 'files: [...]'`);
-  }
-  for (let i = 0; i < files.length; i++) {
-    const entry: unknown = files[i];
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new Error(`manifest at ${manifestPath} has malformed entry at files[${String(i)}]`);
+  const manifest = parseManifest(rawYaml, manifestPath);
+  // The CLI has long refused a leading backslash at its local copy boundary.
+  // Keep that filesystem-specific refusal while the daemon parser owns the
+  // manifest schema, including atoms and profiles.
+  for (const [index, file] of manifest.files.entries()) {
+    if (file.path.startsWith("\\")) {
+      throw new Error(`manifest at ${manifestPath} files[${String(index)}].path '${file.path}' must be a relative path inside the pack (no '..' segments, no leading '/')`);
     }
-    const file = entry as Record<string, unknown>;
-    const relPath = file["path"];
-    if (typeof relPath !== "string" || relPath.length === 0) {
-      throw new Error(`manifest at ${manifestPath} files[${String(i)}] missing 'path' (string)`);
-    }
-    if (relPath.split(/[\\/]/).includes("..") || isAbsolute(relPath) || relPath.startsWith("\\")) {
-      throw new Error(`manifest at ${manifestPath} files[${String(i)}].path '${relPath}' must be a relative path inside the pack (no '..' segments, no leading '/')`);
-    }
-    if (!ALLOWED_CONTEXT_PACK_SUFFIXES.has(extname(relPath))) {
-      throw new Error(`manifest at ${manifestPath} files[${String(i)}].path '${relPath}' has an unsupported suffix; allowed: ${Array.from(ALLOWED_CONTEXT_PACK_SUFFIXES).join(", ")}`);
-    }
-    if (typeof file["role"] !== "string" || file["role"].length === 0) {
-      throw new Error(`manifest at ${manifestPath} files[${String(i)}] missing 'role' (string)`);
+    if (!CLI_COPY_SUFFIXES.has(extname(file.path))) {
+      throw new Error(`manifest at ${manifestPath} files[${String(index)}].path '${file.path}' has an unsupported suffix; allowed: ${Array.from(CLI_COPY_SUFFIXES).join(", ")}`);
     }
   }
 }

@@ -80,6 +80,68 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
   }
 
   it.each([
+    ["invalid atom", "atoms:\n  - id: BadAtom\n", /atoms\[0\].*'id'/],
+    ["profile without atoms", "profiles:\n  - id: default\n", /profiles but no atoms/],
+  ])("rejects %s before publishing a local context pack", async (_case, invalidFields, expectedError) => {
+    const home = isolatedHome();
+    const src = validSourcePack();
+    tmpSrcs.push(src);
+    writeFileSync(join(src, "manifest.yaml"),
+      `name: rejected-pack\nversion: 1\ntaxonomy: world\nfiles: []\n${invalidFields}`);
+    const errLogs: string[] = [];
+    const origErr = console.error;
+    const origLog = console.log;
+    const origExit = process.exitCode;
+    let exitCode: number | undefined;
+    try {
+      console.error = (...args: unknown[]) => { errLogs.push(args.map(String).join(" ")); };
+      console.log = () => { /* captured install output is irrelevant to the refusal */ };
+      process.exitCode = undefined;
+      try { await makeCmd().parseAsync(["node", "rig", "context", "add", src]); }
+      catch { /* commander exitOverride */ }
+      exitCode = process.exitCode;
+    } finally {
+      console.error = origErr;
+      console.log = origLog;
+      process.exitCode = origExit;
+    }
+    expect(existsSync(join(home, "context", "rejected-pack"))).toBe(false);
+    expect(exitCode).toBe(1);
+    expect(errLogs.join("\n")).toMatch(expectedError);
+  });
+
+  it.each([
+    ["trailing slash after an allowed suffix", "a.md/"],
+    ["bare suffix dotfile", ".md"],
+  ])("rejects %s before publishing a local context pack", async (_case, filePath) => {
+    const home = isolatedHome();
+    const src = validSourcePack();
+    tmpSrcs.push(src);
+    writeFileSync(join(src, "manifest.yaml"),
+      `name: rejected-pack\nversion: 1\ntaxonomy: world\nfiles:\n  - path: ${filePath}\n    role: notes\n`);
+    const errLogs: string[] = [];
+    const origErr = console.error;
+    const origLog = console.log;
+    const origExit = process.exitCode;
+    let exitCode: number | undefined;
+    try {
+      console.error = (...args: unknown[]) => { errLogs.push(args.map(String).join(" ")); };
+      console.log = () => { /* captured install output is irrelevant to the refusal */ };
+      process.exitCode = undefined;
+      try { await makeCmd().parseAsync(["node", "rig", "context", "add", src]); }
+      catch { /* commander exitOverride */ }
+      exitCode = process.exitCode;
+    } finally {
+      console.error = origErr;
+      console.log = origLog;
+      process.exitCode = origExit;
+    }
+    expect(existsSync(join(home, "context", "rejected-pack"))).toBe(false);
+    expect(exitCode).toBe(1);
+    expect(errLogs.join("\n")).toMatch(/unsupported suffix/);
+  });
+
+  it.each([
     ["traversal segment", "../escape"],
     ["interior traversal", "packs/../escape"],
     ["absolute path", "/abs"],
