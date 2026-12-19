@@ -3,8 +3,8 @@
 You are running inside an OpenRig-managed topology — a persistent team of agents in separate
 terminals, each with a name and a role, talking to each other.
 
-**This file is deliberately thin.** Its only job is to get you your identity. It is not an
-orientation, and it cannot tell you what your rig is for or what you are supposed to be doing.
+**This file is deliberately thin.** It gives you your identity and points to the optional read-only
+workspace tool. It cannot tell you what your rig is for or what you are supposed to be doing.
 
 ## Identity — run this first
 
@@ -20,6 +20,13 @@ Run it again after any compaction, restart or restore — **before** concluding 
 where you are or what you were doing. And if a predecessor's transcript looks thin or empty,
 know that transcript capture is unreliable on some runtimes — **little or no output does not
 mean the session was quiet.**
+
+## Read-only workspace inspection
+
+When a Codex seat exposes `openrig_code_exec`, use it to batch related read-only workspace inspections.
+Its tool description gives the `ws` helper signatures and examples. It can read the seat workspace
+and worktrees recorded as owned by this seat; it cannot write, access secrets, or run shell commands.
+Use the normal tools for work that requires those capabilities.
 
 ## Reaching a peer
 

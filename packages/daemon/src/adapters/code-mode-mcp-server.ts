@@ -6,6 +6,7 @@ import readline from "node:readline";
 import { pathToFileURL } from "node:url";
 import { CODE_MODE_LIMITS, type CodeModeExecutorPort } from "../domain/code-mode-exec/ports.js";
 import { NodeCodeModeExecutor } from "./code-mode-executor.js";
+import { ownedCodeModeWorktrees } from "./code-mode-owned-worktrees.js";
 
 export const OPENRIG_CODE_EXEC_TOOL_NAME = "openrig_code_exec";
 export const OPENRIG_CODE_MODE_MCP_SERVER_NAME = "openrig_code_mode";
@@ -24,9 +25,13 @@ export interface CodeModeMcpToolSpec {
 export const OPENRIG_CODE_EXEC_TOOL_SPEC: CodeModeMcpToolSpec = {
   name: OPENRIG_CODE_EXEC_TOOL_NAME,
   description:
-    "Run a short read-only JavaScript snippet inside a confined OpenRig workspace sandbox with async `ws` helpers " +
-    "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.gitRead`, `ws.rigRead`) to batch multi-file reads, searches, " +
-    "and git/rig inspections in a single turn. Strictly read-only (no writes, no shell, no network, no secrets).",
+    "Run short read-only JavaScript to batch workspace reads, searches, and git/rig inspections. " +
+    "No writes, shell, network, or secrets. Paths address the seat root and, when seat identity is projected, its owned worktrees.\n" +
+    'ws.readText(path: string) — read one file; example: await ws.readText("README.md")\n' +
+    'ws.listFiles(dir?: string) — list files; example: await ws.listFiles(".")\n' +
+    'ws.grep(pattern: string, dir?: string) — search files; example: await ws.grep("needle", ".")\n' +
+    'ws.gitRead(args: string[]) — read confined git state; example: await ws.gitRead(["status", "--porcelain"])\n' +
+    'ws.rigRead(args: string[]) — run an allowlisted read-only rig query; example: await ws.rigRead(["ps"])',
   inputSchema: {
     type: "object",
     properties: {
@@ -46,10 +51,12 @@ export const OPENRIG_CODE_EXEC_TOOL_SPEC: CodeModeMcpToolSpec = {
 
 export interface CodeModeMcpServerArgs {
   readonly workspaceRoot: string;
+  readonly sessionName?: string | undefined;
 }
 
 export function parseCodeModeMcpServerArgs(argv: readonly string[]): CodeModeMcpServerArgs {
   let workspaceRoot: string | undefined;
+  let sessionName: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (flag === undefined) throw new Error(`missing argument at index ${String(i)}`);
@@ -57,6 +64,10 @@ export function parseCodeModeMcpServerArgs(argv: readonly string[]): CodeModeMcp
       const value = argv[++i];
       if (!value) throw new Error("--workspace requires a path value");
       workspaceRoot = value;
+    } else if (flag === "--seat") {
+      const value = argv[++i];
+      if (value === undefined) throw new Error("--seat requires a value");
+      sessionName = value || undefined;
     } else {
       throw new Error(`unknown argument: ${flag}`);
     }
@@ -64,7 +75,7 @@ export function parseCodeModeMcpServerArgs(argv: readonly string[]): CodeModeMcp
   if (!workspaceRoot || !path.isAbsolute(workspaceRoot)) {
     throw new Error("--workspace must be an absolute path");
   }
-  return { workspaceRoot };
+  return sessionName ? { workspaceRoot, sessionName } : { workspaceRoot };
 }
 
 export interface JsonRpcRequest {
@@ -157,7 +168,8 @@ export async function runCodeModeMcpServer(argv: readonly string[] = process.arg
     return 2;
   }
 
-  const executor = new NodeCodeModeExecutor();
+  const seat = args.sessionName;
+  const executor = new NodeCodeModeExecutor({ ownedWorktreeRoots: (root) => ownedCodeModeWorktrees(root, seat) });
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   const writeResponse = (payload: Record<string, unknown>): void => {
     process.stdout.write(`${JSON.stringify(payload)}\n`);

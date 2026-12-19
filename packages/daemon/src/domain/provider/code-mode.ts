@@ -57,11 +57,14 @@ export function renderCodexCodeModeMcpArg(
     readonly nodeBinary: string;
     readonly mcpServerPath: string;
     readonly workspaceRoot: string;
+    readonly sessionName?: string | undefined;
     readonly quote: (value: string) => string;
   },
 ): string {
   if (codeMode !== true) return "";
-  const argsToml = [opts.mcpServerPath, "--workspace", opts.workspaceRoot].map(escapeTomlString).join(",");
+  const args = [opts.mcpServerPath, "--workspace", opts.workspaceRoot];
+  if (opts.sessionName) args.push("--seat", opts.sessionName);
+  const argsToml = args.map(escapeTomlString).join(",");
   const inline = `mcp_servers.openrig_code_mode={command=${escapeTomlString(opts.nodeBinary)},args=[${argsToml}],enabled_tools=["openrig_code_exec"]}`;
   return ` -c ${opts.quote(inline)}`;
 }

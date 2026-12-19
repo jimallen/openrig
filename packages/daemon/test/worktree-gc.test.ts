@@ -204,24 +204,25 @@ describe("workspaces-hcp4: collectMergedWorktrees", () => {
 // with the reason, so a failed read never reads as "not mine".
 describe("workspaces-2kk9 U3: the owner filter", () => {
   const SEAT = "build-arch@openrig";
-  const NODE = "01NODEARCH";
+  const NODE = "01M9SANDG1A5NPA229EWDYJDX1";
   const marker = (session: string, node: string): { ok: true; value: string } => ({ ok: true, value: `session=${session}\nnode=${node}\ncreated=2026-12-01T00:00:00Z\n` });
 
   it("a tree is the seat's when its marker names the seat's session or its node id; no marker, another seat or an empty marker is not", () => {
-    expect(seatOwnsTree(marker(SEAT, "01OTHER"), SEAT)).toEqual({ owned: true });
+    expect(seatOwnsTree(marker(SEAT, "01M8NX6AYH5V8XB1ZQJ356XVAN"), SEAT)).toEqual({ owned: true });
     expect(seatOwnsTree(marker("build-impl@openrig", NODE), NODE)).toEqual({ owned: true });
-    expect(seatOwnsTree(marker("build-impl@openrig", "01OTHER"), SEAT)).toEqual({ owned: false });
+    expect(seatOwnsTree(marker("build-impl@openrig", "01M8NX6AYH5V8XB1ZQJ356XVAN"), SEAT)).toEqual({ owned: false });
     expect(seatOwnsTree({ ok: true, value: null }, SEAT)).toEqual({ owned: false });
     expect(seatOwnsTree({ ok: true, value: "created=2026-12-01T00:00:00Z\n" }, SEAT)).toEqual({ owned: false });
     // A prefix or the seat's rig-less name is another seat.
-    expect(seatOwnsTree(marker("build-arch@openrig2", "01OTHER"), SEAT)).toEqual({ owned: false });
-    expect(seatOwnsTree(marker(SEAT, "01OTHER"), "build-arch")).toEqual({ owned: false });
+    expect(seatOwnsTree(marker("build-arch@openrig2", "01M8NX6AYH5V8XB1ZQJ356XVAN"), SEAT)).toEqual({ owned: false });
+    expect(seatOwnsTree(marker(SEAT, "01M8NX6AYH5V8XB1ZQJ356XVAN"), "build-arch")).toEqual({ owned: false });
+    expect(seatOwnsTree({ ok: true, value: `session=${SEAT}\nsession=${SEAT}\n` }, SEAT)).toEqual({ unreadable: "owner marker is malformed" });
     expect(seatOwnsTree({ ok: false, error: "EACCES" }, SEAT)).toEqual({ unreadable: "EACCES" });
   });
 
   it("ownerScopeOf is the one rule gc and sweep apply: judge the seat's tree, leave out the rest, keep an unreadable or unread one with the reason", () => {
-    expect(ownerScopeOf(marker(SEAT, "01OTHER"), SEAT)).toEqual({ scope: "judge" });
-    expect(ownerScopeOf(marker("build-impl@openrig", "01IMPL"), SEAT)).toEqual({ scope: "out" });
+    expect(ownerScopeOf(marker(SEAT, "01M8NX6AYH5V8XB1ZQJ356XVAN"), SEAT)).toEqual({ scope: "judge" });
+    expect(ownerScopeOf(marker("build-impl@openrig", "01M7HTSQR0V2RY1TF6NW9NJ7PG"), SEAT)).toEqual({ scope: "out" });
     expect(ownerScopeOf({ ok: true, value: null }, SEAT)).toEqual({ scope: "out" });
     expect(ownerScopeOf({ ok: false, error: "EACCES" }, SEAT)).toEqual({ scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${SEAT} owns it is unknown: EACCES` } });
     expect(ownerScopeOf(undefined, SEAT)).toEqual({ scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${SEAT} owns it is unknown: the inventory read no owner marker` } });
@@ -229,9 +230,9 @@ describe("workspaces-2kk9 U3: the owner filter", () => {
 
   it("with apply, judges and removes only the seat's trees; another seat's and an unmarked tree are neither reported, read nor removed", async () => {
     const inv = inventory([
-      tree("mine", { ownerMarker: marker(SEAT, "01OTHER") }),
+      tree("mine", { ownerMarker: marker(SEAT, "01M8NX6AYH5V8XB1ZQJ356XVAN") }),
       tree("mine-by-node", { ownerMarker: marker("old-name@openrig", NODE) }),
-      tree("theirs", { ownerMarker: marker("build-impl@openrig", "01IMPL") }),
+      tree("theirs", { ownerMarker: marker("build-impl@openrig", "01M7HTSQR0V2RY1TF6NW9NJ7PG") }),
       tree("unmarked", { ownerMarker: { ok: true, value: null } }),
     ]);
     const all = Object.fromEntries(["mine", "mine-by-node", "theirs", "unmarked"].map((n) => [`${RIG}/${n}`, [facts(`${RIG}/${n}`)]]));
@@ -258,7 +259,7 @@ describe("workspaces-2kk9 U3: the owner filter", () => {
   });
 
   it("control: without an owner, every listed tree is judged whatever its marker says", async () => {
-    const inv = inventory([tree("theirs", { ownerMarker: marker("build-impl@openrig", "01IMPL") }), tree("unmarked")]);
+    const inv = inventory([tree("theirs", { ownerMarker: marker("build-impl@openrig", "01M7HTSQR0V2RY1TF6NW9NJ7PG") }), tree("unmarked")]);
     const { p, calls } = ports(inv, { [`${RIG}/theirs`]: [facts(`${RIG}/theirs`)], [`${RIG}/unmarked`]: [facts(`${RIG}/unmarked`)] });
     const r = await collectMergedWorktrees(p, POLICY);
     expect(r.worktrees.map((w) => w.outcome)).toEqual(["removed", "removed"]);

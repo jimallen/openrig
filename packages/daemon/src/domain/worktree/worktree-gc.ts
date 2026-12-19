@@ -107,6 +107,9 @@ export type TreeOwnership = { owned: true } | { owned: false } | { unreadable: s
  *  reason, so a failed read never reads as "not mine". */
 export function seatOwnsTree(marker: Read<string | null>, seat: string): TreeOwnership {
   if (!marker.ok) return { unreadable: marker.error };
+  if (marker.value !== null && parseOwnerMarker(marker.value) !== null && !validOwnerMarker(marker.value)) {
+    return { unreadable: "owner marker is malformed" };
+  }
   const owner = marker.value === null ? null : parseOwnerMarker(marker.value);
   return { owned: owner !== null && (owner.session === seat || owner.node === seat) };
 }

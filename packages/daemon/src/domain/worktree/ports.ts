@@ -4,5 +4,5 @@
 export { surelyWithin, within } from "./worktree-removal.js";
 export type { KeepReason } from "./worktree-removal.js";
 // workspaces-cbpmh: the one owner liveness rule, shared by gc and the sweep service (core).
-export { ownerNamedBySeats } from "./worktree-gc.js";
+export { ownerNamedBySeats, seatOwnsTree } from "./worktree-gc.js";
 export type { KnownSeatNames, MarkedOwner } from "./worktree-gc.js";

@@ -169,6 +169,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
       nodeBinary: process.execPath,
       mcpServerPath: resolveCodeModeMcpServerPath(),
       workspaceRoot: cwd,
+      sessionName: tmuxSessionName,
       quote: shellQuote,
     });
     const cmd = buildCodexResumeCore(

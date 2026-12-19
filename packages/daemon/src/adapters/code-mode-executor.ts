@@ -161,6 +161,8 @@ export type RigReadRunner = (
 ) => Promise<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }>;
 
 export interface NodeCodeModeExecutorOptions {
+  /** Trusted owner inventory, evaluated for each execution; absent means the seat root only. */
+  readonly ownedWorktreeRoots?: ((workspaceRoot: string) => Promise<readonly string[]>) | undefined;
   /** Optional custom Node binary path (defaults to `process.execPath`). */
   readonly nodeBinary?: string | undefined;
   /** Optional custom worker script path (defaults to shipped `code-mode-worker.cjs`). */
@@ -482,6 +484,7 @@ function spawnBoundedChild(
 }
 
 export class NodeCodeModeExecutor implements CodeModeExecutorPort {
+  private readonly ownedWorktreeRoots: NodeCodeModeExecutorOptions["ownedWorktreeRoots"];
   private readonly nodeBinary: string;
   private readonly workerScriptPath: string;
   private readonly rigReadRunner: RigReadRunner | undefined;
@@ -490,6 +493,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
   private readonly darwinAddon: DarwinHeldDirAddon | null | undefined;
 
   constructor(opts: NodeCodeModeExecutorOptions = {}) {
+    this.ownedWorktreeRoots = opts.ownedWorktreeRoots;
     this.nodeBinary = opts.nodeBinary ?? process.execPath;
     this.workerScriptPath = opts.workerScriptPath ?? resolveCodeModeWorkerScriptPath();
     this.rigReadRunner = opts.rigReadRunner;
@@ -557,6 +561,21 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
       };
     }
 
+    const timeoutMs = clampCodeModeTimeout(req.timeoutMs);
+    const deadlineAt = startedAt + timeoutMs;
+    // Roots come from the trusted owner inventory, never from a model-supplied path.
+    let ownedRoots: readonly string[] = [];
+    if (this.ownedWorktreeRoots) {
+      const resolveOwnedRoots = this.ownedWorktreeRoots;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timeout: Promise<null> = new Promise((resolve) => { timer = setTimeout(() => { resolve(null); }, Math.max(1, deadlineAt - Date.now())); });
+        const roots = await Promise.race([Promise.resolve().then(() => resolveOwnedRoots(workspaceRootReal)).catch(() => []), timeout]);
+        if (roots === null) return { ok: false, code: "timeout", error: `openrig_code_exec timed out after ${String(timeoutMs)}ms`, logs: [], durationMs: elapsed() };
+        ownedRoots = roots;
+      } finally { if (timer) clearTimeout(timer); }
+    }
+
     let workerScriptReal: string;
     try {
       workerScriptReal = fs.realpathSync(this.workerScriptPath);
@@ -570,8 +589,6 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
       };
     }
 
-    const timeoutMs = clampCodeModeTimeout(req.timeoutMs);
-    const deadlineAt = startedAt + timeoutMs;
     const workerArgv = buildWorkerPermissionArgs(workerScriptReal);
     const workerEnv = buildWorkerStrippedEnv();
 
@@ -604,7 +621,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
           logs: [],
           durationMs: elapsed(),
         });
-      }, timeoutMs);
+      }, Math.max(1, deadlineAt - Date.now()));
       killTimer.unref();
 
       child.stderr?.on("data", (chunk: Buffer) => {
@@ -651,7 +668,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
             return;
           }
           const remainingMs = Math.max(100, deadlineAt - Date.now());
-          void this.handleBridgeRequest(workspaceRootReal, kind, payload, remainingMs)
+          void this.handleBridgeRequest(workspaceRootReal, ownedRoots, kind, payload, remainingMs)
             .then((value) => {
               if (!settled && child.connected) child.send({ type: "bridge_res", id, ok: true, value });
             })
@@ -706,28 +723,44 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
 
   private async handleBridgeRequest(
     workspaceRootReal: string,
+    ownedRoots: readonly string[],
     kind: unknown,
     payload: Record<string, unknown>,
     remainingMs: number,
   ): Promise<unknown> {
     const c4Opts = { platform: this.platform, readlinkSync: this.readlinkSync, darwinAddon: this.darwinAddon };
+    const rootFor = (input: string): { root: string; target: string } => {
+      if (input.includes("\0")) throw new Error("invalid_path: path must be a string without NUL bytes");
+      const trimmed = input.trim();
+      if (isSecretPath(trimmed)) throw new Error(`secret_path_denied: "${input}" matches secret-file denylist`);
+      const target = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(workspaceRootReal, trimmed);
+      const root = [workspaceRootReal, ...ownedRoots].find((candidate) =>
+        target === candidate || target.startsWith(candidate + path.sep));
+      if (!root) throw new Error(`outside_workspace: path "${input}" resolves outside authorized roots`);
+      return { root, target: path.relative(root, target) || "." };
+    };
+    const fromRoot = (root: string, relative: string): string =>
+      root === workspaceRootReal ? relative : path.relative(workspaceRootReal, path.join(root, relative));
     switch (kind) {
       case "readText": {
         const relPath = payload["relPath"];
         if (typeof relPath !== "string") throw new Error("readText requires a string path");
-        return readWorkspaceFileC4(workspaceRootReal, relPath, c4Opts);
+        const { root, target } = rootFor(relPath);
+        return readWorkspaceFileC4(root, target, c4Opts);
       }
       case "listFiles": {
         const relDir = payload["relDir"];
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("listFiles requires a string directory");
-        return listWorkspaceFilesC4(workspaceRootReal, relDir ?? ".");
+        const { root, target } = rootFor(relDir ?? ".");
+        return listWorkspaceFilesC4(root, target).map((entry) => fromRoot(root, entry));
       }
       case "grep": {
         const pattern = payload["pattern"];
         const relDir = payload["relDir"];
         if (typeof pattern !== "string") throw new Error("grep requires a string pattern");
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("grep relDir must be a string");
-        return grepWorkspaceFilesC4(workspaceRootReal, pattern, relDir ?? ".", c4Opts);
+        const { root, target } = rootFor(relDir ?? ".");
+        return grepWorkspaceFilesC4(root, pattern, target, c4Opts).map((hit) => ({ ...hit, file: fromRoot(root, hit.file) }));
       }
       case "gitRead": {
         const args = payload["args"];

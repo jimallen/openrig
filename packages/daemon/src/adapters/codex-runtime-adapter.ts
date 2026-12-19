@@ -726,6 +726,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       nodeBinary: process.execPath,
       mcpServerPath: resolveCodeModeMcpServerPath(),
       workspaceRoot: binding.cwd,
+      sessionName: name,
       quote: shellQuote,
     });
 

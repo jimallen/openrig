@@ -2091,3 +2091,29 @@ describe("persona raw delivery evidence", () => {
     expect(result.deliveredFiles).toEqual([{ absolutePath: "/rig/bytes.md", realPath: "/rig/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });
+
+describe("Code Mode seat identity in Codex launch paths", () => {
+  const seat = mintSessionName("dev-qa@test-rig");
+  it("passes the seat to the MCP server on a fresh launch", async () => {
+    const tmux = mockTmux();
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    await adapter.launchHarness({ ...makeBinding(), codeMode: true }, { name: seat });
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
+    expect(command).toContain('"--seat","dev-qa@test-rig"');
+  });
+  it("passes the seat on a restore launch", async () => {
+    const tmux = mockTmux();
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    await adapter.launchHarness({ ...makeBinding(), codeMode: true }, { name: seat, resumeToken: "sess-456" });
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
+    expect(command).toContain('"--seat","dev-qa@test-rig"');
+  });
+  it("passes the seat on keep-conversation restart", async () => {
+    const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs() });
+    const built = await adapter.buildResumeCommand({ ...makeBinding(), codeMode: true }, {
+      name: seat, resumeToken: "sess-456", running: { networkOverride: false, daemonOptOut: true, addDirs: [] },
+    });
+    expect(built.ok).toBe(true);
+    if (built.ok) expect(built.core).toContain('"--seat","dev-qa@test-rig"');
+  });
+});
