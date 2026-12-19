@@ -9,47 +9,55 @@ export type CodexProfileProbeResult =
   | { ok: true; profile: string; error?: never; migrationHint?: never }
   | { ok: false; profile: string; error: string; migrationHint?: string };
 
-const PROFILE_PROBE_TIMEOUT_MS = 10_000;
+/** Discriminated outcome returned by a CodexProfileProbe adapter. */
+export type CodexProfileLoadOutcome =
+  | { kind: "loaded" }
+  | { kind: "legacy_table"; reason: string }
+  | { kind: "failed"; reason: string }
+  | { kind: "timed_out"; timeoutMs: number };
 
-export async function verifyCodexProfileLoads(
+/** Outbound port that probes whether Codex can load a profile within timeoutMs. */
+export type CodexProfileProbe = (
   profile: string,
-  exec: (cmd: string) => Promise<string>,
-  timeoutMs: number = PROFILE_PROBE_TIMEOUT_MS,
+  timeoutMs: number,
+) => Promise<CodexProfileLoadOutcome>;
+
+export const DEFAULT_CODEX_PROFILE_PROBE_TIMEOUT_MS = 10_000;
+
+/** Translate a typed Codex profile load outcome into the domain preflight verdict. */
+export function interpretCodexProfileLoadOutcome(
+  profile: string,
+  outcome: CodexProfileLoadOutcome,
   codexHome: string,
-): Promise<CodexProfileProbeResult> {
-  const cmd = `codex -p ${shellQuote(profile)} mcp list`;
-  try {
-    await Promise.race([
-      exec(cmd),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => { reject(new Error(`Codex profile probe timed out after ${String(timeoutMs)}ms`)); }, timeoutMs),
-      ),
-    ]);
+): CodexProfileProbeResult {
+  if (outcome.kind === "loaded") {
     return { ok: true, profile };
-  } catch (err) {
-    const stderrField = typeof err === "object" && err !== null ? (err as { stderr?: string | Buffer }).stderr : undefined;
-    const stderr = stderrField
-      ? (typeof stderrField === "string" ? stderrField : stderrField.toString()).trim()
-      : (err instanceof Error ? err.message : String(err));
-    const isLegacyTable = /legacy.*profiles?\./i.test(stderr) ||
-      /cannot be used while.*contains legacy/i.test(stderr) ||
-      /\[profiles\./i.test(stderr) ||
-      /legacy profile selector/i.test(stderr);
-    const stderrLines = stderr.split("\n").filter((l) => l.trim());
-    const reason = stderrLines.slice(0, 3).join("; ");
-    const migrationHint = isLegacyTable
-      ? `Move the profile settings into ${codexHome}/${profile}.config.toml and remove the legacy [profiles.${profile}] table/selector from config.toml.`
-      : `Check ${codexHome}/${profile}.config.toml is valid TOML (an absent file is OK — Codex default-layers it). Run 'codex -p ${profile} mcp list' ${codexHome === "~/.codex" ? "manually" : "with the same CODEX_HOME"} to diagnose.`;
+  }
+  if (outcome.kind === "legacy_table") {
     return {
       ok: false,
       profile,
-      error: `Codex profile '${profile}' failed to load: ${reason}`,
-      migrationHint,
+      error: `Codex profile '${profile}' failed to load: ${outcome.reason}`,
+      migrationHint: `Move the profile settings into ${codexHome}/${profile}.config.toml and remove the legacy [profiles.${profile}] table/selector from config.toml.`,
     };
   }
+  const reason = outcome.kind === "timed_out"
+    ? `Codex profile probe timed out after ${String(outcome.timeoutMs)}ms`
+    : outcome.reason;
+  return {
+    ok: false,
+    profile,
+    error: `Codex profile '${profile}' failed to load: ${reason}`,
+    migrationHint: `Check ${codexHome}/${profile}.config.toml is valid TOML (an absent file is OK — Codex default-layers it). Run 'codex -p ${profile} mcp list' ${codexHome === "~/.codex" ? "manually" : "with the same CODEX_HOME"} to diagnose.`,
+  };
 }
 
-function shellQuote(s: string): string {
-  if (/^[a-zA-Z0-9._\-/]+$/.test(s)) return s;
-  return `'${s.replace(/'/g, "'\\''")}'`;
+export async function verifyCodexProfileLoads(
+  profile: string,
+  probe: CodexProfileProbe,
+  timeoutMs: number = DEFAULT_CODEX_PROFILE_PROBE_TIMEOUT_MS,
+  codexHome: string,
+): Promise<CodexProfileProbeResult> {
+  const outcome = await probe(profile, timeoutMs);
+  return interpretCodexProfileLoadOutcome(profile, outcome, codexHome);
 }

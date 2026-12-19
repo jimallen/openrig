@@ -1866,6 +1866,7 @@ function escapeRegExp(value: string): string {
 // verifyProfilePreflight; tests substitute a controlled stub.
 async function defaultProfilePreflight(profile: string, selected?: { cwd: string; codexHome: string; launchPath?: string | undefined }): Promise<CodexProfileProbeResult> {
   const { verifyCodexProfileLoads } = await import("../domain/provider/codex/codex-profile-preflight.js");
+  const { createNodeCodexProfileProbe } = await import("./node-codex-profile-probe.js");
   const { execSync } = await import("node:child_process");
   const execFn = (cmd: string): Promise<string> => {
     try {
@@ -1881,7 +1882,7 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
     }
   };
   const envCodexHome = process.env["CODEX_HOME"];
-  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (envCodexHome !== undefined && envCodexHome.length > 0 ? envCodexHome : "~/.codex"));
+  return verifyCodexProfileLoads(profile, createNodeCodexProfileProbe(execFn), undefined, selected?.codexHome ?? (envCodexHome !== undefined && envCodexHome.length > 0 ? envCodexHome : "~/.codex"));
 }
 
 // Exported for unit test (B12-T): the REAL async sampling path — the anti-vacuity test drives

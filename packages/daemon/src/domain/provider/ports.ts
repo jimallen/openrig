@@ -35,6 +35,7 @@ export { isClaudeResumeType } from "./claude/claude-resume-type.js";
 export { claudeConfigDirShapeError } from "./claude/claude-config-dir.js";
 
 /** Keep the profile probe lazy: it is needed only for a Codex profile preflight. */
+export type { CodexProfileLoadOutcome, CodexProfileProbe, CodexProfileProbeResult } from "./codex/codex-profile-preflight.js";
 export async function verifyCodexProfileLoads(
   ...args: Parameters<typeof import("./codex/codex-profile-preflight.js").verifyCodexProfileLoads>
 ): ReturnType<typeof import("./codex/codex-profile-preflight.js").verifyCodexProfileLoads> {

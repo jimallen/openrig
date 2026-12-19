@@ -237,6 +237,7 @@ import { BootstrapRuns } from "./domain/bootstrap-runs.js";
 import { RuntimeVerifier } from "./domain/runtime-verifier.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "./adapters/seat-runtime-probe.js";
 import { describeRuntimeProbeFailure, nodeRuntimeProbeExec } from "./adapters/node-runtime-probe-failure.js";
+import { createNodeCodexProfileProbe } from "./adapters/node-codex-profile-probe.js";
 import { RequirementsProbeRegistry } from "./domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "./domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
@@ -1621,6 +1622,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     agentImageLibrary,
     continuityPolicyMaterializer,
     probeExec: nodeRuntimeProbeExec(opts?.tmuxExec ?? execPreflightCommand),
+    probeCodexProfile: createNodeCodexProfileProbe(opts?.tmuxExec ?? execPreflightCommand),
     probeSeatRuntime,
     // OPR.0.5.3.6 — shipped topology chain-file defaults install under the
     // typed topology.root at materialization (copy-if-absent).
@@ -1653,6 +1655,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const bootstrapOrchestrator = composeBootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
     preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
+    preflightCodexProfileProbe: createNodeCodexProfileProbe(createNodePreflightExec("bootstrap.plan.preflight")),
     settings: daemonSettings,
     host: hostEnvironment,
     db, bootstrapRepo, bootstrapRuns: new BootstrapRuns(bootstrapRepo, eventBus), runtimeVerifier, probeRegistry,
