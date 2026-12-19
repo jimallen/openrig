@@ -127,7 +127,8 @@ export type ExecutableResolutionResult =
 
 /**
  * Outbound port resolving argv[0] to its OS-truth realpath (adapter: adapters/node-guarded-executable-resolver.ts). The core
- * judges only the name and the realpath this port returns, never the file's contents: {@link GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}.
+ * judges only the name and the realpath this port returns, never the file's contents: allowlisting a script allowlists its
+ * interpreter and whatever the script runs ({@link GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).
  */
 export interface GuardedExecutableResolver {
   resolve(executable: string): ExecutableResolutionResult;
