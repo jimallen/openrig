@@ -868,3 +868,67 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     expect(toctouVal.issues.map((i) => i.code)).toContain("guarded_exec_untrusted_provenance");
   });
 });
+
+// workspaces-bo7ji (Jim, 2026-12-19: "Document it now"): the executable check judges argv[0]'s NAME and resolved REALPATH only,
+// never the file's contents, so a shebang script passes it. Every refusal an operator reads while building an allowlist says so.
+// The literal wording is asserted (not the exported constant), so emptying the constant fails these rows too.
+describe("workspaces-bo7ji: every guarded_exec executable refusal states that only argv[0]'s name and realpath are checked", () => {
+  const SCOPE = "only argv[0]'s name and resolved realpath are checked, never the file's contents";
+  const INTERPRETER = "allowlisting a script allowlists its interpreter and whatever the script runs";
+  const provenance: WorkflowSpecProvenance = {
+    kind: "tracked_clean",
+    resolvedPath: "/ws/specs/workflows/bounce.yaml",
+    repoRoot: "/ws",
+    headCommit: "b".repeat(40),
+  };
+  function refusalOf(verdict: ReturnType<typeof evaluateGuardedExecPolicy>): { code: string; reason: string } {
+    if (verdict.allowed) throw new Error("expected a refusal, got allowed");
+    return verdict;
+  }
+  function policyAllowing(argv: readonly string[]): GuardedExecPolicy {
+    return {
+      enabled: true,
+      allowedCommands: [{ argvPrefix: argv, allowExtraArgs: false, forbidFlags: [] }],
+      allowedEnvKeys: [],
+      maxConcurrency: GUARDED_EXEC_LIMITS.defaultConcurrency,
+      maxOutputBytes: GUARDED_EXEC_LIMITS.maxOutputBytes,
+      defaultTimeoutMs: GUARDED_EXEC_LIMITS.defaultTimeoutMs,
+      maxTimeoutMs: GUARDED_EXEC_LIMITS.maxTimeoutMs,
+    };
+  }
+
+  it("the evaluator's refusal of a forbidden argv[0] name", () => {
+    const refusal = refusalOf(evaluateGuardedExecPolicy({ policy: policyAllowing(["/usr/bin/true"]), provenance, argv: ["sh", "-c", "true"], resolvedExecutablePath: "/usr/bin/sh" }));
+    expect(refusal.code).toBe("forbidden_executable");
+    expect(refusal.reason).toContain(SCOPE);
+    expect(refusal.reason).toContain(INTERPRETER);
+  });
+
+  it("the evaluator's refusal of a forbidden resolved realpath", () => {
+    const refusal = refusalOf(evaluateGuardedExecPolicy({ policy: policyAllowing(["innocent-tool"]), provenance, argv: ["innocent-tool"], resolvedExecutablePath: "/usr/bin/bash" }));
+    expect(refusal.code).toBe("forbidden_executable");
+    expect(refusal.reason).toContain(SCOPE);
+    expect(refusal.reason).toContain(INTERPRETER);
+  });
+
+  it("the evaluator's command_not_allowlisted refusal (where an operator decides to add an entry)", () => {
+    const refusal = refusalOf(evaluateGuardedExecPolicy({ policy: policyAllowing(["/usr/bin/true"]), provenance, argv: ["/usr/bin/id"], resolvedExecutablePath: "/usr/bin/id" }));
+    expect(refusal.code).toBe("command_not_allowlisted");
+    expect(refusal.reason).toContain(SCOPE);
+    expect(refusal.reason).toContain(INTERPRETER);
+  });
+
+  it("parseAllowedCommandsConfig's refusal of a forbidden argv[0] in policies.edg.allowed_commands", () => {
+    const parse = (): unknown => parseAllowedCommandsConfig(JSON.stringify({ openrig: [["sh", "-c", "true"]] }));
+    expect(parse).toThrow(SCOPE);
+    expect(parse).toThrow(INTERPRETER);
+  });
+
+  it("the validator's unconditional forbidden-argv[0] issue", () => {
+    const spec = parseWorkflowSpec(bounceWorkflowYaml({ maxHops: 5, argv: ["sh", "-c", "true"] }), "bo7ji.yaml");
+    const issue = new WorkflowValidator().validate(spec).issues.find((i) => i.field?.endsWith(".guarded_exec.argv") === true);
+    expect(issue?.code).toBe("guarded_exec_policy_denied");
+    expect(issue?.message).toContain(SCOPE);
+    expect(issue?.message).toContain(INTERPRETER);
+  });
+});

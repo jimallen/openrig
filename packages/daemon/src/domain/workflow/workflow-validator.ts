@@ -23,7 +23,7 @@ import {
 } from "./workflow-types.js";
 import {
   FAIL_CLOSED_EXECUTABLE_RESOLVER, FAIL_CLOSED_GUARDED_EXEC_POLICY, GUARDED_EXEC_LIMITS,
-  evaluateGuardedExecPolicy, isAllowedGuardedExecutable,
+  GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE, evaluateGuardedExecPolicy, isAllowedGuardedExecutable,
   type GuardedExecPolicy, type GuardedExecutableResolver, type WorkflowSpecProvenance,
 } from "./workflow-guarded-exec-policy.js";
 import { resolveNextStep } from "./workflow-projector.js";
@@ -276,7 +276,7 @@ export class WorkflowValidator {
           ) {
             issues.push({
               code: "guarded_exec_policy_denied",
-              message: `step "${step.id}" guarded_exec executable "${ge.argv[0]}" is forbidden (shells, interpreters, relative paths, and globs are refused).`,
+              message: `step "${step.id}" guarded_exec executable "${ge.argv[0]}" is forbidden (shell and interpreter names, relative paths, and globs are refused; ${GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).`,
               field: `${fieldBase}.guarded_exec.argv`,
               severity: "error",
             });

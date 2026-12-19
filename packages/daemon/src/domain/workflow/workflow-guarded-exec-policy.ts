@@ -4,7 +4,8 @@
 // Invariants:
 //   - INV-ZERO-TRUST-POLICY: fails closed unless (1) global opt-in `enabled === true`, (2) spec provenance
 //     is `builtin_starter` or `tracked_clean`, (3) argv[0] (and optional resolved executable path) is not a
-//     forbidden shell/interpreter or path-confused relative path, and (4) argv matches an explicit per-rig
+//     forbidden shell/interpreter NAME or path-confused relative path (names only, never file contents: see
+//     GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE), and (4) argv matches an explicit per-rig
 //     allowlist rule (exact literal argv or argv_prefix + allow_extra_args + forbid_flags, zero globs).
 //   - Zero I/O, zero ambient process.env, zero fs/git imports: edge adapters implement
 //     WorkflowSpecProvenanceReader and GuardedExecPolicyReader.
@@ -129,6 +130,17 @@ export interface GuardedExecutableResolver {
   resolve(executable: string): ExecutableResolutionResult;
 }
 
+/**
+ * What the executable check does NOT judge (workspaces-bo7ji; Jim, 2026-12-19: "Document it now").
+ * {@link isAllowedGuardedExecutable} judges argv[0]'s name and its resolved realpath, never the file's contents. A script
+ * whose name is not a forbidden one (a `#!/bin/sh` gate, npm's `#!/usr/bin/env node` entry point) therefore passes, and
+ * running it runs its interpreter on the script text and on whatever that script reads or starts. Every refusal an operator
+ * reads while building `policies.edg.allowed_commands` carries this sentence. A check that means something on a host where
+ * seats share the daemon's uid (the executed file and what it reads not writable by a seat) waits for the uid split.
+ */
+export const GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE =
+  "only argv[0]'s name and resolved realpath are checked, never the file's contents: allowlisting a script allowlists its interpreter and whatever the script runs";
+
 /** Fail-closed default executable resolver used when no OS-truth resolver is wired. */
 export const FAIL_CLOSED_EXECUTABLE_RESOLVER: GuardedExecutableResolver = {
   resolve: () => ({ ok: false, reason: "executable_resolver_unwired" }),
@@ -155,7 +167,10 @@ function hasPathConfusion(exe: string): boolean {
   return false;
 }
 
-/** Whether `exe` (an authored argv[0] or resolved executable path) is free of path confusion, globs, and forbidden interpreters. */
+/**
+ * Whether `exe` (an authored argv[0] or resolved executable path) is free of path confusion, globs, and forbidden shell or
+ * interpreter NAMES. It reads no file: a script with an innocent name passes ({@link GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).
+ */
 export function isAllowedGuardedExecutable(exe: string): boolean {
   if (hasPathConfusion(exe)) return false;
   const base = normalizedExeBasename(exe);
@@ -185,7 +200,7 @@ function parseArgvArray(raw: unknown, label: string): readonly string[] {
   }
   const executable = out[0];
   if (executable === undefined || !isAllowedGuardedExecutable(executable)) {
-    throw new Error(`${label}[0] ("${executable ?? ""}") is forbidden as a guarded_exec executable (shells, interpreters, relative paths, and globs are refused)`);
+    throw new Error(`${label}[0] ("${executable ?? ""}") is forbidden as a guarded_exec executable (shell and interpreter names, relative paths, and globs are refused; ${GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE})`);
   }
   return out;
 }
@@ -229,7 +244,8 @@ function parseAllowlistEntry(raw: unknown, label: string): GuardedExecAllowedCom
 /**
  * Parse and strictly validate the operator-owned `policies.edg.allowed_commands` JSON setting.
  * Empty string `""` means deny-all (`{}`). Any non-empty string must be a JSON object mapping
- * concrete rig names to validated allowlist entries (no wildcards, no shells/interpreters).
+ * concrete rig names to validated allowlist entries (no wildcards, no shell or interpreter names). Only argv[0]'s name is
+ * judged here, never the file's contents ({@link GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).
  *
  * Note on absolute allowlist paths (N3): absolute-path rules are matched strictly against the
  * OS-truth symlink-resolved realpath of `argv[0]`. An absolute allowlist entry that is itself a
@@ -353,7 +369,7 @@ export function evaluateGuardedExecPolicy(input: {
     return {
       allowed: false,
       code: "forbidden_executable",
-      reason: `guarded_exec executable "${executable}" is forbidden (shells, interpreters, relative paths, and globs are refused).`,
+      reason: `guarded_exec executable "${executable}" is forbidden (shell and interpreter names, relative paths, and globs are refused; ${GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).`,
     };
   }
   if (typeof resolvedExecutablePath !== "string" || resolvedExecutablePath.length === 0) {
@@ -367,7 +383,7 @@ export function evaluateGuardedExecPolicy(input: {
     return {
       allowed: false,
       code: "forbidden_executable",
-      reason: `guarded_exec resolved executable "${resolvedExecutablePath}" targets a forbidden shell/interpreter or unsafe path.`,
+      reason: `guarded_exec resolved executable "${resolvedExecutablePath}" targets a forbidden shell/interpreter name or unsafe path (${GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).`,
     };
   }
   const resolvedArgv = [resolvedExecutablePath, ...argv.slice(1)];
@@ -386,7 +402,7 @@ export function evaluateGuardedExecPolicy(input: {
     return {
       allowed: false,
       code: "command_not_allowlisted",
-      reason: `guarded_exec command ${JSON.stringify(argv)} (resolved: "${resolvedExecutablePath}") does not match any entry in this rig's policies.edg.allowed_commands allowlist.`,
+      reason: `guarded_exec command ${JSON.stringify(argv)} (resolved: "${resolvedExecutablePath}") does not match any entry in this rig's policies.edg.allowed_commands allowlist (before adding one: ${GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE}).`,
     };
   }
   return { allowed: true };

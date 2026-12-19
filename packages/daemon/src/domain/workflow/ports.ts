@@ -30,8 +30,8 @@ export {
 } from "./workflow-types.js";
 export {
   DAEMON_EDG_ACTOR,
-  FAIL_CLOSED_EXECUTABLE_RESOLVER, FAIL_CLOSED_GUARDED_EXEC_POLICY, FORBIDDEN_GUARDED_EXEC_EXECUTABLES, GUARDED_EXEC_LIMITS,
-  evaluateGuardedExecPolicy, isAllowedGuardedExecutable, matchesAllowedCommand, parseAllowedCommandsConfig,
+  FAIL_CLOSED_EXECUTABLE_RESOLVER, FAIL_CLOSED_GUARDED_EXEC_POLICY, FORBIDDEN_GUARDED_EXEC_EXECUTABLES, GUARDED_EXEC_EXECUTABLE_CHECK_SCOPE,
+  GUARDED_EXEC_LIMITS, evaluateGuardedExecPolicy, isAllowedGuardedExecutable, matchesAllowedCommand, parseAllowedCommandsConfig,
   type ExecutableResolutionResult, type GuardedExecAllowedCommand, type GuardedExecAllowlistByRig,
   type GuardedExecDenialCode, type GuardedExecPolicy, type GuardedExecPolicyReader, type GuardedExecPolicyVerdict,
   type GuardedExecutableResolver, type UntrustedProvenanceReason,

@@ -109,7 +109,9 @@ Keys:
   policies.edg.guarded_exec_enabled
                          allow guarded_exec workflow steps to run (default off; off refuses guarded_exec; child env is stripped empty by default — programs needing PATH/HOME/LANG must list them in allowed_env)
   policies.edg.allowed_commands
-                         JSON object mapping each rig name to its allowlisted guarded_exec argv prefixes (default empty)
+                         JSON object mapping each rig name to its allowlisted guarded_exec argv prefixes (default empty).
+                         Only argv[0]'s name and resolved realpath are checked, never the file's contents: allowlisting
+                         a script allowlists its interpreter and whatever the script runs
   policies.edg.pre_tool_use_guard
                          JSON argv array with an absolute executable path (e.g. bash-guard): every rig graph and guarded_exec step is put to it as a fail-closed PreToolUse guard (default unset)
   snapshots.periodic.*   enabled, interval_seconds, retention_keep

@@ -427,4 +427,21 @@ describe("Config CLI", () => {
     expect(combined).toContain("policies.idle_gate_qitem.scan_interval_seconds");
     expect(combined).toContain("policies.idle_gate_qitem.active_wake_interval_seconds");
   });
+
+  // workspaces-bo7ji (Jim, 2026-12-19: "Document it now"): the policies.edg.allowed_commands reference says the executable
+  // check is by argv[0]'s name and realpath only, so allowlisting a script allowlists its interpreter.
+  it("bo7ji: rig config --help says allowed_commands checks only argv[0]'s name and realpath, and a script allowlists its interpreter", () => {
+    const cmd = configCommand(join(tmpDir, "config.json"));
+    let combined = "";
+    cmd.configureOutput({
+      writeOut: (text) => { combined += text; },
+      writeErr: () => { /* noop */ },
+    });
+    cmd.outputHelp();
+    const at = combined.indexOf("policies.edg.allowed_commands");
+    const entry = combined.slice(at, combined.indexOf("policies.edg.pre_tool_use_guard"));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(entry).toContain("Only argv[0]'s name and resolved realpath are checked, never the file's contents");
+    expect(entry).toContain("a script allowlists its interpreter and whatever the script runs");
+  });
 });
