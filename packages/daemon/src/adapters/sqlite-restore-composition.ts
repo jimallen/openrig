@@ -58,6 +58,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   assertSqliteOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
   if (!sqliteConnectionOf(deps.launchObservations).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
   const orchestrator = new RestoreOrchestrator({
+    clock: deps.clock,
     seatEffortReads: deps.seatEffortReads, notifyHeldSeats: deps.notifyHeldSeats, workspaceRepository: deps.workspaceRepository,
     launchObservations: deps.launchObservations, nativePermissions: deps.nativePermissions, continuityStates: deps.continuityStates,
     startupStore: deps.startupStore, rigRepo: rigRepo, sessionRecords: deps.sessionRecords, seatWriter: deps.seatWriter,

@@ -1,4 +1,5 @@
 import type { SeatEffortReads } from "./seat/ports.js";
+import type { Clock } from "./time-values.js";
 import { isRetiredRuntime } from "./runtime.js";
 import { launchStatusIsRunning } from "./launch-status.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
@@ -184,6 +185,7 @@ export interface NarrowLaunchResult {
 }
 
 export interface RestoreOrchestratorDeps {
+  clock: Clock;
   startupLaunch: { start(input: StartupInput): Promise<StartupResult> };
   startupContext: SeatStartupContextWriter;
   paneIdentity: SeatPaneIdentity;
@@ -294,11 +296,13 @@ export class RestoreOrchestrator {
   private appliedLaunchStore: AppliedLaunchObservationWriter;
 
   private readonly workspaceRepository: WorkspaceRepository;
+  private readonly clock: Clock;
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   private readonly seatEffortReads: SeatEffortReads;
 
   constructor(deps: RestoreOrchestratorDeps) {
+    this.clock = deps.clock;
     this.startupLaunch = deps.startupLaunch;
     this.startupContext = deps.startupContext;
     this.paneIdentity = deps.paneIdentity;
@@ -649,7 +653,7 @@ export class RestoreOrchestrator {
     const captured = source.kind === "current" ? captureSkippingUnreadable(this.snapshotCapture, rigId, "auto-rehydrate") : { snapshot: source.snapshot, warnings: [] };
     const snapshot = captured.snapshot;
     const snapshotSelection = source.kind === "snapshot" ? source.selection : {
-      ...summarizeSnapshot(snapshot, Date.now()),
+      ...summarizeSnapshot(snapshot, Date.parse(this.clock.now())),
       mode: "automatic" as const,
       rationale: "automatic rehydrate captured current eligible state because no current-occupant snapshot was usable",
       newerUsableAlternative: null,

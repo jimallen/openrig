@@ -1241,6 +1241,7 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     });
 
     const restore = new RestoreOrchestrator({
+      clock: systemClock,
       rigRepo: composedRig.repository,
       sessionRecords,
       seatWriter,

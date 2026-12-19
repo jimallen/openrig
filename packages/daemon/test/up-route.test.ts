@@ -1,4 +1,6 @@
 import { requirePresent } from "./helpers/require-present.js";
+import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -636,10 +638,13 @@ describe("Up API route", () => {
       expect(source.kind).toBe("current");
       expect(snapshotRepo.listSnapshots(rig.id)).toHaveLength(before);
       if (source.kind !== "current") throw new Error("expected current-state rehydrate");
-      const outcome = await restoreOrchestrator.restoreRehydrating(current);
+      const fixedNow = Date.parse("2099-01-02T03:04:05.000Z");
+      const clock = vi.spyOn(systemClock, "now").mockReturnValue(instantOf(new Date(fixedNow)));
+      const outcome = await restoreOrchestrator.restoreRehydrating(current).finally(() => { clock.mockRestore(); });
       expect(outcome.kind).toBe("restored");
       if (outcome.kind !== "restored") throw new Error("restore was refused");
       expect(outcome.snapshot.kind).toBe("auto-rehydrate");
+      expect(outcome.snapshotSelection.ageMs).toBe(fixedNow - Date.parse(outcome.snapshot.createdAt.replace(" ", "T") + "Z"));
       expect(outcome.capturedCurrentState).toBe(true);
       expect(outcome.result.ok).toBe(true);
       expect(snapshotRepo.listSnapshots(rig.id).length).toBeGreaterThan(before);
