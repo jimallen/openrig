@@ -20,10 +20,9 @@ import { nodeCredentialFileReader } from "../adapters/node-credential-file-reade
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { publicHostEntry } from "../domain/hosts/host-url-display.js";
 
-// P2 — hosts.yaml carries no secret; any secret-value-shaped field on the
-// add body is rejected loudly BEFORE any write. Since workspaces-06u5 it
-// carries no bearer pointer either (addHostEntry refuses bearer_env / bearer_file).
-const SECRET_SHAPED_FIELDS = ["bearer_value", "bearer_token", "token", "secret", "password"];
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 export function hostsRoutes(): Hono {
   const router = createRouteApp();
@@ -83,20 +82,13 @@ export function hostsRoutes(): Hono {
   // ---------------------------------------------------------------------
 
   router.post("/add", async (c) => {
-    const body = (await c.req.json<Record<string, unknown>>().catch(() => null));
-    if (!body || typeof body !== "object") {
+    const body: unknown = await c.req.json().catch(() => null);
+    if (!isRecord(body)) {
       return c.json({ error: "invalid_host_entry", message: "body must be a host entry object" }, 400);
-    }
-    const secretField = SECRET_SHAPED_FIELDS.find((f) => f in body);
-    if (secretField) {
-      return c.json({
-        error: "no_secret_values",
-        message: `field '${secretField}' looks like a secret VALUE — hosts.yaml carries no secrets (a host is added by its URL alone). Nothing was written.`,
-      }, 400);
     }
     const res = addHostEntry(nodeCredentialFileReader, body, getDefaultOpenRigPath("hosts.yaml"), nodeHostRegistryFileWriter);
     if (!res.ok) {
-      return c.json({ error: "invalid_host_entry", message: res.error }, 400);
+      return c.json({ error: res.code ?? "invalid_host_entry", message: res.error }, 400);
     }
     return c.json({ ok: true, entry: publicHostEntry(res.entry), path: res.path });
   });

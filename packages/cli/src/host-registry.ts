@@ -275,12 +275,57 @@ export function resolveHost(
 // comments are not preserved — hand-editing remains the path for exotica).
 // ---------------------------------------------------------------------------
 
+/**
+ * P2 — hosts.yaml carries no secret; any secret-value-shaped field on an add
+ * entry is rejected loudly BEFORE any read or write (workspaces-43k2.90 F233).
+ */
+export const SECRET_SHAPED_FIELDS = ["bearer_value", "bearer_token", "token", "secret", "password"] as const;
+const SECRET_SHAPED_FIELD_SET: ReadonlySet<string> = new Set(SECRET_SHAPED_FIELDS);
+
 /** The bearer pointers a host entry carried before workspaces-06u5. A new add refuses them; a load reads past them. */
 export const LEGACY_BEARER_KEYS = ["bearer_env", "bearer_file"] as const;
+const LEGACY_BEARER_KEY_SET: ReadonlySet<string> = new Set(LEGACY_BEARER_KEYS);
+
+function findSecretShapedFieldIn(value: unknown, visited: Set<unknown>): string | undefined {
+  if (typeof value !== "object" || value === null || visited.has(value)) return undefined;
+  visited.add(value);
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const nested = findSecretShapedFieldIn(item, visited);
+      if (nested) return nested;
+    }
+    return undefined;
+  }
+  const exact = SECRET_SHAPED_FIELDS.find((f) => Object.prototype.hasOwnProperty.call(value, f));
+  if (exact) return exact;
+  const ownKeys = Object.getOwnPropertyNames(value);
+  const caseMatch = ownKeys.find((k) => SECRET_SHAPED_FIELD_SET.has(k.trim().toLowerCase()));
+  if (caseMatch) return caseMatch.trim();
+  for (const k of ownKeys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, k);
+    if (descriptor && "value" in descriptor) {
+      const nested = findSecretShapedFieldIn(descriptor.value, visited);
+      if (nested) return nested;
+    }
+  }
+  return undefined;
+}
+
+/** Find any secret-value-shaped key on a raw host entry (top-level or nested, case-insensitive). */
+export function findSecretShapedField(rawEntry: Record<string, unknown>): string | undefined {
+  return findSecretShapedFieldIn(rawEntry, new Set());
+}
+
+function findLegacyBearerKey(rawEntry: Record<string, unknown>): string | undefined {
+  const exact = LEGACY_BEARER_KEYS.find((k) => Object.prototype.hasOwnProperty.call(rawEntry, k));
+  if (exact) return exact;
+  const caseMatch = Object.getOwnPropertyNames(rawEntry).find((k) => LEGACY_BEARER_KEY_SET.has(k.trim().toLowerCase()));
+  return caseMatch ? caseMatch.trim() : undefined;
+}
 
 export type AddHostResult =
   | { ok: true; path: string; entry: HostEntry }
-  | { ok: false; error: string };
+  | { ok: false; code?: "no_secret_values"; error: string };
 
 /** OPR.0.4.6.MH1 (arch P3/P4): the CLI half of the ONE registry write
  *  contract — the daemon twin (packages/daemon/src/domain/hosts/
@@ -290,8 +335,20 @@ export type AddHostResult =
  *  file, NO locking machinery by design; a dropped concurrent entry
  *  re-converges by re-running the add. */
 export function addHostEntry(rawEntry: Record<string, unknown>, path: string = defaultHostRegistryPath()): AddHostResult {
+  if (Array.isArray(rawEntry)) {
+    return { ok: false, error: "host entry must be an object" };
+  }
+  // P2 (workspaces-43k2.90 F233): refuse any secret-value-shaped field BEFORE any read or write.
+  const secretField = findSecretShapedField(rawEntry);
+  if (secretField) {
+    return {
+      ok: false,
+      code: "no_secret_values",
+      error: `field '${secretField}' looks like a secret VALUE — hosts.yaml carries no secrets (a host is added by its URL alone). Nothing was written.`,
+    };
+  }
   // workspaces-06u5: hosts take no token, so a new entry may not name one (an old registry's pointers are read past).
-  const legacy = LEGACY_BEARER_KEYS.find((k) => k in rawEntry);
+  const legacy = findLegacyBearerKey(rawEntry);
   if (legacy) {
     return { ok: false, error: `'${legacy}' is no longer a host field: a host is added by its URL alone and no bearer is sent (workspaces-06u5). Nothing was written.` };
   }
