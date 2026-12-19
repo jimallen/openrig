@@ -27,6 +27,7 @@ import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { TranscriptRotator } from "../src/domain/transcript-rotation.js";
 import { nodeTimerPort } from "../src/adapters/node-timer.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
+import { TranscriptReadService } from "../src/domain/transcript-read-service.js";
 import { filesRoutes } from "../src/routes/files.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { userLoginPaths } from "../src/domain/user-login-paths.js";
@@ -275,6 +276,28 @@ describe("transcript routes", () => {
     rotator.stopAll();
   });
 
+  it("the read service waits 150 ms after starting capture before checking health", async () => {
+    const rig = rigRepo.createRig("my-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
+    const name = "dev-impl@my-rig";
+    sessionRegistry.registerSession(node.id, mintSessionName(name));
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
+    const store = new TranscriptStore({ clock: transcriptTestClock, monotonicClock: c5MonotonicClock, processIdentity: nodeProcessIdentity, loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true, rotator });
+    const wait = vi.fn((milliseconds: number) => {
+      expect(milliseconds).toBe(150);
+      writeFileSync(store.getTranscriptPath("my-rig", name), "READY\n");
+      return Promise.resolve();
+    });
+    const sessions = new SqliteTranscriptSessions(db, rigRepo);
+    const resolution = sessions.resolve(name);
+    if ("error" in resolution) throw new Error(resolution.error);
+    const read = new TranscriptReadService(sessions, store, tmuxStub({ capturePaneContent: () => Promise.resolve(null) }), wait);
+
+    const result = await read.tail(resolution, name, 50);
+    expect(wait).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ ok: true, value: "READY\n", ingestHealth: { state: "live" } });
+  });
+
   it("GET /tail lazy-starts capture for a seat bound to an hc terminal, and not for one attached through an external CLI", async () => {
     const rig = rigRepo.createRig("my-rig");
     for (const [logical, session, attachmentType] of [["dev-hc", "dev-hc@my-rig", "hc"], ["dev-ex", "dev-ex@my-rig", "external_cli"]] as const) {
@@ -333,6 +356,44 @@ describe("transcript routes", () => {
     expect(body.matches).toHaveLength(2);
     expect(body.matches?.[0]).toBe("decision made");
     expect(body.matches?.[1]).toBe("decision final");
+  });
+
+  it("GET /grep keeps the base ingest error for an empty capture", async () => {
+    const { store } = seedRigWithTranscript("");
+    const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
+
+    const res = await app.request("/api/transcripts/dev-impl@my-rig/grep?pattern=decision");
+    expect(res.status).toBe(503);
+    const body = await jsonBody(res);
+    expect(body.ingestHealth).toEqual(expect.objectContaining({ state: "degraded", reason: "capture_empty" }));
+    expect(body.error).toContain("state=degraded; reason=capture_empty");
+  });
+
+  it("GET /grep does not reclassify a null read after live ingest", async () => {
+    const { store } = seedRigWithTranscript("fresh output\n");
+    vi.spyOn(store, "grep").mockReturnValue(null);
+    const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
+
+    const res = await app.request("/api/transcripts/dev-impl@my-rig/grep?pattern=decision");
+    expect(res.status).toBe(503);
+    const body = await jsonBody(res);
+    expect(body.ingestHealth).toEqual(expect.objectContaining({ state: "live", reason: "capture_fresh" }));
+    expect(body.error).toContain("state=live; reason=capture_fresh");
+  });
+
+  it("GET /tail and /full classify an empty read after live ingest as capture_empty", async () => {
+    const { store } = seedRigWithTranscript("fresh output\n");
+    vi.spyOn(store, "readTail").mockReturnValue("");
+    vi.spyOn(store, "readFull").mockReturnValue("");
+    const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
+
+    for (const route of ["tail", "full"]) {
+      const res = await app.request(`/api/transcripts/dev-impl@my-rig/${route}`);
+      expect(res.status).toBe(503);
+      const body = await jsonBody(res);
+      expect(body.ingestHealth).toEqual(expect.objectContaining({ state: "degraded", reason: "capture_empty" }));
+      expect(body.error).toContain("state=degraded; reason=capture_empty");
+    }
   });
 
   it("GET /grep without pattern returns 400", async () => {

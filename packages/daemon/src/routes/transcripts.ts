@@ -1,68 +1,10 @@
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import type { TranscriptIngestHealth, TranscriptStore } from "../domain/transcript-store.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
-import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
-import { isTerminalAttachment } from "../domain/binding-pane.js";
-import type { NodeId } from "../domain/node-id.js";
+import { TranscriptReadService } from "../domain/transcript-read-service.js";
 import type { TranscriptSessions } from "../domain/transcript-sessions.js";
 
-const CAPTURE_WARMUP_MS = 150;
-
-async function tryStartCaptureForSession(
-  sessions: TranscriptSessions,
-  transcriptStore: TranscriptStore,
-  tmuxAdapter: TmuxAdapter | undefined,
-  rigName: string,
-  nodeId: NodeId,
-  sessionName: string,
-): Promise<boolean> {
-  const binding = sessions.binding(nodeId);
-  if (!binding) return false;
-  if (!isTerminalAttachment(binding.attachmentType)) return false;
-  if (!binding.sessionName || binding.sessionName !== sessionName) return false;
-  const result = await startTmuxTranscriptCapture(tmuxAdapter, transcriptStore, rigName, sessionName);
-  return result.started;
-}
-
-type RouteIngestHealth = TranscriptIngestHealth & { runtime: string | null };
-
-async function ensureTranscriptIngest(
-  sessions: TranscriptSessions,
-  transcriptStore: TranscriptStore,
-  tmuxAdapter: TmuxAdapter | undefined,
-  resolution: { rigName: string; nodeId: NodeId; runtime: string | null },
-  sessionName: string,
-): Promise<{ health: RouteIngestHealth; started: boolean }> {
-  let health = transcriptStore.getIngestHealth(resolution.rigName, sessionName);
-  let started = false;
-  if (health.state !== "live") {
-    started = await tryStartCaptureForSession(
-      sessions,
-      transcriptStore,
-      tmuxAdapter,
-      resolution.rigName,
-      resolution.nodeId,
-      sessionName,
-    );
-    if (started) {
-      await new Promise((resolve) => setTimeout(resolve, CAPTURE_WARMUP_MS));
-      health = transcriptStore.getIngestHealth(resolution.rigName, sessionName);
-    }
-  }
-  return { health: { ...health, runtime: resolution.runtime }, started };
-}
-
-function transcriptIngestError(sessionName: string, health: RouteIngestHealth, started = false): string {
-  const runtime = health.runtime ?? "unknown runtime";
-  if (health.reason === "capture_missing") {
-    if (started) {
-      return `No transcript for '${sessionName}' yet (${runtime}). Transcript capture was missing and has been started now. Retry after the session emits new output.`;
-    }
-    return `No transcript for '${sessionName}' (${runtime}; ingest unavailable: ${health.reason}). Transcripts start automatically on next rig up.`;
-  }
-  return `Transcript ingest degraded for '${sessionName}' (${runtime}; state=${health.state}; reason=${health.reason}). Do not conclude the session was quiet from this transcript.`;
-}
+const waitForCapture = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   const router = createRouteApp();
@@ -89,31 +31,12 @@ export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
       return c.json({ error: resolution.error }, resolution.status as 404);
     }
 
-    const ingest = await ensureTranscriptIngest(
-      sessions, transcriptStore, tmuxAdapter, resolution, sessionName,
-    );
-    const ingestHealth = ingest.health;
-    if (ingestHealth.state !== "live") {
-      return c.json(
-        { error: transcriptIngestError(sessionName, ingestHealth, ingest.started), ingestHealth },
-        ingestHealth.state === "unavailable" ? 404 : 503,
-      );
+    const read = new TranscriptReadService(sessions, transcriptStore, tmuxAdapter, waitForCapture);
+    const result = await read.tail(resolution, sessionName, lines);
+    if (!result.ok) {
+      return c.json({ error: result.error, ingestHealth: result.ingestHealth }, result.status);
     }
-
-    const content = transcriptStore.readTail(resolution.rigName, sessionName, lines);
-    if (content === null || content === "") {
-      const emptyHealth: RouteIngestHealth = {
-        ...ingestHealth,
-        state: "degraded",
-        reason: "capture_empty",
-      };
-      return c.json(
-        { error: transcriptIngestError(sessionName, emptyHealth), ingestHealth: emptyHealth },
-        503,
-      );
-    }
-
-    return c.json({ session: sessionName, lines, content, ingestHealth });
+    return c.json({ session: sessionName, lines, content: result.value, ingestHealth: result.ingestHealth });
   });
 
   router.get("/:session/grep", async (c) => {
@@ -149,23 +72,12 @@ export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
       return c.json({ error: resolution.error }, resolution.status as 404);
     }
 
-    const ingest = await ensureTranscriptIngest(
-      sessions, transcriptStore, tmuxAdapter, resolution, sessionName,
-    );
-    const ingestHealth = ingest.health;
-    if (ingestHealth.state !== "live") {
-      return c.json(
-        { error: transcriptIngestError(sessionName, ingestHealth, ingest.started), ingestHealth },
-        ingestHealth.state === "unavailable" ? 404 : 503,
-      );
+    const read = new TranscriptReadService(sessions, transcriptStore, tmuxAdapter, waitForCapture);
+    const result = await read.grep(resolution, sessionName, pattern);
+    if (!result.ok) {
+      return c.json({ error: result.error, ingestHealth: result.ingestHealth }, result.status);
     }
-
-    const matches = transcriptStore.grep(resolution.rigName, sessionName, pattern);
-    if (matches === null) {
-      return c.json({ error: transcriptIngestError(sessionName, ingestHealth), ingestHealth }, 503);
-    }
-
-    return c.json({ session: sessionName, pattern, matches, ingestHealth });
+    return c.json({ session: sessionName, pattern, matches: result.value, ingestHealth: result.ingestHealth });
   });
 
   // GET /:session/full — return the full transcript content for a session.
@@ -203,26 +115,15 @@ export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
       return c.json({ error: resolution.error }, resolution.status as 404);
     }
 
-    const ingest = await ensureTranscriptIngest(
-      sessions, transcriptStore, tmuxAdapter, resolution, sessionName,
-    );
-    const ingestHealth = ingest.health;
-    if (ingestHealth.state !== "live") {
-      return c.json(
-        { error: transcriptIngestError(sessionName, ingestHealth, ingest.started), ingestHealth },
-        ingestHealth.state === "unavailable" ? 404 : 503,
-      );
-    }
-
-    const raw = transcriptStore.readFull(resolution.rigName, sessionName);
-    if (raw === null || raw === "") {
-      const emptyHealth: RouteIngestHealth = { ...ingestHealth, state: "degraded", reason: "capture_empty" };
-      return c.json({ error: transcriptIngestError(sessionName, emptyHealth), ingestHealth: emptyHealth }, 503);
+    const read = new TranscriptReadService(sessions, transcriptStore, tmuxAdapter, waitForCapture);
+    const result = await read.full(resolution, sessionName);
+    if (!result.ok) {
+      return c.json({ error: result.error, ingestHealth: result.ingestHealth }, result.status);
     }
 
     // The wire payload is already redacted (Quality Lesson v9 + orch decision approved-option-a): every TranscriptStore
     // read redacts (workspaces-o9o.47), so this route, /tail and /grep share that one site. Never rely on the client.
-    return c.json({ session: sessionName, content: raw, ingestHealth });
+    return c.json({ session: sessionName, content: result.value, ingestHealth: result.ingestHealth });
   });
 
   return router;
