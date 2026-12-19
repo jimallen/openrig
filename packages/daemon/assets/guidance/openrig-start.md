@@ -38,10 +38,10 @@ this identity pointer remains available.
 
 ## When OpenRig itself misbehaves
 
-Run `rig context get help` for the installed version's guide. Check the environment, compare known
-problems, and report a remaining problem to this fork's Chief of Staff, never upstream. If `rig`
-will not run, read `daemon/docs/reference/help.md` inside the installed `@openrig/cli` package
-(under `npm root -g`).
+Run `rig context get help`. It is the one help guide, matched to your installed version: check the environment, find
+the next step, compare known problems, and, when you are still stuck, report to this fork's own intake (the openrig
+rig's Chief of Staff), never upstream. If `rig` itself won't run, read `daemon/docs/reference/help.md` inside the
+installed `@openrig/cli` package (under `npm root -g`).
 
 ## What this file is not
 
