@@ -31,9 +31,10 @@ import { must } from "./helpers/must.js";
 // 2026-11-30 07:31Z (CoS ruling on pocg.9.25b2): two existing fields became port types when the seat lifecycle commands named their types on
 // SeatWriter; the type text is unchanged from base. Base debt for workspaces-pocg.15, as above.
 // 2026-12-01 18:55Z (CoS ruling on pocg.15 slice 2 F2, option 1): ClaudeLaunchedProcess.startedAt is a ProcessStartStamp minted in the
-// domain (processStartStampOrNull), not an adapter, naming two debts: the domain parses the ProcessTable port's raw `ps` snapshot, and
-// the stored identity is read by SQL in four domain modules (restore-orchestrator, seat-attention-reconciler, seat-identity-reconciler,
-// session-transport). StoredNativePermissionSelection.updatedAt stays PENDING: NativePermissionStore runs its own SQL in domain/.
+// domain (processStartStampOrNull), not an adapter. Of the two debts named then, U3 moved process-table parsing into the node
+// adapter and replaced the raw ProcessTable snapshot with typed queries. The stored identity is still read by SQL in four
+// domain modules (restore-orchestrator, seat-attention-reconciler, seat-identity-reconciler, session-transport).
+// StoredNativePermissionSelection.updatedAt stays PENDING: NativePermissionStore runs its own SQL in domain/.
 // 2026-12-02 08:24Z (CoS ruling (a) on workspaces-yn3o.2, a dated base-debt reclassification): six existing fields became port types
 // when RigRepository's SQL moved behind the RigRepositoryRecords port: Node.createdAt, Node.handoverAt, RigServicesRecord.createdAt,
 // RigServicesRecord.updatedAt, and getRigSummaries' inline latestSnapshotAt and archivedAt (now on the port's summary row). Their type

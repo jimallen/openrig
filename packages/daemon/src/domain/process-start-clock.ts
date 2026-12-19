@@ -115,9 +115,10 @@ export function parsePsLstartMs(lstart: string): number {
  * in for it. A pure brand: born only in processStartStampOrNull, where a process-table row or a stored identity becomes a launched
  * process.
  *
- * Minted in the domain, not an adapter (CoS 2026-12-01 18:55Z, F2 option 1), naming two debts: the domain parses the ProcessTable
- * port's raw `ps` snapshot (process-table.ts), and the stored identity is read by SQL in four domain modules (restore-orchestrator,
- * seat-attention-reconciler, seat-identity-reconciler, session-transport) through claudeResumeRotation.
+ * Minted in the domain, not an adapter (CoS 2026-12-01 18:55Z, F2 option 1). That ruling named two debts. U3 moved raw
+ * process-table parsing into the node adapter and gave ProcessTable typed queries. The remaining debt is stored identity
+ * read by SQL in four domain modules (restore-orchestrator, seat-attention-reconciler, seat-identity-reconciler,
+ * session-transport) through claudeResumeRotation.
  */
 export type ProcessStartStamp = string & { readonly __processStartStamp: unique symbol };
 
