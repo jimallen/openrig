@@ -1,7 +1,15 @@
 import { basename, join, resolve, dirname } from "node:path";
 import { sha256Hex } from "../files/ports.js";
 import type { Clock } from "../time-values.js";
-import type { SkillProvenanceEntry } from "./skill-discovery.js";
+import {
+  discoverSkillsWithProvenance,
+  type SkillDiscoveryFiles,
+  type SkillDiscoveryPaths,
+  type SkillProvenanceEntry,
+  type SkillProvenanceResult,
+  type SkillRejection,
+} from "./skill-discovery.js";
+import type { MirrorDriftSafeResult } from "./skill-mirror-drift.js";
 import { FRESHNESS_WINDOW_DAYS, isPastFreshnessWindow } from "../verified-freshness.js";
 
 export interface SkillAuditEntry {
@@ -349,4 +357,100 @@ export function auditSkills(
   });
 
   return { entries: results, mirrorDriftFindings };
+}
+
+/** Port for checking canonical skill mirror drift in a source checkout. */
+export interface SkillAuditMirrorDriftPort {
+  check(repoRoot?: string): Promise<MirrorDriftSafeResult>;
+}
+
+/** Inputs identifying the workspace, home, installed plugins, and optional mirror root to audit. */
+export interface RunSkillAuditInput {
+  readonly homedir: string;
+  readonly cwd: string;
+  readonly pluginsDir: string;
+  readonly mirrorRepoRoot?: string | undefined;
+}
+
+/** Injected ports required by the cross-runtime skill audit orchestration. */
+export interface RunSkillAuditDeps {
+  readonly discoveryFiles: SkillDiscoveryFiles;
+  readonly auditFiles: SkillAuditFiles;
+  readonly clock: Clock;
+  readonly mirrorDrift: SkillAuditMirrorDriftPort;
+  readonly discover?: ((paths: SkillDiscoveryPaths) => SkillProvenanceResult) | undefined;
+}
+
+/** Authoritative cross-runtime skill audit report combining discovery, dedup, drift, and non-shadowed finding totals. */
+export interface SkillAuditReport {
+  readonly entries: SkillAuditEntry[];
+  readonly mirrorDriftFindings: AuditFinding[];
+  readonly mirrorDriftError: string | undefined;
+  readonly mirrorDriftSkipped: string | undefined;
+  readonly totalFindings: number;
+  readonly rejected: SkillRejection[];
+}
+
+/**
+ * Run the authoritative cross-runtime skill audit:
+ * 1. Discover skills for `claude-code` first, then `codex`.
+ * 2. Deduplicate by skill path with `claude-code` precedence.
+ * 3. Compose mirror drift safely via the injected drift port.
+ * 4. Audit all deduplicated skills against installed bundled plugin sources and the injected clock.
+ * 5. Compute `totalFindings` excluding shadowed entries and including mirror-drift findings.
+ */
+export async function runSkillAudit(input: RunSkillAuditInput, deps: RunSkillAuditDeps): Promise<SkillAuditReport> {
+  const discover =
+    deps.discover ?? ((paths: SkillDiscoveryPaths) => discoverSkillsWithProvenance(paths, deps.discoveryFiles));
+  const claudeResult = discover({ runtime: "claude-code", homedir: input.homedir, cwd: input.cwd });
+  const codexResult = discover({ runtime: "codex", homedir: input.homedir, cwd: input.cwd });
+
+  const seenPaths: Set<string> = new Set();
+  const allSkills: SkillProvenanceEntry[] = [];
+  for (const s of claudeResult.skills) {
+    seenPaths.add(s.path);
+    allSkills.push(s);
+  }
+  for (const s of codexResult.skills) {
+    if (!seenPaths.has(s.path)) {
+      seenPaths.add(s.path);
+      allSkills.push(s);
+    }
+  }
+
+  let mirrorDrift: MirrorDriftResult | undefined;
+  let mirrorDriftError: string | undefined;
+  let mirrorDriftSkipped: string | undefined;
+  try {
+    const driftResult = await deps.mirrorDrift.check(input.mirrorRepoRoot);
+    if (!driftResult.ok) {
+      mirrorDriftError = driftResult.reason;
+    } else if (driftResult.skipped) {
+      mirrorDriftSkipped = driftResult.reason;
+    } else {
+      mirrorDrift = { stale: driftResult.stale, changes: driftResult.changes };
+    }
+  } catch (err) {
+    mirrorDriftError = `Mirror drift check unavailable: ${err instanceof Error ? err.message : String(err)}`;
+  }
+
+  const auditResult = auditSkills(allSkills, {
+    files: deps.auditFiles,
+    clock: deps.clock,
+    mirrorDrift,
+    bundledSources: listBundledSkillSources(input.pluginsDir, deps.auditFiles),
+  });
+  const totalFindings =
+    auditResult.entries.filter((e) => !e.shadowed).reduce((sum, e) => sum + e.findings.length, 0) +
+    auditResult.mirrorDriftFindings.length;
+  const rejected = [...claudeResult.rejected, ...codexResult.rejected];
+
+  return {
+    entries: auditResult.entries,
+    mirrorDriftFindings: auditResult.mirrorDriftFindings,
+    mirrorDriftError,
+    mirrorDriftSkipped,
+    totalFindings,
+    rejected,
+  };
 }
