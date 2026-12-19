@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/consumer-pump-daemon.ts
 // S4b and S4c on a real daemon process and a private core: the post-restart wake and a watchdog wake go in through the daemon's own wiring
 // (its event bus, its watchdog engine), and the pump carries them to a real program on a real pty, whose gate records an id before its
 // "agent" sees the text. What counts is that program's log.

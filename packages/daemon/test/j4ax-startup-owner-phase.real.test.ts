@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/index.ts
 import { once } from "node:events";
 import { mkdtempSync, mkdirSync, readlinkSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

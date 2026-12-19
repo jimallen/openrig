@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 import { describe, it, expect, afterEach } from "vitest";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";

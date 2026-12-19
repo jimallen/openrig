@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // hc cutover W37: `rig terminal open` through the real TerminalService, the real app provider and the real `herdr-app` process
 // boundary (a FAKE `herdr-app` executable in the test's own directory, found by absolute path), over seats that are real
 // terminals on a PRIVATE herdr-core (helpers/hc-scratch.ts: own HOME, HC_SESSION and XDG paths; Jim's core and the app are

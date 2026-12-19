@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts, packages/tui/src/main.ts
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { processTable } from "./helpers/process-table.js";

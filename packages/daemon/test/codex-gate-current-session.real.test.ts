@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/codex-gate-startup-daemon.ts
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-o9o.87: a Codex seat's message gate reads the rollout of the seat's CURRENT session. The lookup took the newest session row that

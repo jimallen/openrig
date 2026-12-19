@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // A fake core can only assume what a real core says in `hello`. Here the refusal that feeds the notice comes from a real hc core on a
 // private HOME, HC_SESSION and XDG paths (never the host's core or the app): the pin is moved off the real core's version, so the
 // real `hello` is what gets refused, and the notice must name that version.

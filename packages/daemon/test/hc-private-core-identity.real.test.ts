@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 // The identity check of a private core (PrivateCore.isMine), which the real-core kill rows rely on before they signal anything.
 // hc 0.1.17's core is `hc --hc-launchd`, parent 1, with no environment in `ps -E`, so on macOS it is known by the socket it listens on.
 // Both cores share one session name (same tag, same pid), so only the socket path tells them apart. Rows: this test's own core and holder are its own; another private core, an ordinary process and a pid that is gone are not.

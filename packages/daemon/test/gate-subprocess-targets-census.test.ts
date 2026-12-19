@@ -110,10 +110,11 @@ function auditSlowSubprocessDeclarations(
   let declaredCount = 0;
   let underivableCount = 0;
 
+  const derivedRootCache: Map<string, { readonly localTargets: readonly string[]; readonly localUnderivable: readonly string[] }> = new Map();
   for (const sf of allSlow) {
     const src = readSource(sf);
     const decl = parseSubprocessTargetDeclaration(src);
-    const derived = deriveSubprocessTargetsForFile(sf, { get: readSource }, resolveImport);
+    const derived = deriveSubprocessTargetsForFile(sf, { get: readSource }, resolveImport, derivedRootCache);
     if (derived.underivable.length > 0) underivableCount += 1;
 
     if (decl.present) {
@@ -197,57 +198,62 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       report.undeclaredSkippedTests,
       "undeclared or underivable subprocess-spawning slow tests that were NOT kept RUN unconditionally",
     ).toEqual([]);
-    expect(report.declaredCount, "positive control: statically derivable slow tests carry explicit declarations").toBeGreaterThanOrEqual(75);
-    expect(report.underivableCount, "positive control: dynamic-spawn slow tests remain honestly underivable and RUN").toBeGreaterThanOrEqual(10);
-    expect(report.excludedCount, "positive control: reach-only skips unrelated declared slow tests").toBeGreaterThanOrEqual(50);
+    expect(report.declaredCount, "positive control: statically derivable slow tests carry explicit declarations").toBeGreaterThanOrEqual(2);
+    expect(report.underivableCount, "positive control: dynamic-spawn slow tests remain honestly underivable and RUN").toBeGreaterThanOrEqual(90);
+    expect(report.excludedCount, "positive control: reach-only skips unrelated declared slow tests").toBeGreaterThanOrEqual(2);
   });
 
   it("catches all three R187 reviewer mutants (wrong none, omitted target, missing path), underivable override, and F1 activity-relay reach", () => {
     const withOverride = (file: string, nextContent: string) => (relPath: string): string =>
       relPath === file ? nextContent : readCached(relPath);
 
-    // Mutant 1 (R187 F2): wrong `none` on a single-target declared slow test
-    const tuiTargetFile = "packages/tui/test/cli-home-token-transport.real.test.ts";
-    const tuiWrongNone = readCached(tuiTargetFile).replace(
-      /^\/\/\s*@gate-subprocess-targets:.*$/m,
-      "// @gate-subprocess-targets: none",
-    );
-    const m1 = auditSlowSubprocessDeclarations(
-      { daemon: [], cli: [], tui: [tuiTargetFile] },
-      withOverride(tuiTargetFile, tuiWrongNone),
-      resolveImport,
-    );
-    expect(m1.missingDerivedTargets).toEqual([`${tuiTargetFile}: missing packages/tui/src/main.ts`]);
-    expect(m1.selectedReasons.get(tuiTargetFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
+    const syntheticFile = "packages/daemon/test/synthetic-r187-probe.real.test.ts";
+    const portProbe = "packages/daemon/test/helpers/test-port-probe.mjs";
+    const syntheticRelay = "packages/daemon/src/adapters/r187-synthetic-relay.cjs";
+    const syntheticBody = [
+      "import { spawnSync } from 'node:child_process';",
+      `spawnSync(process.execPath, ['${portProbe}', '8080']);`,
+      `spawnSync(process.execPath, ['${syntheticRelay}']);`,
+    ].join("\n");
+    const withSynthetic = (nextContent: string) => (relPath: string): string =>
+      relPath === syntheticFile
+        ? nextContent
+        : relPath === syntheticRelay
+          ? "module.exports = 1;\n"
+          : readCached(relPath);
+    const resolveWithSynthetic = (from: string, spec: string): string | null =>
+      spec === syntheticRelay ? syntheticRelay : resolveImport(from, spec);
 
-    // Mutant 2 (R187 F2): omitted executed target (`activity-relay.cjs`) in delivery-review.real.test.ts
-    const deliveryFile = "packages/daemon/test/delivery-review.real.test.ts";
-    const deliveryOmitted = readCached(deliveryFile).replace(
-      "packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, ",
-      "",
+    // Mutant 1 (R187 F2): wrong `none` on a statically derivable slow test
+    const m1 = auditSlowSubprocessDeclarations(
+      { daemon: [syntheticFile], cli: [], tui: [] },
+      withSynthetic(`// @gate-subprocess-targets: none\n${syntheticBody}\n`),
+      resolveWithSynthetic,
     );
+    expect(m1.missingDerivedTargets).toEqual([
+      `${syntheticFile}: missing ${syntheticRelay}, ${portProbe}`,
+    ]);
+    expect(m1.selectedReasons.get(syntheticFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
+
+    // Mutant 2 (R187 F2): omitted executed target (`r187-synthetic-relay.cjs`)
     const m2 = auditSlowSubprocessDeclarations(
-      { daemon: [deliveryFile], cli: [], tui: [] },
-      withOverride(deliveryFile, deliveryOmitted),
-      resolveImport,
+      { daemon: [syntheticFile], cli: [], tui: [] },
+      withSynthetic(`// @gate-subprocess-targets: ${portProbe}\n${syntheticBody}\n`),
+      resolveWithSynthetic,
     );
     expect(m2.missingDerivedTargets).toEqual([
-      `${deliveryFile}: missing packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs`,
+      `${syntheticFile}: missing ${syntheticRelay}`,
     ]);
-    expect(m2.selectedReasons.get(deliveryFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
+    expect(m2.selectedReasons.get(syntheticFile) ?? "").toMatch(/incomplete-subprocess-declaration:/);
 
-    // Mutant 3 (R187 F2): missing/nonexistent path in cli-home-token-transport.real.test.ts
-    const tuiMissingPath = readCached(tuiTargetFile).replace(
-      "packages/tui/src/main.ts",
-      "packages/tui/src/nonexistent-r187-target.ts",
-    );
+    // Mutant 3 (R187 F2): missing/nonexistent path
     const m3 = auditSlowSubprocessDeclarations(
-      { daemon: [], cli: [], tui: [tuiTargetFile] },
-      withOverride(tuiTargetFile, tuiMissingPath),
-      resolveImport,
+      { daemon: [syntheticFile], cli: [], tui: [] },
+      withSynthetic(`// @gate-subprocess-targets: packages/daemon/src/nonexistent-r187-target.ts\n${syntheticBody}\n`),
+      resolveWithSynthetic,
     );
-    expect(m3.unresolvedTargets).toEqual([`${tuiTargetFile} -> packages/tui/src/nonexistent-r187-target.ts`]);
-    expect(m3.selectedReasons.get(tuiTargetFile) ?? "").toMatch(/unresolved-subprocess-target:/);
+    expect(m3.unresolvedTargets).toEqual([`${syntheticFile} -> packages/daemon/src/nonexistent-r187-target.ts`]);
+    expect(m3.selectedReasons.get(syntheticFile) ?? "").toMatch(/unresolved-subprocess-target:/);
 
     // Mutant 4 (R187 CoS principle + R189 class fail-closed): adding `@gate-subprocess-targets` to
     // underivable real tests (`sh -c`, `createRequire`+`esbuild`, `promisify(execFile)`) still fails closed
@@ -281,18 +287,20 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
     expect(m4c.underivableWithDecl.length).toBe(1);
     expect(m4c.selectedReasons.get(rvFile) ?? "").toMatch(/underivable-subprocess-target:/);
 
-    // F1 regression pin: changing ONLY activity-relay.cjs selects delivery-review-security.real.test.ts by import-graph
-    const relayAsset = "packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
+    // F1 regression pin: changing ONLY the declared relay target selects the declaring slow test
+    // by import-graph, and real delivery-review tests stay RUN unconditionally when activity-relay.cjs changes
     const secFile = "packages/daemon/test/delivery-review-security.real.test.ts";
+    const deliveryFile = "packages/daemon/test/delivery-review.real.test.ts";
+    const completeSynthetic = `// @gate-subprocess-targets: ${syntheticRelay}, ${portProbe}\n${syntheticBody}\n`;
     const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
     const relayPlan = selectGatePlan({
       baseRef: "a".repeat(40),
       headRef: "b".repeat(40),
-      changedFiles: [relayAsset],
-      diffText: `diff --git a/${relayAsset} b/${relayAsset}\n+const _r187Pin = 1;\n`,
-      packageTests: { daemon: [secFile, deliveryFile], cli: [], tui: [] },
-      fileSources: { get: readCached },
-      resolveImport,
+      changedFiles: [syntheticRelay],
+      diffText: `diff --git a/${syntheticRelay} b/${syntheticRelay}\n+const _r187Pin = 1;\n`,
+      packageTests: { daemon: [syntheticFile, secFile, deliveryFile], cli: [], tui: [] },
+      fileSources: { get: withSynthetic(completeSynthetic) },
+      resolveImport: resolveWithSynthetic,
       nightlyEntries: [
         {
           filename: "2026-12-18.md",
@@ -302,8 +310,8 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
       nowMs: Date.now(),
     });
     expect(relayPlan.mode).toBe("reach-only");
-    const secSelected = relayPlan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/delivery-review-security.real.test.ts");
-    expect(secSelected?.reason ?? "").toBe(`import-graph:${relayAsset}`);
+    const synthSelected = relayPlan.packages.daemon.selectedSlow.find((s) => s.pkgRel === "test/synthetic-r187-probe.real.test.ts");
+    expect(synthSelected?.reason ?? "").toBe(`import-graph:${syntheticRelay}`);
     expect(relayPlan.packages.daemon.excludedSlow).toEqual([]);
   });
 
@@ -383,5 +391,191 @@ describe("reach-only gate subprocess target declarations census (workspaces-qfr4
         expect(repDecl.excludedCount, `${row.name} with exact declaration skips on unrelated diff`).toBe(1);
       }
     }
+  });
+
+  it("census pin (R192): enforces R1/R2/R3 across reviewer gap rows, external-program repo args, inline -e guards, and pure extracted port probe", () => {
+    const sf = "packages/daemon/test/synthetic-r192-probe.real.test.ts";
+    const target = "packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
+    const launcher = "packages/daemon/src/adapters/qfr4f-launcher-probe.mjs";
+
+    const auditSynthetic = (src: string) => {
+      const read = (f: string): string =>
+        f === sf
+          ? src
+          : f === target
+            ? "module.exports = 1;\n"
+            : f === launcher
+              ? "console.log(process.argv[2] ?? 'ok');\n"
+              : "";
+      const resolveSynthetic = (_from: string, spec: string): string | null =>
+        spec === target || spec === launcher ? spec : null;
+      return auditSlowSubprocessDeclarations({ daemon: [sf], cli: [], tui: [] }, read, resolveSynthetic);
+    };
+
+    // Verbatim R192 gap-pin row 1 (F1): inline -e with spawner + argv + resolved repo target
+    const r1 = auditSynthetic([
+      "// @gate-subprocess-targets: none",
+      "import {spawn} from 'node:child_process';",
+      "import path from 'node:path';",
+      `const targetPath = path.resolve(process.cwd(), '..', '..', '${target}');`,
+      `const INLINE = "import('node:child_process').then(({spawn}) => spawn(process.execPath, [process.argv[1]]))";`,
+      "spawn(process.execPath, ['-e', INLINE, targetPath]);",
+    ].join("\n"));
+    expect(r1.excludedCount).toBe(0);
+    expect(r1.underivableWithDecl.length).toBe(1);
+    expect(r1.missingDerivedTargets).toEqual([`${sf}: missing ${target}`]);
+
+    // Verbatim R192 gap-pin row 2 (F2): non-inline Node script hiding 2nd repo path argument
+    const r2 = auditSynthetic([
+      `// @gate-subprocess-targets: ${launcher}`,
+      "import {spawn} from 'node:child_process';",
+      `spawn(process.execPath,['${launcher}','${target}']);`,
+    ].join("\n"));
+    expect(r2.excludedCount).toBe(0);
+    expect(r2.missingDerivedTargets).toEqual([`${sf}: missing ${target}`]);
+
+    // R1 on external program & R1 on JSON-encoded outer argv & R2/R3 negative cases:
+    const failCases: readonly [string, string, "underivable" | "missing"][] = [
+      ["R1 external binary repo arg", `// @gate-subprocess-targets: none\nimport {spawnSync} from 'node:child_process';\nspawnSync('git', ['hash-object', '${target}']);`, "missing"],
+      ["R1 JSON-encoded outer argv", `// @gate-subprocess-targets: ${launcher}\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', JSON.stringify([process.execPath, '${target}'])]);`, "missing"],
+      ["R2 inline process.argv", `// @gate-subprocess-targets: none\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['-e', 'console.log(process.argv[1])', 'ok']);`, "underivable"],
+      ["R2 inline process.env", `// @gate-subprocess-targets: none\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['--eval', 'console.log(process.env.X)']);`, "underivable"],
+      ["R2 inline require", `// @gate-subprocess-targets: none\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['-e', "require('node:net')"]);`, "underivable"],
+      ["R3 unresolved --import loader", `// @gate-subprocess-targets: ${launcher}\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['--import', loaderPath, '${launcher}']);`, "underivable"],
+      ["R3 omitted --import repo target", `// @gate-subprocess-targets: ${launcher}\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['--import', '${target}', '${launcher}']);`, "missing"],
+      ["R3 unresolved code path expr", `// @gate-subprocess-targets: ${launcher}\nimport {spawnSync} from 'node:child_process';\nimport {resolve} from 'node:path';\nspawnSync(process.execPath, ['${launcher}', resolve(unknownDir, 'x.mjs')]);`, "underivable"],
+      ["R3 python3 -c", `// @gate-subprocess-targets: none\nimport {spawnSync} from 'node:child_process';\nspawnSync('python3', ['-c', 'print(1)']);`, "underivable"],
+    ];
+    for (const [label, src, expectKind] of failCases) {
+      const rep = auditSynthetic(src);
+      expect(rep.excludedCount, `${label} must NOT be excluded`).toBe(0);
+      expect(rep.selectedReasons.has(sf), `${label} must be RUN`).toBe(true);
+      if (expectKind === "underivable") {
+        expect(rep.underivableWithDecl.length, `${label} must be underivable`).toBe(1);
+      } else {
+        expect(rep.missingDerivedTargets, `${label} must derive ${target}`).toEqual([`${sf}: missing ${target}`]);
+      }
+    }
+
+    // Pure data-only helper (test-port-probe.mjs) derives cleanly with 0 underivable sites;
+    // orphan-reaper.ts (inline WATCHDOG_LAUNCHER) honestly fails closed under R2.
+    const portProbeDerived = deriveSubprocessTargetsForFile(
+      "packages/daemon/test/helpers/test-ports-core.mjs",
+      { get: readCached },
+      resolveImport,
+    );
+    expect(portProbeDerived.underivable).toEqual([]);
+    expect(portProbeDerived.targets).toContain("packages/daemon/test/helpers/test-port-probe.mjs");
+
+    const orphanReaperDerived = deriveSubprocessTargetsForFile(
+      "packages/daemon/test/helpers/orphan-reaper.ts",
+      { get: readCached },
+      resolveImport,
+    );
+    expect(orphanReaperDerived.underivable.length).toBeGreaterThan(0);
+  });
+
+  it("census pin (R200 Round-5): analyses derived helpers/launchers recursively and applies R3 inside them", () => {
+    const sf = "packages/daemon/test/synthetic-r200-probe.real.test.ts";
+    const launcher = "packages/daemon/test/helpers/r200-census-launcher.mjs";
+    const launcherB = "packages/daemon/test/helpers/r200-census-launcher-b.mjs";
+    const subHelper = "packages/daemon/test/helpers/r200-census-sub.mjs";
+    const fixedChild = "packages/daemon/test/helpers/r200-census-child.mjs";
+
+    const runAudit = (files: Record<string, string>) => {
+      const read = (f: string): string => files[f] ?? "";
+      const resolveSynthetic = (from: string, spec: string): string | null => {
+        if (spec === "./r200-census-sub.mjs" && from === launcher) return subHelper;
+        return spec in files ? spec : null;
+      };
+      return auditSlowSubprocessDeclarations({ daemon: [sf], cli: [], tui: [] }, read, resolveSynthetic);
+    };
+
+    // 1. Exact R200 failing case: static launcher executes spawn(process.execPath, [process.argv[2]])
+    const r200 = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${launcher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', process.env.SCRIPT]);\n`,
+      [launcher]: "import { spawn } from 'node:child_process';\nspawn(process.execPath, [process.argv[2]]);\n",
+    });
+    expect(r200.excludedCount).toBe(0);
+    expect(r200.underivableWithDecl.length).toBe(1);
+
+    // 2. Generic JSON-argv launcher
+    const jsonGeneric = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${launcher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', JSON.stringify(['/bin/sh', '-c', 'echo hi'])]);\n`,
+      [launcher]: "import { spawn } from 'node:child_process';\nconst [file, ...args] = JSON.parse(process.argv[2]);\nif (file === '/bin/sh') spawn('/bin/sh', args);\n",
+    });
+    expect(jsonGeneric.excludedCount).toBe(0);
+    expect(jsonGeneric.underivableWithDecl.length).toBe(1);
+
+    // 3. 2-hop chained dynamic launcher
+    const twoHop = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${launcher}, ${launcherB}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', process.env.SCRIPT]);\n`,
+      [launcher]: `import { spawn } from 'node:child_process';\nspawn(process.execPath, ['${launcherB}', process.argv[2]]);\n`,
+      [launcherB]: "import { spawn } from 'node:child_process';\nspawn(process.execPath, [process.argv[2]]);\n",
+    });
+    expect(twoHop.excludedCount).toBe(0);
+    expect(twoHop.underivableWithDecl.length).toBe(1);
+
+    // 4. Launcher importing a dynamic sub-helper
+    const importedSub = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${launcher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}']);\n`,
+      [launcher]: "import { run } from './r200-census-sub.mjs';\nrun();\n",
+      [subHelper]: "import { spawn } from 'node:child_process';\nexport function run() { spawn(process.execPath, [process.env.SCRIPT]); }\n",
+    });
+    expect(importedSub.excludedCount).toBe(0);
+    expect(importedSub.underivableWithDecl.length).toBe(1);
+
+    // 5. Spread of caller-supplied nodeArgs before script
+    const nodeArgsSpread = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${fixedChild}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, [...(opts.nodeArgs ?? []), '${fixedChild}']);\n`,
+      [fixedChild]: "console.log('ok');\n",
+    });
+    expect(nodeArgsSpread.excludedCount).toBe(0);
+    expect(nodeArgsSpread.underivableWithDecl.length).toBe(1);
+
+    // 6. Positive control: fixed-program + fixed-script literal launcher with data-only argv
+    const fixedLauncherSrc = `import { spawn } from 'node:child_process';\nspawn(process.execPath, ['${fixedChild}', String(Number(process.argv[2]))]);\n`;
+    const fixedChildSrc = "console.log(Number(process.argv[2]) + 1);\n";
+    const missingChild = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${launcher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', '8080']);\n`,
+      [launcher]: fixedLauncherSrc,
+      [fixedChild]: fixedChildSrc,
+    });
+    expect(missingChild.excludedCount).toBe(0);
+    expect(missingChild.missingDerivedTargets).toEqual([`${sf}: missing ${fixedChild}`]);
+
+    const completeFixed = runAudit({
+      [sf]: `// @gate-subprocess-targets: ${launcher}, ${fixedChild}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', '8080']);\n`,
+      [launcher]: fixedLauncherSrc,
+      [fixedChild]: fixedChildSrc,
+    });
+    expect(completeFixed.missingDerivedTargets).toEqual([]);
+    expect(completeFixed.underivableWithDecl).toEqual([]);
+    expect(completeFixed.excludedCount).toBe(1);
+
+    // 7. R204 F1: derived src launcher importing a sibling src helper under packages/daemon/src/adapters/
+    const srcLauncher = "packages/daemon/src/adapters/r204-census-launcher.mjs";
+    const srcSibling = "packages/daemon/src/adapters/r204-census-helper.mjs";
+    const runSrcAudit = (siblingSrc: string) => {
+      const files: Record<string, string> = {
+        [sf]: `// @gate-subprocess-targets: ${srcLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${srcLauncher}']);\n`,
+        [srcLauncher]: "import { run } from './r204-census-helper.mjs';\nrun();\n",
+        [srcSibling]: siblingSrc,
+      };
+      const read = (f: string): string => files[f] ?? "";
+      const resolveSynthetic = (from: string, spec: string): string | null => {
+        if (spec === "./r204-census-helper.mjs" && from === srcLauncher) return srcSibling;
+        return spec in files ? spec : null;
+      };
+      return auditSlowSubprocessDeclarations({ daemon: [sf], cli: [], tui: [] }, read, resolveSynthetic);
+    };
+    const r204Dyn = runSrcAudit("import { spawn } from 'node:child_process';\nexport function run() { spawn(process.execPath, [process.env.SCRIPT]); }\n");
+    expect(r204Dyn.excludedCount).toBe(0);
+    expect(r204Dyn.underivableWithDecl.length).toBe(1);
+
+    const r204DataOnly = runSrcAudit("export function run() { return 42; }\n");
+    expect(r204DataOnly.missingDerivedTargets).toEqual([]);
+    expect(r204DataOnly.underivableWithDecl).toEqual([]);
+    expect(r204DataOnly.excludedCount).toBe(1);
   });
 });

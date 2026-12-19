@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/tui/src/main.ts
 // workspaces-8m9u review F3 (CoS ruling, 2026-12-02): a TUI pointed by OPENRIG_TUI_CLI_ENTRY at a CLI without the home-token chokepoint
 // (DaemonClient.homeFetch, an older CLI) refuses at start, naming the entry and what it lacks. It does not run anonymously and it never
 // builds a token itself. Mixed CLI and TUI versions through that override are not a supported mode.

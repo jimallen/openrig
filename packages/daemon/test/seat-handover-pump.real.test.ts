@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/seat-handover-pump-daemon.ts
 // S4f on a real daemon: the real createDaemon and `/api/seat/handover` route, the real successor launcher, a real private core, and a real program on a
 // real pty as the seat, whose own gate records an id before its "agent" sees the text. Boundary: the gate, the hop and the runtime adapter are stubs
 // (test/helpers/seat-handover-pump-daemon.ts), so this proves the handover's use of the pump, not any runtime: no real agent ran.

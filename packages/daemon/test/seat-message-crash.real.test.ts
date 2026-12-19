@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/cli/src/index.ts, packages/daemon/src/index.ts
 // Seat Messaging S1, invariant 1 on a real daemon and a private hc core: a daemon killed in the middle of a send leaves the message's row.
 // Before S1 the row was written after the send returned, so the kill left nothing at all. The kill lands while `/send` is unanswered,
 // which is what makes it mid-send: an answered request fails the test. An in-flight direct attempt has custody in `sending`; after

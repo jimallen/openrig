@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/helpers/startup-pump-daemon.ts
 // S4g on a real daemon: the real createDaemon, StartupOrchestrator, pump and delivery guard, a real private core, and a real program on a real pty as the seat,
 // whose own gate records an id before its "agent" sees the text. Boundary: the gate, the hop and the runtime adapter are stubs
 // (test/helpers/startup-pump-daemon.ts), and startNode is called directly, not through a route, so this proves startup's use of the pump, not any runtime: no real agent ran.

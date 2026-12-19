@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import type { HcTerminal } from "../src/adapters/hc-client.js";

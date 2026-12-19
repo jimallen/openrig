@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/test/fixtures/hc-held-send-owner.mts
 // workspaces-xquh: what herdr-core 0.1.22 and 0.1.23 do with a send that is WAITING (a person's unfinished draft holds it), and what the daemon does about it.
 // MEASURED on 0.1.22 (2026-11-23, workspaces-xquh) and 0.1.23 (2026-12-12): the core drops a waiting send when its client disconnects, so a caller's timeout used to lose a
 // send the adapter then called "queued: it will arrive". The daemon now keeps the connection open past the caller's timeout for a bounded time

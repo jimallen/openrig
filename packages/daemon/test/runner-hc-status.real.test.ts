@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // A real Pi runner reports status to a private terminal host, using an offline fake Pi process.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";

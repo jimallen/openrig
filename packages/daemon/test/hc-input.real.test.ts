@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { processTable } from "./helpers/process-table.js";

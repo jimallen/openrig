@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/adapters/pi-runner.ts
 // OF-216: the Pi runner's pane console across resizes, through a PRIVATE hc core (own HOME, HC_SESSION and XDG paths via
 // helpers/hc-scratch.ts; the host's core and app are never contacted), against an offline fake `pi`.
 //

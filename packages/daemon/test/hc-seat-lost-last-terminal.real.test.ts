@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: none
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";

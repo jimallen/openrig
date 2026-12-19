@@ -1,4 +1,3 @@
-// @gate-subprocess-targets: packages/daemon/src/adapters/runner-pane-io.ts
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
