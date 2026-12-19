@@ -432,6 +432,7 @@ const APPROVED_DEFINITELY_UNSENT = [
 const UNCONFIRMED_SEND_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   // Bucket 2 — deterministic payload refusals (no retry spam):
   "empty_message",
+  "invalid_delivery_id",
   "message_too_large",
   "paste_terminator_in_text",
   // Bucket 3 — post-paste / post-write / unverified submission:

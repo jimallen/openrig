@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { farSeatName } from "../src/domain/seat-messaging/far-seat.js";
 import {
@@ -236,6 +237,7 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
     // Retained unreleased guard row must NOT show behind_head.
     outbox.retain({ messageClass: "content",
       outboxId: "guard-held-1",
+      daemonIdAuthority: daemonOutboxIdAuthority("guard-held-1"),
       senderSession: SENDER_OPS,
       destinationSession: FAR_SEAT,
       body: "held by guard",

@@ -150,26 +150,25 @@ describe("F225: cancelSeatMessage & cancelSeatRedeliveries (pure domain)", () =>
       ...(opts.handOffCancel ? { handOff: { cancel: opts.handOffCancel } } : {}),
       ...(opts.settledCancel ? { settledCancel: opts.settledCancel } : {}),
       operatorSeat: () => opts.operator ?? "ops@rig",
-      now: () => FIXED_NOW,
     };
   }
 
   it("refuses blank or non-string reason before touching outbox or store", () => {
     const storeCancel = vi.fn(() => true);
     const ports = cancelPorts({ storeCancel });
-    expect(cancelSeatMessage({ seat: "worker@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: "   " }, ports)).toEqual({ kind: "invalid_reason" });
-    expect(cancelSeatMessage({ seat: "worker@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: 42 }, ports)).toEqual({ kind: "invalid_reason" });
+    expect(cancelSeatMessage({ seat: "worker@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: "   ", at: FIXED_NOW }, ports)).toEqual({ kind: "invalid_reason" });
+    expect(cancelSeatMessage({ seat: "worker@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: 42, at: FIXED_NOW }, ports)).toEqual({ kind: "invalid_reason" });
     expect(storeCancel).not.toHaveBeenCalled();
   });
 
   it("returns not_found when entry is missing or belongs to another destination seat", () => {
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: "no longer needed" },
+      { seat: "worker@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: "no longer needed", at: FIXED_NOW },
       cancelPorts({ entry: null }),
     )).toEqual({ kind: "not_found", id: messageId("msg-1"), seat: "worker@rig" });
 
     expect(cancelSeatMessage(
-      { seat: "other@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: "no longer needed" },
+      { seat: "other@rig", id: messageId("msg-1"), actingSession: "sender@rig", reason: "no longer needed", at: FIXED_NOW },
       cancelPorts({ entry: sampleOutboxEntry({ destinationSession: "worker@rig" }) }),
     )).toEqual({ kind: "not_found", id: messageId("msg-1"), seat: "other@rig" });
   });
@@ -178,38 +177,38 @@ describe("F225: cancelSeatMessage & cancelSeatRedeliveries (pure domain)", () =>
     const id = messageId("msg-1");
     // Unrelated seat -> forbidden (non-redelivery)
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "peer@rig", reason: "stop" },
+      { seat: "worker@rig", id, actingSession: "peer@rig", reason: "stop", at: FIXED_NOW },
       cancelPorts({ sharesRig: true, isRedelivery: false }),
     )).toEqual({ kind: "forbidden", actor: "peer@rig", id, seat: "worker@rig", isRedelivery: false });
 
     // Same-rig peer allowed ONLY when isRedelivery === true
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "peer@rig", reason: "stop" },
+      { seat: "worker@rig", id, actingSession: "peer@rig", reason: "stop", at: FIXED_NOW },
       cancelPorts({ sharesRig: true, isRedelivery: true }),
     )).toEqual({ kind: "cancelled", id });
 
     // Other-rig peer forbidden even when isRedelivery === true
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "outsider@other", reason: "stop" },
+      { seat: "worker@rig", id, actingSession: "outsider@other", reason: "stop", at: FIXED_NOW },
       cancelPorts({ sharesRig: false, isRedelivery: true }),
     )).toEqual({ kind: "forbidden", actor: "outsider@other", id, seat: "worker@rig", isRedelivery: true });
 
     // Original sender allowed
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "sender@rig", reason: "stop" },
+      { seat: "worker@rig", id, actingSession: "sender@rig", reason: "stop", at: FIXED_NOW },
       cancelPorts({ sender: "sender@rig" }),
     )).toEqual({ kind: "cancelled", id });
 
     // Operator allowed
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "ops@rig", reason: "stop" },
+      { seat: "worker@rig", id, actingSession: "ops@rig", reason: "stop", at: FIXED_NOW },
       cancelPorts({ operator: "ops@rig" }),
     )).toEqual({ kind: "cancelled", id });
 
     // Plain shell (null actingSession) allowed and attributed to UNATTRIBUTED_OPERATOR
     const handOffCancel = vi.fn(() => true);
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: null, reason: "manual cancel" },
+      { seat: "worker@rig", id, actingSession: null, reason: "manual cancel", at: FIXED_NOW },
       cancelPorts({ handOffCancel }),
     )).toEqual({ kind: "cancelled", id });
     expect(handOffCancel).toHaveBeenCalledWith(id, "manual cancel", UNATTRIBUTED_OPERATOR);
@@ -221,7 +220,7 @@ describe("F225: cancelSeatMessage & cancelSeatRedeliveries (pure domain)", () =>
     const settledCancel = vi.fn(() => true);
     const storeCancel = vi.fn(() => true);
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "sender@rig", reason: "late" },
+      { seat: "worker@rig", id, actingSession: "sender@rig", reason: "late", at: FIXED_NOW },
       cancelPorts({ handOffCancel, settledCancel, storeCancel }),
     )).toEqual({ kind: "not_open", id });
     expect(handOffCancel).toHaveBeenCalledOnce();
@@ -230,7 +229,7 @@ describe("F225: cancelSeatMessage & cancelSeatRedeliveries (pure domain)", () =>
 
     // Without handOff, settledCancel runs instead of store.cancel
     expect(cancelSeatMessage(
-      { seat: "worker@rig", id, actingSession: "sender@rig", reason: "late" },
+      { seat: "worker@rig", id, actingSession: "sender@rig", reason: "late", at: FIXED_NOW },
       cancelPorts({ settledCancel, storeCancel }),
     )).toEqual({ kind: "cancelled", id });
     expect(settledCancel).toHaveBeenCalledOnce();
@@ -248,14 +247,13 @@ describe("F225: cancelSeatMessage & cancelSeatRedeliveries (pure domain)", () =>
       },
       handOff: { cancel: handOffCancel },
       operatorSeat: () => "ops@rig",
-      now: () => FIXED_NOW,
     };
 
-    expect(cancelSeatRedeliveries({ seat: "worker@rig", actingSession: "peer@rig", reason: "" }, ports)).toEqual({ kind: "invalid_reason" });
-    expect(cancelSeatRedeliveries({ seat: "worker@rig", actingSession: "outsider@other", reason: "clear" }, ports)).toEqual({
+    expect(cancelSeatRedeliveries({ seat: "worker@rig", actingSession: "peer@rig", reason: "", at: FIXED_NOW }, ports)).toEqual({ kind: "invalid_reason" });
+    expect(cancelSeatRedeliveries({ seat: "worker@rig", actingSession: "outsider@other", reason: "clear", at: FIXED_NOW }, ports)).toEqual({
       kind: "forbidden", actor: "outsider@other", seat: "worker@rig",
     });
-    expect(cancelSeatRedeliveries({ seat: "worker@rig", actingSession: "peer@rig", reason: "clear" }, ports)).toEqual({
+    expect(cancelSeatRedeliveries({ seat: "worker@rig", actingSession: "peer@rig", reason: "clear", at: FIXED_NOW }, ports)).toEqual({
       kind: "cancelled", seat: "worker@rig", cancelled: [messageId("r-1"), messageId("r-2")],
     });
   });

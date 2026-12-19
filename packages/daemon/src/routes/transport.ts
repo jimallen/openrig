@@ -321,6 +321,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
         id: messageId(c.req.param("id")),
         actingSession: actingSenderSession(c, "transport.cancel-message"),
         reason: body.reason,
+        at: instantOf(new Date()),
       },
       {
         outbox,
@@ -328,7 +329,6 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
         handOff: transport?.messageHandOff,
         settledCancel: transport?.messageCancel,
         operatorSeat: () => operatorSeatName(c),
-        now: () => instantOf(new Date()),
       },
     );
     switch (outcome.kind) {
@@ -367,13 +367,13 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
         seat: c.req.param("seat"),
         actingSession: actingSenderSession(c, "transport.cancel-redeliveries"),
         reason: body.reason,
+        at: instantOf(new Date()),
       },
       {
         store,
         handOff: transport?.messageHandOff,
         settledCancel: transport?.messageCancel,
         operatorSeat: () => operatorSeatName(c),
-        now: () => instantOf(new Date()),
       },
     );
     switch (outcome.kind) {

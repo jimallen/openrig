@@ -892,7 +892,7 @@ describe("SessionTransport", () => {
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : "❯ " + rendered.split("\n").join("\n  ") + "\n❯ "),
       });
       const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
-        .send("dev-impl@my-rig", message, { verify: true });
+        .send("dev-impl@my-rig", message, { verify: true, actorSession: "sender-agent@demo" });
       const verified = mode === "exact block" || mode === "canonical exact";
       expect(result).toMatchObject({ ok: true, verified, outcome: verified ? "delivered" : "rendered-unconfirmed" });
     },
@@ -917,7 +917,7 @@ describe("SessionTransport", () => {
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : rendered + (verified ? framed : "\n❯ ")),
       });
       const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
-        .send("dev-impl@my-rig", message, { verify: true });
+        .send("dev-impl@my-rig", message, { verify: true, actorSession: "sender-agent@demo" });
       expect(result).toMatchObject({ ok: true, verified, outcome: verified ? "delivered" : "rendered-unconfirmed" });
     },
   );
@@ -951,7 +951,7 @@ describe("SessionTransport", () => {
         capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : output + "\n────────────────────\n❯ \n────────────────────\n? for shortcuts"),
       });
       const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
-        .send("dev-impl@my-rig", message, { verify: true });
+        .send("dev-impl@my-rig", message, { verify: true, actorSession: "sender-agent@demo" });
       const verified = ["Claude reply", "Claude status", "Claude spinner", "Claude dotted status", "Claude thinking", "Codex plain output", "blank-separated reply", "Codex reply", "Codex status", "next incoming after reply"].includes(mode);
       expect(result).toMatchObject({ ok: true, verified, outcome: verified ? "delivered" : "rendered-unconfirmed" });
     },
@@ -1049,7 +1049,7 @@ describe("SessionTransport", () => {
       sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
       capturePaneContent: () => Promise.resolve(submitted ? post : "❯ "),
     });
-    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) }).send(address, message, { verify: true });
+    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) }).send(address, message, { verify: true, ...(kind === "envelope" ? { actorSession: "sender@fixture" } : {}) });
     const verified = shape === "flat body »";
     expect(result).toMatchObject({ ok: true, verified,
       outcome: verified ? "delivered" : "rendered-unconfirmed" });
