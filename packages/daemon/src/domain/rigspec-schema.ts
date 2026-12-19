@@ -831,7 +831,8 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
   }
   // `code_mode: true` (workspaces-o9o.123, generalized in workspaces-q0ygw.5):
   // - claude-code: native CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (cannot combine with remote_control, requires claude_config_dir)
-  // - codex, agy: projects read-only openrig_code_mode stdio MCP server exposing openrig_code_exec
+  // - codex: Codex's native code mode (--enable code_mode_host; no openrig MCP server; workspaces-vf4pb.4)
+  // - agy: projects read-only openrig_code_mode stdio MCP server exposing openrig_code_exec
   // - pi: projects Pi extension openrig-core/pi/code-mode-extension.cjs guarded by pi/rig-body-guard.cjs
   if (member["code_mode"] !== undefined) {
     if (typeof member["code_mode"] !== "boolean") {

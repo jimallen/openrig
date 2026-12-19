@@ -52,7 +52,8 @@ export const CODEX_NATIVE_CODE_MODE_FEATURE = "code_mode_host";
 /**
  * Render a Codex Code Mode seat's launch flag, ` --enable code_mode_host`: Codex's own code mode. No openrig MCP server
  * is attached: inside Codex's `exec` tool an MCP tool is deferred and was never called (workspaces-vf4pb.4).
- * Returns `""` when `codeMode !== true` so standard Codex launches remain byte-identical.
+ * Returns `""` when `codeMode !== true` so standard Codex launches remain byte-identical. That does not turn Codex's code mode
+ * off: Codex 0.178.0 offers `exec` by default and `code_mode_host` is on by default; false only means OpenRig pins nothing.
  */
 export function renderCodexNativeCodeModeArg(codeMode: boolean | undefined): string {
   return codeMode === true ? " --enable " + CODEX_NATIVE_CODE_MODE_FEATURE : "";
