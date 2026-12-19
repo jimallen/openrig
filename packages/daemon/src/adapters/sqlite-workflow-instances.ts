@@ -525,44 +525,55 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts {
     const withTrailProvenance = this.hasStepTrailProvenance();
     const withQueueProvenance = this.hasQueueTransitionProvenance();
-    const queueSubquery = `(SELECT qt.identity_provenance
-                FROM queue_transitions qt
-                WHERE qt.qitem_id = t.prior_qitem_id
-                  AND qt.actor_session = t.actor_session
-                  AND (
-                    (t.closure_reason = 'handoff' AND qt.state = 'handed-off')
-                    OR (t.closure_reason = 'done' AND qt.state = 'done')
-                    OR (t.closure_reason = 'waiting' AND qt.state = 'blocked')
-                    OR (t.closure_reason = 'failed' AND qt.state IN ('done', 'canceled'))
-                  )
-                ORDER BY qt.transition_id DESC LIMIT 1)`;
-    const provenanceExpr = withTrailProvenance && withQueueProvenance
-      ? `COALESCE(t.identity_provenance, ${queueSubquery})`
-      : withTrailProvenance
-        ? "t.identity_provenance"
-        : withQueueProvenance
-          ? queueSubquery
-          : "NULL";
+    interface TrailFactRow {
+      step_id: string;
+      closure_reason: string;
+      closure_evidence_json: string | null;
+      actor_session: string;
+      closed_at: string;
+      prior_qitem_id: string | null;
+      identity_provenance: string | null;
+    }
+    interface TransitionFactRow {
+      transition_id: number;
+      qitem_id: string;
+      state: string;
+      actor_session: string | null;
+      identity_provenance: string | null;
+    }
+    interface PacketFactRow {
+      step_id: string;
+      packet_id: string;
+      state: string | null;
+    }
+
     const trails = this.db
-      .prepare(
+      .prepare<[string], TrailFactRow>(
         `SELECT t.step_id, t.closure_reason, t.closure_evidence_json, t.actor_session, t.closed_at,
-                ${provenanceExpr} AS identity_provenance
+                t.prior_qitem_id, ${withTrailProvenance ? "t.identity_provenance" : "NULL"} AS identity_provenance
            FROM workflow_step_trails t WHERE t.instance_id = ? ORDER BY t.closed_at, t.trail_id`,
       )
-      .all(instanceId) as {
-        step_id: string;
-        closure_reason: string;
-        closure_evidence_json: string | null;
-        actor_session: string;
-        closed_at: string;
-        identity_provenance: string | null;
-      }[];
+      .all(instanceId);
+
+    const priorIds = [...new Set(trails.map((t) => t.prior_qitem_id).filter((id): id is string => id !== null))];
+    const transitionRows: TransitionFactRow[] = withQueueProvenance && priorIds.length > 0
+      ? this.db
+          .prepare<string[], TransitionFactRow>(
+            `SELECT qt.transition_id, qt.qitem_id, qt.state, qt.actor_session, qt.identity_provenance
+               FROM queue_transitions qt
+              WHERE qt.qitem_id IN (${priorIds.map(() => "?").join(", ")})
+              ORDER BY qt.transition_id DESC`,
+          )
+          .all(...priorIds)
+      : [];
+
     const packets = this.db
-      .prepare(
+      .prepare<[string], PacketFactRow>(
         `SELECT b.step_id, b.packet_id, q.state FROM workflow_frontier_bindings b
     LEFT JOIN queue_items q ON q.qitem_id = b.packet_id WHERE b.instance_id = ?`,
       )
-      .all(instanceId) as { step_id: string; packet_id: QitemId; state: string | null }[];
+      .all(instanceId);
+
     return {
       closures: trails.map((t) => ({
         stepId: t.step_id,
@@ -570,9 +581,23 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
         closureEvidenceJson: t.closure_evidence_json,
         actorSession: t.actor_session,
         closedAt: storedTimeOf(t.closed_at),
-        ...(t.identity_provenance !== null && isIdentityProvenance(t.identity_provenance) ? { identityProvenance: t.identity_provenance } : {}),
+        priorQitemId: t.prior_qitem_id !== null ? qitemId(t.prior_qitem_id) : null,
+        trailIdentityProvenance:
+          t.identity_provenance !== null && isIdentityProvenance(t.identity_provenance)
+            ? t.identity_provenance
+            : null,
       })),
-      packets: packets.map((p) => ({ stepId: p.step_id, packetId: p.packet_id, queueState: p.state })),
+      transitions: transitionRows.map((qt) => ({
+        transitionId: qt.transition_id,
+        qitemId: qitemId(qt.qitem_id),
+        state: qt.state,
+        actorSession: qt.actor_session,
+        identityProvenance:
+          qt.identity_provenance !== null && isIdentityProvenance(qt.identity_provenance)
+            ? qt.identity_provenance
+            : null,
+      })),
+      packets: packets.map((p) => ({ stepId: p.step_id, packetId: qitemId(p.packet_id), queueState: p.state })),
     };
   }
 }

@@ -8,6 +8,7 @@ import {
   type DependencyGraphProjectionPlan,
   type LinearProjectionPlan,
   type ProjectedFailureException,
+  type ProjectedGatePark,
   type ProjectedPacketClose,
   type WorkflowProjectionCommitResult,
   type WorkflowProjectionCommitter,
@@ -101,15 +102,15 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
     actorSession: string,
     identityProvenance: IdentityProvenance | null,
     qitemId: QitemId,
-    gatePark: { readonly blockedOn: string; readonly transitionNote: string },
+    gatePark: ProjectedGatePark,
   ) {
     return this.queueRepo.updateWithinTransaction({
       qitemId,
       actorSession,
       identityProvenance,
       viaDaemonInternal: true,
-      state: "blocked",
-      closureReason: "blocked_on",
+      state: gatePark.packetState,
+      closureReason: gatePark.closureReason,
       closureTarget: gatePark.blockedOn,
       blockedOn: gatePark.blockedOn,
       transitionNote: gatePark.transitionNote,
@@ -125,7 +126,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         sourceSession: exc.sourceSession,
         destinationSession: destination,
         body: exc.body,
-        priority: "urgent",
+        priority: exc.priority,
         tier,
         tags: exc.tags,
         summary: exc.summary,
@@ -137,10 +138,10 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
     try {
       createdException = createExceptionItem(exc.primaryDestination, exc.primaryTier);
     } catch (error) {
-      if (!(error instanceof QueueRepositoryError) || error.code !== "unknown_destination_rig" || !exc.resolveFallbackDestination) {
+      if (!(error instanceof QueueRepositoryError) || error.code !== "unknown_destination_rig" || !exc.fallback) {
         throw error;
       }
-      createdException = createExceptionItem(exc.resolveFallbackDestination(), "human-gate");
+      createdException = createExceptionItem(exc.fallback.resolveDestination(), exc.fallback.tier);
     }
     persistedEvents.push(createdException.persistedEvent);
     this.queueRepo.stageWakeIntent(

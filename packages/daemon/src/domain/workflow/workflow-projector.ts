@@ -26,8 +26,9 @@ import type { SessionNameLookup } from "../session-name-lookup.js";
 
 import { workflowPlanningContext } from "./workflow-planning-context.js";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
+import type { ClosureReason } from "../hot-potato-enforcer.js";
 import type { EventBus } from "../event-bus.js";
-import type { QueueRepository } from "../queue-repository.js";
+import type { QueuePriority, QueueRepository, QueueState } from "../queue-repository.js";
 import type { PersistedEvent, RigEvent } from "../rig-event-types.js";
 import { requireWorkflowInstanceVersion, type WorkflowInstanceStore } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
@@ -53,7 +54,7 @@ import {
 } from "./workflow-role-context.js";
 import { classifyFailureOccurrence, classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js";
 import { newQitemId } from "../queue-repository.js";
-import { resolveExceptionRoute } from "./workflow-exception-router.js";
+import { resolveExceptionRoute, WORKFLOW_EXCEPTION_HUMAN_TIER, type ExceptionRoute } from "./workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import { requiredLifecycleSteps } from "../lifecycle-obligations.js";
@@ -241,6 +242,44 @@ export interface WorkflowAmbient {
   txnHoldMs?: number;
 }
 
+/** Domain-decided terminal parking instruction for a human-gated workflow packet (workspaces-43k2.81 F213). */
+export interface ProjectedGatePark {
+  readonly packetState: QueueState;
+  readonly closureReason: ClosureReason;
+  readonly blockedOn: string;
+  readonly transitionNote: string;
+}
+
+/** Pure domain policy for parking a newly projected gate packet pending sign-off (workspaces-43k2.81 F213). */
+export function planGatePark(parkOn: string): ProjectedGatePark {
+  return {
+    packetState: "blocked",
+    closureReason: "blocked_on",
+    blockedOn: parkOn,
+    transitionNote: `workflow gate: parked on ${parkOn} pending sign-off`,
+  };
+}
+
+/** Domain-decided lazy fallback destination and tier when an orchestrator-routed failure exception hits unknown_destination_rig (workspaces-43k2.81 F213). */
+export interface ProjectedFailureExceptionFallback {
+  readonly resolveDestination: () => string;
+  readonly tier: string;
+}
+
+/** Pure domain policy for failure-exception urgency and unknown-rig fallback routing (workspaces-43k2.81 F213). */
+export const WORKFLOW_FAILURE_EXCEPTION_PRIORITY: QueuePriority = "urgent";
+
+export function planFailureExceptionFallback(
+  route: Pick<ExceptionRoute, "humanRouted">,
+  humanFallbackSeat: WorkflowHumanDestination | undefined,
+): ProjectedFailureExceptionFallback | null {
+  if (route.humanRouted) return null;
+  return {
+    resolveDestination: () => workflowHumanDestination(humanFallbackSeat),
+    tier: WORKFLOW_EXCEPTION_HUMAN_TIER,
+  };
+}
+
 /** One successor packet created atomically inside a workflow step projection commit. */
 export interface ProjectedPacketCreate {
   readonly qitemId: QitemId;
@@ -257,10 +296,7 @@ export interface ProjectedPacketCreate {
   /** EDG P3c: true when entering a daemon-executed `guarded_exec` step (creates `in-progress` owned by `daemon:edg` with 0 wake intents). */
   readonly daemonInProgress?: true | undefined;
   readonly nudge?: boolean | undefined;
-  readonly gatePark?: {
-    readonly blockedOn: string;
-    readonly transitionNote: string;
-  };
+  readonly gatePark?: ProjectedGatePark;
   readonly frontierBinding?: {
     readonly stepId: string;
     readonly branchDrive: number;
@@ -275,10 +311,11 @@ export interface ProjectedPacketCreate {
 export interface ProjectedFailureException {
   readonly sourceSession: string;
   readonly identityProvenance: IdentityProvenance | null;
+  readonly priority: QueuePriority;
   readonly primaryDestination: string;
   readonly primaryTier: string;
-  /** Lazy human fallback destination invoked only when primaryDestination fails with unknown_destination_rig. */
-  readonly resolveFallbackDestination: (() => string) | null;
+  /** Lazy fallback destination + tier invoked only when primaryDestination fails with unknown_destination_rig. */
+  readonly fallback: ProjectedFailureExceptionFallback | null;
   readonly body: string;
   readonly tags: string[];
   readonly summary: string;
@@ -885,12 +922,7 @@ export class WorkflowProjector {
           identityProvenance: input.identityProvenance ?? null,
           ...(nextIsGuardedExec ? { daemonInProgress: true as const, nudge: false } : {}),
           ...(gateCompile?.parkOn
-            ? {
-                gatePark: {
-                  blockedOn: gateCompile.parkOn,
-                  transitionNote: `workflow gate: parked on ${gateCompile.parkOn} pending sign-off`,
-                },
-              }
+            ? { gatePark: planGatePark(gateCompile.parkOn) }
             : {}),
           projectedEvent: {
             type: "workflow.next_qitem_projected",
@@ -1124,11 +1156,10 @@ export class WorkflowProjector {
     return {
       sourceSession: input.actorSession,
       identityProvenance: input.identityProvenance ?? null,
+      priority: WORKFLOW_FAILURE_EXCEPTION_PRIORITY,
       primaryDestination: route.destinationSession,
       primaryTier: route.tier,
-      resolveFallbackDestination: route.humanRouted
-        ? null
-        : () => workflowHumanDestination(this.exceptionDial?.humanFallbackSeat),
+      fallback: planFailureExceptionFallback(route, this.exceptionDial?.humanFallbackSeat),
       body: itemBody,
       tags: workflowExceptionTags(exception.identity),
       summary: exception.reason,
@@ -1297,12 +1328,7 @@ export class WorkflowProjector {
         identityProvenance: input.identityProvenance ?? null,
         ...(plan.step.executor === "guarded_exec" ? { daemonInProgress: true as const, nudge: false } : {}),
         ...(plan.gate?.parkOn
-          ? {
-              gatePark: {
-                blockedOn: plan.gate.parkOn,
-                transitionNote: `workflow gate: parked on ${plan.gate.parkOn} pending sign-off`,
-              },
-            }
+          ? { gatePark: planGatePark(plan.gate.parkOn) }
           : {}),
         frontierBinding: {
           stepId: plan.step.id,

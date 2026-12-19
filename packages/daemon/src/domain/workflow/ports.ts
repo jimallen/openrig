@@ -7,7 +7,12 @@ export type { CurrentStepPayload, PhaseDefinition, SpecGraphPayload } from "./sl
 export { evaluateStepDeadline } from "./workflow-deadline.js";
 export type { WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 export type { EnsureStuckExceptionItem } from "./workflow-exception-escalation.js";
-export type { WorkflowInstances } from "./workflow-instances.js";
+export type {
+  LifecycleObligationFacts,
+  LifecycleQueueTransitionFact,
+  LifecycleStepClosureFact,
+  WorkflowInstances,
+} from "./workflow-instances.js";
 export {
   WORKFLOW_GUARDED_EXEC_KEYS, WORKFLOW_GUARDED_EXEC_OUTCOME_KEYS, WORKFLOW_STEP_KEYS, parseWorkflowSpec,
   type WorkflowSpecCache,

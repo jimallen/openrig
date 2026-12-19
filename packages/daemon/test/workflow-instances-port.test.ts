@@ -345,7 +345,7 @@ class MemoryInstances implements WorkflowInstances {
   findLiveFrontierHolder() { return null; }
   findBoundRig() { return null; }
   findInstancesTouchingPackets() { return []; }
-  readLifecycleObligationFacts() { return { closures: [], packets: [] }; }
+  readLifecycleObligationFacts() { return { closures: [], transitions: [], packets: [] }; }
   listLifecycleBound() { return []; }
   findRevisionReceipt() { return null; }
   findDamagedBindingNamingOperation() { return null; }

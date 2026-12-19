@@ -613,4 +613,137 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     expect(inTxnReads.some((r) => r.fn === "listFailureOccurrences" && r.inTxn)).toBe(true);
     expect(inTxnReads.some((r) => r.fn === "listFrontierBindings" && r.inTxn)).toBe(true);
   });
+
+  it("F213: WorkflowProjector emits domain-decided gatePark end states, failure-exception priority, and fallback tier on plans", async () => {
+    const runtime = composeWorkflowRuntime({
+      clock: clockFrom(() => new Date()),
+      ...workflowStores(db),
+      hostRegistryPath: testHostRegistryPath,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      db,
+      inventory: inventoryOver(db),
+      workflowSpecs: new SqliteWorkflowSpecs(db),
+      eventBus: bus,
+      queueRepo: queue,
+    });
+    const gateSpecPath = join(dir, "f213-gate-linear.yaml");
+    writeFileSync(
+      gateSpecPath,
+      `workflow:
+  id: f213-gate-linear
+  version: 1
+  entry: { role: owner }
+  roles:
+    owner: { preferred_targets: [owner@rig] }
+  exception_routing: { orchestrator_role: owner }
+  steps:
+    - id: step_a
+      actor_role: owner
+      allowed_exits: [handoff, failed]
+    - id: step_gate
+      actor_role: owner
+      gate:
+        target: human@kernel
+        summary: "Sign off release"
+        evidence_ref: "test://f213-gate"
+      allowed_exits: [done, failed]
+`,
+    );
+    const dagGatePath = join(dir, "f213-gate-dag.yaml");
+    writeFileSync(
+      dagGatePath,
+      `workflow:
+  id: f213-gate-dag
+  version: 1
+  entry: { role: owner }
+  roles:
+    owner: { preferred_targets: [owner@rig] }
+  exception_routing: { orchestrator_role: owner }
+  steps:
+    - id: root
+      actor_role: owner
+      depends_on: []
+      allowed_exits: [handoff, failed]
+    - id: gated_branch
+      actor_role: owner
+      depends_on: [root]
+      gate:
+        target: human@kernel
+        summary: "DAG sign off"
+        evidence_ref: "test://f213-dag-gate"
+      allowed_exits: [done, failed]
+`,
+    );
+
+    const capturedLinear: LinearProjectionPlan[] = [];
+    const capturedDag: DependencyGraphProjectionPlan[] = [];
+    const capturingCommitter: WorkflowProjectionCommitter = {
+      commitLinearProjection(prepare) {
+        const plan = prepare();
+        capturedLinear.push(plan);
+        return { persistedEvents: [], createdPackets: [], failureExceptionWake: null };
+      },
+      commitDependencyGraphProjection(prepare) {
+        const plan = prepare();
+        capturedDag.push(plan);
+        return { persistedEvents: [], createdPackets: [], failureExceptionWake: null };
+      },
+    };
+    const projector = new WorkflowProjector(
+      new SqliteWorkflowRigDirectory(db),
+      new SqliteSessionNameLookup(db),
+      inventoryOver(db),
+      { notifySubscribers: () => undefined },
+      queue,
+      runtime.instanceStore,
+      runtime.trailLog,
+      runtime.specCache,
+      clockFrom(() => new Date("2026-12-19T08:00:00.000Z")),
+      UNAVAILABLE_WORKSPACE_REPOSITORY,
+      undefined,
+      { hostDefault: () => null, humanFallbackSeat: "jim@human" },
+      undefined,
+      {},
+      undefined,
+      capturingCommitter,
+    );
+
+    // 1. Linear gate step -> domain decides packetState="blocked" & closureReason="blocked_on".
+    const linearRun = await runtime.instantiate({ specPath: gateSpecPath, rootObjective: "F213 linear gate", createdBySession: "owner@rig" });
+    await projector.project({ instanceId: linearRun.instance.instanceId, currentPacketId: linearRun.entryQitemId, exit: "handoff", actorSession: "owner@rig" });
+    expect(capturedLinear[0]?.nextPacket?.gatePark).toEqual({
+      packetState: "blocked",
+      closureReason: "blocked_on",
+      blockedOn: "human@kernel",
+      transitionNote: "workflow gate: parked on human@kernel pending sign-off",
+    });
+
+    // 2. Linear failed step -> domain decides priority="urgent" & fallback tier="human-gate".
+    await projector.project({ instanceId: linearRun.instance.instanceId, currentPacketId: linearRun.entryQitemId, exit: "failed", resultNote: "boom", actorSession: "owner@rig" });
+    expect(capturedLinear[1]?.failureException).toMatchObject({
+      priority: "urgent",
+      primaryDestination: "owner@rig",
+      primaryTier: "mode2",
+      fallback: { tier: "human-gate" },
+    });
+    expect(capturedLinear[1]?.failureException?.fallback?.resolveDestination()).toBe("jim@human");
+
+    // 3. DAG gate step + DAG failed step -> same domain-decided gatePark and failureException fields.
+    const dagRun = await runtime.instantiate({ specPath: dagGatePath, rootObjective: "F213 dag gate", createdBySession: "owner@rig" });
+    await projector.project({ instanceId: dagRun.instance.instanceId, currentPacketId: dagRun.entryQitemId, exit: "handoff", actorSession: "owner@rig" });
+    expect(capturedDag[0]?.nextPackets[0]?.gatePark).toEqual({
+      packetState: "blocked",
+      closureReason: "blocked_on",
+      blockedOn: "human@kernel",
+      transitionNote: "workflow gate: parked on human@kernel pending sign-off",
+    });
+    await projector.project({ instanceId: dagRun.instance.instanceId, currentPacketId: dagRun.entryQitemId, exit: "failed", resultNote: "dag boom", actorSession: "owner@rig" });
+    expect(capturedDag[1]?.failureException).toMatchObject({
+      priority: "urgent",
+      primaryDestination: "owner@rig",
+      primaryTier: "mode2",
+      fallback: { tier: "human-gate" },
+    });
+    expect(capturedDag[1]?.failureException?.fallback?.resolveDestination()).toBe("jim@human");
+  });
 });

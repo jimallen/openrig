@@ -95,9 +95,31 @@ export interface InstanceTouchingPackets {
   completedAt: StoredTime | null;
 }
 
-/** The facts a lifecycle step's obligation is judged from: its closures (oldest first) and the packets bound to it, with the packet's queue state. */
+/** Raw step-trail closure row for lifecycle obligation evaluation (workspaces-43k2.81 F212). */
+export interface LifecycleStepClosureFact {
+  readonly stepId: string;
+  readonly closureReason: string;
+  readonly closureEvidenceJson: string | null;
+  readonly actorSession: string;
+  readonly closedAt: StoredTime;
+  readonly priorQitemId: QitemId | null;
+  readonly trailIdentityProvenance: IdentityProvenance | null;
+}
+
+/** Raw queue-transition candidate row for a trail's prior packet (workspaces-43k2.81 F212). */
+export interface LifecycleQueueTransitionFact {
+  readonly transitionId: number;
+  readonly qitemId: QitemId;
+  readonly state: string;
+  readonly actorSession: string | null;
+  readonly identityProvenance: IdentityProvenance | null;
+}
+
+/** Raw facts from which `domain/lifecycle-obligations.ts` judges obligations and receipt provenance:
+ *  step closures (oldest first), candidate queue transitions for their prior packets, and bound frontier packets. */
 export interface LifecycleObligationFacts {
-  closures: { stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime; identityProvenance?: IdentityProvenance | null }[];
+  closures: LifecycleStepClosureFact[];
+  transitions: LifecycleQueueTransitionFact[];
   packets: { stepId: string; packetId: QitemId; queueState: string | null }[];
 }
 
