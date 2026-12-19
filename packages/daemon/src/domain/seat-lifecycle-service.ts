@@ -2,6 +2,7 @@ import {
   CODE_MODE_SUPPORTED_RUNTIMES,
   claudeCodeModeHomeRequirement,
   codeModeDriverOf,
+  resolveEffectiveCodeMode,
   type CodeModeDriver,
 } from "./provider/ports.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
@@ -694,7 +695,15 @@ export class SeatLifecycleService {
     }
     const to = input.state === "on";
     const retained = this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId);
-    const from = retained.codeMode;
+    const declared = this.rigRepo.getNodeCodeModeDeclaration(seat.nodeId);
+    const claudeConfigDir = this.rigRepo.getNodeClaudeConfigDir(seat.nodeId);
+    const from = resolveEffectiveCodeMode({
+      runtime,
+      declared,
+      remoteControl: retained.remoteControl,
+      claudeConfigDir,
+      rigName: seat.rigName,
+    });
 
     // Preserve Claude-specific invariants strictly inside the native_claude driver branch.
     if (driver === "native_claude" && to) {
@@ -712,7 +721,7 @@ export class SeatLifecycleService {
           message: `Seat "${input.seatRef}" has remote_control enabled; Claude Code turns Code Mode off under Remote Control. Disable remote_control first.`,
         };
       }
-      if (this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
+      if (claudeConfigDir === null) {
         return {
           ok: false,
           code: "code_mode_needs_home",
@@ -722,7 +731,8 @@ export class SeatLifecycleService {
     }
 
     let changed = false;
-    if (from !== to) {
+    // Also allow explicit "off" to clear a stale explicit `nodes.code_mode = 1` row even if effective `from` was already false.
+    if (from !== to || (!to && declared === true)) {
       const written = this.seatWriter.changeCodeMode(seatId(seat.rigId, seat.logicalId), to, {
         type: "node.code_mode_changed",
         rigId: seat.rigId,
@@ -1008,7 +1018,13 @@ export class SeatLifecycleService {
       if (member.codeMode === true && this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
         return { ok: false, code: "apply_spec_code_mode_needs_home", message: `The spec ${specPath} enables code_mode on seat ${seat.logicalId}, which has no per-seat Claude home. apply-spec does not set claude_config_dir, so nothing was changed: ${claudeCodeModeHomeRequirement()}.` };
       }
-      facts = { kind: "claude-code", retained: this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId) };
+      facts = {
+        kind: "claude-code",
+        retained: {
+          ...this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId),
+          codeModeDeclaration: this.rigRepo.getNodeCodeModeDeclaration(seat.nodeId),
+        },
+      };
     } else {
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
       const problems = validatePiRetainedMemberFields(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
@@ -1928,6 +1944,13 @@ export class SeatLifecycleService {
     const launchPosture = this.rigRepo.getNodePolicyProvenance(node.id)?.launchPosture
       ?? this.rigRepo.getRigPolicyProvenance(seat.rigId)?.launchPosture
       ?? "floor";
+    const effectiveCodeMode = resolveEffectiveCodeMode({
+      runtime: node.runtime,
+      declared: node.codeMode,
+      remoteControl: node.remoteControl,
+      claudeConfigDir: node.claudeConfigDir,
+      rigName: seat.rigName,
+    });
     // workspaces-q0o2: occupant-independent, read-only runtime preflights (e.g. agy ambient-settings fences,
     // Claude rig-body guard / MCP trust, Codex profile / hc / MCP, Pi MCP / pi.skills, Stub runner entry)
     // run BEFORE --stop or stale-row clean, so a preflight-refusable launch leaves a live occupant running.
@@ -1942,7 +1965,7 @@ export class SeatLifecycleService {
         ...(node.remoteControl ? { remoteControl: true } : {}),
         ...(node.chrome ? { chrome: true } : {}),
         ...(node.askInModal ? { askInModal: true } : {}),
-        ...(node.codeMode ? { codeMode: true } : {}),
+        ...(effectiveCodeMode ? { codeMode: true } : {}),
         codexConfigProfile: node.codexConfigProfile ?? undefined,
         launchPosture,
       }, { name: canonicalSessionName });
@@ -2159,7 +2182,7 @@ export class SeatLifecycleService {
         ...(node.remoteControl ? { remoteControl: true } : {}),
         ...(node.chrome ? { chrome: true } : {}),
         ...(node.askInModal ? { askInModal: true } : {}),
-        ...(node.codeMode ? { codeMode: true } : {}),
+        codeMode: effectiveCodeMode,
         codexConfigProfile: node.codexConfigProfile ?? undefined,
         launchPosture,
       },
@@ -2555,6 +2578,9 @@ export class SeatLifecycleService {
     // the live OPENRIG_OCCUPANT_GENERATION instead of inheriting a stale prior-generation env var.
     const savedEffort = resolveSeatEffort(node);
     const launchGeneration = this.sessionRecords.currentTenureOf(node.id)?.generationUuid;
+    // workspaces-vf4pb.1: in-place restart continues the live conversation, so it must carry that
+    // session's recorded Code Mode instead of dropping -c mcp_servers.openrig_code_mode=... on relaunch.
+    const sessionCodeMode = this.sessionRecords.sessionCodeModeOf(session.id);
     return {
       seat, sessionId: session.id, sessionName: session.sessionName,
       saved: { model: node.model ?? null, effort: savedEffort.effective, codexConfigProfile: node.codexConfigProfile ?? null, effortSource: savedEffort.source },
@@ -2564,6 +2590,7 @@ export class SeatLifecycleService {
         ...(node.model ? { model: node.model } : {}),
         ...(savedEffort.effective ? { effort: savedEffort.effective } : {}),
         ...(node.codexConfigProfile ? { codexConfigProfile: node.codexConfigProfile } : {}),
+        ...(sessionCodeMode ? { codeMode: true } : {}),
         launchPosture, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault,
         nonInterruptive: this.rigRepo.getRigNonInterruptive(seat.rigId),
       },

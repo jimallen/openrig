@@ -9,6 +9,7 @@ const inventoryNames = [
   "agentRef", "profile", "cwd", "restorePolicy", "resolvedSpecName", "resolvedSpecVersion", "resolvedSpecHash",
   "occupantLifecycle", "continuityOutcome", "handoverResult", "previousOccupant", "handoverAt", "sessionId", "sessionName",
   "sessionCreatedAt", "sessionStatus", "intentionallyStopped", "startupStatus", "resumeType", "resumeToken", "sessionCodeMode",
+  "nodeCodeMode", "nodeRemoteControl", "nodeClaudeConfigDir",
   "sessionClaudeConfigDir", "startupCompletedAt", "bindingAttachmentType", "bindingId", "bindingTmuxPane", "bindingTerminalAddress",
 ];
 const portNames = [

@@ -11,7 +11,7 @@ import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore/ports.js";
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
 import { effortPrecedence } from "./seat-effort.js";
-import type { SeatMcpSelection } from "./provider/ports.js";
+import { resolveEffectiveCodeMode, type SeatMcpSelection } from "./provider/ports.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { join } from "node:path";
 import type { SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
@@ -1855,6 +1855,11 @@ export class RestoreOrchestrator {
             } catch { /* best-effort: without it a rotation stays unproved, as before */ }
           }
         } else if (resumeOutcome.kind === "attention_required") {
+          // workspaces-vf4pb.1 (F003): record the attempted conversation's actual Code Mode on attention_required too
+          // so a parked resume never inherits a default-on Code Mode bit.
+          if (launchedSessionId && (this.claudeResume.canResume(resumeType, resumeToken) || this.codexResume.canResume(resumeType, resumeToken) || this.piResume?.canResume(resumeType, resumeToken) || this.agyResume?.canResume(resumeType, resumeToken))) {
+            this.sessionRecords.recordCodeMode(launchedSessionId, resumedCodeMode);
+          }
           // L3 Decision 2: Claude resume-selection prompt -> attention_required.
           // Do NOT auto-answer. Reconcile later via reconcileNodeRuntimeTruth
           // when the operator reaches a usable pane state. (Boundary: a LIVE
@@ -2041,8 +2046,14 @@ export class RestoreOrchestrator {
             ...(node.chrome ? { chrome: true } : {}),
             // The same for the seat's ask_in_modal declaration: the fresh relaunch carries the Stop hook again.
             ...(node.askInModal ? { askInModal: true } : {}),
-            // And its code_mode declaration (workspaces-o9o.123): the fresh relaunch runs in Code Mode again.
-            ...(node.codeMode ? { codeMode: true } : {}),
+            // And its effective code_mode (workspaces-o9o.123, workspaces-vf4pb.1): fresh relaunch uses default-on policy unless opted out.
+            codeMode: resolveEffectiveCodeMode({
+              runtime: node.runtime,
+              declared: node.codeMode,
+              remoteControl: node.remoteControl,
+              claudeConfigDir: node.claudeConfigDir,
+              rigName: data.rig.name,
+            }),
           };
 
           let joinedResume: Promise<RestoreNodeResult> | undefined;
@@ -2765,7 +2776,7 @@ function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBindi
     ...(live.remoteControl ? { remoteControl: true } : {}),
     ...(live.chrome ? { chrome: true } : {}),
     ...(live.askInModal ? { askInModal: true } : {}),
-    ...(live.codeMode ? { codeMode: true } : {}),
+    ...(live.codeMode !== undefined ? { codeMode: live.codeMode } : {}),
   };
 }
 

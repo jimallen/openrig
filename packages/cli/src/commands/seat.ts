@@ -1349,8 +1349,15 @@ Examples:
         console.log(`${data["dryRun"] === true ? "Dry run for" : data["written"] === true ? "Applied to" : "Checked"} ${formatSeatRef(s)} (spec ${String(data["declaredIn"])}, ${String(data["specSource"])}${surgeOf}):`);
         if (typeof data["hostOverlay"] === "string") console.log(`  host overlay: ${data["hostOverlay"]}`);
         for (const f of (data["fields"] as { field: string; retained: string[]; spec: string[]; changed: boolean }[] | undefined) ?? []) {
-          const flag = f.field === "pi.link_operator_models" || f.field === "remote_control" || f.field === "ask_in_modal" || f.field === "code_mode";
-          const show = (v: string[]) => (flag ? (v.length ? "true" : "false") : `[${v.join(", ")}]`);
+          const binaryFlag = f.field === "pi.link_operator_models" || f.field === "remote_control" || f.field === "ask_in_modal" || f.field === "chrome";
+          const show = (v: string[]) => {
+            if (f.field === "code_mode") {
+              if (v[0] === "true") return "true";
+              if (v[0] === "false") return "false";
+              return "default";
+            }
+            return binaryFlag ? (v.length ? "true" : "false") : `[${v.join(", ")}]`;
+          };
           console.log(f.changed ? `  ${f.field}: ${show(f.retained)} -> ${show(f.spec)}` : `  ${f.field}: no change (${show(f.retained)})`);
         }
         for (const f of (data["identity"] as { field: string; retained: string | null; spec: string | null; changed: boolean }[] | undefined) ?? []) {

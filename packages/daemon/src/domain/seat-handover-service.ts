@@ -11,7 +11,7 @@ import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, ty
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { claudeConfigDirLaunchRefusal } from "./provider/ports.js";
+import { claudeConfigDirLaunchRefusal, resolveEffectiveCodeMode } from "./provider/ports.js";
 import type { RigRepository } from "./rig-repository.js";
 import { startableSeatRefusal } from "./archived-rig.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
@@ -658,9 +658,18 @@ export class SeatHandoverService {
             if (roleEvidence.kind === "ambiguous") throw new Error("successor role delivery is ambiguous");
           },
         } : undefined;
-        // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
-        // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
-        const successorCodeMode = forkSource ? this.sessionRecords.conversationCodeModeOf(forkSource.value) : node.codeMode;
+        // workspaces-o9o.123, finding 4 & workspaces-vf4pb.1: a fork continues the forked conversation, so the successor runs in the
+        // mode that conversation was launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the
+        // seat's effective Code Mode (default-on policy unless explicitly opted out or Claude remote_control).
+        const successorCodeMode = forkSource
+          ? this.sessionRecords.conversationCodeModeOf(forkSource.value)
+          : resolveEffectiveCodeMode({
+              runtime: node.runtime,
+              declared: node.codeMode,
+              remoteControl: node.remoteControl,
+              claudeConfigDir: node.claudeConfigDir,
+              rigName: statusResult.status.rig_name,
+            });
         const launch = await this.successorLauncher.createSuccessor({
           // Seam B: the successor is the SAME seat continuing — persisted policy posture carries.
           // 0.5.2-07 model fidelity: carry the seat's SPEC-pinned model so the successor launch reads the

@@ -291,7 +291,7 @@ export class RigRepository {
 
     if (opts?.chrome && !this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
     if (opts?.askInModal && !this.records.canStore("askInModal")) throw new Error("nodes.ask_in_modal is missing (migration 131 has not run); the seat's ask_in_modal declaration cannot be stored");
-    if (opts?.codeMode && !this.records.canStore("codeMode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
+    if (opts?.codeMode !== undefined && !this.records.canStore("codeMode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
     if (opts?.taskRef !== undefined && !this.records.canStore("taskRef")) throw new Error("nodes.task_ref is missing (migration 139 has not run); the seat's task cannot be stored");
     if (opts?.claudeConfigDir && !this.records.canStore("claudeConfigDir")) throw new Error("nodes.claude_config_dir is missing (migration 129 has not run); the seat's Claude config home cannot be stored");
     if (opts?.envPassthrough && opts.envPassthrough.length > 0 && !this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing (migration 120 has not run); the env_passthrough names cannot be stored");
@@ -311,7 +311,7 @@ export class RigRepository {
       if (opts?.remoteControl) this.records.storeRemoteControl(id);
       if (opts?.chrome) this.records.storeChrome(id);
       if (opts?.askInModal) this.records.storeAskInModal(id);
-      if (opts?.codeMode) this.records.storeCodeMode(id);
+      if (opts?.codeMode !== undefined) this.records.storeCodeMode(id, opts.codeMode);
       if (opts?.taskRef !== undefined) this.records.storeTaskRef(id, opts.taskRef);
       if (opts?.claudeConfigDir) this.records.storeClaudeConfigDir(id, opts.claudeConfigDir);
       if (opts?.envPassthrough && opts.envPassthrough.length > 0) this.records.storeEnvPassthrough(id, opts.envPassthrough);
@@ -417,6 +417,11 @@ export class RigRepository {
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
   getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean; chrome: boolean } {
     return this.records.getNodeClaudeRetainedFields(nodeId);
+  }
+
+  /** Tri-state `nodes.code_mode` declaration (`true` = 1, `false` = 0 explicit opt-out, `null` = NULL/undeclared). */
+  getNodeCodeModeDeclaration(nodeId: NodeId): boolean | null {
+    return this.records.getNodeCodeModeDeclaration(nodeId);
   }
 
   /**

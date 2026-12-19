@@ -114,6 +114,18 @@ export type HealthDetectorObservation =
       /** True when the turn that last gave up ended on a non-retryable provider 4xx (the flag's reason "provider-rejected"). */
       providerRejected?: boolean;
     })
+  /** workspaces-vf4pb.1: a running seat whose live session's Code Mode (`sessions.code_mode`) disagrees with its effective declared Code Mode. */
+  | (ObservationBase & {
+      kind: "seat-code-mode-drift";
+      rigId: RigId;
+      rigName: string;
+      logicalId: LogicalId;
+      sessionName: string;
+      runtime: string;
+      declared: boolean;
+      launched: boolean;
+      declarationSource: "explicit" | "default";
+    })
   /** One counted telemetry finding. Counts and class live in the `telemetry-span` evidence;
    * `fingerprint` is the finding's stable identity (rsi/fingerprint.ts). */
   | (ObservationBase & {
@@ -472,6 +484,7 @@ function evaluateObservation(observation: HealthDetectorObservation, policy: Hea
     case "telemetry-finding": return evaluateTelemetryFinding(observation);
     case "seat-lost": return evaluateSeatLost(observation);
     case "seat-model-error-loop": return evaluateSeatModelErrorLoop(observation);
+    case "seat-code-mode-drift": return evaluateSeatCodeModeDrift(observation);
   }
 }
 
@@ -529,6 +542,26 @@ function evaluateSeatModelErrorLoop(observation: Extract<HealthDetectorObservati
       + `A fresh relaunch loses the seat's context and starts the same request again, so it is not the first remedy.`,
     suggestedInspection: `Look at the seat's pane and its latest errors (run this):\n  rig capture ${shellWord(observation.sessionName)}\n`
       + `If it keeps failing, end the turn and re-send a smaller step instead of relaunching (a person decides; nothing here stops it).`,
+  })];
+}
+
+/** workspaces-vf4pb.1: loud alarm when a running seat's live Code Mode launch disagrees with its effective declaration. */
+function evaluateSeatCodeModeDrift(observation: Extract<HealthDetectorObservation, { kind: "seat-code-mode-drift" }>): HealthRecord[] {
+  const seat = observation.sessionName;
+  const declaredLabel = observation.declared ? "ON" : "OFF";
+  const launchedLabel = observation.launched ? "ON" : "OFF";
+  const toggleTarget = observation.launched ? "on" : "off";
+  return [record(observation, {
+    detector: "seat.code-mode-drift",
+    category: "governance",
+    severity: "warning",
+    summary: `Seat ${seat} (${observation.runtime}) has Code Mode drift: declared ${declaredLabel} (${observation.declarationSource}), but live session ${observation.sessionName} launched ${launchedLabel}.`,
+    threshold: "a running seat on a Code Mode runtime whose live session (sessions.code_mode) disagrees with its effective declared Code Mode (nodes.code_mode / default-on policy)",
+    explanation: `${seat} (logical ${observation.logicalId}, runtime ${observation.runtime}) expects Code Mode ${declaredLabel} (${observation.declarationSource} policy), `
+      + `but its running session was launched with Code Mode ${launchedLabel}. Because Code Mode is bound to the conversation at launch time, `
+      + `this seat will remain drifted until a fresh relaunch (or until its declaration is explicitly aligned). OpenRig does not restart seats automatically.`,
+    suggestedInspection: `Relaunch this seat fresh to apply the declared Code Mode (${declaredLabel}):\n  ${freshSeatLaunchCommand(observation.logicalId, observation.rigName)}\n`
+      + `Or explicitly align the seat's declaration with its current session:\n  rig seat set-code-mode ${shellWord(seat)} ${toggleTarget} --reason "align code_mode declaration"`,
   })];
 }
 

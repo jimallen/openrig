@@ -184,7 +184,7 @@ export const RigSpecCodec = {
         if (m.remoteControl) member["remote_control"] = true;
         if (m.chrome) member["chrome"] = true;
         if (m.askInModal) member["ask_in_modal"] = true;
-        if (m.codeMode) member["code_mode"] = true;
+        if (m.codeMode !== undefined) member["code_mode"] = m.codeMode;
         if (m.claudeConfigDir) member["claude_config_dir"] = m.claudeConfigDir;
         if (m.envPassthrough && m.envPassthrough.length > 0) member["env_passthrough"] = [...m.envPassthrough];
         if (m.modelOverrides) member["model_overrides"] = JSON.parse(JSON.stringify(m.modelOverrides));

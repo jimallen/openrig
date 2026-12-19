@@ -58,6 +58,12 @@ export interface SeatInventoryFact {
   resumeType: string | null;
   resumeToken: string | null;
   sessionCodeMode: boolean;
+  /** workspaces-vf4pb.1: tri-state `nodes.code_mode` declaration (true=1, false=0, null=undeclared). */
+  nodeCodeMode?: boolean | null | undefined;
+  /** workspaces-vf4pb.1: `nodes.remote_control === 1`. */
+  nodeRemoteControl?: boolean | undefined;
+  /** workspaces-vf4pb.1: `nodes.claude_config_dir`. */
+  nodeClaudeConfigDir?: string | null | undefined;
   /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
   sessionClaudeConfigDir?: string | null | undefined;
   startupCompletedAt: StoredTime | null;

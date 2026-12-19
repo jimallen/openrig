@@ -61,6 +61,11 @@ export {
   supportsCodeMode,
   type CodeModeDriver,
 } from "./code-mode.js";
+export {
+  resolveEffectiveCodeMode,
+  resolveSpecCodeModeDeclaration,
+  type EffectiveCodeModeInput,
+} from "./code-mode-policy.js";
 export { isCodexMidTurn } from "./codex/codex-pane-patterns.js";
 
 // Provider value types named by core and provider-facing adapters.

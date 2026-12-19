@@ -1,5 +1,5 @@
 import { seatWriteAllowsEvent } from "./seat/ports.js";
-import { applyCodeModeToLaunch, supportsCodeMode } from "./provider/ports.js";
+import { applyCodeModeToLaunch, resolveEffectiveCodeMode, supportsCodeMode } from "./provider/ports.js";
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -552,7 +552,13 @@ export class StartupOrchestrator {
             ? false
             : continuedConversation
               ? this.sessionRecords.conversationCodeModeOf(continuedConversation, input.sessionId)
-              : input.binding.codeMode === true;
+              : resolveEffectiveCodeMode({
+                  runtime: input.adapter.runtime,
+                  declared: input.binding.codeMode ?? rigRepo.getNodeCodeModeDeclaration(input.nodeId) ?? undefined,
+                  remoteControl: input.binding.remoteControl ?? rigRepo.getNodeClaudeRetainedFields(input.nodeId).remoteControl,
+                  claudeConfigDir: rigRepo.getNodeClaudeConfigDir(input.nodeId),
+                  rigName: rigRepo.getRig(input.rigId)?.rig.name,
+                });
           const launchResult = await input.adapter.launchHarness(applyCodeModeToLaunch(input.binding, codeMode), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
             resumeToken: launchResumeToken,
@@ -607,6 +613,9 @@ export class StartupOrchestrator {
           // status: "attention_required" + attentionEvidence (mirroring the
           // legacy mapping at :725-735).
           if (launchResult.recovery === "attention_required") {
+            // workspaces-vf4pb.1 (F003): record the launched conversation's actual Code Mode even when
+            // paused on a native gate so reconciliation and drift never misread a standard resume as Code Mode.
+            if (runtimeSupportsCodeMode) this.sessionRecords.recordCodeMode(input.sessionId, codeMode);
             // Preserve the attempted lineage for later no-input reconciliation,
             // but do not certify it: attention also covers runner exits/timeouts.
             // retry_fresh already cleared launchResumeToken; ordinary failures

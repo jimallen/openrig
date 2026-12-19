@@ -72,7 +72,7 @@ export interface RigRepositoryRecords {
   storeChrome(id: NodeId): void;
   /** A declaration the repository has already checked the store can hold. */
   storeAskInModal(id: NodeId): void;
-  storeCodeMode(id: NodeId): void;
+  storeCodeMode(id: NodeId, codeMode?: boolean): void;
   storeTaskRef(id: NodeId, taskRef: TaskRef): void;
   storeClaudeConfigDir(id: NodeId, claudeConfigDir: string): void;
   storeEnvPassthrough(id: NodeId, envPassthrough: string[]): void;
@@ -205,8 +205,10 @@ export interface RigRepositoryRecords {
   /** Declare (true) or withdraw (false) the seat's ask-in-modal guard, like setNodeRemoteControl: a relaunch from the
    *  spec writes the member's current declaration, so a spec change takes effect on the next launch. */
   setNodeAskInModal(nodeId: NodeId, askInModal: boolean): boolean;
-  /** Declare (true) or withdraw (false) the seat's Code Mode, like setNodeAskInModal (workspaces-o9o.123). */
-  setNodeCodeMode(nodeId: NodeId, codeMode: boolean): boolean;
+  /** Persist a seat's Code Mode declaration: `true` -> 1, `false` -> 0 (explicit opt-out), `null` -> NULL (undeclared / default-on). */
+  setNodeCodeMode(nodeId: NodeId, codeMode: boolean | null): boolean;
+  /** Read a seat's tri-state `nodes.code_mode` declaration (`true` for 1, `false` for 0, `null` for NULL/missing column). */
+  getNodeCodeModeDeclaration(nodeId: NodeId): boolean | null;
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
   getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean; chrome: boolean };
   /**

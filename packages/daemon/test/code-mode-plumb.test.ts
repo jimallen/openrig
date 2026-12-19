@@ -86,12 +86,14 @@ describe("code_mode: schema validation + normalization", () => {
     expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).codeMode).toBe(true);
   });
 
-  it("absent and `false` are legal and normalize to undefined (the launch settings are unchanged)", () => {
-    for (const member of [rawMember("cos"), rawMember("cos", { code_mode: false })]) {
-      const spec = rawSpec([member]);
-      expect(RigSpecSchema.validate(spec).valid).toBe(true);
-      expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).codeMode).toBeUndefined();
-    }
+  it("absent normalizes to undefined and explicit `false` preserves false (workspaces-vf4pb.1)", () => {
+    const absentSpec = rawSpec([rawMember("cos")]);
+    expect(RigSpecSchema.validate(absentSpec).valid).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(absentSpec).pods[0]).members[0]).codeMode).toBeUndefined();
+
+    const falseSpec = rawSpec([rawMember("cos", { code_mode: false })]);
+    expect(RigSpecSchema.validate(falseSpec).valid).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(falseSpec).pods[0]).members[0]).codeMode).toBe(false);
   });
 
   it.each([["yes"], ["true"], [1], [0], [null], [{}]])("rejects the non-boolean %j", (value) => {
@@ -166,12 +168,14 @@ describe("code_mode: persistence on the node (rig repository) and export", () =>
     expect("codeMode" in must(nodes.find((n) => n.id === off.id))).toBe(false);
   });
 
-  it("setNodeCodeMode declares and withdraws", () => {
+  it("setNodeCodeMode writes tri-state 1 / 0 / NULL", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
     expect(composedRigRepo.connection.setNodeCodeMode(node.id, true)).toBe(true);
     expect(must(must(rigRepo.getRig(rig.id)).nodes[0]).codeMode).toBe(true);
     expect(composedRigRepo.connection.setNodeCodeMode(node.id, false)).toBe(true);
+    expect(must(must(rigRepo.getRig(rig.id)).nodes[0]).codeMode).toBe(false);
+    expect(composedRigRepo.connection.setNodeCodeMode(node.id, null)).toBe(true);
     expect("codeMode" in must(must(rigRepo.getRig(rig.id)).nodes[0])).toBe(false);
   });
 
@@ -283,19 +287,19 @@ describe("code_mode: plumbed across the node-creation paths and onto the launch 
   });
 
   it.each([
-    ["withdrawn: node declared it, the member no longer does", true, false],
-    ["added: node had not declared it, the member now does", false, true],
-  ])("a relaunch from the spec re-syncs the persisted declaration (%s)", async (_label, before, after) => {
+    ["explicitly disabled: node declared true, member now declares code_mode: false", true, false],
+    ["added: node had not declared it, the member now declares code_mode: true", false, true],
+  ])("a relaunch from the spec re-syncs explicit code_mode declarations (%s)", async (_label, before, after) => {
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("cos", before ? { code_mode: true, ...SEAT_HOME } : {})]), RIG_ROOT);
     expect(outcome.ok).toBe(true);
     expect(column("dev.cos")).toBe(before ? 1 : null);
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
-    const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { code_mode: true, ...SEAT_HOME } : {})]));
+    const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { code_mode: true, ...SEAT_HOME } : { code_mode: false })]));
     const pod = must(edited.pods[0]);
     const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
-    expect(column("dev.cos")).toBe(after ? 1 : null);
+    expect(column("dev.cos")).toBe(after ? 1 : 0);
     const binding = launchedWith("dev.cos");
     if (after) expect(binding.codeMode).toBe(true);
     else expect("codeMode" in binding).toBe(false);

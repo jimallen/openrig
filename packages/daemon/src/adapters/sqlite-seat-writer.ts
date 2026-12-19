@@ -531,7 +531,8 @@ export class SqliteSeatWriter implements SeatWriter {
       if (chrome && !this.columns.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
       this.columns.setNodeChrome(seat, chrome);
       this.columns.setNodeAskInModal(seat, askInModal);
-      this.columns.setNodeCodeMode(seat, codeMode);
+      // workspaces-vf4pb.1: persist tri-state code_mode (`true`->1, `false`->0, `null`->NULL) whenever provided by the domain rule.
+      if (codeMode !== undefined) this.columns.setNodeCodeMode(seat, codeMode);
       return { kind: "written", event };
     })();
   }

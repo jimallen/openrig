@@ -70,6 +70,9 @@ interface SqlSeatRow {
   resume_type: string | null;
   resume_token: string | null;
   session_code_mode?: number | null;
+  node_code_mode?: number | null;
+  node_remote_control?: number | null;
+  node_claude_config_dir?: string | null;
   /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
   session_claude_config_dir?: string | null;
   startup_completed_at: string | null;
@@ -113,6 +116,9 @@ function seatFact(row: SqlSeatRow): SeatInventoryFact {
     resumeType: row.resume_type,
     resumeToken: row.resume_token,
     sessionCodeMode: row.session_code_mode === 1,
+    nodeCodeMode: row.node_code_mode === 1 ? true : row.node_code_mode === 0 ? false : null,
+    nodeRemoteControl: row.node_remote_control === 1,
+    nodeClaudeConfigDir: row.node_claude_config_dir ?? null,
     sessionClaudeConfigDir: row.session_claude_config_dir,
     startupCompletedAt: row.startup_completed_at === null ? null : storedTimeOf(row.startup_completed_at),
     bindingAttachmentType: row.binding_attachment_type,
@@ -202,8 +208,11 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     // Fixtures that list their migrations by hand may stop before 121 (hc terminal address). Without the column an hc
     // verdict simply cannot apply (fail-open, as for an absent verdict); production always has it.
     const terminalAddressSelect = hasColumn(db, "bindings", "terminal_address") ? "b.terminal_address" : "NULL";
-    // workspaces-o9o.123: the mode the latest conversation was launched in (migration 133); reduced-schema fixtures stop short of it.
+    // workspaces-o9o.123 & workspaces-vf4pb.1: session and node code_mode declarations; reduced-schema fixtures stop short of them.
     const sessionCodeModeSelect = hasColumn(db, "sessions", "code_mode") ? "s.code_mode" : "NULL";
+    const nodeCodeModeSelect = hasColumn(db, "nodes", "code_mode") ? "n.code_mode" : "NULL";
+    const nodeRemoteControlSelect = hasColumn(db, "nodes", "remote_control") ? "n.remote_control" : "NULL";
+    const nodeClaudeConfigDirSelect = hasColumn(db, "nodes", "claude_config_dir") ? "n.claude_config_dir" : "NULL";
     const sessionClaudeConfigDirSelect = hasColumn(db, "sessions", "claude_config_dir") ? "s.claude_config_dir" : "NULL";
     const stmt = db.prepare(`
     SELECT
@@ -238,6 +247,9 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
       s.resume_type,
       s.resume_token,
       ${sessionCodeModeSelect} as session_code_mode,
+      ${nodeCodeModeSelect} as node_code_mode,
+      ${nodeRemoteControlSelect} as node_remote_control,
+      ${nodeClaudeConfigDirSelect} as node_claude_config_dir,
       ${sessionClaudeConfigDirSelect} as session_claude_config_dir,
       s.startup_completed_at,
       b.attachment_type as binding_attachment_type,

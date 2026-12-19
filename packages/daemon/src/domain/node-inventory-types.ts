@@ -16,6 +16,8 @@ export interface NodeInventoryEntry {
   conversationSize?: import("./seat-conversation-size.js").ConversationSize;
   /** Current occupant's persona compared with the deployed release. */
   personaRelease?: import("./persona-release-drift.js").PersonaReleaseDrift;
+  /** workspaces-vf4pb.1: whether this running seat's live Code Mode launch (`sessions.code_mode`) matches its effective declared Code Mode. */
+  codeModeDrift?: import("./code-mode-drift.js").CodeModeDrift;
   /** Stable daemon node identity. Health scopes and other canonical records
    * key seats by this value; logicalId remains the human-facing address. */
   nodeId: NodeId;
