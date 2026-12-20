@@ -145,11 +145,15 @@ describe("global skill seeds reach every Claude home a seat launches with (works
     const linkedHome = join(root, "claude-daemon-link");
     symlinkSync(realHome, linkedHome);
     vi.stubEnv("CLAUDE_CONFIG_DIR", linkedHome);
+    const errors: string[] = [];
+    const errorSpy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.map(String).join(" ")); });
     const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
       expect(existsSync(join(realHome, "skills"))).toBe(false);
       expect(seeded(join(root, ".claude"))).toEqual([...SEEDS]);
-    } finally { db.close(); }
+      // The refusal is not silent: the daemon log names the link, once per seed it refused.
+      expect(errors.filter((line) => line.includes(`${linkedHome} is a symlink`))).toHaveLength(SEEDS.length);
+    } finally { errorSpy.mockRestore(); db.close(); }
   });
 
   it("F1: a seat home under a linked parent, set after daemon start, is not written through at its launch", async () => {
@@ -167,9 +171,11 @@ describe("global skill seeds reach every Claude home a seat launches with (works
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, claude_config_dir) VALUES ('node-plain', 'rig-f1', 'build.qa', 'claude-code', ?)").run(plainSeat);
       const adapter = deps.runtimeAdapters?.["claude-code"];
       if (!(adapter instanceof ClaudeCodeAdapter)) throw new Error("the daemon's claude-code adapter is not a ClaudeCodeAdapter");
-      adapter.ensureGlobalSkillSeeds({ nodeId: mintNodeId("node-linked") });
+      const linkedWarnings = adapter.ensureGlobalSkillSeeds({ nodeId: mintNodeId("node-linked") });
       expect(existsSync(join(realSeat, "skills"))).toBe(false);
-      adapter.ensureGlobalSkillSeeds({ nodeId: mintNodeId("node-plain") });
+      // The launch is told, naming the link, once per seed it refused.
+      expect(linkedWarnings.filter((line) => line.includes(`${join(root, "linked-parent")} is a symlink`))).toHaveLength(SEEDS.length);
+      expect(adapter.ensureGlobalSkillSeeds({ nodeId: mintNodeId("node-plain") })).toEqual([]);
       expect(seeded(plainSeat)).toEqual([...SEEDS]);
     } finally { db.close(); }
   });
