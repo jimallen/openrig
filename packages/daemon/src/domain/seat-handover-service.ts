@@ -43,7 +43,11 @@ import type { SettingsReader } from "./user-settings/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import type { SeatCredentials } from "./seat-identity/ports.js";
+import type { HandoverCredentialUnwind, SeatCredentials } from "./seat-identity/ports.js";
+
+/** workspaces-y6h49: what unwinding a handover that did not commit found: the successor stop (null when nothing was stopped) and what became
+ *  of its credential (null when nothing was unwound). */
+interface HandoverUnwound { stop: ForegroundJobStop | null; credential: HandoverCredentialUnwind | null }
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's
@@ -593,8 +597,10 @@ export class SeatHandoverService {
     // 2026-12-19 incident). Instead that one record is revoked (handover_unwound) whatever the stop finds, so the stop decides what is
     // recorded, never authority; then the successor is stopped in place (never killSession). The tenure stays the predecessor. A tenure
     // that cannot be read still revokes (fail closed) but stops nothing: a successor that may have committed is not stopped.
-    // Answers what the stop found, or null when nothing was stopped (committed, not started, or not knowable whether it committed).
-    const unwindLaunch = async (): Promise<ForegroundJobStop | null> => {
+    // Answers what the stop found (null when nothing was stopped: committed, not started, or not knowable whether it committed) and what
+    // became of the successor credential (null when nothing was unwound). review-258 F2: a revoke the store refused, even on its one retry, is
+    // "unrevoked", and nothing after it reads as though the successor's authority were removed.
+    const unwindLaunch = async (): Promise<HandoverUnwound> => {
       let committed: boolean | null;
       try {
         this.launchGenerations.abandon(node.id, occupantGeneration);
@@ -603,23 +609,35 @@ export class SeatHandoverService {
         console.error(`[openrig] handover of ${statusResult.status.seat_ref}: whether it committed could not be read (${error instanceof Error ? error.message : String(error)}).`);
         committed = null;
       }
-      if (committed === true) return null;
+      if (committed === true) return { stop: null, credential: null };
       const successorStarted = handoverProgress.replacementStarted;
-      try { this.seatCredentials?.unwindHandover(seatCredential, successorStarted); }
-      catch (error) { console.error(`[openrig] handover of ${statusResult.status.seat_ref}: the successor credential could not be ${successorStarted ? "revoked" : "given back"} (${error instanceof Error ? error.message : String(error)})${successorStarted ? "; the successor may still act for the seat" : ""}.`); }
-      if (!successorStarted) return null;
-      if (committed === null) return null;
-      if (successor.pane === null) return "unknown";
+      let credential: HandoverCredentialUnwind | null;
+      try { credential = this.seatCredentials?.unwindHandover(seatCredential, successorStarted) ?? null; }
+      catch (error) {
+        console.error(`[openrig] handover of ${statusResult.status.seat_ref}: the successor credential could not be ${successorStarted ? "revoked" : "given back"} (${error instanceof Error ? error.message : String(error)}).`);
+        credential = successorStarted ? "unrevoked" : null;
+      }
+      if (credential === "unrevoked") {
+        console.error(`[openrig] handover of ${statusResult.status.seat_ref}: the successor credential could not be revoked, even on a retry; the credential store still holds it live, so the successor may still act for the seat.`);
+      }
+      if (!successorStarted || committed === null) return { stop: null, credential };
+      if (successor.pane === null) return { stop: "unknown", credential };
       try {
-        return await this.successorLauncher.stopSuccessor(successor.pane);
+        return { stop: await this.successorLauncher.stopSuccessor(successor.pane), credential };
       } catch (error) {
         console.error(`[openrig] handover of ${statusResult.status.seat_ref}: stopping its successor failed (${error instanceof Error ? error.message : String(error)}).`);
-        return "unknown";
+        return { stop: "unknown", credential };
       }
     };
-    // workspaces-y6h49: what a failure says when the successor could not be shown stopped.
-    const successorStopNote = (stop: ForegroundJobStop | null): string => stop === null || stop === "stopped" ? ""
-      : ` successor_stop_unconfirmed: the successor in the seat pane ${stop === "still_running" ? "was still running after TERM and KILL" : "could not be shown stopped"}; its seat credential is revoked, so it acts for nobody. To end it and start a fresh occupant, run: rig seat launch ${statusResult.status.seat_ref} --fresh --stop --reason "<why>".`;
+    // workspaces-y6h49: what a failure says when the successor credential could not be revoked, or the successor could not be shown stopped.
+    const unwindNote = ({ stop, credential }: HandoverUnwound): string => {
+      const unrevoked = credential === "unrevoked";
+      const revokeNote = unrevoked
+        ? ` successor_credential_unrevoked: the successor's seat credential could not be revoked, even on a retry, so the credential store still holds it live. To revoke it, run: rig seat revoke-credential ${statusResult.status.seat_ref}.`
+        : "";
+      if (stop === null || stop === "stopped") return revokeNote;
+      return revokeNote + ` successor_stop_unconfirmed: the successor in the seat pane ${stop === "still_running" ? "was still running after TERM and KILL" : "could not be shown stopped"}; ${unrevoked ? "its seat credential is not revoked, so it may still act for the seat" : "its seat credential is revoked, so it acts for nobody"}. To end it and start a fresh occupant, run: rig seat launch ${statusResult.status.seat_ref} --fresh --stop --reason "<why>".`;
+    };
     let outcome: SeatHandoverResult;
     try {
       outcome = await (async (): Promise<SeatHandoverResult> => {
@@ -715,12 +733,13 @@ export class SeatHandoverService {
           // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the
           // resolved id — it carries the incumbent context from its first byte.
           ...(forkSource ? { forkSource } : {}),
+          onSuccessorPane: (pane) => { successor.pane = pane; },
           onReplacementStarted: () => {
             handoverProgress.replacementStarted = true;
             if (predecessorGeneration) this.facts.invalidateLaunchObservation(predecessorGeneration);
           },
         });
-        successor.pane = launch.ok ? launch.tmuxPane : launch.tmuxPane ?? null;
+        successor.pane = launch.tmuxPane ?? successor.pane;
         if (!launch.ok) {
           return {
             ok: false,
@@ -906,17 +925,17 @@ export class SeatHandoverService {
       const message = error instanceof Error ? error.message : String(error);
       // workspaces-sl1 (verify-qa2, second review, F2): every exit that did not commit drops the launch, a throw included. After the
       // commit consumed it (applyHeldLaunchIdentity) this is a no-op: it drops only this exact generation while in flight.
-      const stop = await unwindLaunch();
+      const unwound = await unwindLaunch();
       if (failureMayBeRecorded()) {
         await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator },
-          { code: "handover_failed", message: message + successorStopNote(stop) });
+          { code: "handover_failed", message: message + unwindNote(unwound) });
       } else if (handoverProgress.replacementStarted) {
         console.error(`[openrig] handover of ${statusResult.status.seat_ref}: a step after its commit failed (${message}); the handover stays committed.`);
       }
       throw error;
     }
-    const stopNote = successorStopNote(await unwindLaunch());
-    if (stopNote && !outcome.ok) outcome = { ...outcome, message: outcome.message + stopNote };
+    const note = unwindNote(await unwindLaunch());
+    if (note && !outcome.ok) outcome = { ...outcome, message: outcome.message + note };
     if (!outcome.ok && "code" in outcome && failureMayBeRecorded()) {
       await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator }, outcome);
     }

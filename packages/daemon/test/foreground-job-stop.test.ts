@@ -59,6 +59,39 @@ describe("stopForegroundJob", () => {
     expect(w.signals).toEqual([]);
   });
 
+  // review-258 F3: a shell without job control runs its child in its own process group, so the group that has the terminal is the shell's.
+  // The shell holding the terminal proves nothing then: only that group, less the shell itself, shown empty is stopped.
+  function sameGroupWorld(diesOn: ("TERM" | "KILL")[]): World {
+    let members = [101];
+    const signals: string[] = [];
+    const terminal: ForegroundJobTerminal = {
+      readPanePid: () => Promise.resolve({ state: "pid", pid: 100 }),
+      signalPid: (pid, signal) => {
+        signals.push(String(pid) + " " + signal);
+        if (diesOn.includes(signal)) members = members.filter((m) => m !== pid);
+        return Promise.resolve({ ok: true });
+      },
+    };
+    const list = (): NativeProcessRow[] => [
+      { pid: 100, ppid: 1, pgid: 100, tpgid: 100, command: "sh" },
+      ...members.map((pid) => ({ pid, ppid: 100, pgid: 100, tpgid: 100, command: "agent" })),
+      { pid: 300, ppid: 1, pgid: 300, tpgid: -1, command: "unrelated" },
+    ];
+    return { signals, terminal, list };
+  }
+
+  it("review-258 F3: an agent in the shell's own foreground group gets TERM, never the shell: stopped only once it is gone", async () => {
+    const w = sameGroupWorld(["TERM"]);
+    expect(await stopForegroundJob(w.terminal, w.list, "%1", timing)).toBe("stopped");
+    expect(w.signals).toEqual(["101 TERM"]);
+  });
+
+  it("review-258 F3: an agent in the shell's own group that survives TERM and KILL: still_running, never stopped", async () => {
+    const w = sameGroupWorld([]);
+    expect(await stopForegroundJob(w.terminal, w.list, "%1", timing)).toBe("still_running");
+    expect(w.signals).toEqual(["101 TERM", "101 KILL"]);
+  });
+
   it.each([
     ["the pane pid cannot be read", { pane: "unknown" as const }],
     ["the process table cannot be read", { tableFails: true }],

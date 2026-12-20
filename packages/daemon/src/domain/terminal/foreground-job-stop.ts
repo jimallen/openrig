@@ -3,8 +3,9 @@ import type { PanePidReads, SessionLifecycle } from "../seat-terminal.js";
 import type { PaneCutoverTiming } from "./pane-cutover.js";
 
 /**
- * workspaces-y6h49: what stopping a pane foreground job found. "stopped": its process group is empty (or the pane shell has the
- * terminal, so no job runs in the foreground); "still_running": members of the group remain after TERM and then KILL; "unknown":
+ * workspaces-y6h49: what stopping a pane foreground job found. "stopped": the process group that has the pane terminal holds nothing but
+ * the pane shell (review-258 F3: the shell having the terminal proves nothing on its own, since a shell without job control runs its child
+ * in its own group); "still_running": members of the group remain after TERM and then KILL; "unknown":
  * the group could not be read (the pane pid or the process table could not be read, or the table cannot say which group has the
  * terminal). A pane on another machine is the caller to refuse as "unknown": a pid read there belongs to that machine.
  */
@@ -13,7 +14,8 @@ export type ForegroundJobStop = "stopped" | "still_running" | "unknown";
 /** What stopping a foreground job asks of the terminal: the pane root pid, and signalling one process by pid. */
 export type ForegroundJobTerminal = PanePidReads & Pick<SessionLifecycle, "signalPid">;
 
-type ForegroundGroup = { kind: "group"; pgid: number } | { kind: "none" } | { kind: "unknown" };
+/** The group that has the pane terminal, and the pane shell, which is never one of its members to signal: the caller ends the shell. */
+type ForegroundGroup = { kind: "group"; pgid: number; shell: number } | { kind: "unknown" };
 
 /** The process table, or null when it could not be read or names one pid twice (then no row can be trusted to be the pane). */
 async function processRows(list: NativeProcessLister): Promise<NativeProcessRow[] | null> {
@@ -25,8 +27,8 @@ async function processRows(list: NativeProcessLister): Promise<NativeProcessRow[
   }
 }
 
-/** The process group that has the pane terminal, read from the pane root row (its tpgid). The root group itself having the terminal
- *  means the shell is in the foreground: no job runs there. */
+/** The process group that has the pane terminal, read from the pane root row (its tpgid). That may be the shell's own group: a shell
+ *  without job control runs its child there (review-258 F3), so the group's other members are what is in the foreground. */
 async function foregroundGroupOf(terminal: ForegroundJobTerminal, list: NativeProcessLister, paneId: string): Promise<ForegroundGroup> {
   let pid: number;
   try {
@@ -39,13 +41,13 @@ async function foregroundGroupOf(terminal: ForegroundJobTerminal, list: NativePr
   const rows = await processRows(list);
   const root = rows?.find((row) => row.pid === pid);
   if (!root?.pgid || !root.tpgid || root.pgid <= 0 || root.tpgid <= 0) return { kind: "unknown" };
-  return root.tpgid === root.pgid ? { kind: "none" } : { kind: "group", pgid: root.tpgid };
+  return { kind: "group", pgid: root.tpgid, shell: pid };
 }
 
-/** The pids in process group `pgid`, or null when the table could not be read. */
-async function membersOf(list: NativeProcessLister, pgid: number): Promise<number[] | null> {
+/** The pids in process group `pgid` other than the pane shell, or null when the table could not be read. */
+async function membersOf(list: NativeProcessLister, group: { pgid: number; shell: number }): Promise<number[] | null> {
   const rows = await processRows(list);
-  return rows ? rows.filter((row) => row.pgid === pgid).map((row) => row.pid) : null;
+  return rows ? rows.filter((row) => row.pgid === group.pgid && row.pid !== group.shell).map((row) => row.pid) : null;
 }
 
 /** Poll `emptied` up to the bounded timeout (count-bounded, as waitPaneDead is, so injected no-op sleeps stay fast). */
@@ -73,10 +75,9 @@ export async function stopForegroundJob(
 ): Promise<ForegroundJobStop> {
   const group = await foregroundGroupOf(terminal, list, paneId);
   if (group.kind === "unknown") return "unknown";
-  if (group.kind === "none") return "stopped";
-  const emptied = async (): Promise<boolean> => (await membersOf(list, group.pgid))?.length === 0;
+  const emptied = async (): Promise<boolean> => (await membersOf(list, group))?.length === 0;
   for (const signal of ["TERM", "KILL"] as const) {
-    const members = await membersOf(list, group.pgid);
+    const members = await membersOf(list, group);
     if (members === null) return "unknown";
     if (members.length === 0) return "stopped";
     for (const member of members) {
@@ -88,7 +89,7 @@ export async function stopForegroundJob(
     }
     if (await waitFor(emptied, timing)) return "stopped";
   }
-  const left = await membersOf(list, group.pgid);
+  const left = await membersOf(list, group);
   if (left === null) return "unknown";
   return left.length === 0 ? "stopped" : "still_running";
 }

@@ -86,6 +86,11 @@ export type SeatCredentialAnswer =
   | { kind: "absent" };
 
 /** A credential minted for one launch, and how to give it back if the launch does not happen. */
+/** workspaces-y6h49: what unwinding the credential of a handover that did not commit did. "none": there was no credential; "given_back": the
+ *  successor never started and the record was removed; "revoked": it started and the record is revoked (handover_unwound); "unrevoked": it
+ *  started and the store refused the revocation, on a retry too, so the record is still live (review-258 F2). */
+export type HandoverCredentialUnwind = "none" | "given_back" | "revoked" | "unrevoked";
+
 export interface MintedSeatCredential {
   credential: SeatCredential;
   id: number;
@@ -162,10 +167,25 @@ export class SeatCredentials {
   }
 
   /** Unwind the credential of a handover that did not commit (invariant 4): given back when its successor never started, revoked as
-   *  handover_unwound once it did, so a running successor never holds a credential the store has forgotten. */
-  unwindHandover(minted: MintedSeatCredential | null, successorStarted: boolean): void {
-    if (successorStarted) this.revokeUnwound(minted);
-    else this.abandon(minted);
+   *  handover_unwound once it did, so a running successor never holds a credential the store has forgotten. review-258 F2: a revoke the store
+   *  refuses is tried once more (a busy store) and then answered "unrevoked", never thrown and never reported as done: the record is still
+   *  live then, and the caller says so. A give-back that fails throws: nothing ran with that credential. */
+  unwindHandover(minted: MintedSeatCredential | null, successorStarted: boolean): HandoverCredentialUnwind {
+    if (!minted) return "none";
+    if (!successorStarted) {
+      this.abandon(minted);
+      return "given_back";
+    }
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        this.revokeUnwound(minted);
+        return "revoked";
+      } catch (error) {
+        console.error("[seat-credentials] revoking an unwound handover credential failed (attempt " + String(attempt) + " of 2): "
+          + (error instanceof Error ? error.message : String(error)));
+      }
+    }
+    return "unrevoked";
   }
 
   /** Give back a credential whose launch did not happen (invariant 4). A null is nothing to give back. */

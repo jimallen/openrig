@@ -112,6 +112,29 @@ describe.skipIf(!HAS_TOOLS || process.platform === "win32")("stopping a failed h
     expect(alive(shell), "the shell is left to the caller").toBe(true);
   });
 
+  it("review-258 F3: an agent run by a shell without job control, in the shell's own foreground group, is ended; stopped only once it is gone", async () => {
+    const session = "y6h49-nojc";
+    // A non-interactive shell does no job control: its child stays in the shell's process group, which keeps the terminal. The trailing
+    // command keeps the shell from exec-ing the agent, so the pane root stays the shell.
+    tmux("new-session", "-d", "-s", session, "-x", "120", "-y", "20", agentCommand("y6h49-agent-" + session, false) + "; true");
+    const shell = panePid(session);
+    let agent: number | undefined;
+    const bound = waitBound(5_000);
+    for (;;) {
+      const rows: NativeProcessRow[] = await list();
+      const root = rows.find((row) => row.pid === shell);
+      agent = root?.pgid && root.tpgid === root.pgid ? rows.find((row) => row.pid !== shell && row.pgid === root.pgid)?.pid : undefined;
+      if (agent) break;
+      if (bound.expired()) throw waitTimedOut("timed out waiting for the agent in " + session + " to start in the shell's group", bound, JSON.stringify(root ?? null));
+      await sleep(50);
+    }
+    agents.push(agent);
+    const signals: string[] = [];
+    expect(await stopForegroundJob(terminal(session, signals), list, "unused", timing)).toBe("stopped");
+    expect(signals).toEqual([String(agent) + " TERM"]);
+    expect(alive(agent), "the agent pid is gone").toBe(false);
+  });
+
   it("stopForegroundJob ends an agent that ignores TERM with KILL", async () => {
     const { agent } = await paneWithAgent("y6h49-kill", true);
     const signals: string[] = [];

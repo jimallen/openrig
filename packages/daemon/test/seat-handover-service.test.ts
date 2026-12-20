@@ -1193,6 +1193,60 @@ describe("SeatHandoverService", () => {
       expect(world.readPanePid).not.toHaveBeenCalled();
       expect(creds.resolve(predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: node.id });
     });
+
+    const failedEventMessage = (id: string): string => {
+      const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(id) as { payload: string }[];
+      expect(failed).toHaveLength(1);
+      return (JSON.parse(must(failed[0]).payload) as { message: string }).message;
+    };
+
+    it("workspaces-y6h49 (review-258 F1): a throw after the successor agent started (its discovery record cannot be written) still stops the successor in its pane", async () => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const world = processWorld("stopped");
+      db.exec("CREATE TEMP TRIGGER fail_discovery_write BEFORE INSERT ON discovered_sessions BEGIN SELECT RAISE(FAIL, 'injected discovery write failure'); END");
+      const svc = newService(stubOf<TmuxAdapter>({ ...tmuxMembers(), readPanePid: world.readPanePid, signalPid: world.signalPid }), undefined, undefined, {
+        seatCredentials: creds, listProcesses: world.listProcesses,
+      });
+      await expect(svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49-f1", source: "fresh" })).rejects.toThrow("injected discovery write failure");
+      expect(launchHarness).toHaveBeenCalledTimes(1);  // positive control: the agent was started before the throw
+      expect(checkReady).toHaveBeenCalled();
+      expect(world.signals).toEqual(["200 TERM"]);  // the successor agent was stopped, not left running
+      const message = failedEventMessage(node.id);
+      expect(message.startsWith("injected discovery write failure")).toBe(true);
+      expect(message).not.toContain("successor_stop_unconfirmed");
+      const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
+      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "revoked" });
+      expect(killSession).not.toHaveBeenCalled();
+    });
+
+    it.each(["stopped", "unknown"] as const)("workspaces-y6h49 (review-258 F2): a successor credential the store cannot revoke, after one retry, is reported and recorded unrevoked, never revoked (successor %s)", async (outcome) => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const world = processWorld(outcome);
+      sendText.mockResolvedValue({ ok: false, code: "session_not_found", message: "can't find session" });
+      db.exec("CREATE TEMP TRIGGER fail_unwound_revoke BEFORE UPDATE ON seat_credentials WHEN NEW.revoke_reason = 'handover_unwound' BEGIN SELECT RAISE(FAIL, 'injected revoke failure'); END");
+      const svc = newService(stubOf<TmuxAdapter>({ ...tmuxMembers(), readPanePid: world.readPanePid, signalPid: world.signalPid }), undefined, undefined, {
+        seatCredentials: creds, listProcesses: world.listProcesses,
+      });
+      const revokeUnwound = vi.spyOn(creds, "revokeUnwound");
+      const result = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49-f2", source: "fresh" });
+      expect(result).toMatchObject({ ok: false, code: "context_delivery_failed" });
+      expect(revokeUnwound).toHaveBeenCalledTimes(2);  // positive control: the unwind tried to revoke, and retried once
+      const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
+      // The store still holds it unrevoked: the honest state, which the answer must not contradict.
+      expect(db.prepare("SELECT revoked_at, revoke_reason FROM seat_credentials WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(node.id)).toEqual({ revoked_at: null, revoke_reason: null });
+      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).not.toEqual({ kind: "revoked" });
+      for (const message of [(result as { message: string }).message, failedEventMessage(node.id)]) {
+        expect(message).toContain("successor_credential_unrevoked: the successor's seat credential could not be revoked");
+        expect(message).not.toContain("is revoked");
+        expect(message).toContain("rig seat revoke-credential dev-impl@seat-rig");
+        if (outcome === "unknown") expect(message).toContain("successor_stop_unconfirmed: the successor in the seat pane could not be shown stopped; its seat credential is not revoked, so it may still act for the seat.");
+        else expect(message).not.toContain("successor_stop_unconfirmed");
+      }
+      expect(world.signals).toEqual(agentSignals[outcome]);
+      expect(killSession).not.toHaveBeenCalled();
+    });
   });
 
   it("a failed handover commit leaves its carried reservation unregistered and non-mismatch", async () => {

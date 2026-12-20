@@ -335,3 +335,39 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     expect((rows[0] as { digest: string }).digest).toMatch(/^[0-9a-f]{64}$/);
   });
 });
+
+describe("workspaces-y6h49 (review-258 F2): unwinding the credential of a handover that did not commit", () => {
+  it("a revoke that fails once is retried once, and the credential is then revoked", () => {
+    const w = world();
+    w.register(w.a, "a@rig-c", "g1");
+    const minted = must(w.creds.mint(w.a, "g2", "handover"));
+    const real = w.store.revokeRecord.bind(w.store);
+    const revoke = vi.spyOn(w.store, "revokeRecord").mockImplementationOnce(() => { throw new Error("injected busy store"); }).mockImplementation(real);
+    expect(w.creds.unwindHandover(minted, true)).toBe("revoked");
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "revoked" });
+  });
+
+  it("a revoke that fails on the retry too answers unrevoked, never throws, and the store still holds the credential live", () => {
+    const w = world();
+    w.register(w.a, "a@rig-c", "g1");
+    const minted = must(w.creds.mint(w.a, "g2", "handover"));
+    const revoke = vi.spyOn(w.store, "revokeRecord").mockImplementation(() => { throw new Error("injected store failure"); });
+    expect(w.creds.unwindHandover(minted, true)).toBe("unrevoked");
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(w.store.liveIds(w.a)).toContain(minted.id);
+  });
+
+  it("CONTROL: a revoke that succeeds first time is tried once; before the successor started the credential is given back", () => {
+    const w = world();
+    w.register(w.a, "a@rig-c", "g1");
+    const started = must(w.creds.mint(w.a, "g2", "handover"));
+    const revoke = vi.spyOn(w.store, "revokeRecord");
+    expect(w.creds.unwindHandover(started, true)).toBe("revoked");
+    expect(revoke).toHaveBeenCalledTimes(1);
+    const unused = must(w.creds.mint(w.a, "g3", "handover"));
+    expect(w.creds.unwindHandover(unused, false)).toBe("given_back");
+    expect(w.creds.resolve(unused.credential.reveal())).toEqual({ kind: "unknown" });
+    expect(w.creds.unwindHandover(null, true)).toBe("none");
+  });
+});

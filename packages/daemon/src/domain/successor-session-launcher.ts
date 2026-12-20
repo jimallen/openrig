@@ -241,6 +241,9 @@ export class SuccessorSessionLauncher {
     };
     /** Synchronous physical-cutover observer; runs after the retiree is proven gone and before respawn. */
     onReplacementStarted?: () => void;
+    /** workspaces-y6h49 (review-258 F1): told the successor's pane as soon as it is resolved after the respawn, before the agent starts, so a
+     *  throw at any later step (the discovery record write, say) still leaves the caller able to stop the successor in that pane. */
+    onSuccessorPane?: (paneId: string) => void;
     /** Internal deferred-renewal check, called under the handover lease immediately before termination. */
     beforeTermination?: () => Promise<boolean>;
     /** Persist the lifecycle start before the retiring process is touched. */
@@ -462,6 +465,7 @@ export class SuccessorSessionLauncher {
       };
     }
     const livePane = successorPane;
+    input.onSuccessorPane?.(livePane.id);
 
     // KI-14: VERIFY the blank slate before any launch. The fresh contract is a verified blank shell
     // or a loud refusal — never a launch driven into a resumed harness that then gets committed as a
