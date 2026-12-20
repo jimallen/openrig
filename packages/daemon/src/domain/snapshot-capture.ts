@@ -5,6 +5,7 @@ import {
   deriveRehydrateOccupantsByNode,
   deriveRehydrateSessionIdByNode,
 } from "./active-occupant.js";
+import { occupantReadingOf } from "./snapshot-occupant-reading.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
@@ -105,7 +106,9 @@ export class SnapshotCapture {
     // rule below read every detached seat as having no occupant, so that snapshot named none for a seat whose occupant
     // (a deliberate `rig seat launch --fresh` successor, above all) current state still identifies, and the restore check
     // refused it as naming an older occupant.
-    const readsLostOccupants = kind === "auto-rehydrate" || kind === "auto-pre-down";
+    // workspaces-xdac4: which kinds read lost occupants is decided per kind in snapshot-occupant-reading.ts (auto-periodic
+    // joined auto-rehydrate and auto-pre-down after a post-reboot periodic capture cost six seats their conversations).
+    const readsLostOccupants = occupantReadingOf(kind) === "lost-occupants";
     const recorded = readsLostOccupants ? readFreshOccupantRelations(this.sessionRecords, this.eventBus.eventLog, rigId) : {};
     // The registry guards its records against the same DB that this capture guards above. The stop mark is read
     // for the derivation only; the serialized sessions are the originals.

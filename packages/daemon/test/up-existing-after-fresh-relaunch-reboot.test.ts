@@ -319,9 +319,10 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       expect(must(preview.nodes[0]).intendedAction).not.toBe("resume-original");
     });
 
-    // Scope pin: only the snapshot taken as a rig is stopped reads lost occupants. The routine snapshots keep the
-    // running-only rule, so this change does not alter what they record.
-    it.each(["manual", "auto-periodic"])("leaves a %s snapshot on the running-only rule", (kind) => {
+    // Scope pin: the manual snapshot keeps the running-only rule. (auto-periodic left it in workspaces-xdac4: a periodic capture
+    // minutes after a reboot recorded the detached seats with no occupant and became the restore source. Pinned in
+    // xdac4-periodic-capture-after-host-loss.test.ts.)
+    it.each(["manual"])("leaves a %s snapshot on the running-only rule", (kind) => {
       const { rig, node } = seatWith(`scope-${kind}`, ["detached"]);
       expect(occupantIn(rig.id, kind, node.id)).toEqual({ kind: "absent" });
     });
