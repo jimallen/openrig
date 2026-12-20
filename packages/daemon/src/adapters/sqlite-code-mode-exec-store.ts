@@ -1,8 +1,31 @@
 import type Database from "better-sqlite3";
-import type { CodeModeExecStore, StoredCodeModeExecInvocation } from "../domain/code-mode-exec/ports.js";
+import {
+  CODE_MODE_EXEC_ERROR_CODES,
+  type CodeModeExecErrorCode,
+  type CodeModeExecStore,
+  type StoredCodeModeExecInvocation,
+} from "../domain/code-mode-exec/ports.js";
 import { timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { safeSqliteInteger } from "./sqlite-safe-integer.js";
+
+function nullableErrorCode(row: Row, key: string): CodeModeExecErrorCode | null {
+  const raw = nullableText(row, key);
+  if (raw === null) return null;
+  return CODE_MODE_EXEC_ERROR_CODES.find((candidate) => candidate === raw) ?? null;
+}
+
+/** Resolve a verified seat node's runtime from `nodes.runtime` for authenticated Code Mode telemetry. */
+export function resolveNodeRuntimeForCodeExec(db: Database.Database, nodeId: string): string | null {
+  try {
+    const raw = db.prepare("SELECT runtime FROM nodes WHERE id = ? LIMIT 1").get(nodeId);
+    if (typeof raw !== "object" || raw === null) return null;
+    const row: Row = Object.fromEntries(Object.entries(raw));
+    return typeof row["runtime"] === "string" && row["runtime"].trim().length > 0 ? row["runtime"].trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 type Row = Record<string, unknown>;
 
@@ -86,7 +109,7 @@ export class SqliteCodeModeExecStore implements CodeModeExecStore {
         runtime: nullableText(r, "runtime"),
         toolName: text(r, "tool_name"),
         ok: integer(r, "ok") === 1,
-        errorCode: nullableText(r, "error_code"),
+        errorCode: nullableErrorCode(r, "error_code"),
         bridgeCalls: integer(r, "bridge_calls"),
         durationMs: integer(r, "duration_ms"),
         createdAt: timeTextOf(text(r, "created_at")),

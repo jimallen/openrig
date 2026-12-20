@@ -123,7 +123,7 @@ import { hostReadThrough } from "./middleware/host-read-through.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
 import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
-import { SqliteCodeModeExecStore } from "./adapters/sqlite-code-mode-exec-store.js";
+import { SqliteCodeModeExecStore, resolveNodeRuntimeForCodeExec } from "./adapters/sqlite-code-mode-exec-store.js";
 import { graphRoutes } from "./routes/graphs.js";
 import { jsonBodyErrorHandler, trackJsonBodyParseErrors } from "./middleware/json-body-error.js";
 import { upgradeBusyToRetryable } from "./middleware/sqlite-busy.js";
@@ -1248,6 +1248,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     resolveSessionCodeMode: (ownerSession) => resolveSessionCodeModeForEdg(rigDb, ownerSession),
     codeExecStore: deps.codeModeExecStore ?? new SqliteCodeModeExecStore(rigDb),
     codexNativeExecReader: deps.codexNativeExecReader,
+    resolveSeatRuntime: (nodeId) => resolveNodeRuntimeForCodeExec(rigDb, nodeId),
   }));
   app.route("/api/telemetry", telemetryRoutes({
     clock: systemClock,

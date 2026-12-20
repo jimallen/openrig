@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { parseGraphSnapshotInput, GraphInputError, GRAPH_BODY_MAX_BYTES } from "./graph-snapshot-input.js";
 import { createRouteApp } from "../middleware/json-body-error.js";
+import { seatCredentialAnswer } from "./require-sender-identity.js";
+import type { SeatCredentialAnswer } from "../domain/seat-identity/seat-credentials.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
 import { EdgSummaryFilterError, listEdgGraphs, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
@@ -48,22 +51,45 @@ export function graphRoutes(
     resolveSessionCodeMode?: (ownerSession: string) => boolean | null;
     codeExecStore?: CodeModeExecStore | undefined;
     codexNativeExecReader?: CodexNativeExecReader | undefined;
+    resolveSeatRuntime?: (nodeId: string) => string | null;
+    resolveSeatCredential?: (c: Context) => SeatCredentialAnswer;
   },
 ): Hono {
   const resolveSessionCodeMode = opts.resolveSessionCodeMode;
   const codeExecStore = opts.codeExecStore;
   const codexNativeExecReader = opts.codexNativeExecReader;
+  const resolveSeatRuntime = opts.resolveSeatRuntime;
+  const resolveSeatCredential = opts.resolveSeatCredential ?? seatCredentialAnswer;
   const app = createRouteApp();
   app.post("/code-exec", async c => {
+    // review-262 F1: require a verified live seat credential; derive ownerSession, rigId, and runtime from it rather than trusting the body.
+    const credential = resolveSeatCredential(c);
+    if (credential.kind !== "seat") {
+      const status = credential.kind === "absent" ? 401 : 403;
+      return c.json(
+        {
+          code: "seat_credential_required",
+          error:
+            credential.kind === "absent"
+              ? "A live seat credential (X-OpenRig-Seat-Credential) is required to record openrig_code_exec invocations."
+              : `Seat credential is ${credential.kind}; openrig_code_exec invocation was refused.`,
+        },
+        status,
+      );
+    }
     if (!codeExecStore) {
       return c.json({ code: "code_exec_store_unavailable", error: "Code Mode invocation store is unavailable." }, 503);
     }
     const body = await readBody(c, CODE_MODE_EXEC_BODY_MAX_BYTES, "code_exec_body_too_large", "Code Mode invocation payload exceeds the body limit.");
     if ("error" in body) return body.error;
     try {
+      const ownerSession = credential.sessionName;
+      const rigId = seatOwnerRigOf(ownerSession) ?? null;
+      const runtime = resolveSeatRuntime ? resolveSeatRuntime(credential.seat) : null;
       const invocation = parseCodeModeExecInvocationInput(body.value, {
         nowIso: opts.clock.now(),
-        resolveSessionRig: (ownerSession: string) => seatOwnerRigOf(ownerSession) ?? null,
+        authenticated: { ownerSession, rigId, runtime },
+        mintId: randomUUID,
       });
       const outcome = codeExecStore.recordInvocation(invocation);
       return c.json({ ok: true, outcome, invocationId: invocation.invocationId }, 200);

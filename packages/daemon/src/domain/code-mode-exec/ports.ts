@@ -25,6 +25,9 @@ export {
 
 export {
   CODE_MODE_EXEC_BODY_MAX_BYTES,
+  CODE_MODE_EXEC_ERROR_CODES,
+  CODE_MODE_EXEC_MAX_BRIDGE_CALLS,
+  CODE_MODE_EXEC_MAX_DURATION_MS,
   CodeModeExecInputError,
   InMemoryCodeModeExecStore,
   OPENRIG_CODE_EXEC_RUNTIMES,
@@ -33,6 +36,8 @@ export {
   parseCodeModeExecInvocationInput,
   usesNativeCodexCodeMode,
   usesOpenRigCodeExec,
+  type AuthenticatedCodeModeSeat,
+  type CodeModeExecErrorCode,
   type CodeModeExecStore,
   type StoredCodeModeExecInvocation,
 } from "./invocations.js";
