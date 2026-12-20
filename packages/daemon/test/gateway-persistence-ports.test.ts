@@ -35,7 +35,7 @@ describe("gateway durable persistence ports", () => {
     expect(addHumanFragment(human, "/private", files).ok).toBe(true);
     expect(loadHumanRegistry("/private", files)).toMatchObject({ ok: true, entities: [human] });
     const fail = { ...files, writeAtomic: () => { throw new Error("disk refused"); } };
-    const result = addHumanFragment({ ...human, entityId: "alex", address: "alex@external" }, "/private", fail);
+    const result = addHumanFragment({ ...human, displayName: "Mike Renamed" }, "/private", fail, { replace: true });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("disk refused");
   });

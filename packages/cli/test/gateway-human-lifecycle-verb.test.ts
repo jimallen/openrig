@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { stringify as stringifyYaml } from "yaml";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer, type Server } from "node:http";
 import { readdirSync, readFileSync } from "node:fs";
 import { createProgram } from "../src/index.js";
 import { gatewayCommand, daemonQueueRows, type HumanRowsLookup } from "../src/commands/gateway.js";
-import { humansDir, addHumanFragment, loadHumanRegistry } from "@openrig/daemon/gateway-human-registry";
+import { humansDir, loadHumanRegistry, writeProjection } from "@openrig/daemon/gateway-human-registry";
 
 // OPR.0.5.5.12 — `rig gateway human list|show|set|remove` verb wiring. Same harness as the
 // add-verb test: temp OPENRIG_HOME, real command end-to-end, fs effects asserted at source.
@@ -28,15 +29,18 @@ async function runAdd(name: string, extra: string[] = []): Promise<void> {
 /** The hand-authoring path (registry surface, not the verb) — how a second fragment
  *  legitimately comes to exist under A1. */
 function seedSecondHuman(name: string, home: string): void {
-  const res = addHumanFragment({
+  // addHumanFragment refuses a newcomer (43k2.97): write the fragment file, then re-project.
+  const fragment = {
     entityId: name,
     class: "human",
     displayName: name,
     address: `${name}@external`,
     connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: `vault://slack/${name}`, role: "primary" }],
     prefs: { deliveryClass: "A" },
-  }, home);
-  if (!res.ok) throw new Error(`seedSecondHuman failed: ${res.error}`);
+  };
+  writeFileSync(join(humansDir(home), name + ".yaml"), stringifyYaml(fragment));
+  const res = writeProjection(home);
+  if (!res.ok) throw new Error("seedSecondHuman failed: " + res.error);
 }
 
 /** Stub daemon honoring /api/queue/list `limit` over REAL HTTP: `total` active rows exist;

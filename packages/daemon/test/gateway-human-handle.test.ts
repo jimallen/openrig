@@ -1,6 +1,6 @@
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { stringify as stringifyYaml } from "yaml";
@@ -66,12 +66,17 @@ describe("A6 v3 handle uniqueness across humans (pin-1 registry-level)", () => {
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   it("addHumanFragment REFUSES a handle already registered to a different human (before writing)", () => {
-    expect(addHumanFragment(frag("mike", [slack({ handle: "U1" })]), home, nodeHumanRegistryFiles).ok).toBe(true);
-    const r = addHumanFragment(frag("dana", [slack({ handle: "U1", connectorRef: "slack-2" })]), home, nodeHumanRegistryFiles);
+    // Two hand-authored humans (addHumanFragment refuses a newcomer, 43k2.97); replacing dana with
+    // mike's handle is the writer path that still meets the registry-level handle check.
+    mkdirSync(humansDir(home), { recursive: true });
+    writeFileSync(join(humansDir(home), "mike.yaml"), stringifyYaml(frag("mike", [slack({ handle: "U1" })])));
+    const dana = stringifyYaml(frag("dana", [slack({ handle: "U2", connectorRef: "slack-2" })]));
+    writeFileSync(join(humansDir(home), "dana.yaml"), dana);
+    const r = addHumanFragment(frag("dana", [slack({ handle: "U1", connectorRef: "slack-2" })]), home, nodeHumanRegistryFiles, { replace: true });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/already registered to human "mike"|registration conflict/i);
     // the conflicting fragment must NOT have been written
-    expect(addHumanFragment).toBeDefined();
+    expect(readFileSync(join(humansDir(home), "dana.yaml"), "utf8")).toBe(dana);
   });
 
   it("projectHumans REFUSES two hand-written fragments that collide on a handle (load-time backstop)", () => {

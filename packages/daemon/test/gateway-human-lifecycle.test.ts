@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSy
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
+import { stringify as stringifyYaml } from "yaml";
 import {
   addHumanFragment,
   listHumans,
@@ -17,6 +18,7 @@ import {
   projectionPath,
   projectHumans,
   loadHumanRegistry,
+  writeProjection,
   type InflightItem,
 } from "../src/domain/gateway/human-registry.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
@@ -49,9 +51,9 @@ function seedMike(home: string): void {
 }
 
 function seedAna(home: string): void {
-  // Fuller fragment: away authored, two bindings, inbound-resolvable primary.
-  const res = addHumanFragment(
-    {
+  // Fuller fragment: away authored, two bindings, inbound-resolvable primary. A second human is
+  // hand-authored beside mike (addHumanFragment refuses a newcomer, 43k2.97), then re-projected.
+  const ana = {
       entityId: "ana",
       class: "human",
       displayName: "Ana",
@@ -61,10 +63,10 @@ function seedAna(home: string): void {
         { kind: "slack", connectorRef: "alt", secretsRef: "vault://slack/ana-alt", role: "secondary" },
       ],
       prefs: { deliveryClass: "A", away: true },
-    },
-    home, nodeHumanRegistryFiles,
-  );
-  if (!res.ok) throw new Error(`seed ana failed: ${res.error}`);
+  };
+  writeFileSync(join(humansDir(home), "ana.yaml"), stringifyYaml(ana));
+  const res = writeProjection(home, nodeHumanRegistryFiles);
+  if (!res.ok) throw new Error("seed ana failed: " + res.error);
 }
 
 describe("gateway human lifecycle (S12, amended A1: single-human surface): list / show / set / remove", () => {

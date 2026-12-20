@@ -23,7 +23,8 @@ import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { resolveWorkflowHumanDestination } from "../src/domain/workflow/workflow-human-destination.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { addHumanFragment, loadHumanRegistry, writeProjection, projectionPath, type HumanFragment } from "../src/domain/gateway/human-registry.js";
+import { addHumanFragment, loadHumanRegistry, writeProjection, projectionPath, humansDir, type HumanFragment } from "../src/domain/gateway/human-registry.js";
+import { stringify as stringifyYaml } from "yaml";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -90,6 +91,8 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   });
   afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
   const add = (name: string) => { expect(addHumanFragment(human(name), dir, nodeHumanRegistryFiles)).toMatchObject({ ok: true }); };
+  // A second human is hand-authored (addHumanFragment refuses a newcomer, 43k2.97), then re-projected.
+  const author = (name: string) => { writeFileSync(join(humansDir(dir), name + ".yaml"), stringifyYaml(human(name))); expect(writeProjection(dir, nodeHumanRegistryFiles)).toMatchObject({ ok: true }); };
   const start = () => runtime.instantiate({ specPath, rootObjective: "private fixture", createdBySession: "ops@rig" });
   const fail = (i: Awaited<ReturnType<typeof start>>) => runtime.project({ instanceId: i.instance.instanceId,
     currentPacketId: i.entryQitemId, actorSession: "worker@rig", exit: "failed" });
@@ -118,7 +121,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   });
 
   it("an explicit existing setting selects among humans and is re-read for the next episode", () => {
-    add("owner-one"); add("owner-two");
+    add("owner-one"); author("owner-two");
     expect(() => resolveWorkflowHumanDestination(openSettingsStore(), registry)).toThrow(/explicitly select/);
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "owner-two@external");
     expect(resolveWorkflowHumanDestination(openSettingsStore(), registry)).toBe("owner-two@external");
@@ -129,7 +132,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   });
 
   it.each(["missing", "ambiguous", "registry-unavailable"])("%s selection returns 409 and rolls back the failed close without a phantom row", async (state) => {
-    if (state === "ambiguous") { add("owner-one"); add("owner-two"); }
+    if (state === "ambiguous") { add("owner-one"); author("owner-two"); }
     if (state === "registry-unavailable") { add("owner-one"); writeFileSync(projectionPath(dir), "not a registry"); }
     const i = await start();
     const app = new Hono();

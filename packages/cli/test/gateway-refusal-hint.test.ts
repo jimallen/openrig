@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { stringify as stringifyYaml } from "yaml";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
-import { addHumanFragment, listHumans } from "@openrig/daemon/gateway-human-registry";
+import { addHumanFragment, humansDir, listHumans, writeProjection } from "@openrig/daemon/gateway-human-registry";
+
+/** A second human is hand-authored (addHumanFragment refuses a newcomer, 43k2.97), then re-projected. */
+function authorHuman(fragment: Record<string, unknown> & { entityId: string }, home: string): ReturnType<typeof writeProjection> {
+  writeFileSync(join(humansDir(home), fragment.entityId + ".yaml"), stringifyYaml(fragment));
+  return writeProjection(home);
+}
 
 const requests: string[] = [];
 let refusalStatus = 403;
@@ -28,7 +35,7 @@ describe("gateway refusal guidance", () => {
     const seeded = addHumanFragment({ entityId: "fixture", class: "human", displayName: "Fixture", address: "fixture@external", connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: "vault://fixture", role: "primary" }], prefs: { deliveryClass: "A" } }, home);
     expect(seeded.ok).toBe(true);
     if (args[0] === "list") {
-      const second = addHumanFragment({ entityId: "fixture2", class: "human", displayName: "Second", address: "fixture2@external", connectorBindings: [{ kind: "slack", connectorRef: "other", secretsRef: "vault://fixture2", role: "primary" }], prefs: { deliveryClass: "A" } }, home);
+      const second = authorHuman({ entityId: "fixture2", class: "human", displayName: "Second", address: "fixture2@external", connectorBindings: [{ kind: "slack", connectorRef: "other", secretsRef: "vault://fixture2", role: "primary" }], prefs: { deliveryClass: "A" } }, home);
       expect(second.ok).toBe(true);
       const listed = listHumans(home);
       expect(listed.ok && listed.humans.map(human => human.entityId)).toEqual(["fixture", "fixture2"]);
@@ -59,7 +66,7 @@ it("waits for one readiness result before requesting the next", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-qa-gateway-sequence-"));
   const oldHome = process.env["OPENRIG_HOME"]; process.env["OPENRIG_HOME"] = home;
   for (const id of ["fixture", "fixture2"]) {
-    const result = addHumanFragment({ entityId: id, class: "human", displayName: id, address: `${id}@external`, connectorBindings: [{ kind: "slack", connectorRef: id, secretsRef: `vault://${id}`, role: "primary" }], prefs: { deliveryClass: "A" } }, home);
+    const result = (id === "fixture" ? addHumanFragment : authorHuman)({ entityId: id, class: "human", displayName: id, address: `${id}@external`, connectorBindings: [{ kind: "slack", connectorRef: id, secretsRef: `vault://${id}`, role: "primary" }], prefs: { deliveryClass: "A" } }, home);
     expect(result.ok).toBe(true);
   }
   const calls: string[] = [];

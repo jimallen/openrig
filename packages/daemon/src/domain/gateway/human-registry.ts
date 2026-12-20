@@ -379,6 +379,9 @@ export function addHumanFragment(
   // conflicting fragment on disk with a failed re-projection). projectHumans is the load-time backstop.
   const existing = projectHumans(home, files);
   if (!existing.ok) return { ok: false, error: `cannot validate handle uniqueness — existing registry is invalid: ${existing.error}` };
+  // 43k2.97 (F241): the single-human boundary is the writer's own invariant, checked against the same read it writes after.
+  const newcomer = singleHumanRefusal(v.fragment.entityId, existing.entities.map((e) => e.entityId), home);
+  if (newcomer !== null) return { ok: false, error: newcomer };
   const claimed: Map<string, string> = new Map();
   for (const e of existing.entities) {
     if (e.entityId === v.fragment.entityId) continue; // a replace of the same human is fine
@@ -538,6 +541,16 @@ export function listHumans(home: string, files: HumanRegistryFiles): ListHumansR
   return humans.length > 1 ? { ok: true, humans, advisory: MULTI_HUMAN_ADVISORY } : { ok: true, humans };
 }
 
+/** The single-human boundary: OpenRig manages one configured human. A newcomer is refused while any other human is
+ *  configured; the configured human (or one of several hand-authored ones) may still be replaced. Null when admitted. */
+function singleHumanRefusal(entityId: string, configured: readonly string[], home: string): string | null {
+  if (configured.length === 0 || configured.includes(entityId)) return null;
+  const ids = configured.join(", ");
+  return `a human is already configured (${ids}). OpenRig supports one configured human, so \`rig gateway human add\` manages one; ` +
+    `to register someone else, remove the existing one first (\`rig gateway human remove <entityId>\`). Fragments hand-authored under ${humansDir(home)} ` +
+    `are displayed as found, with an advisory, but no command manages several.`;
+}
+
 /** Run the product registration operation only when its single-human boundary is verifiable. */
 export async function registerSingleHuman<T>(
   entityId: string,
@@ -547,14 +560,8 @@ export async function registerSingleHuman<T>(
 ): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   const existing = listHumans(home, files);
   if (!existing.ok) return { ok: false, error: `cannot verify the single-human boundary — ${existing.error}` };
-  if (existing.humans.length > 0 && !existing.humans.some((h) => h.entityId === entityId)) {
-    const ids = existing.humans.map((h) => h.entityId).join(", ");
-    return { ok: false, error:
-      `a human is already configured (${ids}). OpenRig supports one configured human, so \`rig gateway human add\` manages one; ` +
-      `to register someone else, remove the existing one first (\`rig gateway human remove <entityId>\`). Fragments hand-authored under ${humansDir(home)} ` +
-      `are displayed as found, with an advisory, but no command manages several.`,
-    };
-  }
+  const refusal = singleHumanRefusal(entityId, existing.humans.map((h) => h.entityId), home);
+  if (refusal !== null) return { ok: false, error: refusal };
   return { ok: true, value: await register() };
 }
 

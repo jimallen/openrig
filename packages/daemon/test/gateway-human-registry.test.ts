@@ -9,12 +9,14 @@ import {
   addHumanFragment,
   registerSingleHuman,
   projectHumans,
+  writeProjection,
   loadHumanRegistry,
   humansDir,
   projectionPath,
   type HumanFragment,
 } from "../src/domain/gateway/human-registry.js";
 import { must } from "./helpers/must.js";
+import * as surface from "../src/gateway-human-registry-surface.js";
 
 // M1 A3 — human fragments + generated registry projection. Schema b2a2594b
 // (prefs per-ENTITY, role per-BINDING). Proof-5: two fragments -> projection;
@@ -56,6 +58,26 @@ describe("single-human registration domain boundary", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("a human is already configured (mike)");
     expect(ran).toBe(false);
+    expect(existsSync(join(humansDir(home), "alex.yaml"))).toBe(false);
+  });
+
+  it("the exported addHumanFragment refuses a second distinct human itself (43k2.97 F241)", () => {
+    expect(surface.addHumanFragment(fragment(), home).ok).toBe(true);
+    const projectionBefore = readFileSync(projectionPath(home), "utf8");
+    const second = surface.addHumanFragment(fragment({ entityId: "alex", displayName: "Alex" }), home);
+    expect(second.ok).toBe(false);
+    if (!second.ok) expect(second.error).toContain("a human is already configured (mike)");
+    expect(existsSync(join(humansDir(home), "alex.yaml"))).toBe(false);
+    expect(readFileSync(projectionPath(home), "utf8")).toBe(projectionBefore);
+  });
+
+  it("the domain writer keeps replace of the configured human and refuses a newcomer beside hand-authored humans", () => {
+    expect(addHumanFragment(fragment(), home, nodeHumanRegistryFiles).ok).toBe(true);
+    writeFileSync(join(humansDir(home), "founder.yaml"), stringifyYaml(fragment({ entityId: "founder", displayName: "Founder" })));
+    expect(addHumanFragment(fragment({ displayName: "Mike Renamed" }), home, nodeHumanRegistryFiles, { replace: true }).ok).toBe(true);
+    const third = addHumanFragment(fragment({ entityId: "alex", displayName: "Alex" }), home, nodeHumanRegistryFiles);
+    expect(third.ok).toBe(false);
+    if (!third.ok) expect(third.error).toContain("a human is already configured (founder, mike)");
     expect(existsSync(join(humansDir(home), "alex.yaml"))).toBe(false);
   });
 
@@ -156,7 +178,9 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
 
   it("two fragments (founder + one) -> projection lists BOTH, sorted, DO-NOT-EDIT header", () => {
     expect(addHumanFragment(fragment({ entityId: "mike", address: "mike@external" }), home, nodeHumanRegistryFiles).ok).toBe(true);
-    expect(addHumanFragment(fragment({ entityId: "founder", displayName: "Founder", address: "founder@external" }), home, nodeHumanRegistryFiles).ok).toBe(true);
+    // A second human is hand-authored (the writer refuses a newcomer, 43k2.97); re-projecting lists both.
+    writeFileSync(join(humansDir(home), "founder.yaml"), stringifyYaml(fragment({ entityId: "founder", displayName: "Founder", address: "founder@external" })));
+    expect(writeProjection(home, nodeHumanRegistryFiles).ok).toBe(true);
 
     // both fragment files exist
     expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(true);
