@@ -22,6 +22,7 @@ import {
   waitNotSame, type ProcessIdentity,
 } from "./orphan-reaper.js";
 import { claimTestPort } from "./test-ports.js";
+import { STARTUP_CEILING_MS } from "../../../cli/src/daemon-startup-budgets.js";
 
 export interface RigResult {
   stdout: string;
@@ -65,12 +66,22 @@ export interface SpawnScenarioDaemonOptions {
   rigBin: string;
   /** Override the port (default: an ephemeral free port). */
   port?: number;
-  /** Per-invocation timeout for `rig` subprocesses (ms). */
+  /** Per-invocation timeout for `rig` subprocesses (ms). When absent, `rig daemon start` gets the CLI's own startup ceiling
+   *  (scenarioDaemonStartTimeoutMs) and every other call runRig's default. */
   timeoutMs?: number;
   /** How long `stop()` waits for the daemon to exit after `rig daemon stop`, and again after each signal it then sends (ms). */
   stopGraceMs?: number;
   /** Test seam: per-command timeout (ms) when verifying the scaffold's tmux server is stopped. Default: `Math.max(5_000, 2 * stopGraceMs)`. */
   tmuxStopCommandTimeoutMs?: number;
+}
+
+/**
+ * The bound on the helper's `rig daemon start`: the caller's `timeoutMs`, else the CLI's own startup ceiling (workspaces-5u0se).
+ * The CLI waits up to STARTUP_CEILING_MS for its daemon and then fails with its own message; a shorter bound here killed it first
+ * on a starved host (10% CPU: the start took 24-26 s of runRig's 30 s default), and a kill reads as exit 1 with no output.
+ */
+export function scenarioDaemonStartTimeoutMs(timeoutMs: number | undefined): number {
+  return timeoutMs ?? STARTUP_CEILING_MS;
 }
 
 /** A free port on 127.0.0.1 for a scenario daemon to bind, claimed for this test process (test-ports.ts, workspaces-o9o.81). */
@@ -152,10 +163,10 @@ export async function spawnScenarioDaemon(
   // can only have been started inside one of them, so a process found later that started outside every window is not ours,
   // whatever daemon.json or the port says (a stale daemon.json naming a reused pid; another process on the port).
   const windows: { from: number; to: number }[] = [];
-  const cli = async (args: string[]): Promise<RigResult> => {
+  const cli = async (args: string[], bound: number | undefined = timeoutMs): Promise<RigResult> => {
     const window = { from: Date.now(), to: Number.POSITIVE_INFINITY };
     windows.push(window);
-    try { return await runRig(args, scaffold.env, rigBin, timeoutMs); } finally { window.to = Date.now(); }
+    try { return await runRig(args, scaffold.env, rigBin, bound); } finally { window.to = Date.now(); }
   };
   // Listeners found on the port BEFORE a start are someone else's: refused and never signalled.
   const foreign: Set<number> = new Set();
@@ -170,7 +181,7 @@ export async function spawnScenarioDaemon(
         `port ${String(port)} already has a listener this helper did not start (pid ${occupied.join(", ")}); refusing to start the scenario daemon there (that process is never signalled)`,
       );
     }
-    const start = await cli(["daemon", "start", "--port", String(port), "--db", db, "--no-kernel"]);
+    const start = await cli(["daemon", "start", "--port", String(port), "--db", db, "--no-kernel"], scenarioDaemonStartTimeoutMs(timeoutMs));
     if (start.code !== 0) {
       throw new Error(
         `scenario-local daemon failed to start (exit ${String(start.code)}, timedOut ${String(start.timedOut === true)}) on port ${String(port)}: ${start.stderr || start.stdout}`,
