@@ -4,13 +4,24 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import type { EdgGraphStore } from "../domain/edg/edg-graph-store.js";
 import { edgSnapshotWireOf } from "../domain/edg/edg-snapshot.js";
 import { EdgSummaryFilterError, listEdgGraphs, parseEdgSummaryQueryEntries, summarizeEdgGraphs } from "../domain/edg/ports.js";
+import {
+  CODE_MODE_EXEC_BODY_MAX_BYTES,
+  CodeModeExecInputError,
+  parseCodeModeExecInvocationInput,
+  type CodeModeExecStore,
+} from "../domain/code-mode-exec/ports.js";
 import type { Clock } from "../domain/time-values.js";
 import { seatOwnerRigOf } from "../domain/session-name.js";
 
-async function readBody(c: Context): Promise<{ value: unknown } | { error: Response }> {
-  const tooLarge = () => ({ error: c.json({ code: "graph_body_too_large", error: "Graph snapshot exceeds the body limit." }, 413) });
+async function readBody(
+  c: Context,
+  maxBytes: number = GRAPH_BODY_MAX_BYTES,
+  tooLargeCode: string = "graph_body_too_large",
+  tooLargeMessage: string = "Graph snapshot exceeds the body limit.",
+): Promise<{ value: unknown } | { error: Response }> {
+  const tooLarge = () => ({ error: c.json({ code: tooLargeCode, error: tooLargeMessage }, 413) });
   const length = Number(c.req.header("content-length"));
-  if (Number.isFinite(length) && length > GRAPH_BODY_MAX_BYTES) return tooLarge();
+  if (Number.isFinite(length) && length > maxBytes) return tooLarge();
   const chunks: Uint8Array[] = [];
   let total = 0;
   const reader = c.req.raw.body?.getReader();
@@ -20,7 +31,7 @@ async function readBody(c: Context): Promise<{ value: unknown } | { error: Respo
       if (part.done) break;
       if (!(part.value instanceof Uint8Array)) continue;
       total += part.value.byteLength;
-      if (total > GRAPH_BODY_MAX_BYTES) { await reader.cancel().catch(() => undefined); return tooLarge(); }
+      if (total > maxBytes) { await reader.cancel().catch(() => undefined); return tooLarge(); }
       chunks.push(part.value);
     }
   }
@@ -31,10 +42,35 @@ async function readBody(c: Context): Promise<{ value: unknown } | { error: Respo
 /** Read and record the daemon's EDG mirror through the domain-owned store. */
 export function graphRoutes(
   store: EdgGraphStore,
-  opts: { clock: Clock; resolveSessionCodeMode?: (ownerSession: string) => boolean | null },
+  opts: {
+    clock: Clock;
+    resolveSessionCodeMode?: (ownerSession: string) => boolean | null;
+    codeExecStore?: CodeModeExecStore | undefined;
+  },
 ): Hono {
   const resolveSessionCodeMode = opts.resolveSessionCodeMode;
+  const codeExecStore = opts.codeExecStore;
   const app = createRouteApp();
+  app.post("/code-exec", async c => {
+    if (!codeExecStore) {
+      return c.json({ code: "code_exec_store_unavailable", error: "Code Mode invocation store is unavailable." }, 503);
+    }
+    const body = await readBody(c, CODE_MODE_EXEC_BODY_MAX_BYTES, "code_exec_body_too_large", "Code Mode invocation payload exceeds the body limit.");
+    if ("error" in body) return body.error;
+    try {
+      const invocation = parseCodeModeExecInvocationInput(body.value, {
+        nowIso: opts.clock.now(),
+        resolveSessionRig: (ownerSession: string) => seatOwnerRigOf(ownerSession) ?? null,
+      });
+      const outcome = codeExecStore.recordInvocation(invocation);
+      return c.json({ ok: true, outcome, invocationId: invocation.invocationId }, 200);
+    } catch (error) {
+      if (error instanceof CodeModeExecInputError) {
+        return c.json({ code: "invalid_code_exec_invocation", error: error.message }, 400);
+      }
+      return c.json({ code: "code_exec_store_unavailable", error: "Code Mode invocation could not be written." }, 503);
+    }
+  });
   app.post("/record", async c => {
     const body = await readBody(c);
     if ("error" in body) return body.error;
@@ -67,7 +103,8 @@ export function graphRoutes(
       return c.json({ code: "invalid_graph_summary_query", error: "Invalid graph summary query." }, 400);
     }
     try {
-      return c.json(summarizeEdgGraphs(store, filter));
+      const invocations = codeExecStore ? codeExecStore.listInvocations() : [];
+      return c.json(summarizeEdgGraphs(store, filter, invocations));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   // workspaces-q082e: read-only listing of the graphs the summary counts (same query keys, same window rule), so a census of

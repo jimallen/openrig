@@ -1,0 +1,97 @@
+import type Database from "better-sqlite3";
+import type { CodeModeExecStore, StoredCodeModeExecInvocation } from "../domain/code-mode-exec/ports.js";
+import { timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { safeSqliteInteger } from "./sqlite-safe-integer.js";
+
+type Row = Record<string, unknown>;
+
+function text(row: Row, key: string): string {
+  const value = row[key];
+  if (typeof value !== "string") throw new Error(`invalid stored code_mode_exec ${key}`);
+  return value;
+}
+
+function nullableText(row: Row, key: string): string | null {
+  return row[key] === null || row[key] === undefined ? null : text(row, key);
+}
+
+function integer(row: Row, key: string): number {
+  const value = row[key];
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new Error(`invalid stored code_mode_exec ${key}`);
+  }
+  return value;
+}
+
+function hasInvocationsTable(db: Database.Database): boolean {
+  const row = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'code_mode_exec_invocations'")
+    .get();
+  return row !== undefined;
+}
+
+/**
+ * workspaces-vf4pb.2: SQLite adapter for real `openrig_code_exec` invocation telemetry.
+ * Tolerates pre-158 databases on reads (returns `[]`) while persisting atomically and idempotently on migrated DBs.
+ */
+export class SqliteCodeModeExecStore implements CodeModeExecStore {
+  private readonly db: Database.Database;
+
+  constructor(db: Database.Database) {
+    this.db = db;
+    bindSqliteConnection(this, db);
+  }
+
+  recordInvocation(inv: StoredCodeModeExecInvocation): "inserted" | "duplicate" {
+    if (!hasInvocationsTable(this.db)) {
+      throw new Error("code_mode_exec_invocations table is unavailable");
+    }
+    const bridgeCalls = safeSqliteInteger(inv.bridgeCalls, "code_mode_exec_invocations.bridge_calls");
+    const durationMs = safeSqliteInteger(inv.durationMs, "code_mode_exec_invocations.duration_ms");
+    const res = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO code_mode_exec_invocations
+         (invocation_id, rig_id, owner_session, runtime, tool_name, ok, error_code, bridge_calls, duration_ms, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        inv.invocationId,
+        inv.rigId,
+        inv.ownerSession,
+        inv.runtime,
+        inv.toolName,
+        inv.ok ? 1 : 0,
+        inv.errorCode,
+        bridgeCalls,
+        durationMs,
+        inv.createdAt,
+      );
+    return res.changes > 0 ? "inserted" : "duplicate";
+  }
+
+  listInvocations(): StoredCodeModeExecInvocation[] {
+    if (!hasInvocationsTable(this.db)) return [];
+    const rows = this.db
+      .prepare("SELECT * FROM code_mode_exec_invocations ORDER BY rowid")
+      .all();
+    const out: StoredCodeModeExecInvocation[] = [];
+    for (const raw of rows) {
+      if (typeof raw !== "object" || raw === null) continue;
+      const r: Row = Object.fromEntries(Object.entries(raw));
+      out.push({
+        invocationId: text(r, "invocation_id"),
+        rigId: nullableText(r, "rig_id"),
+        ownerSession: nullableText(r, "owner_session"),
+        runtime: nullableText(r, "runtime"),
+        toolName: text(r, "tool_name"),
+        ok: integer(r, "ok") === 1,
+        errorCode: nullableText(r, "error_code"),
+        bridgeCalls: integer(r, "bridge_calls"),
+        durationMs: integer(r, "duration_ms"),
+        createdAt: timeTextOf(text(r, "created_at")),
+      });
+    }
+    return out;
+  }
+}

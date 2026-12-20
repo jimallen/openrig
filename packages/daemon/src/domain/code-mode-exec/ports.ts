@@ -23,6 +23,18 @@ export {
   type WorkerSandboxGrant,
 } from "./policy.js";
 
+export {
+  CODE_MODE_EXEC_BODY_MAX_BYTES,
+  CodeModeExecInputError,
+  InMemoryCodeModeExecStore,
+  OPENRIG_CODE_EXEC_RUNTIMES,
+  OPENRIG_CODE_EXEC_TOOL_NAME,
+  parseCodeModeExecInvocationInput,
+  usesOpenRigCodeExec,
+  type CodeModeExecStore,
+  type StoredCodeModeExecInvocation,
+} from "./invocations.js";
+
 export interface CodeModeExecRequest {
   readonly code: string;
   readonly workspaceRoot: string;
@@ -36,6 +48,7 @@ export type CodeModeExecResult =
       readonly logs: readonly string[];
       readonly truncated: boolean;
       readonly durationMs: number;
+      readonly bridgeCalls?: number | undefined;
     }
   | {
       readonly ok: false;
@@ -49,6 +62,7 @@ export type CodeModeExecResult =
       readonly error: string;
       readonly logs: readonly string[];
       readonly durationMs: number;
+      readonly bridgeCalls?: number | undefined;
     };
 
 export interface CodeModeExecutorPort {

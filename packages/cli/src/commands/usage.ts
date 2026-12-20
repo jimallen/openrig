@@ -129,8 +129,14 @@ export function costLine(seat: CostPayload["seats"][number]): string {
 
 export type EdgSummaryPayload = EdgSummaryReport;
 
+export type FormatEdgGraphListInput = Omit<EdgGraphListing, "graphs"> & {
+  readonly graphs: readonly (Omit<EdgGraphListing["graphs"][number], "nodeCount"> & {
+    readonly nodeCount?: number | null | undefined;
+  })[];
+};
+
 /** workspaces-q082e: one line per listed graph (GET /api/graphs): the census view, ids and causes, no run-folder read. */
-export function formatEdgGraphListLines(listing: EdgGraphListing): string[] {
+export function formatEdgGraphListLines(listing: FormatEdgGraphListInput): string[] {
   if (listing.graphs.length === 0) return ["no EDG graphs recorded for this filter/window"];
   return listing.graphs.map((g) => [
     g.graphId,
@@ -138,6 +144,7 @@ export function formatEdgGraphListLines(listing: EdgGraphListing): string[] {
     `fallback_cause=${g.fallbackCause ?? "-"}`,
     `seat=${g.ownerSession ?? "(unassigned)"}`,
     `code_mode=${g.codeMode}`,
+    ...(g.nodeCount !== undefined ? [`nodes=${g.nodeCount === null ? "unknown" : String(g.nodeCount)}`] : []),
     `executions=${String(g.executions)}`,
     `updated=${g.updatedAt}`,
   ].join("  "));
@@ -176,7 +183,40 @@ function formatJevTokens(
   return parts.join(", ");
 }
 
-function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
+function formatPercent(ratio: number | null | undefined): string {
+  if (ratio === undefined || ratio === null || !Number.isFinite(ratio)) return "n/a";
+  return `${(ratio * 100).toFixed(1)}%`;
+}
+
+function formatGraphShape(
+  shape: {
+    readonly measuredGraphs: number;
+    readonly unmeasuredGraphs: number;
+    readonly singleNodeGraphs: number;
+    readonly singleNodeGraphShare: number | null;
+    readonly avgNodesPerGraph: number | null;
+  } | undefined,
+): string | null {
+  if (!shape) return null;
+  if (shape.measuredGraphs === 0) {
+    return shape.unmeasuredGraphs > 0 ? `shape=unmeasured(${String(shape.unmeasuredGraphs)})` : null;
+  }
+  const avg = shape.avgNodesPerGraph === null ? "n/a" : shape.avgNodesPerGraph.toFixed(2);
+  const unmeasuredSuffix = shape.unmeasuredGraphs > 0 ? ` unmeasured=${String(shape.unmeasuredGraphs)}` : "";
+  return `single_node=${String(shape.singleNodeGraphs)}/${String(shape.measuredGraphs)} (${formatPercent(shape.singleNodeGraphShare)})  avg_nodes=${avg}${unmeasuredSuffix}`;
+}
+
+function formatCodeExecCounts(
+  codeExec: { readonly calls: number; readonly errors: number; readonly bridgeCalls: number } | undefined,
+): string | null {
+  if (!codeExec) return null;
+  return `openrig_code_exec: calls=${String(codeExec.calls)}  errors=${String(codeExec.errors)}  bridge_calls=${String(codeExec.bridgeCalls)}`;
+}
+
+type FormatEdgCodeModeBucketInput = Omit<EdgCodeModeSummaryBucket, "graphShape"> & Partial<Pick<EdgCodeModeSummaryBucket, "graphShape">>;
+
+function formatEdgCodeModeLine(bucket: FormatEdgCodeModeBucketInput): string {
+  const shapeText = formatGraphShape(bucket.graphShape);
   return [
     `  code_mode=${bucket.codeMode}`,
     `graphs=${String(bucket.graphs)}`,
@@ -185,12 +225,17 @@ function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
     formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+    ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
 
-function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
+type FormatEdgBucketInput = Omit<EdgSummaryBucket, "codeExec" | "graphShape"> & Partial<Pick<EdgSummaryBucket, "codeExec" | "graphShape">>;
+
+function formatEdgBucketLine(bucket: FormatEdgBucketInput): string {
   const rig = bucket.rigId ?? "(unassigned)";
   const seat = bucket.ownerSession ?? "(unassigned)";
+  const execText = formatCodeExecCounts(bucket.codeExec);
+  const shapeText = formatGraphShape(bucket.graphShape);
   return [
     `  rig=${rig}`,
     `seat=${seat}`,
@@ -200,12 +245,23 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+    ...(execText ? [execText] : []),
+    ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
 
+export type FormatEdgSummaryInput = Omit<
+  EdgSummaryReport,
+  "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "graphShape" | "byCodeMode" | "byRigSeat"
+> &
+  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "graphShape">> & {
+    readonly byCodeMode: readonly FormatEdgCodeModeBucketInput[];
+    readonly byRigSeat: readonly FormatEdgBucketInput[];
+  };
+
 /** Pure human formatter for GET /api/graphs/summary (RFC §7.1): factual counts only, never synthetic savings. */
 export function formatEdgSummaryLines(
-  summary: EdgSummaryReport,
+  summary: FormatEdgSummaryInput,
   opts?: { readonly windowLabel?: string | undefined },
 ): string[] {
   const scopeParts: string[] = [];
@@ -222,7 +278,8 @@ export function formatEdgSummaryLines(
   if (summary.filters.seat !== null) scopeParts.push(`seat=${summary.filters.seat}`);
   if (summary.filters.codeMode !== null) scopeParts.push(`code_mode=${summary.filters.codeMode}`);
 
-  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0) {
+  const codeExecCalls = summary.codeExec?.calls ?? 0;
+  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0) {
     return [
       `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
       "no EDG graphs recorded for this filter/window",
@@ -233,6 +290,22 @@ export function formatEdgSummaryLines(
     `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
     `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatBoundarySplit(summary.bypassesByBoundary)})  ${formatEdgFallbacks(summary)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
+  const shapeLine = formatGraphShape(summary.graphShape);
+  if (shapeLine) {
+    lines.push(`graph shape: ${shapeLine}`);
+  }
+  const codeExecLine = formatCodeExecCounts(summary.codeExec);
+  if (codeExecLine || summary.codeModeShare !== undefined || summary.codeModeSessionFlagShare !== undefined) {
+    const cmParts: string[] = [];
+    if (summary.codeModeShare !== undefined) {
+      cmParts.push(`code_mode_share=${formatPercent(summary.codeModeShare)}`);
+    }
+    if (summary.codeModeSessionFlagShare !== undefined) {
+      cmParts.push(`session_flag_share=${formatPercent(summary.codeModeSessionFlagShare)}`);
+    }
+    if (codeExecLine) cmParts.push(codeExecLine);
+    lines.push(`code mode: ${cmParts.join("  ")}`);
+  }
   const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");
   if (summary.byCodeMode.length > 0 && (summary.filters.codeMode !== null || hasRecordedCodeMode)) {
     lines.push("by code mode:");
