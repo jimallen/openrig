@@ -376,7 +376,8 @@ for (const runtime of ["claude-code", "codex"] as const) describe(`workspaces-kn
   it("a fresh launch from the spec repairs a persona skill folder the cwd lost", async () => {
     retarget("bbbbbbb");
     await launchRig();
-    fs.rmSync(path.join(skillsDir(), "shared:rig-graph"), { recursive: true });
+    // Moved out of the cwd, not deleted: the test root removes it with the rest.
+    fs.renameSync(path.join(skillsDir(), "shared:rig-graph"), path.join(root, "lost-rig-graph"));
     expect(onDisk()).toEqual(["alpha", "beta"]);
 
     const result = await freshLaunch();
