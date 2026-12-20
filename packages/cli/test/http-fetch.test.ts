@@ -75,9 +75,12 @@ describe("httpFetch", () => {
     expect(((err as Error).cause as NodeJS.ErrnoException).code).toBe("ECONNREFUSED");
   });
   it("an already aborted signal, and one aborted while waiting, reject with the signal's reason", async () => {
-    const base = await serve(() => { /* never answers */ });
+    let hits = 0;
+    const base = await serve(() => { hits += 1; /* never answers */ });
     const done = new AbortController(); done.abort(new Error("already"));
-    await expect(httpFetch(base, { signal: done.signal })).rejects.toThrow("already");
+    await expect(httpFetch(base, { method: "POST", signal: done.signal })).rejects.toThrow("already");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(hits).toBe(0);
     const later = new AbortController();
     const pending = httpFetch(base, { signal: later.signal });
     setTimeout(() => { later.abort(new Error("while waiting")); }, 100);
