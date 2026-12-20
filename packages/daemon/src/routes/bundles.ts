@@ -10,15 +10,14 @@ import type { BundleIo } from "../domain/bundle/bundle-io.js";
 import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
 import type { LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
-import { decideBundleCreateRequest, decideBundleCreateSpec, decideLegacyBundleContents, decidePodBundleConfiguration, validateBundleManifestBySchema } from "../domain/bundle/bundle-create-decision.js";
+import { decideBundleCreateRequest, decideBundleCreateSpec, decideLegacyBundleContents, decidePodBundleConfiguration } from "../domain/bundle/bundle-create-decision.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, normalizePreconditionsBlock } from "../domain/bundle/bundle-types.js";
 import type { BundleProvenance, BundleCompatibility } from "../domain/bundle/bundle-types.js";
-import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import { BundleAuditReader, BundleAuditWriter } from "../domain/bundle/bundle-audit.js";
-import { BundleInstallOperation } from "../domain/bundle/bundle-install-operation.js";
-import { getDefaultOpenRigPath } from "../openrig-compat.js";
+import { BundleAuditReader } from "../domain/bundle/bundle-audit.js";
+import { extractBundleInstallMetadata, type BundleInstallMetadata } from "../domain/bundle/bundle-install-operation.js";
+import { bundleAuditPath, bundleInstallOperationOf } from "./bundle-install-of.js";
 import { packageDigest } from "../domain/bundle/bundle-identity.js";
 import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
@@ -33,72 +32,6 @@ import "./path-judge-context.js";
 
 // These wire and manifest names are fixed; the values still need validation.
 type BundleProvenanceInput = Record<string, unknown> & Partial<Record<"source", unknown>>;
-type BundleManifestInput = Record<string, unknown> & Partial<Record<"name" | "version", unknown>>;
-
-/**
- * Extract both the bundle.yaml manifest AND the rig name from the bundle's
- * rig.yaml in one safe pass (Item 3 / slice-05 Checkpoint 4.2). The /install
- * handler uses bundleManifest for the compat check (Item 2) and rigName for
- * the conflict check (Item 3). Reuses unpack — single trust boundary.
- */
-async function extractInstallTimeMetadata(
-  bundleIo: Pick<BundleIo, "archive" | "reader" | "writer" | "tempDir">,
-  bundlePath: string,
-): Promise<{
-  bundleManifest: Record<string, unknown>;
-  rigName: string | undefined;
-}> {
-  const tmpDir = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "bundle-meta-");
-  try {
-    await bundleIo.archive.unpack(bundlePath, tmpDir);
-    const manifestPath = nodePath.join(tmpDir, "bundle.yaml");
-    if (!bundleIo.reader.exists(manifestPath)) throw new Error("Bundle missing bundle.yaml");
-    const manifestYaml = bundleIo.reader.readText(manifestPath);
-    const bundleManifest = parsePodBundleManifest(manifestYaml) as Record<string, unknown>;
-
-    // B1 safety repair (slice-05 Checkpoint 4.2 / qitem-20260518204906): validate
-    // the parsed manifest BEFORE trusting any of its fields. The validators
-    // reject unsafe rig_spec values (isRelativeSafePath: no absolute, no ../,
-    // no backslash, no empty segments). Schema-version-aware: v2 uses pod-aware
-    // validator; everything else falls back to the v1 legacy validator. This is
-    // the same trust-boundary reuse as the unpack/B1 fix in Item 2.
-    const manifestValidation = validateBundleManifestBySchema(bundleManifest);
-    if (!manifestValidation.valid) {
-      throw new Error(`Invalid ${manifestValidation.schema === "pod-aware" ? "v2" : "v1"} bundle manifest: ${manifestValidation.errors.join("; ")}`);
-    }
-
-    // Rig name lives in the bundle's rig.yaml (path referenced by bundle.yaml's
-    // rig_spec field; defaults to rig.yaml for legacy bundles). Read + parse;
-    // missing-or-malformed rig name leaves rigName undefined which the detector
-    // fail-opens on (no rig name to compare).
-    //
-    // B1 safety repair (defense-in-depth alongside the validator above): resolve
-    // rig_spec inside tmpDir and require the result to stay inside tmpDir
-    // before reading, mirroring bundle-source-resolver.ts:60-63. The validator
-    // should have already rejected unsafe rig_spec; this is the second line.
-    let rigName: string | undefined;
-    const rigSpecRel = typeof bundleManifest["rig_spec"] === "string" ? bundleManifest["rig_spec"] : "rig.yaml";
-    const rigSpecPath = nodePath.resolve(tmpDir, rigSpecRel);
-    const tmpDirResolved = nodePath.resolve(tmpDir);
-    if (rigSpecPath !== tmpDirResolved && !rigSpecPath.startsWith(tmpDirResolved + nodePath.sep)) {
-      throw new Error(`Rig spec path '${rigSpecRel}' escapes bundle workspace`);
-    }
-    if (bundleIo.reader.exists(rigSpecPath)) {
-      try {
-        const rigYaml = bundleIo.reader.readText(rigSpecPath);
-        const rigParsed = parsePodBundleManifest(rigYaml) as Record<string, unknown>;
-        if (typeof rigParsed["name"] === "string" && rigParsed["name"].length > 0) {
-          rigName = rigParsed["name"];
-        }
-      } catch {
-        // rig.yaml malformed — leave rigName undefined; conflict check skips
-      }
-    }
-    return { bundleManifest, rigName };
-  } finally {
-    bundleIo.writer.removeTree(tmpDir);
-  }
-}
 
 /**
  * Sanitize raw compatibility from request body into a BundleCompatibility
@@ -161,15 +94,6 @@ function bundleExportRefusal(result: Extract<ConformanceResult, { conforms: fals
     `Update the spec to match, or pass --allow-drift to bundle it as-is (the divergence is then`,
     `stamped into the bundle's provenance so the artifact carries its own caveat).`,
   ].join(" ");
-}
-
-/**
- * Audit file path resolved at call time via getDefaultOpenRigPath
- * ("bundle-audit.jsonl"). Function-level read (no module-level constant)
- * so OPENRIG_HOME env changes between requests / tests are honored.
- */
-function bundleAuditPath(): string {
-  return getDefaultOpenRigPath("bundle-audit.jsonl");
 }
 
 /** Describe this artifact; inspecting an older archive never substitutes the current daemon's version. */
@@ -570,9 +494,9 @@ bundleRoutes.post("/install", async (c) => {
   // source resolver validates them again later — so it runs unconditionally:
   // --skip-version-check and --force override the Item-2 compat check and
   // the Item-3 conflict check, not the safety validation.
-  let installMeta: { bundleManifest: BundleManifestInput; rigName: string | undefined };
+  let installMeta: BundleInstallMetadata;
   try {
-    installMeta = await extractInstallTimeMetadata(bundleIo, bundlePath);
+    installMeta = await extractBundleInstallMetadata(bundleIo, bundlePath);
   } catch (err) {
     return c.json({
       error: "Bundle install pre-check could not run (extraction failed)",
@@ -600,19 +524,14 @@ bundleRoutes.post("/install", async (c) => {
     }
   }
 
-  const operation = new BundleInstallOperation({
-    lifecycle: bootstrapOrchestrator,
-    factsAvailable: Boolean(rigRepo),
-    lifecycleHeld: () => lifecycleHeldOf(tmuxAdapter),
-    audit: { append: (record) => {
-      new BundleAuditWriter({
-        opts: { auditPath: bundleAuditPath() }, fsOps: bundleIo.fsOps.audit,
-      }).append(record);
-    } },
-    clock: systemClock,
-    daemonVersion: getDaemonVersion,
+  const operation = bundleInstallOperationOf({
+    bootstrapOrchestrator,
+    bundleIo,
+    rigRepo,
+    tmuxAdapter,
   });
   const outcome = await operation.execute({
+    policy: "bundle_install",
     bundlePath, plan, autoApprove, nonInterruptive, targetRoot, cwdOverride,
     skipVersionCheck, cliVersion: clientCliVersion, force,
   }, installMeta);

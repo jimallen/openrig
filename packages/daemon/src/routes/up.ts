@@ -6,6 +6,8 @@ import nodePath from "node:path";
 import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
+import { bundleInstallOperationOf } from "./bundle-install-of.js";
+import { readBundleInstallMetadataBestEffort } from "../domain/bundle/bundle-install-operation.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { existsSync } from "node:fs";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
@@ -117,6 +119,7 @@ function getDeps(c: Context) {
     runtimeAdapters: c.get("runtimeAdapters"),
     podInstantiator: c.get("podInstantiator"),
     tmuxAdapter: c.get("tmuxAdapter"),
+    bundleIo: c.get("bundleIo"),
   };
 }
 
@@ -390,6 +393,12 @@ upRoutes.post("/", async (c) => {
             error: `entry '${entryRef}' resolves as an existing-rig name; v0 topology entries are spec paths only — restore existing rigs directly with ${setOff(`rig up ${shellWord(entryRef)}`)}`,
           };
         }
+        if (entryKind === "rig_bundle") {
+          return {
+            ok: false,
+            error: `entry '${entryRef}' is a .rigbundle; v0 topology entries are spec paths only — install bundles directly with ${setOff(`rig up ${shellWord(entryRef)}`)}`,
+          };
+        }
         // The EXISTING single-rig leaf: the same public bootstrap() entry
         // this route calls — stages/locks/provenance untouched (FR-3).
         const result = await bootstrapOrchestrator.bootstrap({
@@ -428,7 +437,87 @@ upRoutes.post("/", async (c) => {
     return c.json({ error: "Already in progress for this source", code: "conflict" }, 409);
   }
 
+  const attachCommandOf = (rigId: RigId | undefined): string | null => {
+    if (!rigId) return null;
+    const inventory = seatInventoryOf(c).ofRig(rigId);
+    const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
+    return firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
+  };
+
+  const partialResponseOf = (result: {
+    rigId?: RigId;
+    stages: { stage: string; status: string; detail?: unknown }[];
+  }) => {
+    const attachCommand = attachCommandOf(result.rigId);
+    // OPR.0.3.2.CT — when the partial outcome carries an
+    // attention_required import_rig stage (either the all-attention
+    // path from the instantiator's new outcome variant OR the
+    // mixed launched+attention path the orchestrator routes the
+    // same way), surface a 3-part error so the operator sees the
+    // affected sessions and inspect their actual state. The rig + sessions are
+    // PRESERVED on disk; `rig ps` lists them. PRD HG-4.
+    // The advice names how each seat is reached on ITS host (`hc attach` for an hc terminal), not always tmux.
+    const attachBySession: Map<string, string | null> = new Map();
+    if (result.rigId) {
+      for (const n of seatInventoryOf(c).ofRig(result.rigId)) {
+        if (n.canonicalSessionName) attachBySession.set(n.canonicalSessionName, n.tmuxAttachCommand);
+      }
+    }
+    const hostIsHc = maybeDep(c.get("tmuxAdapter"))?.hostKind === "hc";
+    const attentionResponse = buildAttentionResponse(
+      result,
+      (sessionName) => attachBySession.get(sessionName) ?? (hostIsHc ? hcAttachCommand(sessionName) : tmuxAttachCommand(sessionName)),
+    );
+    if (attentionResponse) {
+      return c.json({ ...result, attachCommand, ...attentionResponse }, 409);
+    }
+    return c.json({ ...result, attachCommand }, 200);
+  };
+
   try {
+    if (sourceKind === "rig_bundle") {
+      const { bundleIo, rigRepo, tmuxAdapter } = getDeps(c);
+      const installMeta = plan
+        ? { bundleManifest: {}, rigName: undefined }
+        : await readBundleInstallMetadataBestEffort(maybeDep(bundleIo) ?? bootstrapOrchestrator.bundleIo, resolvedSourceRef);
+      const operation = bundleInstallOperationOf({
+        bootstrapOrchestrator,
+        bundleIo: maybeDep(bundleIo),
+        rigRepo: maybeDep(rigRepo),
+        tmuxAdapter: maybeDep(tmuxAdapter),
+      });
+      const outcome = await operation.execute({
+        policy: "local_bootstrap",
+        bundlePath: resolvedSourceRef,
+        plan,
+        autoApprove,
+        nonInterruptive,
+        targetRoot,
+        cwdOverride,
+        onExisting,
+        specSourceRef,
+        skipVersionCheck: body["skipVersionCheck"] === true,
+        cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
+        force: false,
+      }, installMeta);
+      switch (outcome.kind) {
+        case "conflict": return c.json(outcome.conflict, 400);
+        case "plan": {
+          if (outcome.result.status === "planned") return c.json(outcome.result, 200);
+          const failure = bootstrapFailureResponse(outcome.result, "plan");
+          return c.json(failure.body, failure.status);
+        }
+        case "plan_error": return c.json({ error: outcome.error }, 500);
+        case "completed": return c.json({ ...outcome.response, attachCommand: attachCommandOf(outcome.response.rigId) }, 201);
+        case "partial": return partialResponseOf(outcome.response);
+        case "failed": {
+          const failure = bootstrapFailureResponse(outcome.result, "apply");
+          return c.json(failure.body, failure.status);
+        }
+        case "apply_error": return c.json({ runId: outcome.runId, status: "failed", error: outcome.error }, 500);
+      }
+    }
+
     if (plan) {
       // Plan mode — no run lifecycle
       const result = await bootstrapOrchestrator.bootstrap({
@@ -473,49 +562,10 @@ upRoutes.post("/", async (c) => {
       });
 
       if (result.status === "completed") {
-        // Compute attach command from first running node
-        let attachCommand: string | null = null;
-        if (result.rigId) {
-                  const inventory = seatInventoryOf(c).ofRig(result.rigId);
-          const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
-          attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
-        }
-
-        return c.json({ ...result, attachCommand }, 201);
+        return c.json({ ...result, attachCommand: attachCommandOf(result.rigId) }, 201);
       }
       if (result.status === "partial") {
-        // Compute attach command from first running node
-        let attachCommand: string | null = null;
-        if (result.rigId) {
-                  const inventory = seatInventoryOf(c).ofRig(result.rigId);
-          const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
-          attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
-        }
-
-        // OPR.0.3.2.CT — when the partial outcome carries an
-        // attention_required import_rig stage (either the all-attention
-        // path from the instantiator's new outcome variant OR the
-        // mixed launched+attention path the orchestrator routes the
-        // same way), surface a 3-part error so the operator sees the
-        // affected sessions and inspect their actual state. The rig + sessions are
-        // PRESERVED on disk; `rig ps` lists them. PRD HG-4.
-        // The advice names how each seat is reached on ITS host (`hc attach` for an hc terminal), not always tmux.
-        const attachBySession: Map<string, string | null> = new Map();
-        if (result.rigId) {
-                  for (const n of seatInventoryOf(c).ofRig(result.rigId)) {
-            if (n.canonicalSessionName) attachBySession.set(n.canonicalSessionName, n.tmuxAttachCommand);
-          }
-        }
-        const hostIsHc = maybeDep(c.get("tmuxAdapter"))?.hostKind === "hc";
-        const attentionResponse = buildAttentionResponse(
-          result,
-          (sessionName) => attachBySession.get(sessionName) ?? (hostIsHc ? hcAttachCommand(sessionName) : tmuxAttachCommand(sessionName)),
-        );
-        if (attentionResponse) {
-          return c.json({ ...result, attachCommand, ...attentionResponse }, 409);
-        }
-
-        return c.json({ ...result, attachCommand }, 200);
+        return partialResponseOf(result);
       }
       const failure = bootstrapFailureResponse(result, "apply");
       return c.json(failure.body, failure.status);

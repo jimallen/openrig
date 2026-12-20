@@ -164,6 +164,8 @@ function actionKey(actionKind: string, subjectType: string | null, subjectName: 
 export class BootstrapOrchestrator {
   private deps: BootstrapOrchestratorDeps;
   readonly bundleInstallFacts: BundleInstallFacts;
+  readonly bundleIo: BundleIo;
+  readonly daemonVersion: () => string;
   private activeLocks: Set<string> = new Set();
 
   /** Try to acquire the lock for a sourceRef. Returns false if already locked. */
@@ -182,6 +184,8 @@ export class BootstrapOrchestrator {
   constructor(deps: BootstrapOrchestratorDeps) {
     this.deps = deps;
     this.bundleInstallFacts = deps.bundleInstallFacts;
+    this.bundleIo = deps.bundleIo;
+    this.daemonVersion = deps.daemonVersion;
   }
 
   /** Evaluate the named entry path's early running-team check before a run is started. */
