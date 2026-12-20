@@ -113,6 +113,10 @@ const fixtureHome =
       })();
 process.env["OPENRIG_HOME"] = fixtureHome;
 delete process.env["RIGGED_HOME"];
+// workspaces-vj3vg: daemon start seeds OpenRig's global skills into the Claude home it selected (CLAUDE_CONFIG_DIR). Inherited, that
+// is the real home of whoever runs the suite (a seat's own login home), so an in-process daemon would write into it. A test that
+// needs a selected home sets its own.
+delete process.env["CLAUDE_CONFIG_DIR"];
 // Legacy ~/.rigged discovery and ordinary home-based config must also stay local
 // to this fixture. Merely changing HOME would not override OPENRIG_HOME or DB.
 // Keep ordinary user files outside the state root, as in a real installation.

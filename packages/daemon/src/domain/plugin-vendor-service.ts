@@ -371,7 +371,7 @@ export class PluginVendorService {
   ensureSkillGlobally(
     pluginName: string,
     skillName: string,
-    globalSkillRoots: string[],
+    globalSkillRoots: readonly GlobalSkillRoot[],
   ): void {
     // From the running package, never from OPENRIG_HOME/plugins: a copy the refresh refused (a symlinked one, say)
     // would otherwise carry its old seed over a marked global target (verify-sec review, workspaces-o9o.17).
@@ -406,14 +406,15 @@ export class PluginVendorService {
     sourceDir: string,
     skillName: string,
     sourceVersion: string,
-    globalSkillRoots: string[],
+    globalSkillRoots: readonly GlobalSkillRoot[],
   ): void {
     if (!this.fs.exists(sourceDir)) {
       throw new Error(`Required global seed '${skillName}' is missing at ${sourceDir}`);
     }
     parseNumericVersion(sourceVersion, `${skillName} source`);
     const keep = new Set([GLOBAL_VENDOR_VERSION]);
-    for (const root of globalSkillRoots) {
+    for (const seedRoot of globalSkillRoots) {
+      const root = typeof seedRoot === "string" ? seedRoot : seedRoot.dir;
       const targetDir = nodePath.join(root, skillName);
       const versionMarker = nodePath.join(targetDir, GLOBAL_VENDOR_VERSION);
       const workTree = this.fs.gitWorkTreeOf(targetDir);
@@ -445,8 +446,9 @@ export class PluginVendorService {
           this.logger(`[plugin-vendor] replacing global skill '${skillName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${String(differing.length)} path(s) differ)`);
         }
       }
-      // The anchor is the seed root's parent (~/.claude for ~/.claude/skills): a symlinked seed root is refused.
-      const anchor = nodePath.dirname(root);
+      // The anchor is the seed root's parent (~/.claude for ~/.claude/skills): a symlinked seed root is refused. A seat's own home
+      // names its own anchor, the home's parent, so a seat home that is itself a link is refused too (workspaces-vj3vg).
+      const anchor = typeof seedRoot === "string" ? nodePath.dirname(root) : seedRoot.anchor;
       this.mirror(sourceDir, targetDir, keep, anchor);
       if (!this.unsafe(anchor, targetDir, versionMarker)) this.fs.writeFile(versionMarker, `${sourceVersion}\n`);
       this.reportDrift(`global skill '${skillName}'`, sourceDir, targetDir, keep);
@@ -534,7 +536,7 @@ export async function refreshPluginAndSeeds(
   vendor: Pick<PluginVendorService, "ensureLatest" | "ensureSkillGlobally">,
   pluginName: string,
   skills: readonly string[],
-  seedRoots: string[],
+  seedRoots: readonly GlobalSkillRoot[],
   warn: (message: string) => void,
 ): Promise<void> {
   try {
@@ -542,6 +544,17 @@ export async function refreshPluginAndSeeds(
   } catch (err) {
     warn(`${pluginName} plugin refresh warning: ${(err as Error).message}; the installed copy was left as it was`);
   }
+  seedPluginSkills(vendor, pluginName, skills, seedRoots, warn);
+}
+
+/** Seed each plugin skill into every root, each skill on its own: one that fails is reported through `warn` and the rest go on. */
+export function seedPluginSkills(
+  vendor: Pick<PluginVendorService, "ensureSkillGlobally">,
+  pluginName: string,
+  skills: readonly string[],
+  seedRoots: readonly GlobalSkillRoot[],
+  warn: (message: string) => void,
+): void {
   for (const skill of skills) {
     try {
       vendor.ensureSkillGlobally(pluginName, skill, seedRoots);
@@ -549,4 +562,47 @@ export async function refreshPluginAndSeeds(
       warn(`global ${skill} skill setup warning: ${(err as Error).message}`);
     }
   }
+}
+
+/** A global seed root: a path guarded from its parent, or a seat's own home's skills folder with the anchor it is guarded from. */
+export type GlobalSkillRoot = string | { readonly dir: string; readonly anchor: string };
+
+/** The Claude homes OpenRig's global skills are seeded into, besides the user's default ones (workspaces-vj3vg). */
+export interface GlobalSkillHomes {
+  /** The user's home: its ~/.claude/skills and ~/.agents/skills are the default roots. */
+  userHome: string;
+  /** The Claude home the daemon itself selected (CLAUDE_CONFIG_DIR), which a seat without a home of its own inherits. */
+  daemonClaudeHome: string;
+  /** Every Claude home a seat was launched with or has chosen (nodes and sessions claude_config_dir). */
+  seatClaudeHomes: readonly string[];
+}
+
+/**
+ * Every skill root OpenRig's global seeds go to, once each (workspaces-vj3vg): the user's default Claude and Agents roots, the
+ * daemon's selected Claude home, and each seat's own Claude home. A Claude session reads its user skills from <its home>/skills,
+ * so a seat on its own claude_config_dir (Code Mode needs one) sees only what is seeded there.
+ */
+export function globalSkillSeedRoots(homes: GlobalSkillHomes): GlobalSkillRoot[] {
+  const seatRoots = homes.seatClaudeHomes.map(seatHomeSeedRoot);
+  const seatDirs = new Set(seatRoots.map((root) => root.dir));
+  const userRoots = [
+    nodePath.join(homes.userHome, ".claude", "skills"),
+    nodePath.join(homes.userHome, ".agents", "skills"),
+    nodePath.join(homes.daemonClaudeHome, "skills"),
+  ].map((root) => nodePath.resolve(root));
+  // A home that is both a user's or the daemon's and a seat's own is seeded once, under the seat home's stricter anchor.
+  const roots: GlobalSkillRoot[] = [...new Set(userRoots)].filter((root) => !seatDirs.has(root));
+  const seen = new Set<string>();
+  for (const root of seatRoots) {
+    if (seen.has(root.dir)) continue;
+    seen.add(root.dir);
+    roots.push(root);
+  }
+  return roots;
+}
+
+/** A seat's own Claude home as a seed root: <home>/skills, guarded from the home's parent, so a home that is a link is refused. */
+export function seatHomeSeedRoot(claudeHome: string): { dir: string; anchor: string } {
+  const home = nodePath.resolve(claudeHome);
+  return { dir: nodePath.join(home, "skills"), anchor: nodePath.dirname(home) };
 }

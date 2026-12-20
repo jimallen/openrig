@@ -53,6 +53,9 @@ interface ClaudeResumeOptions {
    *  adapter's ensureCodeModeAccepted). Best effort: a failure is logged and the restore goes ahead. */
   /** workspaces-o9o.123: records Code Mode's one-time answer in the seat's own Claude home; returns what it did not do, as warnings. */
   prepareCodeMode?: (binding: { nodeId?: NodeId | undefined; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | undefined;
+  /** workspaces-vj3vg: seeds OpenRig's global skills into the seat's own Claude home (the launch adapter's ensureGlobalSkillSeeds); returns
+   *  what it did not do, as warnings. Best effort: the restore goes ahead. */
+  prepareGlobalSkills?: (binding: { nodeId?: NodeId | undefined }) => string[];
   /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`). */
   readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
   /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */
@@ -160,6 +163,11 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         codeModeWarnings.push(`code_mode: Code Mode's one-time answer was not checked: ${(err as Error).message}`);
       }
       for (const warning of codeModeWarnings) console.error(`[openrig] ${warning}`);
+    }
+    try {
+      for (const warning of this.options.prepareGlobalSkills?.({ nodeId }) ?? []) console.error(`[openrig] ${warning}`);
+    } catch (err) {
+      console.error(`[openrig] global skills: not seeded: ${(err as Error).message}`);
     }
     // workspaces-pszz: root enabled marketplace LSP servers at <runDir> for seat workspaces (<runDir>/.workspaces/<seat>).
     // Fails open with a warning so LSP wrapper errors never block resuming a seat.

@@ -155,6 +155,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private mcpFilterProxyPath: string;
   private lspWrapperRoot: string | null;
   private claudeConfigDir: string | null;
+  private readonly seedGlobalSkills: ((claudeHome: string) => string[]) | null;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -200,6 +201,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     lspWrapperRoot?: string;
     /** workspaces-pszz: explicit Claude config dir override (tests); defaults to seat home / `CLAUDE_CONFIG_DIR` / `<homedir>/.claude`. */
     claudeConfigDir?: string;
+    /** workspaces-vj3vg: seeds OpenRig's global skills into a seat's own Claude home; returns what it did not do, as warnings. */
+    seedGlobalSkills?: (claudeHome: string) => string[];
   }) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
@@ -214,6 +217,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     this.mcpFilterProxyPath = deps.mcpFilterProxyPath ?? nodePath.resolve(import.meta.dirname, "mcp-tool-filter-proxy.js");
     this.lspWrapperRoot = deps.lspWrapperRoot ?? (deps.stateDir ? nodePath.join(deps.stateDir, "state", "claude-lsp") : null);
     this.claudeConfigDir = deps.claudeConfigDir ?? null;
+    this.seedGlobalSkills = deps.seedGlobalSkills ?? null;
     this.collectorAssetPath = deps.collectorAssetPath ?? null;
     this.autoDriveProviderPrompts = deps.autoDriveProviderPrompts ?? false;
     this.nativeInboxEnabled = deps.nativeInboxEnabled ?? (() => false);
@@ -431,6 +435,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // (the launch goes ahead, and the picker then shows; nothing is lost).
     const codeModeWarnings = binding.codeMode === true ? this.provisionCodeModeAccepted(binding) : [];
     for (const warning of codeModeWarnings) console.error(`[openrig] ${warning}`);
+    // workspaces-vj3vg: a seat on its own Claude home reads its user skills there, so OpenRig's global seeds go there too. Non-fatal.
+    for (const warning of this.provisionGlobalSkillSeeds(binding)) console.error(`[openrig] ${warning}`);
 
     // OPR.0.4.8.2: the acceptEdits floor by default; YOLO (opt-in) swaps in the full-bypass flag.
     // The SAME decision (claudePostureFlag) is used on the restore path (claude-resume.ts).
@@ -679,6 +685,11 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    *  code_mode resumes a session started without Code Mode, and that resume shows the picker too (measured, Claude Code 2.1.327). */
   ensureCodeModeAccepted(binding: { nodeId?: NodeId | undefined; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }): string[] {
     return this.provisionCodeModeAccepted(binding);
+  }
+
+  /** workspaces-vj3vg: the restore path's seam (claude-resume.ts) for OpenRig's global skill seeds in a seat's own Claude home. */
+  ensureGlobalSkillSeeds(binding: { nodeId?: NodeId | undefined }): string[] {
+    return this.provisionGlobalSkillSeeds(binding);
   }
 
   /** Best-effort public seam for user-scope Claude bootstrap used by managed sessions. Returns the guard refusals (each a launch-aborting
@@ -1081,6 +1092,19 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       else warnings.push(outcome.message);
     }
     return { refusals, warnings };
+  }
+
+  /** workspaces-vj3vg: seed OpenRig's global skills into the seat's OWN Claude home (nodes.claude_config_dir). A seat without one
+   *  runs on the daemon's selected or default home, which daemon start seeds. The seeding keeps its own guards (a link on the way is
+   *  refused, a copy in a repo work tree, a link or an unversioned folder is left alone) and never stops the launch. */
+  private provisionGlobalSkillSeeds(binding: { nodeId?: NodeId | undefined }): string[] {
+    const seatHome = binding.nodeId ? this.claudeManagedLaunch?.seatConfigDir(binding.nodeId) ?? null : null;
+    if (!seatHome || !this.seedGlobalSkills) return [];
+    try {
+      return this.seedGlobalSkills(seatHome);
+    } catch (err) {
+      return [`global skills: not seeded into ${seatHome}: ${(err as Error).message}`];
+    }
   }
 
   /** workspaces-o9o.123: record Code Mode's one-time answer in the seat's OWN Claude home (nodes.claude_config_dir) where it is absent.

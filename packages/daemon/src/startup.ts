@@ -1068,6 +1068,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
   const claudeResume = new ClaudeResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,
     prepareCodeMode: (binding) => claudeAdapter.ensureCodeModeAccepted(binding),
+    prepareGlobalSkills: (binding) => claudeAdapter.ensureGlobalSkillSeeds(binding),
     readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId),
     mcpTrustIo: pathJudgeIo,
     mcpConfigRoot: claudeMcpConfigRoot,
@@ -1400,7 +1401,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { clock: systemClock, monotonicClock: nodeMonotonicClock, sleep: nodeSleep, launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, readinessWarning: (message) => { process.stderr.write(message); }, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
-  const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
+  // workspaces-vj3vg: OpenRig's global skill seeds for a seat launched or restored on its own Claude home. The plugin setup below
+  // sets it; until it has run (or when it failed), a launch is told its home was not seeded and goes ahead.
+  const globalSkillSeeding: { seedClaudeHome: ((claudeHome: string) => string[]) | null } = { seedClaudeHome: null };
+  const seedSeatClaudeHome = (claudeHome: string): string[] =>
+    globalSkillSeeding.seedClaudeHome?.(claudeHome) ?? [`global skills: not seeded into ${claudeHome}: the daemon's plugin setup has not completed`];
+  const claudeAdapter = new ClaudeCodeAdapter({ seedGlobalSkills: seedSeatClaudeHome, workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
   const codexAdapter = new CodexRuntimeAdapter({ codexSocket: { enabled: () => openSettingsStore().resolveOne("transport.codex_socket").value === true, files: new NodeCodexSeatSocketFiles(OPENRIG_HOME) }, mcpTrustIo: pathJudgeIo, workspaceRepository, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); }, writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env["PATH"], detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env["PATH"], undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env["PATH"], undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
     recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); } });
@@ -1460,7 +1466,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (repo currently empty as of 2026-05-10; vendored
   // copy is the source of truth at v0).
   try {
-    const { PluginVendorService, refreshPluginAndSeeds } = await import("./domain/plugin-vendor-service.js");
+    const { PluginVendorService, refreshPluginAndSeeds, seedPluginSkills, globalSkillSeedRoots, seatHomeSeedRoot } = await import("./domain/plugin-vendor-service.js");
     const vendoredAssetsDir = nodePath.resolve(import.meta.dirname, "../assets/plugins");
     const userPluginsDir = getDefaultOpenRigPath("plugins");
     const { nodePluginVendorFs } = await import("./adapters/plugin-vendor-fs.js");
@@ -1490,22 +1496,33 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       errorLogger: (...args) => { console.error("[openrig]", ...args); },
     });
     // workspaces-o9o.55: a failed plugin refresh leaves the installed copy as it was and does not skip the seeds.
-    await refreshPluginAndSeeds(vendorService, "openrig-core", ["openrig-skills", "refocusing"],
-      [nodePath.join(os.homedir(), ".claude", "skills"), nodePath.join(os.homedir(), ".agents", "skills")],
+    // workspaces-vj3vg: the user's default roots, the daemon's own Claude home and every seat's own Claude home.
+    const globalPluginSeeds = ["openrig-skills", "refocusing"] as const;
+    const seedRoots = globalSkillSeedRoots({ userHome: os.homedir(), daemonClaudeHome, seatClaudeHomes: seatClaudeHomes.seatHomes() });
+    await refreshPluginAndSeeds(vendorService, "openrig-core", globalPluginSeeds, seedRoots,
       (message) => { console.error(`[openrig] ${message}`); });
     // `rigs` is the person-facing guide (skills/rigs, the skills.sh front door), for a session that isn't on a
     // team yet, so it isn't a plugin skill: that would put it in every seat's loadout. Its packaged copy
     // installs under OpenRig's own version, so each upgrade refreshes it; a copy installed another way has no
     // OpenRig marker and is left as it is.
-    try {
-      const { getDaemonVersion } = await import("./adapters/node-daemon-version.js");
-      vendorService.ensureSkillDirGlobally(nodePath.resolve(import.meta.dirname, "../assets/skills/rigs"), "rigs", getDaemonVersion(), [
-        nodePath.join(os.homedir(), ".claude", "skills"),
-        nodePath.join(os.homedir(), ".agents", "skills"),
-      ]);
-    } catch (err) {
-      console.error(`[openrig] global rigs skill setup warning: ${(err as Error).message}`);
-    }
+    const rigsGuide = nodePath.resolve(import.meta.dirname, "../assets/skills/rigs");
+    const { getDaemonVersion } = await import("./adapters/node-daemon-version.js");
+    const seedRigsGuide = (roots: readonly import("./domain/plugin-vendor-service.js").GlobalSkillRoot[], warn: (message: string) => void): void => {
+      try {
+        vendorService.ensureSkillDirGlobally(rigsGuide, "rigs", getDaemonVersion(), roots);
+      } catch (err) {
+        warn(`global rigs skill setup warning: ${(err as Error).message}`);
+      }
+    };
+    seedRigsGuide(seedRoots, (message) => { console.error(`[openrig] ${message}`); });
+    // A seat launched (or restored) on its own Claude home after start, a home set by rig seat set-claude-home included.
+    globalSkillSeeding.seedClaudeHome = (claudeHome) => {
+      const warnings: string[] = [];
+      const roots = [seatHomeSeedRoot(claudeHome)];
+      seedPluginSkills(vendorService, "openrig-core", globalPluginSeeds, roots, (message) => { warnings.push(message); });
+      seedRigsGuide(roots, (message) => { warnings.push(message); });
+      return warnings;
+    };
   } catch (err) {
     console.error(`[openrig] plugin vendor setup warning: ${(err as Error).message}`);
   }
