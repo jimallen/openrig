@@ -1266,8 +1266,9 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // workspaces-q0ygw.5 classified seat.ts:1296 (set-code-mode -> runLifecycleVerb, hint kept; prior digest b6e9fbd6e1d4116d214e4dd861e8e953e073a708b8ece227d7e543a86f85c895);
     // workspaces-q082e classified usage.ts:479 (usageCommand:get -> handleHttpError, hint kept) for `rig usage edg --graphs` (prior digest 6695cf1d22de46fce1e6c8b272959a62f6f92d775691c8023c4a6de0dc3667db);
     // workspaces-8fw0g classified tui daemon-client.ts:462 (graphsSummary:fetch#stored -> checkRefusal, hint kept / resolved), daemon-client.ts:467 (graphsSummary:checkRefusal, not applicable), and hydrate.ts:483 (hydrateSnapshot:graphsSummary, not applicable; prior digest 1398880205211c4683f22f074f2c6529675d22a0bf98f5157447e1f58e866509).
+    // workspaces-fuenh classified auth.ts:107/149/200 (getStatusDeps/realDeps, not applicable), auth.ts:151 (runRemoteHttpOp -> printJsonRefusal/emitRemoteHttpFailure, hint kept), auth.ts:205 (get -> reportGuidedRedirect/printJsonRefusal/printRefusalHint, hint kept), and index.ts:240 (createProgram:authCommand, not applicable; prior digest a173531b1e0f69f8ca05e437743102fd25c294fb6f943dfa9326ad59c8b0187d).
     expect(auditDigest(rows))
-      .toBe("a173531b1e0f69f8ca05e437743102fd25c294fb6f943dfa9326ad59c8b0187d");
+      .toBe("8a482e033777a385458226dfe1d6d93b1d712b53388fab6bb0286e0c5be7dd1e");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

@@ -3,6 +3,33 @@
 // per conventions/cli-read-command-grammar. Every line printed here is built ONLY from the structured,
 // non-secret result fields of the secret-safe lib — a token value can never reach stdout/stderr.
 import { Command } from "commander";
+import { isVendor, VENDORS, type Vendor } from "@openrig/daemon/runtime";
+import { DaemonClient } from "../client.js";
+import { emitCrossHostError, emitRemoteHttpFailure } from "../cross-host-cli-helpers.js";
+import { daemonStatusGuard, getDaemonStatus, getDaemonUrl } from "../daemon-lifecycle.js";
+import {
+  daemonResponseExitCode,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
+import { hostDisplayTarget, loadHostRegistry, resolveHost } from "../host-registry.js";
+import { resolveEffectiveHost } from "../host-selection.js";
+import {
+  buildAuthLoginPayload,
+  formatAuthLoginHuman,
+  parseSeatLoginHomesResponse,
+  probeLoginHomeStatusLocal,
+  type AuthLoginResolvedHomeRow,
+  type LoginHomeEnvVar,
+  type LoginHomeState,
+} from "../lib/auth-login.js";
+import { runRemoteHttpOp } from "../remote-host-ops.js";
+import { realDeps } from "./daemon.js";
+import type { StatusDeps } from "./status.js";
 import {
   resolveCodexHome,
   authStatus,
@@ -19,13 +46,30 @@ import {
 } from "../lib/codex-auth.js";
 import { InvalidSharedCodexHomeError } from "@openrig/daemon/shared-codex-home";
 
+/** Bound for cross-host GET /api/seat/login-homes?...&probe=1 (daemon probes each home within 10 s in parallel + transfer margin). */
+const REMOTE_AUTH_LOGIN_TIMEOUT_MS = 20_000;
+
 export interface AuthCommandDeps {
   /** env source (default process.env) — tests point CODEX_HOME at a fixture. */
   env?: NodeJS.ProcessEnv;
   /** login-state probe (default: real `codex login status`, exit-code-only). Injectable for tests. */
   loginStatus?: (codexHome: string) => "logged_in" | "not_logged_in" | "unavailable";
+  /** login-state probe for `rig auth login` (default: real `claude auth status` / `codex login status`, exit-code-only). Injectable for tests. */
+  loginHomeStatus?: (
+    runtime: Vendor,
+    envVar: LoginHomeEnvVar | null,
+    envValue: string | null,
+  ) => LoginHomeState | Promise<LoginHomeState>;
   /** clock for seats set updated_ts (default new Date().toISOString()). */
   now?: () => string;
+  /** Daemon lifecycle deps for `rig auth login` (default: realDeps()). */
+  lifecycleDeps?: StatusDeps["lifecycleDeps"];
+  /** Daemon HTTP client factory for `rig auth login` (default: DaemonClient). */
+  clientFactory?: StatusDeps["clientFactory"];
+  /** Test seam: inject a host registry loader so no real ~/.openrig/hosts.yaml is touched. */
+  hostRegistryLoader?: () => ReturnType<typeof loadHostRegistry>;
+  /** Test seam: override persisted host selection resolution (default: resolveEffectiveHost). */
+  resolveHostOverride?: (explicitHost: string | undefined) => string | undefined;
 }
 
 function fail(reason: string): void {
@@ -56,8 +100,160 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
   const withRuntime = (c: Command): Command => c.option("--runtime <runtime>", "Runtime axis (MVP: codex)", "codex");
 
   const auth = new Command("auth").description(
-    "Manage agent auth profiles (CLI-local; runtime via --runtime). Tokens are never printed, logged, or stored.",
+    "Manage agent auth profiles and inspect seat login homes (runtime via --runtime). Tokens are never printed, logged, or stored.",
   );
+
+  const getStatusDeps = (): StatusDeps => ({
+    lifecycleDeps: depsOverride?.lifecycleDeps ?? realDeps(),
+    clientFactory: depsOverride?.clientFactory ?? ((url: string) => new DaemonClient(url)),
+  });
+
+  auth
+    .command("login")
+    .description("List every login home seats of a runtime use, its local login state, and the exact login command to run (read-only; never runs a login or reads auth files).")
+    .requiredOption("--runtime <runtime>", `Runtime to inspect (${VENDORS.join(" or ")})`)
+    .option("--rig <name>", "Limit to seats in one rig")
+    .option("--host <id>", "Query a remote host declared in ~/.openrig/hosts.yaml")
+    .option("--all", "Show every login home, including homes that are already logged in")
+    .option("--json", "JSON output")
+    .action(async (opts: { runtime: string; rig?: string; host?: string; all?: boolean; json?: boolean }) => {
+      if (!isVendor(opts.runtime)) {
+        const msg = `unsupported_runtime ${opts.runtime} (supported: ${VENDORS.join(", ")})`;
+        if (opts.json) {
+          console.log(JSON.stringify({ ok: false, error: "unsupported_runtime", message: msg }));
+          process.exitCode = 1;
+        } else {
+          fail(msg);
+        }
+        return;
+      }
+      const runtime = opts.runtime;
+      const all = opts.all === true;
+      const json = opts.json === true;
+      const rigParam = opts.rig ? `&rig=${encodeURIComponent(opts.rig)}` : "";
+      const hostId = (depsOverride?.resolveHostOverride ?? resolveEffectiveHost)(opts.host);
+
+      if (hostId) {
+        const loader = depsOverride?.hostRegistryLoader ?? loadHostRegistry;
+        const registry = loader();
+        if (!registry.ok) {
+          emitCrossHostError(hostId, "registry-load-failed", registry.error, json);
+          return;
+        }
+        const resolved = resolveHost(registry.registry, hostId);
+        if (!resolved.ok) {
+          emitCrossHostError(hostId, "unknown-host", resolved.error, json);
+          return;
+        }
+        const host = resolved.host;
+        const statusDeps = getStatusDeps();
+        const apiPath = `/api/seat/login-homes?runtime=${encodeURIComponent(runtime)}${rigParam}&probe=1`;
+        const remote = await runRemoteHttpOp(
+          host.id,
+          "GET",
+          apiPath,
+          undefined,
+          {
+            clientFactory: statusDeps.clientFactory,
+            lifecycleDeps: statusDeps.lifecycleDeps,
+            ...(depsOverride?.hostRegistryLoader ? { hostRegistryLoader: depsOverride.hostRegistryLoader } : {}),
+          },
+          { json, timeoutMs: REMOTE_AUTH_LOGIN_TIMEOUT_MS },
+        );
+        if (json && !remote.ok && printJsonRefusal(remote.data)) {
+          process.exitCode = 1;
+          return;
+        }
+        if (!remote.ok) {
+          emitRemoteHttpFailure(host.id, hostDisplayTarget(host), remote, json);
+          return;
+        }
+        const report = parseSeatLoginHomesResponse(remote.data);
+        if (!report || report.homes.some((h) => h.state === undefined)) {
+          const errMsg = `Unexpected seat login-homes response from host ${host.id}.`;
+          if (json) console.log(JSON.stringify({ ok: false, error: "invalid_response", message: errMsg }));
+          else console.error(errMsg);
+          process.exitCode = 2;
+          return;
+        }
+        const resolvedHomes: AuthLoginResolvedHomeRow[] = report.homes.map((h) => ({
+          home: h.home,
+          source: h.source,
+          envVar: h.envVar,
+          envValue: h.envValue,
+          loginCommand: h.loginCommand,
+          seats: h.seats,
+          state: h.state ?? "unavailable",
+        }));
+        const payload = buildAuthLoginPayload({
+          report,
+          resolvedHomes,
+          all,
+          hostOverride: host.id,
+          crossHost: { host: host.id, target: hostDisplayTarget(host), transport: "http" },
+        });
+        if (json) console.log(JSON.stringify(payload));
+        else for (const line of formatAuthLoginHuman(payload)) console.log(line);
+        return;
+      }
+
+      const statusDeps = getStatusDeps();
+      const daemon = await getDaemonStatus(statusDeps.lifecycleDeps);
+      if (!daemonStatusGuard(daemon, { json })) return;
+      const client = statusDeps.clientFactory(getDaemonUrl(daemon));
+      const apiPath = `/api/seat/login-homes?runtime=${encodeURIComponent(runtime)}${rigParam}`;
+      const res = await client.get<Record<string, unknown>>(apiPath);
+      if (reportGuidedRedirect(res, json)) return;
+      if (json && printJsonRefusal(res.data)) {
+        process.exitCode = daemonResponseExitCode(res) || 1;
+        return;
+      }
+      if (!json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
+      if (isDaemonResponseError(res)) {
+        if (json) {
+          console.log(JSON.stringify(res.data));
+        } else {
+          const msg = typeof res.data["message"] === "string"
+            ? res.data["message"]
+            : typeof res.data["error"] === "string"
+              ? res.data["error"]
+              : `rig auth login failed (HTTP ${String(res.status)})`;
+          console.error(msg);
+          printRefusalHint(res.data);
+        }
+        process.exitCode = daemonResponseExitCode(res);
+        return;
+      }
+      const report = parseSeatLoginHomesResponse(res.data);
+      if (!report) {
+        const errMsg = "Unexpected seat login-homes response from daemon.";
+        if (json) console.log(JSON.stringify({ ok: false, error: "invalid_response", message: errMsg }));
+        else console.error(errMsg);
+        process.exitCode = 2;
+        return;
+      }
+      const probeHome = depsOverride?.loginHomeStatus
+        ?? ((rt: Vendor, ev: LoginHomeEnvVar | null, val: string | null) => probeLoginHomeStatusLocal(rt, ev, val, env));
+      const resolvedHomes: AuthLoginResolvedHomeRow[] = await Promise.all(
+        report.homes.map(async (h): Promise<AuthLoginResolvedHomeRow> => ({
+          home: h.home,
+          source: h.source,
+          envVar: h.envVar,
+          envValue: h.envValue,
+          loginCommand: h.loginCommand,
+          seats: h.seats,
+          state: await probeHome(runtime, h.envVar, h.envValue),
+        })),
+      );
+      const payload = buildAuthLoginPayload({ report, resolvedHomes, all });
+      if (json) console.log(JSON.stringify(payload));
+      else for (const line of formatAuthLoginHuman(payload)) console.log(line);
+    });
 
   withRuntime(auth.command("status"))
     .description("Auth-file presence + local login state (no secrets; server refresh is not checked).")

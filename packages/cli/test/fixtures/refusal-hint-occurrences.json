@@ -6886,6 +6886,54 @@
     },
     {
       "file": "packages/cli/src/index.ts",
+      "line": 240,
+      "site": "createProgram:authCommand",
+      "verdict": "command registration; no response handled at this call; classify the registered command separately",
+      "evidence": "240:   program.addCommand(authCommand());",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/commands/auth.ts",
+      "line": 107,
+      "site": "getStatusDeps:realDeps",
+      "verdict": "constructs lifecycle dependencies; no refusal response handled at this call",
+      "evidence": "packages/cli/src/commands/auth.ts:106-109",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/commands/auth.ts",
+      "line": 149,
+      "site": "authCommand:getStatusDeps",
+      "verdict": "constructs daemon client and lifecycle dependencies for cross-host rig auth login; no response handled at this call",
+      "evidence": "packages/cli/src/commands/auth.ts:149",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/commands/auth.ts",
+      "line": 151,
+      "site": "authCommand:runRemoteHttpOp",
+      "verdict": "cross-host rig auth login passes failures through printJsonRefusal (--json) and emitRemoteHttpFailure (which calls printRefusalHint in human mode)",
+      "evidence": "packages/cli/src/commands/auth.ts:151-170",
+      "classification": "hint kept"
+    },
+    {
+      "file": "packages/cli/src/commands/auth.ts",
+      "line": 200,
+      "site": "authCommand:getStatusDeps",
+      "verdict": "constructs daemon client and lifecycle dependencies for local rig auth login; no response handled at this call",
+      "evidence": "packages/cli/src/commands/auth.ts:200",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/commands/auth.ts",
+      "line": 205,
+      "site": "authCommand:get",
+      "verdict": "local rig auth login passes guided redirects/refusals through reportGuidedRedirect, printJsonRefusal, formatHumanRefusal, and printRefusalHint",
+      "evidence": "packages/cli/src/commands/auth.ts:205-231",
+      "classification": "hint kept"
+    },
+    {
+      "file": "packages/cli/src/index.ts",
       "line": 220,
       "site": "createProgram:chatroomCommand",
       "verdict": "command registration; no response handled at this call; classify the registered command separately",

@@ -61,6 +61,8 @@ import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 import type { Hono } from "hono";
 import { systemClock } from "../adapters/system-clock.js";
+import { isVendor } from "../domain/runtime.js";
+import { InvalidSharedCodexHomeError } from "../domain/shared-codex-home.js";
 
 // Known request names are still unknown until each route validates its values.
 type SeatRequestBody = Record<string, unknown> & Partial<Record<
@@ -173,6 +175,37 @@ seatRoutes.get("/placement", async (c) => {
   return c.json({
     seats: rows.map(({ seat, placement }) => ({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName, ...placement })),
   });
+});
+
+// workspaces-fuenh: every seat of a runtime (on this host, or one rig's via ?rig=<name>) grouped by the login home it actually launches with,
+// with the exact login command per home and (when ?probe=1|true) an exit-code-only local status check. Read-only; never reads auth file contents.
+seatRoutes.get("/login-homes", async (c) => {
+  const reader = c.get("seatLoginHomes");
+  if (!reader) return c.json({ error: "Seat login homes unavailable" }, 503);
+  const runtime = c.req.query("runtime");
+  if (!isVendor(runtime)) {
+    return c.json({ error: "invalid_runtime", message: "runtime must be claude or codex" }, 400);
+  }
+  const probeRaw = c.req.query("probe");
+  let probe = false;
+  if (probeRaw !== undefined && probeRaw !== "" && probeRaw !== "0" && probeRaw !== "false") {
+    if (probeRaw === "1" || probeRaw === "true") {
+      probe = true;
+    } else {
+      return c.json({ error: "invalid_probe", message: "probe must be 1, true, 0, or false" }, 400);
+    }
+  }
+  const rig = c.req.query("rig");
+  const rigName = rig === undefined || rig === "" ? undefined : rig;
+  try {
+    const report = await reader.read({ runtime, rigName, probe });
+    return c.json(report, 200);
+  } catch (error) {
+    if (error instanceof InvalidSharedCodexHomeError) {
+      return c.json({ error: "codex_home_refused", message: error.message }, 400);
+    }
+    throw error;
+  }
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {

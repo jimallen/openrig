@@ -180,6 +180,7 @@ import type { QueuedMessageReader } from "./domain/seat-messaging/queued-message
 import type { SeatRepresentationReader } from "./domain/seat-tasks/seat-tasks.js";
 import type { SeatAdmission } from "./domain/seat-tasks/seat-admission.js";
 import type { SeatPlacementReader } from "./domain/seat-placement/seat-placement.js";
+import type { SeatLoginHomesReader } from "./domain/seat-login-homes/seat-login-homes.js";
 import type { ProjectClassifier } from "./domain/project-classifier.js";
 import type { ClassifierOccupants } from "./domain/classification-ports.js";
 import type { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
@@ -373,6 +374,8 @@ export interface AppDeps {
   seatAdmission?: SeatAdmission | undefined;
   /** workspaces-rang: every live seat with where this host's Herdr app shows it (GET /api/seat/placement). */
   seatPlacement?: SeatPlacementReader;
+  /** workspaces-fuenh: every live seat of a runtime grouped by its resolved login home (GET /api/seat/login-homes). */
+  seatLoginHomes?: SeatLoginHomesReader;
   shadowCapture?: import("./domain/shadow-capture.js").ShadowCapture | undefined;
   shadowCaptureError?: string | undefined;
   projectClassifier?: ProjectClassifier;
@@ -898,6 +901,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatRepresentation", deps.seatRepresentation);
     c.set("seatAdmission", deps.seatAdmission);
     c.set("seatPlacement", deps.seatPlacement);
+    c.set("seatLoginHomes", deps.seatLoginHomes);
     c.set("shadowCapture", deps.shadowCapture);
     c.set("shadowCaptureError", deps.shadowCaptureError);
     c.set("projectClassifier", deps.projectClassifier);

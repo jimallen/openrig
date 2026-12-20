@@ -97,6 +97,7 @@ declare module "hono" {
     seatRepresentation: CreateAppDeps["seatRepresentation"];
     seatAdmission: CreateAppDeps["seatAdmission"];
     seatPlacement: CreateAppDeps["seatPlacement"];
+    seatLoginHomes: CreateAppDeps["seatLoginHomes"];
     shadowCapture: CreateAppDeps["shadowCapture"];
     shadowCaptureError: CreateAppDeps["shadowCaptureError"];
     projectClassifier: CreateAppDeps["projectClassifier"];

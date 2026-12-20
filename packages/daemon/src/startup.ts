@@ -2009,6 +2009,52 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     app: herdrAppSeatView(createHerdrAppCli(resolveOnPath("herdr-app", process.env["PATH"]) ?? "herdr-app", undefined, 5000)),
     terminals: hcSeatTerminals(hcClient),
   });
+  // workspaces-fuenh: every seat of a runtime (claude or codex) in live rigs, grouped by the login home it actually launches with,
+  // with exact login commands and optional exit-code-only local status probing. Never reads auth file contents.
+  const { seatLoginHomesReader } = await import("./domain/seat-login-homes/seat-login-homes.js");
+  const { nodeCodexSeatAuthLocation } = await import("./adapters/node-codex-seat-auth-location.js");
+  const { makeNodeLoginHomeStatusProbe } = await import("./adapters/node-login-home-status-probe.js");
+  const { deriveCanonicalFromEntry } = await import("./domain/node-inventory.js");
+  const { composeSeatName: composeLoginSeatName } = await import("./domain/session-name.js");
+  const { isNativeRuntime: isLoginNativeRuntime } = await import("./domain/runtime.js");
+  const loginSeatClaudeHome = sqliteProviderSeatClaudeHome(db);
+  const seatLoginHomes = seatLoginHomesReader({
+    seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory).flatMap((e) => {
+      if (!isLoginNativeRuntime(e.runtime)) return [];
+      const resolvedSession = e.canonicalSessionName ?? deriveCanonicalFromEntry(e) ?? composeLoginSeatName(e.logicalId, e.rigName);
+      return [{
+        rigName: e.rigName,
+        logicalId: e.logicalId,
+        sessionName: String(resolvedSession),
+        runtime: e.runtime,
+        lifecycleState: e.lifecycleState,
+        claudeConfigDir: e.runtime === "claude-code" ? loginSeatClaudeHome(e.nodeId) : null,
+      }];
+    }),
+    hostInfo: () => {
+      const envNow = hostEnvironment.environment();
+      let configuredName: unknown;
+      try {
+        configuredName = openSettingsStore().resolveOne("host.name").value;
+      } catch {
+        configuredName = undefined;
+      }
+      const hostName = typeof configuredName === "string" && configuredName.trim().length > 0 && configuredName.trim() !== "localhost"
+        ? configuredName.trim()
+        : os.hostname();
+      return {
+        id: getSelfHostId(),
+        name: hostName,
+        platform: process.platform,
+        homeDir: hostEnvironment.homeDir(),
+        openrigHome: hostEnvironment.openrigHome(),
+        daemonClaudeConfigDir: nonEmptyEnv(envNow["CLAUDE_CONFIG_DIR"]),
+        daemonCodexHome: nonEmptyEnv(envNow["CODEX_HOME"]),
+      };
+    },
+    codexAuthLocation: nodeCodexSeatAuthLocation,
+    probe: makeNodeLoginHomeStatusProbe({ host: hostEnvironment }),
+  });
   // workspaces-ja6y: the rig's Chief of Staff is told once when a watched seat has been idle with no work for N minutes (the OF-286 notice path;
   // started post-bind by index.ts). Off until `idle_alert.minutes` and `idle_alert.seats` are set; both are read fresh each pass.
   const { IdleSeatAlertNotifier } = await import("./domain/idle-seat-alert-notice.js");
@@ -2605,6 +2651,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatRepresentation,
     seatAdmission,
     seatPlacement,
+    seatLoginHomes,
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,
     classifierLeaseManager: classifierLeaseManagerInstance,

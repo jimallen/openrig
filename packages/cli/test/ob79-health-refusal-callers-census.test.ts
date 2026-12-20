@@ -60,6 +60,7 @@ const SLICE_5B_FILES = [
 ] as const;
 
 const SLICE_5C_GUARD_FILES = [
+  "auth.ts",
   "usage.ts",
   "view.ts",
   "watchdog.ts",
