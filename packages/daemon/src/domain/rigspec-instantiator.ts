@@ -27,6 +27,7 @@ import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // T
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice, type CwdFs } from "./cwd-resolution.js";
+import type { SeatExpectedPersonaSkillsPort, SeatExpectedPersonaSkillsRead } from "./seat-skill-drift.js";
 
 export interface RigSpecInstantiatorFiles {
   exists: (path: string) => boolean;
@@ -623,7 +624,7 @@ function startupSourceUnavailable(specSource: string, detail: string, previewRea
   return { kind: "refused", code: "startup_source_unavailable", specSource, message: `This rig's spec source ${specSource} cannot be used for a fresh launch: ${detail}`, previewMessage: `This rig's spec source ${specSource} ${previewReason}.` };
 }
 
-export class PodRigInstantiator {
+export class PodRigInstantiator implements SeatExpectedPersonaSkillsPort {
   private deps: PodInstantiatorDeps;
 
   constructor(deps: PodInstantiatorDeps) {
@@ -3176,6 +3177,91 @@ export class PodRigInstantiator {
     return identity.runtime
       ? `${head} rig seat apply-spec cannot change a runtime. ${recipe}`
       : `${head} To adopt the spec's agent_ref and profile instead, run rig seat apply-spec on this seat (dry run first, then --yes). ${recipe}`;
+  }
+
+  /**
+   * workspaces-9a3bx: read a seat's expected non-catalog persona skills and catalog-managed skills from its rig's
+   * recorded spec source (read-only, synchronous). Mirrors the `knarr` partition: skills in `skillLoadout.entries` are
+   * owned by the S04 reconciler; every other skill in `selectedResources.skills` (the persona's own or imported, e.g.
+   * `shared:rig-graph`) is expected in the seat's runtime skills folder. When sibling seats in the same rig share the
+   * exact same `(cwd, runtime)` folder, their non-catalog skills are returned in `siblingPersonaSkills` so they are not
+   * misreported as extra on this seat.
+   */
+  readExpectedPersonaSkills(input: { rigId: RigId; nodeId: NodeId; runtime: NativeRuntime; cwd: string }): SeatExpectedPersonaSkillsRead {
+    const specSource = this.deps.rigRepo.getRigSpecSource(input.rigId);
+    if (!specSource) return { kind: "not_applicable" };
+    const recorded = this.readRecordedSeatMember(input.rigId, input.nodeId, specSource);
+    if (recorded.kind === "refused") return { kind: "unchecked", specSource, reason: recorded.message };
+    if (recorded.kind !== "member") return { kind: "not_applicable" };
+    const { node, rigSpec, rigRoot, pod, member } = recorded;
+    if (member.agentRef === "builtin:terminal") return { kind: "not_applicable" };
+    const identity = this.seatIdentityDrift(member, node, rigRoot);
+    if (identity.drift.length > 0) {
+      return {
+        kind: "unchecked",
+        specSource,
+        reason: `This rig's spec source ${specSource} no longer matches this seat: ${identity.drift.join(", ")}.`,
+      };
+    }
+    const resolveResult = resolveAgentRef(member.agentRef, rigRoot, this.deps.fsOps);
+    if (!resolveResult.ok) {
+      return { kind: "unchecked", specSource, reason: `its agent ${member.agentRef} does not resolve (${agentRefFailureMessage(resolveResult)}).` };
+    }
+    if (identity.personaFolder !== null) {
+      const read = this.realFolder(resolveResult.resolved.sourcePath);
+      if (read !== identity.personaFolder) {
+        return {
+          kind: "unchecked",
+          specSource,
+          reason: `its agent ${member.agentRef} reached ${identity.personaFolder} when compared, but resolved to ${read ?? "an unresolvable folder"} when read.`,
+        };
+      }
+    }
+    const config = this.resolveMemberConfig({ resolveResult, rigSpec, rigRoot, pod, member, cwdOverride: input.cwd });
+    if (!config.ok) {
+      return { kind: "unchecked", specSource, reason: `its configuration does not resolve (${config.errors.join("; ")}).` };
+    }
+    const catalogSkills = (config.config.skillLoadout?.entries ?? []).map((skill) => skill.id);
+    const catalogSet = new Set(catalogSkills);
+    const personaSkills = config.config.selectedResources.skills
+      .map((skill) => skill.effectiveId)
+      .filter((id) => !catalogSet.has(id));
+
+    const targetCwd = nodePath.resolve(input.cwd);
+    const siblingPersonaSkills: string[] = [];
+    let unresolvedSibling = false;
+    const rigNodes = this.deps.rigRepo.getRig(input.rigId)?.nodes ?? [];
+    for (const other of rigNodes) {
+      if (other.id === input.nodeId || other.runtime !== input.runtime || !other.cwd) continue;
+      if (nodePath.resolve(other.cwd) !== targetCwd) continue;
+      const siblingDeclared = specMemberForSeat(rigSpec.pods, other.logicalId);
+      if (!siblingDeclared) { unresolvedSibling = true; continue; }
+      const siblingMember: RigSpecPodMember = siblingDeclared.surge
+        ? { ...siblingDeclared.member, id: other.logicalId.slice(siblingDeclared.pod.id.length + 1), label: other.label ?? siblingDeclared.member.label }
+        : siblingDeclared.member;
+      if (siblingMember.agentRef === "builtin:terminal") continue;
+      const siblingAgent = resolveAgentRef(siblingMember.agentRef, rigRoot, this.deps.fsOps);
+      if (!siblingAgent.ok) { unresolvedSibling = true; continue; }
+      const siblingConfig = this.resolveMemberConfig({
+        resolveResult: siblingAgent, rigSpec, rigRoot, pod: siblingDeclared.pod, member: siblingMember, cwdOverride: other.cwd,
+      });
+      if (!siblingConfig.ok) { unresolvedSibling = true; continue; }
+      for (const skill of siblingConfig.config.selectedResources.skills) {
+        siblingPersonaSkills.push(skill.effectiveId);
+      }
+      for (const skill of siblingConfig.config.skillLoadout?.entries ?? []) {
+        siblingPersonaSkills.push(skill.id);
+      }
+    }
+
+    return {
+      kind: "ok",
+      specSource,
+      personaSkills,
+      catalogSkills,
+      siblingPersonaSkills,
+      ...(unresolvedSibling ? { unresolvedSibling: true } : {}),
+    };
   }
 
   async readSeatStartupFromSpec(input: { rigId: RigId; nodeId: NodeId; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {

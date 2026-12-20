@@ -7,7 +7,14 @@ import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { SeatIdentityVerdict } from "./seat/ports.js";
 import type { NativePermissionStore, StoredNativePermissionSelection, ResolvedSeatPermission } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads, StoredAppliedLaunchObservation } from "./applied-launch-observation-reads.js";
-import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
+import {
+  inspectLiveSeatPersonaSkills,
+  mergeSeatSkillDrift,
+  readSeatSkillDrift,
+  seatSkillDriftFix,
+  type LiveSeatPersonaSkillsDeps,
+  type SeatSkillDriftStatus,
+} from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -66,13 +73,23 @@ export class SeatStatusService {
   private readonly nativePermissions: NativePermissionStore;
   /** The last launch's applied arguments (workspaces-yn3o.1): handed in, never built from the rig repository's handle in the domain. */
   private readonly launchObservations: AppliedLaunchObservationReads;
+  /** workspaces-9a3bx: live non-catalog persona skill inspection against the seat's runtime skills folder. */
+  private readonly livePersonaSkills: LiveSeatPersonaSkillsDeps | undefined;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads }) {
+  constructor(deps: {
+    rigRepo: RigRepository;
+    eventLog: RigEventLog;
+    inventory: SeatInventory;
+    nativePermissions: NativePermissionStore;
+    launchObservations: AppliedLaunchObservationReads;
+    livePersonaSkills?: LiveSeatPersonaSkillsDeps | undefined;
+  }) {
     this.rigRepo = deps.rigRepo;
     this.nativePermissions = deps.nativePermissions;
     this.launchObservations = deps.launchObservations;
     this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
+    this.livePersonaSkills = deps.livePersonaSkills;
   }
 
   getStatus(seatRef: string): SeatStatusResult {
@@ -141,11 +158,19 @@ export class SeatStatusService {
   }
 
   private projectStatus(seatRef: string, entry: NodeInventoryEntry): SeatStatus {
+    const rigHandle = rigAdviceHandle(this.rigRepo, entry.rigId, entry.rigName);
+    const recordedDrift = readSeatSkillDrift(this.eventLog, entry.nodeId);
+    const liveDrift = this.livePersonaSkills
+      ? inspectLiveSeatPersonaSkills(
+        { rigId: entry.rigId, nodeId: entry.nodeId, runtime: entry.runtime, cwd: entry.cwd },
+        this.livePersonaSkills,
+      )
+      : { kind: "not_applicable" as const };
     return {
       seat_ref: seatRef,
       rig_id: entry.rigId,
       rig_name: entry.rigName,
-      rig_handle: rigAdviceHandle(this.rigRepo, entry.rigId, entry.rigName),
+      rig_handle: rigHandle,
       logical_id: entry.logicalId,
       pod_id: entry.podId,
       pod_namespace: entry.podNamespace ?? null,
@@ -160,7 +185,7 @@ export class SeatStatusService {
       previous_occupant: entry.previousOccupant,
       handover_at: entry.handoverAt,
       restore_outcome: entry.restoreOutcome,
-      skills_drift: readSeatSkillDrift(this.eventLog, entry.nodeId),
+      skills_drift: mergeSeatSkillDrift(recordedDrift, liveDrift, seatSkillDriftFix(entry.logicalId, rigHandle)),
       permissions: this.permissionStatus(entry.nodeId, entry.runtime),
     };
   }

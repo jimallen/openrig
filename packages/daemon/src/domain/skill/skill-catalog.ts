@@ -634,8 +634,30 @@ function targetRootFor(runtime: NativeRuntime, cwd: string): string {
   return nodePath.join(cwd, runtime === "claude-code" ? ".claude" : ".agents", "skills");
 }
 
+/** The runtime's on-disk skills folder for `cwd` (`.claude/skills` for claude-code, `.agents/skills` for codex). */
+export function skillTargetRoot(runtime: NativeRuntime, cwd: string): string {
+  return targetRootFor(runtime, nodePath.resolve(cwd));
+}
+
 function ownershipManifestPath(cwd: string, runtime: NativeRuntime): string {
   return nodePath.join(cwd, ".openrig", "skill-loadouts", `${runtime}.json`);
+}
+
+/** Read the skill ids owned by the S04 catalog reconciler in `cwd` for `runtime` (read-only). */
+export function readOwnedCatalogSkillIds(
+  ops: ProjectionFileOps,
+  runtime: NativeRuntime,
+  cwd: string,
+): { ok: true; ids: string[] } | { ok: false; reason: string } {
+  const resolvedCwd = nodePath.resolve(cwd);
+  const targetRoot = targetRootFor(runtime, resolvedCwd);
+  const manifestPath = ownershipManifestPath(resolvedCwd, runtime);
+  try {
+    const manifest = readOwnershipManifest(ops, manifestPath, runtime, targetRoot);
+    return { ok: true, ids: manifest.skills.map((skill) => skill.id).sort(compareBytes) };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** The ownership manifest's read rule (workspaces-rbn, verify-sec): one plain file of this user's, read on a descriptor opened without

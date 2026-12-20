@@ -7,6 +7,9 @@ import { nodeMissionStatusStore } from "./adapters/node-mission-status-store.js"
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { resolveSharedDocsRigsRoot } from "./openrig-compat.js";
 import { composeSeatStatusService } from "./adapters/sqlite-seat-services-composition.js";
+import { nodeRuntimeSkillsFolder } from "./adapters/node-runtime-skills-folder.js";
+import type { RuntimeSkillsFolderPort } from "./domain/seat-skill-drift.js";
+import type { Clock } from "./domain/time-values.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
 import { rigId as mintRigId } from "./domain/rig-id.js";
 import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compaction-sessions.js";
@@ -329,6 +332,10 @@ export interface AppDeps {
   upRouter: UpCommandRouter;
   teardownOrchestrator: RigTeardownOrchestrator;
   podInstantiator: ComposedPodRigInstantiator;
+  /** workspaces-9a3bx: outbound filesystem port for live seat persona-skill inspection (defaults to nodeRuntimeSkillsFolder). */
+  runtimeSkillsFolder?: RuntimeSkillsFolderPort | undefined;
+  /** workspaces-9a3bx: clock for live seat persona-skill drift timestamps (defaults to systemClock). */
+  seatSkillsClock?: Clock | undefined;
   podBundleSourceResolver: PodBundleSourceResolver | null;
   /** The bundle context's file and archive I/O, built once by the composition root (workspaces-egy6.1). */
   bundleIo: BundleIo;
@@ -788,7 +795,17 @@ export function createApp(deps: CreateAppDeps): Hono {
       selfHostId: getSelfHostId(),
     };
   });
-  const seatStatusService = composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations });
+  const seatStatusService = composeSeatStatusService(deps.composedRigRepo, {
+    eventLog: deps.eventBus.eventLog,
+    inventory: deps.seatInventory,
+    nativePermissions,
+    launchObservations,
+    livePersonaSkills: {
+      expectedSkills: deps.podInstantiator,
+      skillsFolder: deps.runtimeSkillsFolder ?? nodeRuntimeSkillsFolder,
+      clock: deps.seatSkillsClock ?? systemClock,
+    },
+  });
   const rigSpecSourceService = deps.mcpTrust ? composeRigSpecSourceService(deps.composedRigRepo, {
     rigRecords: deps.rigRecords,
     eventBus: deps.eventBus,

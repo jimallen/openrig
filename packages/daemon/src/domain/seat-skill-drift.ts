@@ -13,6 +13,8 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { NativeRuntime } from "./runtime.js";
+import type { Clock } from "./time-values.js";
 
 /** The skills a seat's recorded selection and its spec's current selection disagree on. Both lists are sorted. */
 export interface SeatSkillDrift {
@@ -87,15 +89,180 @@ export type SkillsAfterLaunch =
   | { kind: "unknown" };
 
 /** A seat's current skill drift as `rig seat status` reports it, or null. `state` "unchecked" (workspaces-l6nmh): its newest
- *  replay could not read its spec to compare against, so its skills are unknown; `reason` says why. */
+ *  replay or live folder check could not read its spec or runtime skills folder to compare against, so its skills are unknown;
+ *  `reason` says why. */
 export interface SeatSkillDriftStatus extends SeatSkillDrift {
   state: "drift" | "unchecked";
   reason?: string;
   specSource: string;
-  startupSource: "stored" | "snapshot";
+  startupSource: "stored" | "snapshot" | "live";
   snapshotId?: string;
   fix: string;
   observedAt: string;
+}
+
+/** Whether a seat's runtime projects persona skills into a per-seat skills folder checked for live drift. */
+export function isSkillDriftRuntime(runtime: string | null | undefined): runtime is NativeRuntime {
+  return runtime === "claude-code" || runtime === "codex";
+}
+
+/** Non-catalog persona skill snapshot for one seat's runtime skills folder. */
+export interface SeatPersonaSkillsSnapshot {
+  /** Non-catalog skills selected by this seat's persona (`uses.skills` minus catalog-managed loadout). */
+  expected: readonly string[];
+  /** Skills currently installed in the seat's runtime skills folder (skill directories containing SKILL.md). */
+  installed: readonly string[];
+  /** Skills owned by the S04 catalog reconciler (spec loadout + ownership manifest) or sibling seats sharing this folder. */
+  catalogManaged: readonly string[];
+  /** True when another seat sharing this folder could not have its persona resolved, so extra skills cannot be blamed on this seat. */
+  suppressExtra?: boolean | undefined;
+}
+
+/**
+ * workspaces-9a3bx: compare a seat's expected non-catalog persona skills against the skills present in its runtime skills
+ * folder, excluding catalog-managed skills (and sibling seats' skills in a shared folder) from `extra`. Returns null when
+ * no non-catalog persona skill is missing and no unowned non-catalog skill is extra.
+ */
+export function compareSeatPersonaSkills(snapshot: SeatPersonaSkillsSnapshot): SeatSkillDrift | null {
+  const expected = new Set(snapshot.expected);
+  const installed = new Set(snapshot.installed);
+  const catalogManaged = new Set(snapshot.catalogManaged);
+  const missing = [...expected].filter((id) => !installed.has(id)).sort(byBytes);
+  const extra = snapshot.suppressExtra
+    ? []
+    : [...installed].filter((id) => !expected.has(id) && !catalogManaged.has(id)).sort(byBytes);
+  return extra.length === 0 && missing.length === 0 ? null : { extra, missing };
+}
+
+/** Outcome of reading a seat's runtime skills folder and its S04 ownership manifest (read-only). */
+export type RuntimeSkillsFolderRead =
+  | { kind: "ok"; installed: string[]; ownedCatalogSkills: string[] }
+  | { kind: "unreadable"; reason: string };
+
+/** Outbound filesystem port for reading a seat's runtime skills folder and S04 ownership manifest. */
+export interface RuntimeSkillsFolderPort {
+  readSkillsFolder(input: { runtime: NativeRuntime; cwd: string }): RuntimeSkillsFolderRead;
+}
+
+/** What a seat's recorded spec declares for its persona's non-catalog vs catalog-managed skills. */
+export type SeatExpectedPersonaSkillsRead =
+  | { kind: "not_applicable" }
+  | {
+      kind: "ok";
+      specSource: string;
+      personaSkills: string[];
+      catalogSkills: string[];
+      siblingPersonaSkills: string[];
+      unresolvedSibling?: boolean | undefined;
+    }
+  | { kind: "unchecked"; specSource: string; reason: string };
+
+/** Outbound port for reading a seat's expected persona and catalog skills from its rig's recorded spec. */
+export interface SeatExpectedPersonaSkillsPort {
+  readExpectedPersonaSkills(input: { rigId: RigId; nodeId: NodeId; runtime: NativeRuntime; cwd: string }): SeatExpectedPersonaSkillsRead;
+}
+
+/** Dependencies for live on-disk inspection of a seat's non-catalog persona skills. */
+export interface LiveSeatPersonaSkillsDeps {
+  expectedSkills: SeatExpectedPersonaSkillsPort;
+  skillsFolder: RuntimeSkillsFolderPort;
+  clock: Clock;
+}
+
+/** Outcome of inspecting a seat's live runtime skills folder against its persona's non-catalog skills. */
+export type SeatLivePersonaSkillsObservation =
+  | { kind: "not_applicable" }
+  | { kind: "in_line" }
+  | { kind: "drift"; drift: SeatSkillDrift; specSource: string; observedAt: string }
+  | { kind: "unchecked"; specSource: string; reason: string; observedAt: string };
+
+/**
+ * workspaces-9a3bx: inspect a seat's runtime skills folder live against its persona's non-catalog skills.
+ * Pure orchestration over outbound ports; catalog-managed skills stay owned by the S04 reconciler / replay drift path.
+ */
+export function inspectLiveSeatPersonaSkills(
+  seat: { rigId: RigId; nodeId: NodeId; runtime: string | null; cwd: string | null },
+  deps: LiveSeatPersonaSkillsDeps,
+): SeatLivePersonaSkillsObservation {
+  if (!isSkillDriftRuntime(seat.runtime) || !seat.cwd) return { kind: "not_applicable" };
+  const expected = deps.expectedSkills.readExpectedPersonaSkills({
+    rigId: seat.rigId,
+    nodeId: seat.nodeId,
+    runtime: seat.runtime,
+    cwd: seat.cwd,
+  });
+  if (expected.kind === "not_applicable") return { kind: "not_applicable" };
+  const observedAt = deps.clock.now();
+  if (expected.kind === "unchecked") {
+    return { kind: "unchecked", specSource: expected.specSource, reason: expected.reason, observedAt };
+  }
+  const folder = deps.skillsFolder.readSkillsFolder({ runtime: seat.runtime, cwd: seat.cwd });
+  if (folder.kind === "unreadable") {
+    return { kind: "unchecked", specSource: expected.specSource, reason: folder.reason, observedAt };
+  }
+  const drift = compareSeatPersonaSkills({
+    expected: expected.personaSkills,
+    installed: folder.installed,
+    catalogManaged: [...expected.catalogSkills, ...folder.ownedCatalogSkills, ...expected.siblingPersonaSkills],
+    ...(expected.unresolvedSibling ? { suppressExtra: true } : {}),
+  });
+  if (!drift) return { kind: "in_line" };
+  return { kind: "drift", drift, specSource: expected.specSource, observedAt };
+}
+
+/**
+ * Merge a seat's recorded replay drift (catalog skills) with its live on-disk persona-skill observation.
+ * Catalog-managed replay behaviour is preserved; live missing/extra non-catalog skills are surfaced directly or unioned
+ * with an existing replay drift so neither source hides the other.
+ */
+export function mergeSeatSkillDrift(
+  recorded: SeatSkillDriftStatus | null,
+  live: SeatLivePersonaSkillsObservation,
+  fix: string,
+): SeatSkillDriftStatus | null {
+  if (live.kind === "not_applicable" || live.kind === "in_line") return recorded;
+  if (live.kind === "drift") {
+    if (!recorded) {
+      return {
+        state: "drift",
+        extra: [...live.drift.extra],
+        missing: [...live.drift.missing],
+        specSource: live.specSource,
+        startupSource: "live",
+        fix,
+        observedAt: live.observedAt,
+      };
+    }
+    if (recorded.state === "drift") {
+      return {
+        ...recorded,
+        extra: [...new Set([...recorded.extra, ...live.drift.extra])].sort(byBytes),
+        missing: [...new Set([...recorded.missing, ...live.drift.missing])].sort(byBytes),
+      };
+    }
+    return {
+      state: "drift",
+      ...(recorded.reason !== undefined ? { reason: recorded.reason } : {}),
+      extra: [...live.drift.extra],
+      missing: [...live.drift.missing],
+      specSource: recorded.specSource,
+      startupSource: recorded.startupSource,
+      ...(recorded.snapshotId !== undefined ? { snapshotId: recorded.snapshotId } : {}),
+      fix: recorded.fix,
+      observedAt: recorded.observedAt,
+    };
+  }
+  if (recorded) return recorded;
+  return {
+    state: "unchecked",
+    reason: live.reason,
+    extra: [],
+    missing: [],
+    specSource: live.specSource,
+    startupSource: "live",
+    fix,
+    observedAt: live.observedAt,
+  };
 }
 
 /**

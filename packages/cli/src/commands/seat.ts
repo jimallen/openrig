@@ -67,8 +67,8 @@ interface SeatStatusResponse {
   previous_occupant: string | null;
   handover_at: string | null;
   restore_outcome: string;
-  /** workspaces-o9o.30; absent from a daemon older than it. */
-  skills_drift?: { state?: "drift" | "unchecked"; reason?: string; extra: string[]; missing: string[]; specSource: string; startupSource: "stored" | "snapshot"; snapshotId?: string; fix: string; observedAt: string } | null;
+  /** workspaces-o9o.30 / workspaces-9a3bx; absent from a daemon older than it. */
+  skills_drift?: { state?: "drift" | "unchecked"; reason?: string; extra: string[]; missing: string[]; specSource: string; startupSource: "stored" | "snapshot" | "live"; snapshotId?: string; fix: string; observedAt: string } | null;
 }
 
 interface SeatStatusError {
@@ -222,9 +222,20 @@ function printHuman(status: SeatStatusResponse): void {
   if (status.skills_drift !== undefined) console.log(`Skills drift: ${skillsDriftLine(status.skills_drift)}`);
 }
 
-/** workspaces-o9o.30: one line for `rig seat status`, naming the fix as the daemon spelled it. */
+/** workspaces-o9o.30 / workspaces-9a3bx: one line for `rig seat status`, naming the fix as the daemon spelled it. */
 function skillsDriftLine(drift: NonNullable<SeatStatusResponse["skills_drift"]> | null): string {
   if (!drift) return "none known";
+  if (drift.startupSource === "live") {
+    if (drift.state === "unchecked") {
+      const reason = (drift.reason ?? "no reason recorded").replace(/\.$/, "");
+      return `not checked: the spec ${drift.specSource} or runtime skills folder could not be read (checked ${drift.observedAt} on disk): ${reason}. Fix that, then bring the skills in line with the spec: ${drift.fix}`;
+    }
+    const parts = [
+      drift.extra.length > 0 ? `no longer in the spec: ${drift.extra.join(", ")}` : null,
+      drift.missing.length > 0 ? `in the spec but not projected: ${drift.missing.join(", ")}` : null,
+    ].filter((part): part is string => part !== null);
+    return `${parts.join("; ")} (spec ${drift.specSource}; checked ${drift.observedAt} on disk). To bring them in line with the spec, run: ${drift.fix}`;
+  }
   const from = drift.startupSource === "snapshot" ? `snapshot ${drift.snapshotId ?? "(unknown)"}'s copy of its startup files` : "its saved startup files";
   if (drift.state === "unchecked") {
     // workspaces-l6nmh: the launch could not read the spec, so nothing was compared; the cause comes first, then the launch.
