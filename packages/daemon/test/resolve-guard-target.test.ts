@@ -98,4 +98,11 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
     const candidate = { nodeId: node.id, rigId: rig.id, logicalId: "exec.cos", session: "exec-cos@jims-team", pane: "%1", occupant: null, archivedAt: null, liveSessionId: "first" };
     expect(selectGuardTarget([candidate, { ...candidate, pane: "%2", liveSessionId: "second" }], node.id)).toBeNull();
   });
+
+  it("refuses same-node rows whose session and pane agree but whose occupant differs (39r49 L551 M6)", () => {
+    const { rig, node } = seedRigWithBoundCos("jims-team", { sessionStatus: "running", pane: "%1" });
+    const candidate = { nodeId: node.id, rigId: rig.id, logicalId: "exec.cos", session: "exec-cos@jims-team", pane: "%1", occupant: "occupant-a", archivedAt: null, liveSessionId: "first" };
+    expect(selectGuardTarget([candidate, { ...candidate, liveSessionId: "second" }], node.id)).toMatchObject({ nodeId: node.id, occupant: "occupant-a" });
+    expect(selectGuardTarget([candidate, { ...candidate, occupant: "occupant-b", liveSessionId: "second" }], node.id)).toBeNull();
+  });
 });

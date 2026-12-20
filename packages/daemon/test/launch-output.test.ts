@@ -82,6 +82,15 @@ describe("launch output from a reused pane", () => {
     expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
   });
 
+  it("does not take a mode transition as proof of a clear when the launch did not reset the screen (39r49 L543 M4)", async () => {
+    const host = source("OLD REFUSAL\n", "/tmp/current-launch.sh", "OLD REFUSAL\n");
+    host.launchScriptConsumed.mockResolvedValue(true);
+    host.launchModeTransition.mockResolvedValue(true);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
+    host.launchScreenReset.mockReturnValue(true);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("OLD REFUSAL\n");
+  });
+
   it("uses the short marker when a narrow hc pane soft-wraps the staged path", async () => {
     const host = source("OLD REFUSAL\n/tmp/very\nlong/path\nXyZabc1234\nnew composer\n", "/tmp/verylong/path");
     host.launchMarker.mockReturnValue("XyZabc1234");

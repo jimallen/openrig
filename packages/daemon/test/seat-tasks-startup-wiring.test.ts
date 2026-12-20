@@ -198,3 +198,25 @@ it("fails admission closed and names the error when reading config.json throws i
     else fs.writeFileSync(DEFAULT_CONFIG_PATH, previous, { encoding: "utf8", mode: 0o600 });
   }
 }, 30_000);
+
+it("a queue row recorded for a replaced node does not represent the seat now on that session (39r49 L385 M8)", async () => {
+  vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "");
+  const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+  try {
+    const { deps } = daemon;
+    const representation = deps.seatRepresentation;
+    if (!representation || !deps.queueRepo) throw new Error("startup did not wire seat-task ports");
+    const rig = deps.rigRepo.createRig("prior-node-rig");
+    const node = deps.rigRepo.addNode(rig.id, logicalId("dev.queue"), { runtime: "terminal" });
+    const session = deps.sessionRegistry.registerSession(node.id, sessionName("dev-queue@prior-node-rig"));
+    forceSessionStatus(deps.sessionRegistry, session.id, "running");
+    const item = await deps.queueRepo.create({ sourceSession: "dev-queue@prior-node-rig", destinationSession: "dev-queue@prior-node-rig", body: "prior-node control", nudge: false });
+    const representationOf = async () => (await representation.read("prior-node-rig")).find((row) => row.seat.sessionName === "dev-queue@prior-node-rig")?.representation;
+    expect(await representationOf()).toEqual({ state: "represented", tasks: [{ source: "queue", ref: item.qitemId }] });
+    daemon.db.prepare("UPDATE queue_items SET destination_node_id = ?, destination_node_recorded = 1 WHERE qitem_id = ?").run("node-replaced-before-this-seat", item.qitemId);
+    expect(await representationOf()).toEqual({ state: "unknown", reasons: ["tracker not configured: queue rows only"] });
+  } finally {
+    daemon.db.close();
+    vi.unstubAllEnvs();
+  }
+}, 30_000);

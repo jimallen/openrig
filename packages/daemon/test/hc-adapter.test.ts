@@ -193,6 +193,18 @@ describe("HcAdapter", () => {
     } finally { send.mockRestore(); modes.mockRestore(); }
   });
 
+  it("does not prove a launch transition when mouse mode was already on before the launch (39r49 L543 M7)", async () => {
+    const send = vi.spyOn(HcInput.prototype, "sendShellCommand").mockResolvedValue({ ok: true });
+    const modes = vi.spyOn(HcCapture.prototype, "terminalModes");
+    try {
+      modes.mockResolvedValueOnce({ altScreen: false, mouse: true }).mockResolvedValueOnce({ altScreen: false, mouse: true });
+      const alreadyMouse = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
+      await alreadyMouse.sendShellCommand("s", "codex", undefined, { asTerminalProgram: true });
+      expect(await alreadyMouse.launchModeTransition("s")).toBe(false);
+      expect(modes).toHaveBeenCalledTimes(1);
+    } finally { send.mockRestore(); modes.mockRestore(); }
+  });
+
   it("runs a human action through the guard when there is one", async () => {
     const seen: string[] = [];
     const adapter = new HcAdapter(new FakeClient(), { clock: systemClock, monotonicClock: nodeMonotonicClock });
