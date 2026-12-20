@@ -96,7 +96,8 @@ async function readNodeRows(base: string, fetchNodeRoute: DoctorNodeRoute): Prom
     const response = await fetchNodeRoute(`${base}/api/rigs/${encodeURIComponent(id)}/nodes`);
     const body: unknown = await response.json();
     if (!response.ok || !Array.isArray(body)) return null;
-    rows.push(...body);
+    const items: unknown[] = body;
+    rows.push(...items);
   }
   return rows;
 }
