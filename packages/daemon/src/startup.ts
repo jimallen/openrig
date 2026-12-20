@@ -1509,7 +1509,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { getDaemonVersion } = await import("./adapters/node-daemon-version.js");
     const seedRigsGuide = (roots: readonly import("./domain/plugin-vendor-service.js").GlobalSkillRoot[], warn: (message: string) => void): void => {
       try {
-        vendorService.ensureSkillDirGlobally(rigsGuide, "rigs", getDaemonVersion(), roots);
+        vendorService.ensureSkillDirGlobally(rigsGuide, "rigs", getDaemonVersion(), roots, (message) => { warn(`global rigs skill setup warning: ${message}`); });
       } catch (err) {
         warn(`global rigs skill setup warning: ${(err as Error).message}`);
       }

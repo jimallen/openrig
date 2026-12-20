@@ -372,6 +372,7 @@ export class PluginVendorService {
     pluginName: string,
     skillName: string,
     globalSkillRoots: readonly GlobalSkillRoot[],
+    onRefusal?: (message: string) => void,
   ): void {
     // From the running package, never from OPENRIG_HOME/plugins: a copy the refresh refused (a symlinked one, say)
     // would otherwise carry its old seed over a marked global target (verify-sec review, workspaces-o9o.17).
@@ -388,7 +389,7 @@ export class PluginVendorService {
     }
 
     const sourceVersion = this.pluginVersion(nodePath.join(this.vendoredAssetsDir, pluginName));
-    this.ensureSkillDirGlobally(sourceDir, skillName, sourceVersion, globalSkillRoots);
+    this.ensureSkillDirGlobally(sourceDir, skillName, sourceVersion, globalSkillRoots, onRefusal);
   }
 
   /**
@@ -407,13 +408,13 @@ export class PluginVendorService {
     skillName: string,
     sourceVersion: string,
     globalSkillRoots: readonly GlobalSkillRoot[],
+    onRefusal?: (message: string) => void,
   ): void {
     if (!this.fs.exists(sourceDir)) {
       throw new Error(`Required global seed '${skillName}' is missing at ${sourceDir}`);
     }
     parseNumericVersion(sourceVersion, `${skillName} source`);
     const keep = new Set([GLOBAL_VENDOR_VERSION]);
-    const refusals: string[] = [];
     for (const seedRoot of globalSkillRoots) {
       const root = typeof seedRoot === "string" ? seedRoot : seedRoot.dir;
       const targetDir = nodePath.join(root, skillName);
@@ -451,15 +452,20 @@ export class PluginVendorService {
       // `globalSkillSeedRoots` names its own anchor, a trusted root (the user's home, else the filesystem root), so a linked
       // Claude home or a linked ancestor of one is refused too (workspaces-vj3vg, review-273 F1).
       const anchor = typeof seedRoot === "string" ? nodePath.dirname(root) : seedRoot.guardedFrom;
-      // A refused root is never silent: every refusal is raised after the other roots are seeded, so the caller's warning
-      // (the daemon log at start, the launch's warnings at a seat launch) names the link (workspaces-vj3vg).
+      // A refused root is refused and reported, never silent, and the other roots are still seeded (o9o.17). A caller that
+      // passes onRefusal gets the report as a value (the launch's warnings at a seat launch, workspaces-vj3vg); otherwise it
+      // goes to the error log, naming the link either way.
       const refusal = this.unsafe(anchor, targetDir, targetDir);
-      if (refusal !== null) { refusals.push(`not writing ${targetDir}: ${refusal}`); continue; }
+      if (refusal !== null) {
+        const message = `not writing ${targetDir}: ${refusal}`;
+        if (onRefusal) onRefusal(message);
+        else this.errorLogger(`[plugin-vendor] ${message}`);
+        continue;
+      }
       this.mirror(sourceDir, targetDir, keep, anchor);
       if (!this.unsafe(anchor, targetDir, versionMarker)) this.fs.writeFile(versionMarker, `${sourceVersion}\n`);
       this.reportDrift(`global skill '${skillName}'`, sourceDir, targetDir, keep);
     }
-    if (refusals.length > 0) throw new Error(refusals.join("; "));
   }
 
   /**
@@ -564,7 +570,7 @@ export function seedPluginSkills(
 ): void {
   for (const skill of skills) {
     try {
-      vendor.ensureSkillGlobally(pluginName, skill, seedRoots);
+      vendor.ensureSkillGlobally(pluginName, skill, seedRoots, (message) => { warn(`global ${skill} skill setup warning: ${message}`); });
     } catch (err) {
       warn(`global ${skill} skill setup warning: ${(err as Error).message}`);
     }
