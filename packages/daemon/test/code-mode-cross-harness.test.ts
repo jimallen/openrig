@@ -811,7 +811,7 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
           body: JSON.stringify({ state: "off", reason: "opt out temporarily", operator: "jim@local" }),
         });
         expect(offRes.status).toBe(200);
-        expect(await offRes.json()).toMatchObject({ ok: true, runtime: "codex", driver: "mcp_code_exec", from: true, to: false, changed: true });
+        expect(await offRes.json()).toMatchObject({ ok: true, runtime: "codex", driver: "native_codex", from: true, to: false, changed: true });
         expect(db.prepare("SELECT code_mode FROM nodes WHERE id = 'n-codex'").get()).toEqual({ code_mode: 0 });
         expect(db.prepare("SELECT status, code_mode FROM sessions WHERE id = 's-codex-live'").get()).toEqual({ status: "running", code_mode: null });
 
