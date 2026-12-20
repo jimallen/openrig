@@ -135,18 +135,57 @@ describe("global skill seeds reach every Claude home a seat launches with (works
       expect(existsSync(join(realHome, "skills"))).toBe(false);
     } finally { db.close(); }
   });
+
+  // review-273 F1: the guard walks from a trusted root (the user's home, else the filesystem root), so a linked Claude home
+  // or a linked ancestor of one is refused, not written through. The user's default home is the in-row control.
+  it("F1: a daemon home (CLAUDE_CONFIG_DIR) that is a link is not written through; the default home still gets every seed", async () => {
+    const root = fixture();
+    const realHome = join(root, "claude-daemon-real");
+    mkdirSync(realHome);
+    const linkedHome = join(root, "claude-daemon-link");
+    symlinkSync(realHome, linkedHome);
+    vi.stubEnv("CLAUDE_CONFIG_DIR", linkedHome);
+    const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
+    try {
+      expect(existsSync(join(realHome, "skills"))).toBe(false);
+      expect(seeded(join(root, ".claude"))).toEqual([...SEEDS]);
+    } finally { db.close(); }
+  });
+
+  it("F1: a seat home under a linked parent, set after daemon start, is not written through at its launch", async () => {
+    const root = fixture();
+    vi.stubEnv("CLAUDE_CONFIG_DIR", undefined);
+    const { db, deps } = await createDaemon({ dbPath: join(root, "openrig.sqlite"), tmuxExec: () => Promise.resolve("") });
+    try {
+      const realSeat = join(root, "real-parent", "seat");
+      mkdirSync(realSeat, { recursive: true });
+      symlinkSync(join(root, "real-parent"), join(root, "linked-parent"));
+      const plainSeat = join(root, "plain-parent", "seat");
+      mkdirSync(plainSeat, { recursive: true });
+      db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-f1', 'f1')").run();
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, claude_config_dir) VALUES ('node-linked', 'rig-f1', 'build.impl', 'claude-code', ?)").run(join(root, "linked-parent", "seat"));
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, claude_config_dir) VALUES ('node-plain', 'rig-f1', 'build.qa', 'claude-code', ?)").run(plainSeat);
+      const adapter = deps.runtimeAdapters?.["claude-code"];
+      if (!(adapter instanceof ClaudeCodeAdapter)) throw new Error("the daemon's claude-code adapter is not a ClaudeCodeAdapter");
+      adapter.ensureGlobalSkillSeeds({ nodeId: mintNodeId("node-linked") });
+      expect(existsSync(join(realSeat, "skills"))).toBe(false);
+      adapter.ensureGlobalSkillSeeds({ nodeId: mintNodeId("node-plain") });
+      expect(seeded(plainSeat)).toEqual([...SEEDS]);
+    } finally { db.close(); }
+  });
 });
 
 describe("globalSkillSeedRoots (workspaces-vj3vg)", () => {
   it("lists the default roots, the daemon home and each seat home once each, in that order", () => {
     expect(globalSkillSeedRoots({ userHome: "/u", daemonClaudeHome: "/d", seatClaudeHomes: ["/s/a", "/s/b/", "/s/a"] })).toEqual([
-      "/u/.claude/skills", "/u/.agents/skills", "/d/skills", { dir: "/s/a/skills", guardedFrom: "/s" }, { dir: "/s/b/skills", guardedFrom: "/s" },
+      { dir: "/u/.claude/skills", guardedFrom: "/u" }, { dir: "/u/.agents/skills", guardedFrom: "/u" }, { dir: "/d/skills", guardedFrom: "/" },
+      { dir: "/s/a/skills", guardedFrom: "/" }, { dir: "/s/b/skills", guardedFrom: "/" },
     ]);
   });
 
   it("a home that is the daemon's and a seat's own is seeded once, under the seat home's anchor", () => {
     expect(globalSkillSeedRoots({ userHome: "/u", daemonClaudeHome: "/u/.claude", seatClaudeHomes: ["/u/.claude", "/h/seat"] })).toEqual([
-      "/u/.agents/skills", { dir: "/u/.claude/skills", guardedFrom: "/u" }, { dir: "/h/seat/skills", guardedFrom: "/h" },
+      { dir: "/u/.claude/skills", guardedFrom: "/u" }, { dir: "/u/.agents/skills", guardedFrom: "/u" }, { dir: "/h/seat/skills", guardedFrom: "/" },
     ]);
   });
 });
