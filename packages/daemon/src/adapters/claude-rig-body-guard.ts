@@ -55,28 +55,16 @@ PATH=/usr/bin:/bin:@@{PATH:-/usr/bin:/bin}
 N=$1; S=$2; W=$3
 bt=$(printf '\140')
 in=$(cat)
-# workspaces-o9o.173 (verify-sec review 2): the ONE decoding of a backslash-separated field of the hook text, used by both paths
-# below so their rules cannot drift. In: t (the field), and the state lit and after. Out: e, the text the field decodes to.
-# An empty field is the first backslash of a JSON escaped backslash (\\): the field after it is plain text (so \\rig keeps its r);
-# an empty plain field right after it marks a backslash-newline. u0060 u0024 u0072 u0069 u0067 decode; JSON n, t, r escapes are
-# separators (a space), except a newline right after an escaped backslash (backslash-newline, which the shell removes, so
-# ri BS NL g is rig); b and f are dropped.
-dec1() {
-  if [ $lit = 1 ]; then e=$t; lit=0; [ -n "$t" ] || after=1; return; fi
-  was=$after; after=0
-  case $t in
-    '') e=; lit=1 ;;
-    u0060*) e=$bt@@{t#u0060} ;;
-    u0024*) e='$'@@{t#u0024} ;;
-    u0072*) e=r@@{t#u0072} ;;
-    u0069*) e=i@@{t#u0069} ;;
-    u0067*) e=g@@{t#u0067} ;;
-    n*) if [ $was = 1 ]; then e=@@{t#?}; else e=" @@{t#?}"; fi ;;
-    [tr]*) e=" @@{t#?}" ;;
-    [bf]*) e=@@{t#?} ;;
-    *) e=$t ;;
-  esac
-}
+# workspaces-o9o.173 (verify-sec review 2) & workspaces-dee3v: ONE decoding loop and ONE state machine for both short (<= 16 KB)
+# and long (> 16 KB) hook texts so their rules cannot drift. State st: 0 = normal, 1 = literal field after an escaped backslash (\\),
+# 2 = right after a JSON escaped backslash with empty literal field (so a following n* is a shell backslash-newline line continuation,
+# removed instead of turned into a space). u0060 u0024 u0072 u0069 u0067 decode; JSON n, t, r escapes become a space separator
+# (except st=2 backslash-newline); b and f are dropped.
+# On > 16 KB inputs, instead of checking KILLCASE and slicing the 16-char tail on every single backslash field (which ran ~96k
+# iterations of globs + tail slices at 256 KB and took ~1.9-2.1 s on macOS /bin/sh = bash 3.2.57, blowing past the 5 s hook timeout
+# at 1 MB), we flush quotes + KILLCASE + 16-char tail once per ~64 decoded bytes (~3x faster on macOS bash 3.2 and faster on dash too),
+# checking " $buf" without a trailing space mid-stream so a non-kill word like kill-port split across a chunk boundary cannot false-positive,
+# and checking " $buf " with the trailing space at EOF.
 killed() {
   echo "rig-body-guard is unavailable ($why) and this command uses kill, pkill or killall: refused while the guard is down, a kill by pid included.$gone Relaunch or restore this seat to bring the guard back; rig doctor names a seat whose guard is down." >&2
   exit 2
@@ -101,38 +89,51 @@ deg() {
   k='"command":'
   case $in in *"$k"*) ;; *) k='"code":' ;; esac   # workspaces-o9o.131: a REPL call carries its JavaScript as "code"
   s=@@{in#*"$k"}          # the command's value onward: cwd and transcript path come before it and may hold "rig" ("openrig")
-  if [ "@@{#s}" -gt 16384 ]; then
-    # Too long for the decode loop below, which builds the whole decoded text and so is quadratic in escapes (measured on dash:
-    # 3.6 s at 256 KB, 53 s at 1 MB, against the hook's 5 s). The kill check still reads decoded text (o9o.173, verify-sec
-    # reviews): the same fields, decoded by the same dec1, quotes removed from each piece as the loop removes them at the end,
-    # but each piece is checked joined to the last 16 decoded characters only, so every character is read about once. Then a
-    # backtick, "$(" or u00xx escape refuses as a rig body. (A for loop's list is expanded before it runs, so set -- inside it
-    # is safe.)
-    set -f
-    q=$(printf '\042\047')
-    IFS='\'; set -- $s; unset IFS
-    # The first field is plain text, as the short path's r=$1 is; every later field goes through dec1.
-    tail=; lit=0; after=0; first=1
-    for t in "$@"; do
-      if [ $first = 1 ]; then e=$t; first=0; else dec1; fi
-      case $e in *[$q]*) IFS=$q; set -- $e; IFS=; e="$*"; unset IFS ;; esac
-      w=$tail$e
-      case " $w " in KILLCASE) killed ;; esac
-      if [ "@@{#w}" -gt 16 ]; then tail=@@{w#"@@{w%????????????????}"}; else tail=$w; fi
-    done
+  long=0
+  [ "@@{#s}" -gt 16384 ] && long=1
+  set -f
+  q=$(printf '\042\047')
+  IFS='\'; set -- $s; unset IFS
+  # The first field is plain text; every later field goes through the single decoding state machine below.
+  # A for loop's list is expanded before it runs, so clearing $@ on the first iteration (and using set -- to strip quotes) is safe.
+  first=1; buf=; st=0
+  for t in "$@"; do
+    if [ $first = 1 ]; then
+      set --
+      buf=$t; first=0
+    else
+      case $st:$t in
+        1:) st=2 ;;
+        1:*) buf=$buf$t; st=0 ;;
+        *:'') st=1 ;;
+        2:n*) buf=$buf@@{t#?}; st=0 ;;
+        0:n*) buf="$buf @@{t#?}" ;;
+        *:[tr]*) buf="$buf @@{t#?}"; st=0 ;;
+        *:[bf]*) buf=$buf@@{t#?}; st=0 ;;
+        *:u00*) st=0; case $t in
+          u0060*) buf=$buf$bt@@{t#u0060} ;;
+          u0024*) buf=$buf'$'@@{t#u0024} ;;
+          u0072*) buf=$buf'r'@@{t#u0072} ;;
+          u0069*) buf=$buf'i'@@{t#u0069} ;;
+          u0067*) buf=$buf'g'@@{t#u0067} ;;
+          *) buf=$buf$t ;;
+        esac ;;
+        *) buf=$buf$t; st=0 ;;
+      esac
+    fi
+    if [ $long = 1 ] && [ "@@{#buf}" -gt 64 ]; then
+      case $buf in *[$q]*) IFS=$q; set -- $buf; IFS=; buf="$*"; unset IFS ;; esac
+      case $buf in *kill*) case " $buf" in KILLCASE) killed ;; esac ;; esac
+      if [ "@@{#buf}" -gt 16 ]; then buf=@@{buf#"@@{buf%????????????????}"}; fi
+    fi
+  done
+  case $buf in *[$q]*) IFS=$q; set -- $buf; IFS=; buf="$*"; unset IFS ;; esac
+  case $buf in *kill*) case " $buf " in KILLCASE) killed ;; esac ;; esac
+  if [ $long = 1 ]; then
     case $in in *"$bt"*|*'$('*|*'\u00'*) ;; *) exit 0 ;; esac
   else
-    # Coarse on purpose: split on backslashes, decode u0060 u0024 u0072 u0069 u0067, drop the letter of a JSON escape pair (n t r b f), then drop quotes.
-    set -f
-    IFS='\'; set -- $s; unset IFS
-    r=$1; [ $# -gt 0 ] && shift
-    lit=0; after=0
-    # JSON n, t, r escapes are SEPARATORS (a space): r$''ig TAB send must not read as r$''igsend (dec1 holds the rules).
-    for t in "$@"; do dec1; r=$r$e; done
-    IFS=$(printf '\042\047'); set -- $r; IFS=; r="$*"; unset IFS
-    case " $r " in KILLCASE) killed ;; esac
-    case $r in *"$bt"*|*'$('*) ;; *) exit 0 ;; esac
-    case " $r " in *rig*|SUBCASE) ;; *) exit 0 ;; esac
+    case $buf in *"$bt"*|*'$('*) ;; *) exit 0 ;; esac
+    case " $buf " in *rig*|SUBCASE) ;; *) exit 0 ;; esac
   fi
   echo "rig-body-guard is unavailable ($why) and this command mentions rig with a backtick or \$( : refused. Write the text to a file with a command that does not mention rig (cat > /tmp/msg.md <<'EOF' ... EOF), then send it with rig send <session> --file /tmp/msg.md. Or relaunch or restore this seat.$gone" >&2
   exit 2

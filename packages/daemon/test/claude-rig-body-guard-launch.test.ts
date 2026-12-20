@@ -284,6 +284,29 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
     expect(allowed.ms).toBeLessThan(2_000);
   }, 60_000);
 
+  // workspaces-dee3v: the streaming > 16 KB path flushes every ~64 decoded bytes with a 16-char carry tail.
+  // Sweep boundary offsets across the 64-byte flush and 16-byte tail carry so split kills are refused and split non-kills run.
+  it("dee3v: streaming chunk-boundary sweep refuses split kills and allows split non-kills across flush boundaries", () => {
+    const basePad = `echo ${"x".repeat(17_000)}\\n`;
+    const offsets = [0, 1, 7, 15, 16, 31, 47, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71];
+    for (const offset of offsets) {
+      const prefix = `${basePad}${"a".repeat(offset)}`;
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; k''ill 1; echo done`) }).status, `kill offset=${String(offset)}`).toBe(2);
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; k\\\\\\nill 1; echo done`) }).status, `cont-kill offset=${String(offset)}`).toBe(2);
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; k\\u0069ll 1; echo done`) }).status, `u0069-kill offset=${String(offset)}`).toBe(2);
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; npm run kill-port; echo done`) }).status, `kill-port offset=${String(offset)}`).toBe(0);
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; echo killed; echo done`) }).status, `killed offset=${String(offset)}`).toBe(0);
+    }
+    // A kill right at EOF (no trailing delimiter before end of command) and a kill preceded by > 16 quotes must still be caught.
+    expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}; kill`) }).status).toBe(2);
+    expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}; p${"''".repeat(12)}kill 1`) }).status).toBe(2);
+    // Mid-word flush right after > 64 bytes of decoded text:
+    // - `kill\\-port` flushes right after `kill` before `-port` arrives -> must NOT false-positive on mid-stream boundary.
+    // - `killa\\ll 1` flushes right after `killa` -> 16-char carry tail preserves `; killa` so `ll 1` completes `killall` (refused).
+    expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}${"a".repeat(70)}; npm run kill\\\\-port; echo done`) }).status).toBe(0);
+    expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}${"a".repeat(70)}; killa\\\\ll 1; echo done`) }).status).toBe(2);
+  }, 60_000);
+
   it("o9o.173 control: with the guard running, a kill by pid runs and a broad kill gets the guard's own deny", () => {
     expect(hook("kill 12345")).toMatchObject(ALLOWED);
     const broad = hook("pkill -f vitest");
