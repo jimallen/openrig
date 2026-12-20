@@ -1098,12 +1098,14 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    *  runs on the daemon's selected or default home, which daemon start seeds. The seeding keeps its own guards (a link on the way is
    *  refused, a copy in a repo work tree, a link or an unversioned folder is left alone) and never stops the launch. */
   private provisionGlobalSkillSeeds(binding: { nodeId?: NodeId | undefined }): string[] {
-    const seatHome = binding.nodeId ? this.claudeManagedLaunch?.seatConfigDir(binding.nodeId) ?? null : null;
-    if (!seatHome || !this.seedGlobalSkills) return [];
+    const seed = this.seedGlobalSkills;
+    if (!seed || !binding.nodeId) return [];
+    let seatHome: string | null = null;
     try {
-      return this.seedGlobalSkills(seatHome);
+      seatHome = this.claudeManagedLaunch?.seatConfigDir(binding.nodeId) ?? null;
+      return seatHome ? seed(seatHome) : [];
     } catch (err) {
-      return [`global skills: not seeded into ${seatHome}: ${(err as Error).message}`];
+      return [`global skills: not seeded into ${seatHome ?? "the seat's own Claude home"}: ${(err as Error).message}`];
     }
   }
 

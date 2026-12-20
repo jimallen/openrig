@@ -140,13 +140,13 @@ describe("global skill seeds reach every Claude home a seat launches with (works
 describe("globalSkillSeedRoots (workspaces-vj3vg)", () => {
   it("lists the default roots, the daemon home and each seat home once each, in that order", () => {
     expect(globalSkillSeedRoots({ userHome: "/u", daemonClaudeHome: "/d", seatClaudeHomes: ["/s/a", "/s/b/", "/s/a"] })).toEqual([
-      "/u/.claude/skills", "/u/.agents/skills", "/d/skills", { dir: "/s/a/skills", anchor: "/s" }, { dir: "/s/b/skills", anchor: "/s" },
+      "/u/.claude/skills", "/u/.agents/skills", "/d/skills", { dir: "/s/a/skills", guardedFrom: "/s" }, { dir: "/s/b/skills", guardedFrom: "/s" },
     ]);
   });
 
   it("a home that is the daemon's and a seat's own is seeded once, under the seat home's anchor", () => {
     expect(globalSkillSeedRoots({ userHome: "/u", daemonClaudeHome: "/u/.claude", seatClaudeHomes: ["/u/.claude", "/h/seat"] })).toEqual([
-      "/u/.agents/skills", { dir: "/u/.claude/skills", anchor: "/u" }, { dir: "/h/seat/skills", anchor: "/h" },
+      "/u/.agents/skills", { dir: "/u/.claude/skills", guardedFrom: "/u" }, { dir: "/h/seat/skills", guardedFrom: "/h" },
     ]);
   });
 });
@@ -178,7 +178,7 @@ describe("the launch and restore paths seed a seat's own Claude home (workspaces
     }
   }
   const memFs = (): ClaudeAdapterFsOps => {
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     return {
       readFile: (p: string) => { const v = files.get(p); if (v === undefined) throw new Error(`not found: ${p}`); return v; },
       writeFile: (p: string, c: string) => { files.set(p, c); },

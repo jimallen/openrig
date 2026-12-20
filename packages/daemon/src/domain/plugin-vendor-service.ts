@@ -448,7 +448,7 @@ export class PluginVendorService {
       }
       // The anchor is the seed root's parent (~/.claude for ~/.claude/skills): a symlinked seed root is refused. A seat's own home
       // names its own anchor, the home's parent, so a seat home that is itself a link is refused too (workspaces-vj3vg).
-      const anchor = typeof seedRoot === "string" ? nodePath.dirname(root) : seedRoot.anchor;
+      const anchor = typeof seedRoot === "string" ? nodePath.dirname(root) : seedRoot.guardedFrom;
       this.mirror(sourceDir, targetDir, keep, anchor);
       if (!this.unsafe(anchor, targetDir, versionMarker)) this.fs.writeFile(versionMarker, `${sourceVersion}\n`);
       this.reportDrift(`global skill '${skillName}'`, sourceDir, targetDir, keep);
@@ -564,8 +564,8 @@ export function seedPluginSkills(
   }
 }
 
-/** A global seed root: a path guarded from its parent, or a seat's own home's skills folder with the anchor it is guarded from. */
-export type GlobalSkillRoot = string | { readonly dir: string; readonly anchor: string };
+/** A global seed root: a path guarded from its parent, or a seat's own home's skills folder with the folder it is guarded from. */
+export type GlobalSkillRoot = string | { readonly dir: string; readonly guardedFrom: string };
 
 /** The Claude homes OpenRig's global skills are seeded into, besides the user's default ones (workspaces-vj3vg). */
 export interface GlobalSkillHomes {
@@ -592,7 +592,7 @@ export function globalSkillSeedRoots(homes: GlobalSkillHomes): GlobalSkillRoot[]
   ].map((root) => nodePath.resolve(root));
   // A home that is both a user's or the daemon's and a seat's own is seeded once, under the seat home's stricter anchor.
   const roots: GlobalSkillRoot[] = [...new Set(userRoots)].filter((root) => !seatDirs.has(root));
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const root of seatRoots) {
     if (seen.has(root.dir)) continue;
     seen.add(root.dir);
@@ -602,7 +602,7 @@ export function globalSkillSeedRoots(homes: GlobalSkillHomes): GlobalSkillRoot[]
 }
 
 /** A seat's own Claude home as a seed root: <home>/skills, guarded from the home's parent, so a home that is a link is refused. */
-export function seatHomeSeedRoot(claudeHome: string): { dir: string; anchor: string } {
+export function seatHomeSeedRoot(claudeHome: string): { dir: string; guardedFrom: string } {
   const home = nodePath.resolve(claudeHome);
-  return { dir: nodePath.join(home, "skills"), anchor: nodePath.dirname(home) };
+  return { dir: nodePath.join(home, "skills"), guardedFrom: nodePath.dirname(home) };
 }
