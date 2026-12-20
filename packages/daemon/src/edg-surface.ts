@@ -4,7 +4,7 @@
 export {
   BYPASSED_BOUNDARIES, EDG_LIMITS, EDG_WALL_CEILING_MS, EdgWallPolicy, FALLBACK_CAUSES, fallbackCauseOfHalt, isFallbackCause, EDG_QUEUE_CLOSE_STATES, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS,
   EdgRunner, GRAPH_ID_PATTERN, SELF_STEP_ID, STEP_ID_PATTERN, SUCCESSOR_REF_PREFIX,
-  actionOf, canonicalHash, canonicalJson, certificateFor, decideNext, evaluateGuard, graphNodeCountOf, lastBytes, receiptPacket,
+  actionOf, canonicalHash, canonicalJson, certificateFor, decideNext, evaluateGuard, lastBytes, receiptPacket,
   resolveQueueItemTarget, resolveRigAction, resumeStepOf, runFromDocument, runToDocument,
   validateContinuationGraph, validateGraph, validateGuardedExecGuard,
   type BypassedBoundary, type CertificateAction, type Clock, type ConfinedCwd, type ConflictPolicy, type ContinuationGraphSpec,

@@ -131,21 +131,14 @@ export class CodeModeVacuityHealthSource implements HealthObservationSource {
   coverage(): readonly HealthSourceCoverage[] {
     const nowIso = this.clock.now();
     const evaluatedAt = instantOf(new Date(nowIso));
-    let vacuous: readonly CodeModeVacuityEntry[];
-    try {
-      vacuous = evaluateCodeModeVacuity({
-        seats: this.seats(),
-        usageSamples: this.usageSamples(),
-        codeExecStore: this.codeExecStore,
-        codexNativeExecCells: this.codexNativeExecReader?.listNativeExecCells(),
-        nowIso,
-        windowHours: this.windowHours,
-      });
-    } catch (error) {
-      // Minimal test fixtures that omit migration 062_usage_samples have no usage_samples table.
-      if (error instanceof Error && /no such table:\s*usage_samples/i.test(error.message)) return [];
-      throw error;
-    }
+    const vacuous = evaluateCodeModeVacuity({
+      seats: this.seats(),
+      usageSamples: this.usageSamples(),
+      codeExecStore: this.codeExecStore,
+      codexNativeExecCells: this.codexNativeExecReader?.listNativeExecCells(),
+      nowIso,
+      windowHours: this.windowHours,
+    });
     if (vacuous.length === 0) return [];
     const details = vacuous
       .map((entry) => `${entry.sessionName} (${entry.runtime}, ${entry.tokensDelta.toLocaleString()} tokens)`)
