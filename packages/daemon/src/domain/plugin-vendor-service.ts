@@ -446,8 +446,9 @@ export class PluginVendorService {
           this.logger(`[plugin-vendor] replacing global skill '${skillName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${String(differing.length)} path(s) differ)`);
         }
       }
-      // The anchor is the seed root's parent (~/.claude for ~/.claude/skills): a symlinked seed root is refused. A seat's own home
-      // names its own anchor, the home's parent, so a seat home that is itself a link is refused too (workspaces-vj3vg).
+      // The anchor is the seed root's parent (~/.claude for ~/.claude/skills): a symlinked seed root is refused. A root from
+      // `globalSkillSeedRoots` names its own anchor, a trusted root (the user's home, else the filesystem root), so a linked
+      // Claude home or a linked ancestor of one is refused too (workspaces-vj3vg, review-273 F1).
       const anchor = typeof seedRoot === "string" ? nodePath.dirname(root) : seedRoot.guardedFrom;
       this.mirror(sourceDir, targetDir, keep, anchor);
       if (!this.unsafe(anchor, targetDir, versionMarker)) this.fs.writeFile(versionMarker, `${sourceVersion}\n`);
@@ -564,7 +565,7 @@ export function seedPluginSkills(
   }
 }
 
-/** A global seed root: a path guarded from its parent, or a seat's own home's skills folder with the folder it is guarded from. */
+/** A global seed root: a path guarded from its parent, or a skills folder with the trusted folder its guard walks from. */
 export type GlobalSkillRoot = string | { readonly dir: string; readonly guardedFrom: string };
 
 /** The Claude homes OpenRig's global skills are seeded into, besides the user's default ones (workspaces-vj3vg). */
@@ -583,26 +584,31 @@ export interface GlobalSkillHomes {
  * so a seat on its own claude_config_dir (Code Mode needs one) sees only what is seeded there.
  */
 export function globalSkillSeedRoots(homes: GlobalSkillHomes): GlobalSkillRoot[] {
-  const seatRoots = homes.seatClaudeHomes.map(seatHomeSeedRoot);
-  const seatDirs = new Set(seatRoots.map((root) => root.dir));
-  const userRoots = [
+  const dirs = [
     nodePath.join(homes.userHome, ".claude", "skills"),
     nodePath.join(homes.userHome, ".agents", "skills"),
     nodePath.join(homes.daemonClaudeHome, "skills"),
-  ].map((root) => nodePath.resolve(root));
-  // A home that is both a user's or the daemon's and a seat's own is seeded once, under the seat home's stricter anchor.
-  const roots: GlobalSkillRoot[] = [...new Set(userRoots)].filter((root) => !seatDirs.has(root));
-  const seen: Set<string> = new Set();
-  for (const root of seatRoots) {
-    if (seen.has(root.dir)) continue;
-    seen.add(root.dir);
-    roots.push(root);
-  }
-  return roots;
+    ...homes.seatClaudeHomes.map((home) => nodePath.join(home, "skills")),
+  ].map((dir) => nodePath.resolve(dir));
+  // A home that is both a user's or the daemon's and a seat's own is seeded once: every root has the same trusted anchor rule.
+  return [...new Set(dirs)].map((dir) => ({ dir, guardedFrom: trustedSeedAnchor(dir, homes.userHome) }));
 }
 
-/** A seat's own Claude home as a seed root: <home>/skills, guarded from the home's parent, so a home that is a link is refused. */
-export function seatHomeSeedRoot(claudeHome: string): { dir: string; guardedFrom: string } {
-  const home = nodePath.resolve(claudeHome);
-  return { dir: nodePath.join(home, "skills"), guardedFrom: nodePath.dirname(home) };
+/**
+ * The folder a seed root's guard walks from (review-273 F1): the user's home when the root is inside it, else the filesystem
+ * root. Every component below it, the Claude home and its parents included, must be a real directory, so a home that is a
+ * link, or sits under one, is refused rather than written through. The user's home itself is trusted as configured.
+ */
+export function trustedSeedAnchor(dir: string, userHome: string): string {
+  const home = nodePath.resolve(userHome);
+  const rel = nodePath.relative(home, nodePath.resolve(dir));
+  const inside = rel !== "" && rel !== ".." && !rel.startsWith(`..${nodePath.sep}`) && !nodePath.isAbsolute(rel);
+  return inside ? home : nodePath.parse(nodePath.resolve(dir)).root;
+}
+
+/** A seat's own Claude home as a seed root: <home>/skills, guarded from a trusted root, so a home that is a link or sits under one
+ *  is refused (review-273 F1). */
+export function seatHomeSeedRoot(claudeHome: string, userHome: string): { dir: string; guardedFrom: string } {
+  const dir = nodePath.join(nodePath.resolve(claudeHome), "skills");
+  return { dir, guardedFrom: trustedSeedAnchor(dir, userHome) };
 }

@@ -1518,7 +1518,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // A seat launched (or restored) on its own Claude home after start, a home set by rig seat set-claude-home included.
     globalSkillSeeding.seedClaudeHome = (claudeHome) => {
       const warnings: string[] = [];
-      const roots = [seatHomeSeedRoot(claudeHome)];
+      const roots = [seatHomeSeedRoot(claudeHome, os.homedir())];
       seedPluginSkills(vendorService, "openrig-core", globalPluginSeeds, roots, (message) => { warnings.push(message); });
       seedRigsGuide(roots, (message) => { warnings.push(message); });
       return warnings;
