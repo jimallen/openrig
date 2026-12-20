@@ -13,7 +13,7 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const VITEST_BIN = join(REPO_ROOT, "node_modules", ".bin", "vitest");
+const VITEST_ENTRY = join(REPO_ROOT, "node_modules", "vitest", "vitest.mjs");
 
 /** Git stages are faked; each vitest stage runs the repo's real vitest on the fixture tree (globals, so the fixture
  *  files need no import). */
@@ -23,13 +23,13 @@ function realVitestRunner() {
     if (spec.stage.startsWith("git:")) return { exitCode: 0, stdout: "", stderr: "" };
     assert.equal(spec.command, "npx");
     assert.equal(spec.args[0], "vitest");
-    const run = spawnSync(VITEST_BIN, [...spec.args.slice(1), "--globals"], { cwd: spec.cwd, env: spec.env, encoding: "utf8" });
+    const run = spawnSync("node", [VITEST_ENTRY, ...spec.args.slice(1), "--globals"], { cwd: spec.cwd, env: spec.env, encoding: "utf8" });
     return { exitCode: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
   };
 }
 
-function fixtureTree() {
-  const root = mkdtempSync(join(tmpdir(), "unit-check-failed-tests-"));
+/** Writes the fixture census tree into root, a directory the caller made with mkdtemp and deletes. */
+function writeFixtureTree(root) {
   const put = (pkg, name, body) => {
     const dir = join(root, "packages", pkg, "test");
     mkdirSync(dir, { recursive: true });
@@ -42,12 +42,12 @@ function fixtureTree() {
   put("daemon", "fixture-unloadable-census.test.ts", 'import "./does-not-exist.js";\ntest("never runs", () => {});\n');
   put("cli", "fixture-ok-census.test.ts", 'test("cli fixture passes", () => { expect(1).toBe(1); });\n');
   put("tui", "fixture-ok-census.test.ts", 'test("tui fixture passes", () => { expect(1).toBe(1); });\n');
-  return root;
 }
 
 test("a failing census receipt names each failing test file and title, and no passing test", async () => {
-  const root = fixtureTree();
+  const root = mkdtempSync(join(tmpdir(), "unit-check-failed-tests-"));
   try {
+    writeFixtureTree(root);
     const receipt = await runUnitCheck(parseArgs(["--skip-build", "--skip-lint", "--censuses"]), {
       cwd: root, env: { PATH: process.env.PATH ?? "", NO_COLOR: "1" }, runCommand: realVitestRunner(),
     });
