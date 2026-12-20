@@ -154,8 +154,8 @@ export async function fetchSeatSkillsDrift(
       if (typeof sessionName !== "string") continue; // never launched: no status to read
       const response = await fetchNodeRoute(`${base}/api/seat/status/${encodeURIComponent(sessionName)}`);
       const status = asPlainRecord(await response.json());
-      if (!response.ok || !status || !("skills_drift" in status)) return null;
-      const drift = status["skills_drift"];
+      if (!response.ok || !status) return null;
+      const drift = status["skills_drift"]; // undefined (an older daemon) is not a record: unknown, below
       if (drift === null) { rows.push({ sessionName, state: null }); continue; }
       const record = asPlainRecord(drift);
       if (!record) return null;
