@@ -307,6 +307,15 @@ describe("rig seat status", () => {
       state: "unchecked", extra: [], missing: [], specSource: "/lib/team/rig.yaml", startupSource: "stored",
       reason: "the spec lies inside the seat's working directory (/Users/me)", fix: "F", observedAt: "T",
     }, "Skills drift: not checked: the spec /lib/team/rig.yaml could not be read when it was last compared (seen T after a launch from its saved startup files): the spec lies inside the seat's working directory (/Users/me). Fix that, then bring the skills in line with the spec: F"],
+    // workspaces-9a3bx: live on-disk drift (non-catalog persona skill missing/extra) says checked on disk, never saved startup files.
+    ["live on-disk missing persona skill", {
+      state: "drift", extra: [], missing: ["shared:rig-graph"], specSource: "/lib/team/rig.yaml", startupSource: "live",
+      fix: `rig seat launch 'dev.impl@seat-rig' --fresh --stop --reason "<why>"`, observedAt: "2025-03-14T15:09:26.000Z",
+    }, `Skills drift: in the spec but not projected: shared:rig-graph (spec /lib/team/rig.yaml; checked 2025-03-14T15:09:26.000Z on disk). To bring them in line with the spec, run: rig seat launch 'dev.impl@seat-rig' --fresh --stop --reason "<why>"`],
+    ["live on-disk unchecked", {
+      state: "unchecked", extra: [], missing: [], specSource: "/lib/team/rig.yaml", startupSource: "live",
+      reason: "runtime skills folder could not be read (EACCES)", fix: "F", observedAt: "T",
+    }, "Skills drift: not checked: the spec /lib/team/rig.yaml or runtime skills folder could not be read (checked T on disk): runtime skills folder could not be read (EACCES). Fix that, then bring the skills in line with the spec: F"],
     ["no drift known", null, "Skills drift: none known"],
   ] as const)("prints the skills drift line: %s", async (_label, drift, line) => {
     const deps = makeDeps({ status: 200, data: { ...STATUS, skills_drift: drift } }, []);

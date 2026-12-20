@@ -93,4 +93,37 @@ describe("rig doctor: seats whose skills are not in line with their spec", () =>
     if (!read) throw new Error("production doctor lacks the seat skills reader");
     expect(await read()).toEqual([{ sessionName: "impl@rig", state: "unchecked" }]);
   });
+
+  // workspaces-9a3bx: live on-disk non-catalog persona drift (startupSource: "live") flags warn in doctor, and passes once cleared.
+  it("flags live on-disk missing persona skills (shared:rig-graph) as drift in doctor and clears once in line", async () => {
+    const calls: string[] = [];
+    const drifted = await fetchSeatSkillsDrift(BASE, () => Promise.resolve(true), routes({
+      "impl@rig": {
+        skills_drift: {
+          state: "drift",
+          extra: [],
+          missing: ["shared:rig-graph"],
+          specSource: "/lib/team/rig.yaml",
+          startupSource: "live",
+          fix: `rig seat launch 'dev.impl@rig' --fresh --stop --reason "<why>"`,
+          observedAt: "2025-03-14T15:09:26.000Z",
+        },
+      },
+      "qa@rig": { skills_drift: null },
+    }, calls));
+    expect(drifted).toEqual([
+      { sessionName: "impl@rig", state: "drift" },
+      { sessionName: "qa@rig", state: null },
+    ]);
+    const warnRow = seatSkillsDriftCheck(drifted);
+    expect(warnRow).toMatchObject({ name: "seat_skills_drift", status: "warn" });
+    expect(warnRow.message).toContain("impl@rig (drift)");
+    expect(warnRow.message).not.toContain("qa@rig");
+
+    const cleared = await fetchSeatSkillsDrift(BASE, () => Promise.resolve(true), routes({
+      "impl@rig": { skills_drift: null },
+      "qa@rig": { skills_drift: null },
+    }, []));
+    expect(seatSkillsDriftCheck(cleared)).toMatchObject({ name: "seat_skills_drift", status: "pass" });
+  });
 });
