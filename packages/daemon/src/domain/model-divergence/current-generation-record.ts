@@ -12,7 +12,7 @@ export interface ProcessRow {
   pid: number;
   ppid: number;
   command: string;
-  /** OPR.0.5.3.10 — the process start time (`ps lstart`), the identity half
+  /** OPR.0.5.3.10 — the process start stamp (domain/process-start-stamp.ts), the identity half
    *  of pid+start-time: pid reuse changes it, so consumers can invalidate
    *  cached per-pid answers without another spawn. Optional: injected legacy
    *  rows without it fall back to the resolver's TTL bound. */

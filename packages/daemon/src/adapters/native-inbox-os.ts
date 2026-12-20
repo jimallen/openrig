@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { INJECT_FORMAT_LITERAL, type ProcessRow } from "../domain/claude-native-inbox.js";
 import { NAME_ENVELOPE_PARSER_LITERAL } from "../domain/native-name-envelope.js";
 import { clockStartForPsStart, installedProcessStartClock } from "../domain/process-start-clock.js";
+import { parsePsLstart } from "./ps-lstart.js";
 import { reportProcessTableFailure, reportProcessTableRead } from "../domain/native-process-lineage.js";
 import { programOfNative } from "../domain/runtime.js";
 import type { ProcessTable } from "../domain/process-table.js";
@@ -113,8 +114,8 @@ export function fileIncludes(path: string, needle: string, chunkBytes: number = 
 export async function processStart(pid: number): Promise<Date | null> {
   try {
     const { stdout } = await execFileAsync("ps", ["-o", "lstart=", "-p", String(pid)], { timeout: 5_000, env: { ...process.env, LC_ALL: "C" } });
-    const t = Date.parse(stdout.trim());
-    if (!Number.isFinite(t)) return null;
+    const t = parsePsLstart(stdout);
+    if (t === null) return null;
     const clock = installedProcessStartClock();
     let precise: number | null = null;
     try { precise = clock ? clockStartForPsStart(t, (await clock.startedAtMs([pid])).get(pid)) : null; } catch { precise = null; }

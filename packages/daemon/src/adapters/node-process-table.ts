@@ -13,7 +13,7 @@ import { runAsyncSite } from "../domain/sync-site-wrap.js";
 import {
   PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type CodexProcessEnvironment, type ProcessTable,
 } from "../domain/process-table.js";
-import { parsePsLstartMs } from "../domain/process-start-clock.js";
+import { parsePsLstart } from "./ps-lstart.js";
 import type { ProcessMemoryRow, ProcessTableParseResult } from "../domain/process-table.js";
 import { ProcessTableScanGate } from "../domain/process-table-scan-gate.js";
 
@@ -211,9 +211,10 @@ export function parseProcessLineage(raw: string): import("../domain/process-tabl
   return raw.split("\n").slice(1).flatMap((line) => {
     const match = /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/.exec(line.trim());
     const executableName = match?.[5];
-    const startedAt = match?.[6];
+    const startedAt = match?.[6] === undefined ? null : parsePsLstart(match[6]);
     const command = match?.[7];
-    return match && executableName !== undefined && startedAt !== undefined && command !== undefined
+    // A row whose start ps printed in a form that names no instant is left out (workspaces-43k2.99): the port carries instants only.
+    return match && executableName !== undefined && startedAt !== null && command !== undefined
       ? [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), tpgid: Number(match[4]), executableName, startedAt, command }]
       : [];
   });
@@ -222,7 +223,8 @@ export function parseProcessLineage(raw: string): import("../domain/process-tabl
 export function parseProcessStartTimes(raw: string): import("../domain/process-table.js").ProcessStartTimeRow[] {
   return raw.split("\n").slice(1).map((line) => line.trim()).filter(Boolean).flatMap((line) => {
     const match = /^(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.*)$/.exec(line);
-    return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), startedAt: match[3] ?? "", command: match[4] ?? "" }] : [];
+    const startedAt = match?.[3] === undefined ? null : parsePsLstart(match[3]);
+    return match && startedAt !== null ? [{ pid: Number(match[1]), ppid: Number(match[2]), startedAt, command: match[4] ?? "" }] : [];
   });
 }
 
@@ -329,7 +331,7 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     const uid = rawUid === 0 ? 0 : rawUid;
     const rssKiB = Number(match[4]);
     const ucomm = rawUcomm.trim();
-    const startedAt = rawStartedAt.trim();
+    const startedAt = parsePsLstart(rawStartedAt);
     // F1 (workspaces-x7u4): if lazy ucomm swallowed an earlier lstart + argv up to a trailing date token,
     // fail the ENTIRE snapshot closed so argv secrets can never be logged.
     if (PS_LSTART_FRAGMENT_RE.test(ucomm)) {
@@ -341,7 +343,7 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
       || !Number.isSafeInteger(uid)
       || !Number.isSafeInteger(rssKiB) || rssKiB < 0
       || ucomm.length === 0
-      || Number.isNaN(parsePsLstartMs(startedAt))
+      || startedAt === null
     ) {
       recordSkipped(`invalid_fields_at_line_${String(i + 1)}`);
       continue;

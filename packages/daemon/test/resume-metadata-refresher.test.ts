@@ -26,6 +26,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { psStartText } from "./helpers/process-start-instant.js";
 
 const noopSleep = () => Promise.resolve();
 
@@ -785,7 +786,7 @@ describe("workspaces-pocg.32.8: a session with no cwd uses the injected working 
   // verify-qa2 N1: "." and "" are no cwd at the probe (resolveProbeCwd), so the config dir treats them the same way.
   it.each([null, ".", ""])("a session with cwd %j resolves a relative Claude config dir against the injected working directory", async (cwd) => {
     const { records } = mockRecords();
-    const startedAt = "2020-01-01T01:00:00.000Z";
+    const startedAt = psStartText(Date.parse("2020-01-01T01:00:00.000Z")); // stamped as the domain stamps a dated start (workspaces-43k2.99)
     const rows = [
       { pid: 900, ppid: 1, pgid: 900, tpgid: 901, executableName: "bash", command: "bash", startedAt },
       { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: "claude --name dev-design@demo-rig", startedAt },

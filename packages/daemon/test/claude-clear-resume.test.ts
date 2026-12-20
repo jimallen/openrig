@@ -36,9 +36,11 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
 import { usableSnapshot } from "./helpers/usable-snapshot.js";
+import { psStartText } from "./helpers/process-start-instant.js";
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
-const startedAt = "2020-01-01T01:00:00Z";
+// A start the process table dated, as the domain stamps it (workspaces-43k2.99): the same instant as 2020-01-01T01:00:00Z.
+const startedAt = psStartText(Date.parse("2020-01-01T01:00:00Z"));
 
 describe("Claude current conversation at shutdown", () => {
   let db: ReturnType<typeof createDb>;

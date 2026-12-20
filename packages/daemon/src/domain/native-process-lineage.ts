@@ -3,7 +3,8 @@ export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLarge
 import { isShellForeground } from "./shell-classifier.js";
 import type { PanePidReads } from "./seat-terminal.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
-import { processStartStampOrNull, sameProcessIdentity, withTrueStartTimes, type ProcessStartStamp } from "./process-start-clock.js";
+import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
+import { processStartStampOf, processStartStampOrNull, type ProcessStartStamp } from "./process-start-stamp.js";
 import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
 
 const unreadableProcessTable: Map<string, string> = new Map();
@@ -33,6 +34,7 @@ export interface NativeProcessRow {
   executableName?: string | undefined;
   /** OS executable path, not argv[0], for otherwise unresolved Claude rows. */
   executablePath?: string | undefined;
+  /** The start half of the process's identity, in the stamp layout (domain/process-start-stamp.ts), from the table's instant. */
   startedAt?: string | undefined;
 }
 
@@ -493,8 +495,8 @@ export async function listNativeProcesses(table: ProcessTable): Promise<NativePr
       return table.listLineage();
     });
     reportProcessTableRead("codex.runtime.list_processes");
-    let rows: NativeProcessRow[] = output;
-    rows = await withTrueStartTimes(rows);
+    // The table dates each process; the domain's view of a row carries the start as its identity stamp (workspaces-43k2.99).
+    const rows: NativeProcessRow[] = (await withTrueStartTimes(output)).map((row) => ({ ...row, startedAt: processStartStampOf(row.startedAt) }));
     const candidates = rows.filter(needsClaudeExecutablePath);
     if (candidates.length > 0) {
       const paths = await table.executablePathsOf(candidates.map(row => row.pid));
@@ -737,7 +739,7 @@ export async function verifyClaudePaneRuntime(input: Parameters<typeof observeCl
   return second?.fingerprint === first.fingerprint ? second : null;
 }
 
-/** The `ps` start time (lstart, local time) of the one stable Claude foreground
+/** The start stamp (domain/process-start-stamp.ts) of the one stable Claude foreground
  * process. This makes no claim about its conversation token. */
 /** The start time of the pane's Claude process; null when it cannot be told. Rejects with ProcessTableUnavailableError
  *  when the process table could not be read (workspaces-o9o.72), so a caller can tell that from "no Claude here". */

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
-import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { CodexThreadIdResolver, minTsOfProcessStartStamp } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
@@ -14,7 +14,7 @@ import { must } from "./helpers/must.js";
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const identity = "Sun Sep  6 23:52:32 2026";
-const start = must(lstartToMinTs(identity));
+const start = must(minTsOfProcessStartStamp(identity));
 function fixture() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "codex-first-turn-")); roots.push(home);
   fs.mkdirSync(path.join(home, ".codex"));

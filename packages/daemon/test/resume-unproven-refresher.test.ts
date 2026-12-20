@@ -26,10 +26,12 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { equalValueEvidenceCertifies } from "../src/domain/resume-token-policy.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { psStartText } from "./helpers/process-start-instant.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const NAME = "dev-impl@ry8a";
-const startedAt = "2020-01-01T01:00:00Z";
+// A start the process table dated, as the domain stamps it (workspaces-43k2.99): the same instant as 2020-01-01T01:00:00Z.
+const startedAt = psStartText(Date.parse("2020-01-01T01:00:00Z"));
 
 describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven mark", () => {
   let db: Database.Database;

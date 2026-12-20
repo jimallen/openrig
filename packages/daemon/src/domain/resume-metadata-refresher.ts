@@ -13,6 +13,7 @@ import {
 } from "./codex-thread-id.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
 import { withTrueStartTimes } from "./process-start-clock.js";
+import { instantOfProcessStartStamp, processStartStampOf } from "./process-start-stamp.js";
 import { claudeSidecarAge, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
 import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTableRead, type NativeProcessLister } from "./native-process-lineage.js";
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
@@ -311,8 +312,8 @@ export class ResumeMetadataRefresher {
       const input = { target: session.sessionName, tmux: this.tmuxAdapter, listProcesses: this.listClaudeProcesses };
       const first = await observeClaudePaneRuntime(input);
       if (!first) return undefined;
-      const started = Date.parse(first.process.startedAt ?? "");
-      if (!Number.isFinite(started)) return undefined;
+      const started = instantOfProcessStartStamp(first.process.startedAt ?? "");
+      if (started === null) return undefined;
       // A seat on its own Claude home writes its session file there, not under the daemon's selection.
       const configDir = this.seatClaudeConfigDir(session) ?? nodePath.resolve(resolveProbeCwd(session.cwd, this.workingDirectory), this.claudeConfigDir);
       const file = nodePath.join(configDir, "sessions", `${String(first.process.pid)}.json`);
@@ -434,10 +435,9 @@ export async function defaultListProcesses(table: ProcessTable): Promise<{ pid: 
  *  the direct per-call consumers that want best-effort. */
 export async function defaultListProcessesStrict(table: ProcessTable): Promise<{ pid: number; ppid: number; command: string; startedAt: string }[]> {
   const output = await runAsyncSite("resume_metadata.list_processes", async () => {
-    // lstart = the process START TIME — the identity half of pid+start-time
-    // (r1's pid-reuse remedy): a reused pid changes lstart, so a consumer
-    // holding last cycle's identity can invalidate without any extra spawn.
-    // lstart is locale-formatted; the child-only C locale keeps the English date the parser expects.
+    // The process START TIME is the identity half of pid+start-time (r1's pid-reuse remedy): a reused pid
+    // starts later, so a consumer holding last cycle's identity can invalidate without any extra spawn.
+    // The table hands each start as an instant; the row carries it as the identity stamp (workspaces-43k2.99).
     try {
       const rows = await table.listStartTimes();
       reportProcessTableRead("resume_metadata.list_processes");
@@ -447,7 +447,7 @@ export async function defaultListProcessesStrict(table: ProcessTable): Promise<{
       throw err;
     }
   });
-  return withTrueStartTimes(output);
+  return (await withTrueStartTimes(output)).map((row) => ({ ...row, startedAt: processStartStampOf(row.startedAt) }));
 }
 
 function findCodexDescendantPids(

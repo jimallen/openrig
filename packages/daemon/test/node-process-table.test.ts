@@ -10,6 +10,7 @@ import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "../src/domain/process-table.js";
 import { must } from "./helpers/must.js";
+import { processStartInstant } from "./helpers/process-start-instant.js";
 
 /**
  * workspaces-pocg.3 step 4: the node ProcessTable runs `ps` with the columns the domain parses, in the C locale, and the domain reads "unavailable" when no table is
@@ -271,8 +272,8 @@ describe("which snapshot each domain reader asks for", () => {
     seen.table.listLineage = () => {
       seen.formats.push("lineage");
       return Promise.resolve([
-        { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "2.1.289", startedAt: "start-10", command: "claude --resume token" },
-        { pid: 11, ppid: 1, pgid: 11, tpgid: 11, executableName: "zsh", startedAt: "start-11", command: "-zsh" },
+        { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "2.1.289", startedAt: processStartInstant(10), command: "claude --resume token" },
+        { pid: 11, ppid: 1, pgid: 11, tpgid: 11, executableName: "zsh", startedAt: processStartInstant(11), command: "-zsh" },
       ]);
     };
     const rows = await listNativeProcesses(seen.table);

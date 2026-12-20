@@ -9,7 +9,9 @@ import {
   type SignalOutcome,
   type VerifiedProcessSignaler,
 } from "../domain/host-memory-kill.js";
-import { parsePsLstartMs, sameProcessIdentity, withTrueStartTimes } from "../domain/process-start-clock.js";
+import { sameProcessIdentity, withTrueStartTimes } from "../domain/process-start-clock.js";
+import { processStartStampOf, type ProcessStartInstant } from "../domain/process-start-stamp.js";
+import { parsePsLstart } from "./ps-lstart.js";
 import { readProcessTable } from "./node-process-table.js";
 
 const SINGLE_PID_TIMEOUT_MS = 3_000;
@@ -24,9 +26,13 @@ export interface LiveSinglePidRow {
   readonly ppid: number;
   readonly uid: number;
   readonly ucomm: string;
+  /** The identity stamp of the start (domain/process-start-stamp.ts), written from the instant ps names, re-dated by the clock. */
   readonly startedAt: string;
   readonly executablePath: string | null;
 }
+
+/** One single-PID ps row as read: its start is the instant ps names (workspaces-43k2.99). */
+export type ParsedSinglePidRow = Omit<LiveSinglePidRow, "executablePath" | "startedAt"> & { readonly startedAt: ProcessStartInstant };
 
 export type SinglePidReadResult =
   | { readonly status: "alive"; readonly row: LiveSinglePidRow }
@@ -63,7 +69,7 @@ function defaultSendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
 export function parseSinglePidPsRow(
   raw: string,
   expectedPid: number,
-): { readonly ok: true; readonly row: Omit<LiveSinglePidRow, "executablePath"> } | { readonly ok: false; readonly detail: string } {
+): { readonly ok: true; readonly row: ParsedSinglePidRow } | { readonly ok: false; readonly detail: string } {
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
   const line = lines[0];
   if (line === undefined) return { ok: false, detail: "empty_ps_output" };
@@ -79,14 +85,14 @@ export function parseSinglePidPsRow(
   const rawUid = Number(match[3]);
   const uid = rawUid === 0 ? 0 : rawUid;
   const ucomm = rawUcomm.trim();
-  const startedAt = rawStartedAt.trim();
+  const startedAt = parsePsLstart(rawStartedAt);
   if (
     pid !== expectedPid
     || !Number.isSafeInteger(ppid) || ppid < 0
     || !Number.isSafeInteger(uid)
     || ucomm.length === 0
     || SINGLE_PID_LSTART_FRAGMENT_RE.test(ucomm)
-    || Number.isNaN(parsePsLstartMs(startedAt))
+    || startedAt === null
   ) {
     return { ok: false, detail: "invalid_single_pid_fields" };
   }
@@ -122,7 +128,7 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
       if (probeAlive(pid) === "exited") return { status: "exited" };
       return { status: "unreadable", detail: parsed.detail };
     }
-    let adjustedRow = parsed.row;
+    let adjustedRow: ParsedSinglePidRow = parsed.row;
     try {
       const adjusted = await adjustStartTimes([{ ...parsed.row }]);
       if (adjusted[0]) adjustedRow = adjusted[0];
@@ -136,7 +142,7 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
     } catch {
       // Keep honest null when executable witness read fails.
     }
-    return { status: "alive", row: { ...adjustedRow, executablePath } };
+    return { status: "alive", row: { ...adjustedRow, startedAt: processStartStampOf(adjustedRow.startedAt), executablePath } };
   }
 
   return {

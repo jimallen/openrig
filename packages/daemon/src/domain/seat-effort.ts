@@ -1,5 +1,5 @@
 import { setOff } from "./active-occupant.js";
-import { lstartToMinTs } from "./codex-thread-id.js";
+import { minTsOfProcessStartStamp } from "./codex-thread-id.js";
 import type { NativeRuntime } from "./runtime.js";
 
 export type TranscriptTailReader = (filePath: string, maxBytes: number) => string;
@@ -162,7 +162,7 @@ export type NativeEffortObservation =
 const TAIL_BYTES = 4_000_000;
 
 /**
- * The effort the native session recorded for its latest turn since `processStartedAt` (ps lstart):
+ * The effort the native session recorded for its latest turn since `processStartedAt` (the process's start stamp):
  * Claude writes it on each assistant entry of its transcript, Codex on each turn_context line of its
  * rollout. A turn before the process started belongs to an earlier launch of the same conversation,
  * so it is never reported as this launch's effort.
@@ -174,7 +174,7 @@ export function readNativeEffort(
   readTail: TranscriptTailReader,
 ): NativeEffortObservation {
   if (!transcriptPath) return { state: "not_verified", detail: "The native transcript for this session isn't known to OpenRig." };
-  const since = lstartToMinTs(processStartedAt ?? undefined);
+  const since = minTsOfProcessStartStamp(processStartedAt ?? undefined);
   if (since === undefined) return { state: "not_verified", detail: "The running process's start time could not be read, so a turn can't be tied to this launch." };
   let text: string;
   try {
@@ -206,7 +206,7 @@ export function readNativeEffort(
     }
     if (typeof value !== "string" || !value.trim() || !at) continue;
     const atMs = Date.parse(at);
-    // lstart has one-second resolution: a turn in the launch's own second counts.
+    // A start stamp has one-second resolution: a turn in the launch's own second counts.
     if (Number.isNaN(atMs) || Math.floor(atMs / 1000) < since) break;
     if (runtime === "claude-code") {
       return {

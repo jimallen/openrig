@@ -36,7 +36,9 @@ import {
 } from "../src/domain/host-memory-watch.js";
 import { HostMemoryWatchService } from "../src/domain/host-memory-watch-service.js";
 import { instantOf } from "../src/domain/time-values.js";
-import { formatPsLstart, withTrueStartTimes } from "../src/domain/process-start-clock.js";
+import { withTrueStartTimes } from "../src/domain/process-start-clock.js";
+import { processStartStampOf } from "../src/domain/process-start-stamp.js";
+import { processStartInstant, processStartInstantOfText, psStartText } from "./helpers/process-start-instant.js";
 import { ProcessTableUnavailableError } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { must } from "./helpers/must.js";
@@ -68,7 +70,7 @@ function makeRow(overrides: Partial<ProcessMemoryRow> & { pid: number }): Proces
     uid: SELF_UID,
     rssBytes: 64 * 1024 * 1024,
     ucomm: "swift-test",
-    startedAt: formatPsLstart(NOW_MS - 15 * 60_000),
+    startedAt: processStartInstant(NOW_MS - 15 * 60_000),
     executablePath: "/usr/bin/swift-test",
     ...overrides,
   };
@@ -102,7 +104,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         ppid: 1,
         ucomm: "swiftpm-testing",
         executablePath: "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftpm-testing-helper",
-        startedAt: formatPsLstart(NOW_MS - 10 * 60_000 - 1_000),
+        startedAt: processStartInstant(NOW_MS - 10 * 60_000 - 1_000),
       }),
       // Descendant of 2001
       makeRow({
@@ -110,7 +112,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         ppid: 2001,
         ucomm: "worker",
         executablePath: "/usr/bin/worker",
-        startedAt: formatPsLstart(NOW_MS - 5 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 5 * 60_000),
       }),
       // Spared: exactly 10m00s
       makeRow({
@@ -118,7 +120,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         ppid: 1,
         ucomm: "swift-build",
         executablePath: "/usr/bin/swift-build",
-        startedAt: formatPsLstart(NOW_MS - 10 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 10 * 60_000),
       }),
       // Spared: ppid !== 1 (subreaper / live parent — Q2)
       makeRow({
@@ -126,7 +128,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         ppid: 42,
         ucomm: "swift-frontend",
         executablePath: "/usr/bin/swift-frontend",
-        startedAt: formatPsLstart(NOW_MS - 60 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 60 * 60_000),
       }),
       // Refused: missing OS executable witness (fail-closed!)
       makeRow({
@@ -134,7 +136,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         ppid: 1,
         ucomm: "swift-test",
         executablePath: undefined,
-        startedAt: formatPsLstart(NOW_MS - 30 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 30 * 60_000),
       }),
       // Spared: foreign UID
       makeRow({
@@ -143,7 +145,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         uid: SELF_UID + 1,
         ucomm: "swift-test",
         executablePath: "/usr/bin/swift-test",
-        startedAt: formatPsLstart(NOW_MS - 30 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 30 * 60_000),
       }),
     ];
 
@@ -178,7 +180,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         ppid: 1,
         ucomm: "swift-test",
         executablePath: "/usr/bin/swift-test",
-        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 20 * 60_000),
       }),
       makeRow({
         pid: 3002,
@@ -186,7 +188,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         rssBytes: 4 * GiB,
         ucomm: "swiftpm-testing",
         executablePath: "/usr/bin/swiftpm-testing-helper",
-        startedAt: formatPsLstart(NOW_MS - 2 * 60_000),
+        startedAt: processStartInstant(NOW_MS - 2 * 60_000),
       }),
       // Standalone live rule (b) helper (ppid != 1, <10m, 17 GiB via VmRSS+VmSwap)
       makeRow({
@@ -195,7 +197,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         rssBytes: 2 * GiB,
         ucomm: "xctest",
         executablePath: "/usr/bin/xctest",
-        startedAt: formatPsLstart(NOW_MS - 60_000),
+        startedAt: processStartInstant(NOW_MS - 60_000),
       }),
       // Exact 16 GiB -> spared
       makeRow({
@@ -204,7 +206,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         rssBytes: RUNAWAY_HELPER_MIN_BYTES,
         ucomm: "xctest",
         executablePath: "/usr/bin/xctest",
-        startedAt: formatPsLstart(NOW_MS - 60_000),
+        startedAt: processStartInstant(NOW_MS - 60_000),
       }),
     ];
     const held: Map<number, ProcessMemoryHeldSample> = new Map([
@@ -409,7 +411,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
     // R5: non-swift orphan (ppid=1, >10m, verified witness) MUST be spared.
     // R6: non-helper >16 GiB process (verified witness, including swift-build which is rule-a only) MUST be spared.
     const rows: ProcessMemoryRow[] = [
-      makeRow({ pid: 6501, ppid: 1, ucomm: "python3", executablePath: "/usr/bin/python3", startedAt: formatPsLstart(NOW_MS - 30 * 60_000) }),
+      makeRow({ pid: 6501, ppid: 1, ucomm: "python3", executablePath: "/usr/bin/python3", startedAt: processStartInstant(NOW_MS - 30 * 60_000) }),
       makeRow({ pid: 6502, ppid: 500, ucomm: "python3", executablePath: "/usr/bin/python3", rssBytes: 20 * GiB }),
       makeRow({ pid: 6503, ppid: 500, ucomm: "swift-build", executablePath: "/usr/bin/swift-build", rssBytes: 20 * GiB }),
     ];
@@ -459,8 +461,8 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
 
   it("aborts SIGTERM and SIGKILL when startedAt or executable changes (PID reused) or live read fails", async () => {
     const sent: { pid: number; signal: string }[] = [];
-    const origStart = formatPsLstart(NOW_MS - 20 * 60_000);
-    const reusedStart = formatPsLstart(NOW_MS - 5_000);
+    const origStart = psStartText(NOW_MS - 20 * 60_000);
+    const reusedStart = psStartText(NOW_MS - 5_000);
     const target: KillTargetPid = {
       pid: 7777,
       ppid: 1,
@@ -697,7 +699,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
         rule: "orphan_gt_10m",
         rootPid: 9201,
         ucomm: "swift-build",
-        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        startedAt: psStartText(NOW_MS - 20 * 60_000),
         reason: "executable_unverified",
         blockedPid: 9202,
         rssBytes: 100,
@@ -710,7 +712,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
         rule: "orphan_gt_10m",
         rootPid: 9203,
         ucomm: "swift-test",
-        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        startedAt: psStartText(NOW_MS - 20 * 60_000),
         reason: "disabled_by_env",
         rssBytes: 100,
         memoryHeldBytes: 100,
@@ -722,7 +724,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
         rule: "orphan_gt_10m",
         rootPid: 9204,
         ucomm: "swift-test",
-        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        startedAt: psStartText(NOW_MS - 20 * 60_000),
         reason: "never_kill_in_subtree",
         blockedPid: 9205,
         blockedReason: "never_kill_simulator",
@@ -751,7 +753,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     const filed: HostMemoryNotice[] = [];
     const signalCalls: { pid: number; signal: string }[] = [];
-    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    const startedOld = psStartText(NOW_MS - 30 * 60_000);
     const psRaw = [
       "PID PPID UID RSS UCOMM STARTED",
       `9301 1 ${String(SELF_UID)} 102400 swift-build ${startedOld}`,
@@ -840,7 +842,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       },
     };
 
-    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    const startedOld = psStartText(NOW_MS - 30 * 60_000);
     const psRaw = [
       "PID PPID UID RSS UCOMM STARTED",
       `8001 1 ${String(SELF_UID)} 4194304 swiftpm-testing ${startedOld}`,
@@ -1000,7 +1002,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
           ppid: adjusted.ppid,
           uid: adjusted.uid,
           ucomm: adjusted.ucomm,
-          startedAt: adjusted.startedAt,
+          startedAt: processStartStampOf(adjusted.startedAt),
           executablePath: exe,
         };
       };
@@ -1025,7 +1027,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       // 1. Mismatched start time (simulated PID reuse) -> MUST REFUSE and leave sibling ALIVE
       const staleTarget: KillTargetPid = {
         ...siblingTarget,
-        startedAt: formatPsLstart(Date.now() - 3 * 60 * 60_000),
+        startedAt: psStartText(Date.now() - 3 * 60 * 60_000),
       };
       const reuseOutcome = await realSignaler.reverifyAndSignal(staleTarget, "SIGTERM", SELF_UID, new Set());
       expect(reuseOutcome.result).toBe("refused_identity_changed");
@@ -1074,7 +1076,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
   });
 
   it("x7u4: negative UID (-2, macOS nobody) is protected as foreign_uid, vetoes candidate subtrees, fails closed on negative currentUid, and parses cleanly in parseSinglePidPsRow", async () => {
-    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    const startedOld = psStartText(NOW_MS - 30 * 60_000);
     // 1. Direct negative-UID runaway helper: never-kill barrier classifies as foreign_uid; never planned.
     const negUidRow = makeRow({
       pid: 130,
@@ -1083,7 +1085,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       rssBytes: 20 * GiB,
       ucomm: "swiftpm-testing",
       executablePath: "/usr/bin/swiftpm-testing-helper",
-      startedAt: startedOld,
+      startedAt: processStartInstantOfText(startedOld),
     });
     expect(classifyNeverKill(negUidRow, new Set(), SELF_UID)).toEqual({ protected: true, reason: "foreign_uid" });
 
@@ -1095,7 +1097,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       rssBytes: 4 * GiB,
       ucomm: "swiftpm-testing",
       executablePath: "/usr/bin/swiftpm-testing-helper",
-      startedAt: startedOld,
+      startedAt: processStartInstantOfText(startedOld),
     });
     const negUidChild = makeRow({
       pid: 7002,
@@ -1104,7 +1106,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       rssBytes: 64 * 1024 * 1024,
       ucomm: "nobody_helper",
       executablePath: "/usr/libexec/nobody_helper",
-      startedAt: startedOld,
+      startedAt: processStartInstantOfText(startedOld),
     });
     const rows = [negUidRow, sameUidRoot, negUidChild];
     const rowsByPid = new Map(rows.map((r) => [r.pid, r]));
@@ -1145,7 +1147,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
     const parsedSingle = parseSinglePidPsRow(`  130     1    -2 nobody_svc ${startedOld}\n`, 130);
     expect(parsedSingle).toEqual({
       ok: true,
-      row: { pid: 130, ppid: 1, uid: -2, ucomm: "nobody_svc", startedAt: startedOld },
+      row: { pid: 130, ppid: 1, uid: -2, ucomm: "nobody_svc", startedAt: processStartInstantOfText(startedOld) },
     });
     // x7u4-F1: single-PID re-verifier also refuses argv-bearing date-ending lines fail-closed.
     const parsedSingleArgv = parseSinglePidPsRow(
@@ -1174,7 +1176,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
 
   it("x7u4: sweep with macOS uid=-2 row succeeds with skippedRows=0 and kills runaway; sweep with 1 truly unparseable row still observes/attributes/alerts while suspending kills fail-closed", async () => {
     const rigA = mintRigId("rig-x7u4-stu");
-    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    const startedOld = psStartText(NOW_MS - 30 * 60_000);
     const highSwapMem: HostMemoryObservation = {
       ...HEALTHY_MEM,
       swapUsedPct: 93.8,

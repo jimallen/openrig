@@ -13,7 +13,7 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listNativeProcesses } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
-import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { CodexThreadIdResolver, minTsOfProcessStartStamp } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { systemClock } from "../src/adapters/system-clock.js";
@@ -21,7 +21,7 @@ import { isClaudeSidecarFromEarlierProcess } from "../src/domain/resume-token-ca
 import { readNativeEffort } from "../src/domain/seat-effort.js";
 import { readNodeTranscriptTail } from "../src/adapters/node-seat-effort-reader.js";
 import {
-  clockStartForPsStart, formatPsLstart, installProcessStartClock, parsePsLstartMs,
+  clockStartForPsStart, installProcessStartClock,
   sameProcessIdentity, withTrueStartTimes, type ProcessStartClock,
 } from "../src/domain/process-start-clock.js";
 import { processStart } from "../src/adapters/native-inbox-os.js";
@@ -30,6 +30,9 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { must } from "./helpers/must.js";
+import { instantOfProcessStartStamp, processStartInstantOrNull, processStartStampOf } from "../src/domain/process-start-stamp.js";
+import { parsePsLstart } from "../src/adapters/ps-lstart.js";
+import { processStartInstant, processStartInstantOfText } from "./helpers/process-start-instant.js";
 
 // What `ps` printed: it reads one whole second (here: more) before the true start, as it does on Sparky after its reboot.
 const PS_SAYS = "Tue Jul 15 09:30:10 2031";
@@ -108,27 +111,29 @@ describe.each(LISTERS)("%s dates a process by the boot clock", (_name, list) => 
 
 describe("the clock's reading is accepted only as the same process", () => {
   it("accepts [ps second, ps second + 2 s) and nothing outside it", () => {
-    const L = PS_SECOND_MS;
+    const L = processStartInstant(PS_SECOND_MS);
     expect(clockStartForPsStart(L, L + 1_999)).toBe(L + 1_999);
     expect(clockStartForPsStart(L, L)).toBe(L);
     expect(clockStartForPsStart(L, L + 2_049)).toBe(L + 2_049); // literals: a pin must not import the bound it pins
     expect(clockStartForPsStart(L, L + 2_050)).toBeNull();
     expect(clockStartForPsStart(L, L - 100)).toBeNull();
     expect(clockStartForPsStart(L, undefined)).toBeNull();
-    expect(clockStartForPsStart(Number.NaN, L)).toBeNull();
+    expect(processStartInstantOrNull(Number.NaN)).toBeNull(); // a start the OS did not date never reaches the clock
   });
 
-  it("writes and reads back a ps lstart string the way ps prints it (day padded to two columns)", () => {
-    expect(formatPsLstart(new Date(2031, 6, 5, 9, 3, 7, 999).getTime())).toBe("Sat Jul  5 09:03:07 2031");
-    expect(formatPsLstart(Number.NaN)).toBe("(unknown) (unknown) NaN NaN:NaN:NaN NaN");
-    expect(formatPsLstart(Number.POSITIVE_INFINITY)).toBe("(unknown) (unknown) NaN NaN:NaN:NaN NaN");
-    expect(parsePsLstartMs("Sat Jul  5 09:03:07 2031")).toBe(new Date(2031, 6, 5, 9, 3, 7).getTime());
-    expect(Number.isNaN(parsePsLstartMs("not a date"))).toBe(true);
-    expect(lstartToMinTs("not a date")).toBeUndefined();
+  it("writes and reads back a start stamp in the layout ps prints (day padded to two columns)", () => {
+    expect(processStartStampOf(processStartInstant(new Date(2031, 6, 5, 9, 3, 7, 999).getTime()))).toBe("Sat Jul  5 09:03:07 2031");
+    expect(processStartInstantOrNull(Number.NaN)).toBeNull();
+    expect(processStartInstantOrNull(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(instantOfProcessStartStamp("Sat Jul  5 09:03:07 2031")).toBe(new Date(2031, 6, 5, 9, 3, 7).getTime());
+    expect(parsePsLstart("Sat Jul  5 09:03:07 2031")).toBe(new Date(2031, 6, 5, 9, 3, 7).getTime());
+    expect(instantOfProcessStartStamp("not a date")).toBeNull();
+    expect(parsePsLstart("not a date")).toBeNull();
+    expect(minTsOfProcessStartStamp("not a date")).toBeUndefined();
   });
 
   it("with no clock installed returns the rows untouched", async () => {
-    const rows = [{ pid: 1, startedAt: PS_SAYS }];
+    const rows = [{ pid: 1, startedAt: processStartInstantOfText(PS_SAYS) }];
     expect(await withTrueStartTimes(rows)).toBe(rows);
   });
 });
@@ -170,7 +175,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = must(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)).startedAt);
-    expect(lstartToMinTs(identity)).toBe(Math.floor(TRUE_START_MS / 1000));
+    expect(minTsOfProcessStartStamp(identity)).toBe(Math.floor(TRUE_START_MS / 1000));
     expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true), logStore: sqliteCodexThreadLogStore, clock: systemClock, monotonicClock: nodeMonotonicClock }).resolve(PID, identity)).toBe("current-thread");
   });
 
@@ -270,7 +275,7 @@ describe("real processes, real ps, the platform's own clock", () => {
         children.push(child);
         const row = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === child.pid);
         expect(row, "the spawned process is listed").toBeDefined();
-        const named = parsePsLstartMs(must(must(row).startedAt));
+        const named = instantOfProcessStartStamp(must(must(row).startedAt));
         // The process began between `before` and `after`; the second named must be that second, within the start clock's own error
         // (spawnSecondBounds: the same read slack at both ends; workspaces-62j).
         const { low, high } = spawnSecondBounds(before, after);

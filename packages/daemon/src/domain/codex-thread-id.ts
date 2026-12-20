@@ -1,4 +1,5 @@
 import type { HostEnvironment } from "./host-environment.js";
+import { instantOfProcessStartStamp } from "./process-start-stamp.js";
 import { UNAVAILABLE_PROCESS_TABLE, type CodexProcessEnvironment, type ProcessTable } from "./process-table.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock } from "./time-values.js";
@@ -194,7 +195,7 @@ export class CodexThreadIdResolver {
   private async resolveInternal(pid: number, identity: string | undefined): Promise<string | undefined> {
     // r2 round-4: the identity's start time gates EVERY log read — a retired
     // occupant's rows predate the current occupant's start and never match.
-    const minTs = lstartToMinTs(identity);
+    const minTs = minTsOfProcessStartStamp(identity);
     const sources = this.opts.threadSources ?? CLI_THREAD_SOURCES;
     const logStore = this.opts.logStore;
     const atCodexHome = (p: number, codexHome: string): string | undefined =>
@@ -353,21 +354,18 @@ function readCodexThreadIdFromLogs(
   return conversations.size === 1 ? [...conversations][0] : undefined;
 }
 
-/** Parse `ps lstart` ("Sun Aug 23 19:30:00 2026", local time) to epoch
- *  SECONDS. The reader gates STRICTLY (`ts > startTs`, r2 round-6): lstart
+/** The start second of a process identity's stamp (domain/process-start-stamp.ts; "Sun Aug 23 19:30:00 2026", local time), as epoch
+ *  SECONDS. The reader gates STRICTLY (`ts > startTs`, r2 round-6): a stamp
  *  carries no subsecond component, so ownership of a row INSIDE the start
  *  second is undecidable — retired A can log at ts == B.startTs in the same
  *  second B reuses the pid. The ambiguous second fails CLOSED (honest
  *  INDETERMINATE; a genuinely-current same-second row resolves one poll
- *  later), rows after it resolve. Unparseable → undefined (the caller falls
+ *  later), rows after it resolve. Unreadable → undefined (the caller falls
  *  back to the ungated read rather than inventing a gate). */
-export function lstartToMinTs(identity: string | undefined): number | undefined {
+export function minTsOfProcessStartStamp(identity: string | undefined): number | undefined {
   if (!identity) return undefined;
-  const m = /^\w{3}\s+(\w{3})\s+(\d+)\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})$/.exec(identity);
-  if (m?.[1] === undefined || m[2] === undefined || m[3] === undefined || m[4] === undefined) return undefined;
-  const parsed = Date.parse(`${m[1]} ${m[2]}, ${m[4]} ${m[3]}`);
-  if (Number.isNaN(parsed)) return undefined;
-  return Math.floor(parsed / 1000);
+  const instant = instantOfProcessStartStamp(identity);
+  return instant === null ? undefined : Math.floor(instant / 1000);
 }
 
 export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", files: CodexDbFiles, codexHome?: string): string[] {

@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import { ObjectStore } from "../src/domain/code-mode-exec/git-read/object-store.js";
 import { GitReadError, type ZlibInflater } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import type { GitReadBudget, RepositoryFiles } from "../src/domain/code-mode-exec/git-read/repository-files.js";
-import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { CodexThreadIdResolver, minTsOfProcessStartStamp } from "../src/domain/codex-thread-id.js";
 import { listRecapChain, writeSeatRecap } from "../src/domain/context-packs/seat-recap-store.js";
 import { EventLoopMonitor, LAST_TICK_STALE_MS, type EventLoopProbe } from "../src/domain/event-loop-monitor.js";
 import { ChannelRecovery } from "../src/domain/gateway/slack/channel-recovery.js";
@@ -413,7 +413,7 @@ describe("C14 behavioral fake-clock proofs across all 24 converted domain files"
 
   it("2. domain/codex-thread-id.ts: CodexThreadIdResolver honors fake Clock for settled vs minTs epoch and MonotonicClock for unsettled cache TTL", async () => {
     const lstart = "Wed Jul 01 10:00:00 2026";
-    const minTs = must(lstartToMinTs(lstart));
+    const minTs = must(minTsOfProcessStartStamp(lstart));
     const wall = createFakeWallClock(instantOf(new Date(minTs * 1000 + 250)));
     const mono = createFakeMonotonicClock(10_000);
     let probeCalls = 0;

@@ -4,7 +4,7 @@
 // through an outbound port declared below. Fail closed on unreadable or unparseable host/process output.
 import type { RigId } from "./rig-id.js";
 import type { HostMemoryKillMode, KillExecutionRecord, KillRefusalRecord } from "./host-memory-kill.js";
-import { parsePsLstartMs } from "./process-start-clock.js";
+import { processStartStampOf } from "./process-start-stamp.js";
 import type { ProcessCwds } from "./worktree-sweep.js";
 import { escapeSweepField } from "./worktree-sweep.js";
 import { surelyWithin } from "./worktree/ports.js";
@@ -659,8 +659,7 @@ export function evaluateHostMemoryProcesses(input: EvaluateHostMemoryWatchInput)
     const memoryHeldBytes = held ? Math.max(row.rssBytes, held.memoryHeldBytes) : row.rssBytes;
     const memoryHeldMetric: MemoryHeldMetric =
       held && held.memoryHeldBytes >= row.rssBytes ? held.metric : "rss";
-    const startMs = parsePsLstartMs(row.startedAt);
-    const ageMs = !Number.isNaN(startMs) && startMs <= input.nowMs ? input.nowMs - startMs : null;
+    const ageMs = row.startedAt <= input.nowMs ? input.nowMs - row.startedAt : null;
     return {
       pid: row.pid,
       ppid: row.ppid,
@@ -670,7 +669,7 @@ export function evaluateHostMemoryProcesses(input: EvaluateHostMemoryWatchInput)
       rssBytes: row.rssBytes,
       memoryHeldBytes,
       memoryHeldMetric,
-      startedAt: row.startedAt,
+      startedAt: processStartStampOf(row.startedAt),
       ageMs,
       owner: attributeProcessOwner(row, input.attributionContext),
     };

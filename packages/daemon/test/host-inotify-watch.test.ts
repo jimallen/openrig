@@ -20,6 +20,7 @@ import { HostInotifyWatchService, type HostInotifyWatchPorts } from "../src/doma
 import { instantOf } from "../src/domain/time-values.js";
 import type { AttributionContext, HostMemoryNotice, ProcessMemoryRow } from "../src/domain/host-memory-watch.js";
 import { rigId } from "../src/domain/rig-id.js";
+import { processStartInstantOfText } from "./helpers/process-start-instant.js";
 
 const dirs: string[] = [];
 /** This process's uid (process.getuid, not the OS account record: the hc-test-isolation census keeps account reads in trusted-scaffold.ts). */
@@ -33,7 +34,7 @@ function temp(prefix: string): string {
 
 const RIG = rigId("rig-1");
 const EMPTY_CTX: AttributionContext = { seats: [], worktrees: [], repoRoots: [], cwdsByPid: new Map(), rowsByPid: new Map() };
-const row = (pid: number, ucomm: string, ppid = 1): ProcessMemoryRow => ({ pid, ppid, uid: 1000, rssBytes: 0, ucomm, startedAt: "Wed Dec 16 06:00:00 2026" });
+const row = (pid: number, ucomm: string, ppid = 1): ProcessMemoryRow => ({ pid, ppid, uid: 1000, rssBytes: 0, ucomm, startedAt: processStartInstantOfText("Wed Dec 16 06:00:00 2026") });
 /** A seat's tsserver as it runs: tsserver (7) <- typescript-language-server (6) <- claude (5), the seat's pane pid. */
 const SEAT_TREE: AttributionContext = {
   seats: [{ rigId: rigId("rig-1"), rigName: "openrig", seat: "verify-sec@openrig", cwd: "/w/.workspaces/verify-sec", panePid: 5 }],

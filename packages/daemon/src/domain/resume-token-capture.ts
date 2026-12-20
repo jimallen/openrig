@@ -17,6 +17,7 @@
 // derive sites the ruling asked us to share.
 
 import { ProcessTableUnavailableError } from "./native-process-lineage.js";
+import { instantOfProcessStartStamp } from "./process-start-stamp.js";
 import { resumeTypeForRuntime, validateResumeToken, type ResumeType } from "./resume-token-validation.js";
 import type { SessionName } from "./session-name.js";
 
@@ -24,7 +25,7 @@ export interface ResumeTokenCaptureDeps {
   contextUsageStore?: {
     readSidecar(sessionName: string): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
   } | null | undefined;
-  /** Start time (`ps` lstart) of the Claude process now in the seat's pane, or null when unknown. */
+  /** Start time (its identity stamp, domain/process-start-stamp.ts) of the Claude process now in the seat's pane, or null when unknown. */
   claudeProcessStartedAt?: ((sessionName: string) => Promise<string | null>) | null | undefined;
   resumeTokenCapturer?: {
     captureCodexThreadId(sessionName: string): Promise<string | undefined>;
@@ -80,9 +81,9 @@ export async function claudeSidecarAge(
   try { startedAt = await claudeProcessStartedAt(sessionName); } catch (err) {
     return err instanceof ProcessTableUnavailableError ? "process_table_unavailable" : "current_or_unknown";
   }
-  // `ps` lstart is local time to the second, so a sample from the current process is never earlier.
-  const started = startedAt ? Date.parse(startedAt) : Number.NaN;
-  return !Number.isNaN(started) && sampled < started ? "earlier" : "current_or_unknown";
+  // A start stamp names its second (local time), so a sample from the current process is never earlier.
+  const started = startedAt ? instantOfProcessStartStamp(startedAt) : null;
+  return started !== null && sampled < started ? "earlier" : "current_or_unknown";
 }
 
 /**

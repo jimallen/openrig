@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from "vitest";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { resolveLiveCodexThreadId } from "../src/domain/model-divergence/current-generation-record.js";
-import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { CodexThreadIdResolver, minTsOfProcessStartStamp } from "../src/domain/codex-thread-id.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -444,7 +444,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // identity-consistent (base after the start second) because the
     // permanence rule reads probe START time against it; assertions are
     // unchanged from the original soak-finding pin.
-    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
+    const START = must(minTsOfProcessStartStamp("Sun Aug 23 10:00:00 2026"));
     const BASE = (START + 10) * 1000;
     let t = BASE;
     const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
@@ -488,7 +488,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // "r1 remedy" pins immediate identity-mismatch re-probe, "soak finding"
     // pins the identity-less 60s re-probe, and the collision pin below pins
     // the finite recovery of the one UNSETTLED case.)
-    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
+    const START = must(minTsOfProcessStartStamp("Sun Aug 23 10:00:00 2026"));
     let t = (START + 10) * 1000; // probe STARTS well past the start second: settled
     const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
@@ -515,7 +515,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // 15-min identityHomeTtlMs the seat stayed thread-unresolvable until
     // expiry. The unsettled entry must instead take the SHORT bound: the
     // finite miss-recovery path is homeTtlMs (60s) + one poll.
-    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
+    const START = must(minTsOfProcessStartStamp("Sun Aug 23 10:00:00 2026"));
     let t = START * 1000 + 500; // probe completes INSIDE the start second
     let liveHome = "/home/old"; // the retired occupant still holds the pid
     const resolveHome = vi.fn(() => Promise.resolve(liveHome));
@@ -550,7 +550,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // permanently recreates W-5.3-1 unbounded. Permanence must key off
     // probe START time strictly after S; this probe started inside S, so
     // its entry keeps the 60s bound regardless of completion time.
-    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
+    const START = must(minTsOfProcessStartStamp("Sun Aug 23 10:00:00 2026"));
     let t = START * 1000 + 400; // probe STARTS inside the start second
     let release!: (home: string) => void;
     const resolveHome = vi.fn(

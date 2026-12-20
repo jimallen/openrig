@@ -20,7 +20,7 @@ import {
   type ProcessOwnerAttribution,
   type RigChiefOfStaffResult,
 } from "./host-memory-watch.js";
-import { parsePsLstartMs } from "./process-start-clock.js";
+import { processStartStampOf } from "./process-start-stamp.js";
 import type { RigId } from "./rig-id.js";
 import { RUNTIME_PROGRAMS } from "./runtime.js";
 import { escapeSweepField } from "./worktree-sweep.js";
@@ -376,8 +376,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
     const memoryHeldBytes = held ? Math.max(row.rssBytes, held.memoryHeldBytes) : row.rssBytes;
     const firedMetric: MemoryHeldMetric =
       held && held.memoryHeldBytes >= row.rssBytes ? held.metric : "rss";
-    const startMs = parsePsLstartMs(row.startedAt);
-    const ageMs = !Number.isNaN(startMs) && startMs <= input.nowMs ? input.nowMs - startMs : null;
+    const ageMs = row.startedAt <= input.nowMs ? input.nowMs - row.startedAt : null;
 
     const ucommName = executableBasename(row.ucomm);
     const witnessName = row.executablePath && row.executablePath.trim().length > 0
@@ -424,7 +423,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
         rule: looksLikeRuleBWithoutWitness ? "helper_gt_16gb" : "orphan_gt_10m",
         rootPid: row.pid,
         ucomm: row.ucomm,
-        startedAt: row.startedAt,
+        startedAt: processStartStampOf(row.startedAt),
         reason: "executable_unverified",
         blockedPid: row.pid,
         rssBytes: row.rssBytes,
@@ -481,7 +480,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
           ppid: treeRow.ppid,
           uid: treeRow.uid,
           ucomm: treeRow.ucomm,
-          startedAt: treeRow.startedAt,
+          startedAt: processStartStampOf(treeRow.startedAt),
           executablePath: trimmedExecutablePath,
         });
       }
@@ -491,7 +490,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
         rule: cand.rules[0],
         rootPid,
         ucomm: cand.row.ucomm,
-        startedAt: cand.row.startedAt,
+        startedAt: processStartStampOf(cand.row.startedAt),
         reason: "never_kill_in_subtree",
         blockedPid: blocked.pid,
         blockedReason: blocked.reason,
@@ -508,7 +507,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
         rule: cand.rules[0],
         rootPid,
         ucomm: cand.row.ucomm,
-        startedAt: cand.row.startedAt,
+        startedAt: processStartStampOf(cand.row.startedAt),
         reason: "executable_unverified",
         blockedPid: unverifiedPid,
         rssBytes: cand.row.rssBytes,

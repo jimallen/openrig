@@ -13,6 +13,7 @@ import { HostInotifyWatchService } from "../src/domain/host-inotify-watch-servic
 import { HOST_MEMORY_WATCH_HUMAN, type HostMemoryNotice, type RigChiefOfStaffResult } from "../src/domain/host-memory-watch.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
+import { processStartInstant } from "./helpers/process-start-instant.js";
 
 const NOW_MS = Date.parse("2026-12-18T04:00:00Z");
 const openrig = mintRigId("rig_openrig");
@@ -78,10 +79,10 @@ describe("one inotify condition, one row, one coordinator", () => {
         listMemoryWatch: () => Promise.resolve({
           ok: true,
           rows: [
-            { pid: 9100, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: "start-9100" },
-            { pid: 9101, ppid: 9100, uid: 1000, rssBytes: 1048576, ucomm: "node", startedAt: "start-9101" },
-            { pid: 9200, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: "start-9200" },
-            { pid: 9201, ppid: 9200, uid: 1000, rssBytes: 1048576, ucomm: "node", startedAt: "start-9201" },
+            { pid: 9100, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: processStartInstant(9100) },
+            { pid: 9101, ppid: 9100, uid: 1000, rssBytes: 1048576, ucomm: "node", startedAt: processStartInstant(9101) },
+            { pid: 9200, ppid: 1, uid: 1000, rssBytes: 1048576, ucomm: "claude", startedAt: processStartInstant(9200) },
+            { pid: 9201, ppid: 9200, uid: 1000, rssBytes: 1048576, ucomm: "node", startedAt: processStartInstant(9201) },
           ],
           skippedRows: 0,
           skippedReasons: [],

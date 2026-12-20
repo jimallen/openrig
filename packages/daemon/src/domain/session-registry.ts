@@ -1,4 +1,5 @@
-import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
+import { sameProcessIdentity } from "./process-start-clock.js";
+import { processStartStampOrNull } from "./process-start-stamp.js";
 import type { Session, Binding } from "./types.js";
 import type { SessionName } from "./session-name.js";
 import {

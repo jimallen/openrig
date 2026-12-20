@@ -1,6 +1,7 @@
 // The domain asks for structured process facts, process environments, and executable paths.
 // The node adapter runs host commands and parses their output. The composition root builds
 // one adapter and hands it to readers. A reader handed none sees unavailable, never "no process exists".
+import type { ProcessStartInstant } from "./process-start-stamp.js";
 
 /** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
  *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
@@ -38,7 +39,8 @@ export class ProcessTableTooLargeError extends Error {
   }
 }
 
-/** Host process facts are returned as records. The adapter owns the OS command and its text format. */
+/** Host process facts are returned as records. The adapter owns the OS command and its text format: a start is a ProcessStartInstant
+ *  (workspaces-43k2.99), never the text the OS printed it as. */
 
 export interface ProcessLineageRow {
   pid: number;
@@ -46,18 +48,18 @@ export interface ProcessLineageRow {
   pgid: number;
   tpgid: number;
   executableName: string;
-  startedAt: string;
+  startedAt: ProcessStartInstant;
   command: string;
 }
 
-export interface ProcessStartTimeRow { pid: number; ppid: number; startedAt: string; command: string }
+export interface ProcessStartTimeRow { pid: number; ppid: number; startedAt: ProcessStartInstant; command: string }
 export interface ProcessMemoryRow {
   readonly pid: number;
   readonly ppid: number;
   readonly uid: number;
   readonly rssBytes: number;
   readonly ucomm: string;
-  readonly startedAt: string;
+  readonly startedAt: ProcessStartInstant;
   readonly executablePath?: string | undefined;
 }
 export type ProcessTableParseResult =

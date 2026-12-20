@@ -40,7 +40,7 @@ import {
 } from "../src/domain/host-memory-watch.js";
 import { HostMemoryWatchService, type TimerHandle } from "../src/domain/host-memory-watch-service.js";
 import { instantOf } from "../src/domain/time-values.js";
-import { formatPsLstart } from "../src/domain/process-start-clock.js";
+import { processStartInstant, processStartInstantOfText, psStartText } from "./helpers/process-start-instant.js";
 import { parseMemoryWatchProcessTable } from "../src/adapters/node-process-table.js";
 import { ProcessTableTooLargeError, ProcessTableUnavailableError, type ProcessTable } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -61,7 +61,7 @@ function makeRow(overrides: Partial<ProcessMemoryRow> & { pid: number }): Proces
     uid: 1000,
     rssBytes: 64 * 1024 * 1024,
     ucomm: "node",
-    startedAt: "Sun Dec  6 21:00:00 2026",
+    startedAt: processStartInstantOfText("Sun Dec  6 21:00:00 2026"),
     ...overrides,
   };
 }
@@ -101,7 +101,7 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
       uid: 501,
       rssBytes: 102400 * 1024,
       ucomm: "Slack Helper",
-      startedAt: "Sun Dec  6 21:00:00 2026",
+      startedAt: processStartInstantOfText("Sun Dec  6 21:00:00 2026"),
     });
     expect(parsed.rows[1]).toMatchObject({
       pid: 202,
@@ -131,7 +131,7 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
       uid: -2,
       rssBytes: 1024 * 1024,
       ucomm: "nobody_svc",
-      startedAt: "Mon Dec  7 01:02:03 2026",
+      startedAt: processStartInstantOfText("Mon Dec  7 01:02:03 2026"),
     });
   });
 
@@ -548,7 +548,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
     });
 
     // End-to-end service sweep: swap_high caused by krunkit (ppid=1, seat cwd) + fseventsd routes ONLY to human@kernel.
-    const started = formatPsLstart(NOW_MS - 12 * 60 * 60_000);
+    const started = psStartText(NOW_MS - 12 * 60 * 60_000);
     const filed: HostMemoryNotice[] = [];
     let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     const service = new HostMemoryWatchService({
@@ -605,7 +605,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       rssBytes: 4 * GiB,
       ucomm: "swiftpm-testing",
       executablePath: "/Applications/Xcode.app/.../swiftpm-testing-helper",
-      startedAt: formatPsLstart(NOW_MS - 10 * 60_000 - 1_000), // 10m01s before NOW_MS
+      startedAt: processStartInstant(NOW_MS - 10 * 60_000 - 1_000), // 10m01s before NOW_MS
     });
     const orphanExact10m = makeRow({
       pid: 1002,
@@ -613,7 +613,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       rssBytes: 1 * GiB,
       ucomm: "swift-build",
       executablePath: "/usr/bin/swift-build",
-      startedAt: formatPsLstart(NOW_MS - 10 * 60_000), // exactly 10m00s -> NOT > 10 min
+      startedAt: processStartInstant(NOW_MS - 10 * 60_000), // exactly 10m00s -> NOT > 10 min
     });
     const ppidZeroRow = makeRow({
       pid: 1005,
@@ -621,7 +621,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       rssBytes: 512 * 1024 * 1024,
       ucomm: "swift-build",
       executablePath: "/usr/bin/swift-build",
-      startedAt: formatPsLstart(NOW_MS - 2 * 60 * 60_000),
+      startedAt: processStartInstant(NOW_MS - 2 * 60 * 60_000),
     });
     const ppidTwoRow = makeRow({
       pid: 1006,
@@ -629,7 +629,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       rssBytes: 512 * 1024 * 1024,
       ucomm: "swift-test",
       executablePath: "/usr/bin/swift-test",
-      startedAt: formatPsLstart(NOW_MS - 2 * 60 * 60_000),
+      startedAt: processStartInstant(NOW_MS - 2 * 60 * 60_000),
     });
     const subreaperChild = makeRow({
       pid: 1003,
@@ -637,7 +637,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       rssBytes: 512 * 1024 * 1024,
       ucomm: "swift-test",
       executablePath: "/usr/bin/swift-test",
-      startedAt: formatPsLstart(NOW_MS - 2 * 60 * 60_000),
+      startedAt: processStartInstant(NOW_MS - 2 * 60 * 60_000),
     });
     const runawayExact16 = makeRow({
       pid: 1004,
@@ -645,7 +645,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       rssBytes: RUNAWAY_HELPER_MIN_BYTES, // exactly 16 GiB -> NOT > 16 GiB
       ucomm: "xctest",
       executablePath: "/usr/bin/xctest",
-      startedAt: formatPsLstart(NOW_MS - 60_000),
+      startedAt: processStartInstant(NOW_MS - 60_000),
     });
 
     const rows = [orphanOld, orphanExact10m, ppidZeroRow, ppidTwoRow, subreaperChild, runawayExact16];
@@ -897,7 +897,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       const rigA = mintRigId("rig_eztrack");
       const filed: HostMemoryNotice[] = [];
       let nowMs = NOW_MS;
-      const started = formatPsLstart(NOW_MS - 20 * 60_000);
+      const started = psStartText(NOW_MS - 20 * 60_000);
       const ledger = fileHostMemoryAlertLedger(home);
 
       const service = new HostMemoryWatchService({
@@ -970,7 +970,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       platform: "darwin",
       processTable: {
         ...UNAVAILABLE_PROCESS_TABLE,
-        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`)),
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${psStartText(NOW_MS - 60_000)}\n`)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),
@@ -1009,7 +1009,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       platform: "darwin",
       processTable: {
         ...UNAVAILABLE_PROCESS_TABLE,
-        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`)),
+        listMemoryWatch: () => memoryWatchResult(() => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${psStartText(NOW_MS - 60_000)}\n`)),
         homeOf: () => Promise.resolve(undefined),
         codexEnvironmentOf: () => Promise.resolve(undefined),
         executablePathsOf: () => Promise.resolve(new Map()),

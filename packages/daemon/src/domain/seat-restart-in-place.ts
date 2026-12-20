@@ -26,6 +26,7 @@ import { readStoredJsonObject } from "./stored-json.js";
 import { seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
+import { instantOfProcessStartStamp } from "./process-start-stamp.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
@@ -987,8 +988,8 @@ export class CodexInPlaceRestart {
   private accountEvidence(codexHome: string, oldStartedAt: string | null, newStartedAt: string | null): AccountEvidence {
     const store = this.io.readCredentialStore(codexHome);
     const auth = this.io.statAuthFile(codexHome);
-    const oldStart = oldStartedAt ? Date.parse(oldStartedAt) : NaN;
-    const newStart = newStartedAt ? Date.parse(newStartedAt) : NaN;
+    const oldStart = (oldStartedAt ? instantOfProcessStartStamp(oldStartedAt) : null) ?? NaN;
+    const newStart = (newStartedAt ? instantOfProcessStartStamp(newStartedAt) : null) ?? NaN;
     return {
       verdict: "unverified",
       credentialStore: store === undefined
