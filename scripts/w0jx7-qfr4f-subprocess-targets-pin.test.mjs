@@ -907,3 +907,61 @@ test("qfr4f-pin-8: R206 per-root cache-key neutrality and invalidation across mu
     );
   }
 });
+
+test("qfr4f-pin-8b (workspaces-39r49 L871): shared analysisCache invalidates closureSources when resolveImport identity is stable", async () => {
+  const { createGateAnalysisCache } = await import("./gate-selector-core.mjs");
+  const fixedTest = "packages/daemon/test/l871-fixed.real.test.ts";
+  const dynamicTest = "packages/daemon/test/l871-dynamic.real.test.ts";
+  const fixedLauncher = "packages/daemon/src/adapters/l871-fixed-launcher.mjs";
+  const dynamicLauncher = "packages/daemon/src/adapters/l871-dynamic-launcher.mjs";
+  const unrelated = "packages/daemon/src/domain/l871-unrelated.ts";
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const nightly = [
+    {
+      filename: "2026-12-19.md",
+      content: `# Nightly\n\n- **Verdict: GREEN**\n- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)\n`,
+    },
+  ];
+  const dynSrc = "import { spawn } from 'node:child_process';\nspawn(process.execPath, [process.env.SCRIPT]);\n";
+  const dataSrc = "console.log('data-only');\n";
+  const files = {
+    [fixedTest]: `// @gate-subprocess-targets: ${fixedLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${fixedLauncher}']);\n`,
+    [dynamicTest]: `// @gate-subprocess-targets: ${dynamicLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${dynamicLauncher}']);\n`,
+    [fixedLauncher]: "console.log('fixed-only');\n",
+    [dynamicLauncher]: dynSrc,
+    [unrelated]: "export const x = 1;\n",
+  };
+  const stableResolveImport = () => null;
+  const sharedArgs = {
+    baseRef: "a".repeat(40),
+    headRef: "b".repeat(40),
+    changedFiles: [unrelated],
+    diffText: `diff --git a/${unrelated} b/${unrelated}\n+export const y = 2;\n`,
+    packageTests: { daemon: [fixedTest, dynamicTest], cli: [], tui: [] },
+    fileSources: { get: (f) => files[f] },
+    resolveImport: stableResolveImport,
+    nightlyEntries: nightly,
+    nowMs: Date.now(),
+    analysisCache: createGateAnalysisCache(),
+  };
+
+  const p1 = selectGatePlan(sharedArgs);
+  assert.deepEqual(p1.packages.daemon.selectedSlow.map((x) => x.pkgRel), ["test/l871-dynamic.real.test.ts"]);
+  assert.deepEqual(p1.packages.daemon.excludedSlow.map((x) => x.pkgRel), ["test/l871-fixed.real.test.ts"]);
+
+  files[dynamicLauncher] = dataSrc;
+  const p2 = selectGatePlan(sharedArgs);
+  assert.deepEqual(
+    p2.packages.daemon.excludedSlow.map((x) => x.pkgRel),
+    ["test/l871-dynamic.real.test.ts", "test/l871-fixed.real.test.ts"],
+    "stable-resolver cache must invalidate when launcher source flips to data-only",
+  );
+
+  files[dynamicLauncher] = dynSrc;
+  const p3 = selectGatePlan(sharedArgs);
+  assert.deepEqual(
+    p3.packages.daemon.selectedSlow.map((x) => x.pkgRel),
+    ["test/l871-dynamic.real.test.ts"],
+    "stable-resolver cache must invalidate when launcher source flips back to dynamic",
+  );
+});
