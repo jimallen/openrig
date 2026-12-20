@@ -27,8 +27,11 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import {
   codeModeTelemetryContextFromEnv,
   reportCodeModeExecInvocation,
+  type ReportCodeModeExecInput,
 } from "../src/adapters/code-mode-telemetry-reporter.js";
 import { CodexRolloutExecCellsReader } from "../src/adapters/codex-rollout-exec-cells.js";
+import { NodeCodeModeExecutor } from "../src/adapters/code-mode-executor.js";
+import { handleCodeModeMcpMessage } from "../src/adapters/code-mode-mcp-server.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
@@ -783,6 +786,72 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       expect(String(vacuity["reason"])).not.toContain("verify-sec@openrig");
     } finally {
       db.close();
+    }
+  });
+
+  it("NodeCodeModeExecutor surfaces bridgeCalls and handleCodeModeMcpMessage reports telemetry fire-and-forget without blocking or throwing", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vf4pb2-mcp-exec-"));
+    try {
+      fs.writeFileSync(path.join(tmpDir, "hello.txt"), "world", "utf8");
+      const executor = new NodeCodeModeExecutor();
+      const recorded: ReportCodeModeExecInput[] = [];
+
+      const okRes = await handleCodeModeMcpMessage(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "openrig_code_exec",
+            arguments: {
+              code: 'const files = await ws.listFiles("."); const text = await ws.readText("hello.txt"); return { files, text };',
+            },
+          },
+        },
+        tmpDir,
+        executor,
+        {
+          runtime: "agy",
+          reportTelemetry: (input) => {
+            recorded.push(input);
+            return Promise.reject(new Error("simulated telemetry failure"));
+          },
+        },
+      );
+
+      expect(okRes).not.toBeNull();
+      expect(recorded).toHaveLength(1);
+      expect(recorded[0]?.runtime).toBe("agy");
+      expect(recorded[0]?.result.ok).toBe(true);
+      expect(recorded[0]?.result.bridgeCalls).toBe(2);
+
+      // Synchronous throw in telemetry sink must never fail the MCP tool response.
+      const blockedRes = await handleCodeModeMcpMessage(
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "openrig_code_exec",
+            arguments: { code: "process.exit(1)" },
+          },
+        },
+        tmpDir,
+        executor,
+        {
+          runtime: "agy",
+          reportTelemetry: (input) => {
+            recorded.push(input);
+            throw new Error("sync telemetry failure");
+          },
+        },
+      );
+      expect(blockedRes).not.toBeNull();
+      expect(recorded).toHaveLength(2);
+      expect(recorded[1]?.result.ok).toBe(false);
+      expect(recorded[1]?.result.bridgeCalls).toBe(0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });
