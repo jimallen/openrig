@@ -15,6 +15,8 @@
 //     no reading recognises is never one, and a reason without a time is never restored to live.
 //  5. Archiving a rig revokes, under reason "archived", every credential of that rig's seats that clauses 2 and 3 apply to, and only when the
 //     archive changed the rig's record: archiving a rig already archived revokes nothing, and its records are not read.
+//  7. Revoking one named record (a handover successor that started and was not committed, workspaces-y6h49) judges that record alone
+//     under clauses 1 to 3, and touches no other record of its seat: the predecessor credential stays as it is.
 import type { NodeId } from "../node-id.js";
 import { storedInstantMs } from "../time-values.js";
 import { SEAT_CREDENTIAL_REVOKE_REASONS, type SeatCredentialRevokeReason } from "./seat-credentials.js";
@@ -63,6 +65,11 @@ export interface CredentialRevocations {
 /** Clauses 2 and 3 over a set of records (one seat's, or one rig's seats'): the ones revoking for `by` (re)records, in the order given. */
 export function decideRevocations(records: readonly StoredCredentialRevocation[], by: SeatCredentialRevokeReason): CredentialRevocations {
   return { reason: by, ids: records.filter((record) => revocationApplies(record, by)).map((record) => record.id) };
+}
+
+/** Clause 7: what revoking one named record decides. Clauses 1 to 3 judge that record alone; a record not found revokes nothing. */
+export function decideRecordRevocation(record: StoredCredentialRevocation | null, by: SeatCredentialRevokeReason): CredentialRevocations {
+  return decideRevocations(record ? [record] : [], by);
 }
 
 const ARCHIVED: SeatCredentialRevokeReason = "archived";

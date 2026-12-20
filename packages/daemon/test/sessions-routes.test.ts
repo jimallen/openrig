@@ -444,6 +444,41 @@ describe("Session routes", () => {
     expect((body.warnings ?? []).some((w: string) => w.includes("liveness_probe_unknown"))).toBe(true);
   });
 
+  it("workspaces-y6h49: POST .../launch of a running seat answers already_running with the rig name, so the CLI can name the seat for its remedy", async () => {
+    const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmuxMock = stubOf<TmuxAdapter>({
+      createSession,
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn((name: string) => Promise.resolve(name === "dev-impl@running-rig")),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: vi.fn(() => Promise.resolve("")),
+      getPaneCommand: vi.fn(() => Promise.resolve(null)),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux: tmuxMock });
+    const podRepo = new SqlitePodRepository(db);
+    const rig = rigRepo.createRig("running-rig");
+    const pod = podRepo.createPod(rig.id, "dev", "Development");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@running-rig"));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    const snapRepo = new SqliteSnapshotRepository(db);
+    snapRepo.createSnapshot(rig.id, "manual", stubOf<SnapshotData>({
+      rig: stubOf<SnapshotData["rig"]>({ id: rig.id, name: "running-rig" }),
+      nodes: [stubOf<SnapshotData["nodes"][number]>({ id: node.id, logicalId: mintLogicalId("dev.impl"), rigId: rig.id, runtime: "claude-code", podId: pod.id })],
+      sessions: [stubOf<SnapshotData["sessions"][number]>({ id: session.id, nodeId: node.id, sessionName: mintSessionName("dev-impl@running-rig"), status: "running", resumeType: "claude-native", resumeToken: "tok" })],
+      edges: [],
+      checkpoints: {},
+    }));
+
+    const res = await app.request("/api/rigs/" + rig.id + "/nodes/" + encodeURIComponent("dev.impl") + "/launch", { method: "POST" });
+
+    const body = await readJson(res);
+    expect(body).toMatchObject({ ok: true, code: "already_running", rigId: rig.id, rigName: "running-rig", logicalId: "dev.impl" });
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   // workspaces-43k2.5: restore's launch door refuses an archived rig before it looks for a snapshot; the route maps it to 409.
   it("POST .../nodes/launch-subset of an archived rig -> 409 rig_archived (workspaces-43k2.5)", async () => {
     const { app, rigRepo } = createTestApp(db);

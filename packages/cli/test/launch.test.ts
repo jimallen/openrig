@@ -522,6 +522,30 @@ describe("rig launch --seats", () => {
     expect(logs.some((l) => l.includes("Launched"))).toBe(false);
   });
 
+  it("workspaces-y6h49: single-target already_running exits 0 and names the one command that replaces the running occupant", async () => {
+    const deps = makeDeps({
+      "/launch": {
+        status: 200,
+        data: {
+          ok: true,
+          rigId: "rig-1",
+          rigName: "my-rig",
+          nodeId: "n1",
+          logicalId: "dev.driver",
+          code: "already_running",
+          alreadyRunning: [{ nodeId: "n1", logicalId: "dev.driver" }],
+          launched: [],
+          held: [],
+        },
+      },
+    });
+
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "dev.driver"]);
+
+    expect(logs.filter((l) => l.includes("(not relaunched)") && l.includes("rig seat launch 'dev.driver@my-rig' --fresh --stop --reason \"<why>\""))).toHaveLength(1);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
   it("refuses a single-target hold reason because single launch leaves non-targets unchanged", async () => {
     const deps = makeDeps({});
 

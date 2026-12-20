@@ -311,7 +311,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     }
     const alreadyRunningNode = result.alreadyRunning?.find((n) => n.logicalId === node.logicalId);
     if (alreadyRunningNode) {
-      return c.json({ ok: true, rigId, nodeId: alreadyRunningNode.nodeId, logicalId: alreadyRunningNode.logicalId, code: "already_running", launched: result.launched, held: result.held, alreadyRunning: result.alreadyRunning, snapshotSelection: result.snapshotSelection, nonTargetEffects: result.nonTargetEffects });
+      return c.json({ ok: true, rigId, rigName: rig.rig.name, nodeId: alreadyRunningNode.nodeId, logicalId: alreadyRunningNode.logicalId, code: "already_running", launched: result.launched, held: result.held, alreadyRunning: result.alreadyRunning, snapshotSelection: result.snapshotSelection, nonTargetEffects: result.nonTargetEffects });
     }
     return c.json(result);
   }

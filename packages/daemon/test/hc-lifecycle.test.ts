@@ -110,6 +110,47 @@ describe("HcLifecycle.respawnPane", () => {
     expect(restored).toBe(0);
   });
 
+  it("workspaces-y6h49: gives the predecessor its credential back when the guard refuses the respawn before the kill (the old program still runs)", async () => {
+    // The symptom: a restart in place is refused at the kill (a human typing in the seat), the old program keeps running, and from then on
+    // its credential is rejected (peer-proof-unknown-credential) while rig ps reads the seat as credential-ready on the new, unused one.
+    let checks = 0;
+    const guard: HcLifecycleGuard = {
+      input: async (_id, fn) => fn(),
+      checkInput: () => {
+        checks += 1;
+        // 1: admitted revalidate after find; 2: the check the kill makes before terminal.kill (a human started typing in between)
+        if (checks >= 2) throw new DeliveryGuardError("typing_guard_enabled", "human started typing");
+      },
+      target: () => ({ nodeId: mintNodeId("n1"), session: "qa@rig", occupant: null, pane: null }),
+      maybeTarget: () => ({ nodeId: mintNodeId("n1"), session: "qa@rig", occupant: null, pane: null }),
+      ownsLifecycle: () => false,
+    };
+    const client = fresh(term());
+    const launches = new SeatLaunchRecords();
+    let issued = 0;
+    let restored = 0;
+    launches.issueCredentialsWith({ issue: () => { issued++; return { ok: true, value: null, giveBack: () => { restored++; } }; } });
+    const result = await new HcLifecycle(client, { daemonEnv, launches, guard }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1" } });
+    expect(result).toMatchObject({ ok: false, code: "typing_guard_enabled" });
+    expect(issued).toBe(1);  // positive control: the respawn did rotate the credential before it was refused
+    expect(methods(client)).not.toContain("terminal.kill");  // the predecessor was never ended
+    expect(methods(client)).not.toContain("terminal.run");
+    expect(restored).toBe(1);
+  });
+
+  it("workspaces-y6h49: gives the predecessor its credential back when the core is unreachable at the kill (the kill never reached hc)", async () => {
+    const client = new FakeClient((method) => method === "terminal.get" ? term() : new HcUnavailableError("down"));
+    const launches = new SeatLaunchRecords();
+    let issued = 0;
+    let restored = 0;
+    launches.issueCredentialsWith({ issue: () => { issued++; return { ok: true, value: null, giveBack: () => { restored++; } }; } });
+    const result = await new HcLifecycle(client, { daemonEnv, launches }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1" } });
+    expect(result).toMatchObject({ ok: false, code: "transport_unavailable" });
+    expect(issued).toBe(1);
+    expect(methods(client)).not.toContain("terminal.run");
+    expect(restored).toBe(1);
+  });
+
   it("restores the predecessor credential when the kill confirms it is still live", async () => {
     const client = new FakeClient(() => term());
     const launches = new SeatLaunchRecords();

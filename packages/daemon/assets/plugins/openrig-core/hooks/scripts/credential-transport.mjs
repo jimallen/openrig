@@ -475,7 +475,7 @@ function withheldNextStep(reason) {
     return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process holding the same connection, then repeat the command.";
   }
   if (reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential") {
-    return `Check which daemon serves that address with ${setOff("rig daemon status")}; if this seat's credential was revoked, the seat needs a fresh launch.`;
+    return `Check which daemon serves that address with ${setOff("rig daemon status")}; if this seat's credential was revoked, it cannot act until its occupant is replaced: from a shell without this seat's credential (the operator's), run ${setOff('rig seat launch <seat> --fresh --stop --reason "<why>"')}, which starts a fresh occupant with a new credential.`;
   }
   if (reason === "no-matching-socket" || reason === "inspection-timeout") {
     return `Repeat the command; if it fails again, check that the daemon is responsive with ${setOff("rig daemon status")} and look in its log for a stall at that time.`;

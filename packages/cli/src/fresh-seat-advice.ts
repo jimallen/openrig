@@ -15,10 +15,12 @@ export function parseStartupFromArg(value: string): StartupFromArg | null {
 export const STARTUP_FROM_HELP = "spec, stored or snapshot:<snapshot-id>";
 
 /** `rig` is the rig as advice names it: its name, or its id when the name is shared (rig-handle.ts rigAdviceHandle, OF-135). */
-export function freshSeatLaunchCommand(logicalId: string, rig: string, startupFrom?: StartupFromArg): string {
+/** workspaces-y6h49: `stop` names `--stop`, for a seat whose occupant is still running: `rig launch` leaves a running seat alone, and this
+ *  replaces its occupant with a fresh one on a new seat credential. */
+export function freshSeatLaunchCommand(logicalId: string, rig: string, startupFrom?: StartupFromArg, opts: { stop?: boolean } = {}): string {
   const seat = `'${`${logicalId}@${rig}`.replace(/'/g, `'"'"'`)}'`;
   // OF-32: under `rig up --existing --startup-from stored`, the seats it could not start are told the same escape.
-  return `rig seat launch ${seat} --fresh${startupFrom && startupFrom !== "spec" ? ` --startup-from ${startupFrom}` : ""} --reason "<why>"`;
+  return `rig seat launch ${seat} --fresh${opts.stop ? " --stop" : ""}${startupFrom && startupFrom !== "spec" ? ` --startup-from ${startupFrom}` : ""} --reason "<why>"`;
 }
 
 /** OF-53, reworded for OF-200: the per-seat hint for a seat whose session is gone. On hc the agent is its terminal's own program, so a crashed

@@ -1,4 +1,5 @@
 import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-evidence.js";
+import { hcTerminalIsLocal } from "../adapters/hc-identity.js";
 import { DOMAIN_TERMINAL_PROBE_FAILED, seatWireResult } from "./seat-wire-code.js";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
@@ -274,6 +275,10 @@ export function seatHandoverService(c: { get(key: keyof import("hono").ContextVa
     claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
     // workspaces-o9o.50: the successor gets the git worktree shim a fresh launch gets (the same node adapter startup wires).
     shimFiles: nodeShimFiles,
+    // workspaces-y6h49: a handover that fails after its successor started stops that successor in place: it reads the foreground job of
+    // the pane from the process table and signals it, only for a pane on this machine.
+    listProcesses: listProcessesOf(c),
+    ...(handoverTmux.hostKind === "hc" ? { localPane: hcTerminalIsLocal } : {}),
     // B2 — discovered-mode resume-token capture derive-helper deps.
     contextUsageStore: (c.get("contextUsageStore") as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["contextUsageStore"]) ?? undefined,
     resumeTokenCapturer: (c.get("resumeMetadataRefresher") as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["resumeTokenCapturer"]) ?? undefined,

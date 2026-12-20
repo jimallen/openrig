@@ -1047,15 +1047,150 @@ describe("SeatHandoverService", () => {
       expect(creds.resolve(must(predecessor).credential.reveal())).toEqual({ kind: "stale" });
     });
 
-    it("a failed commit gives the successor's credential back and leaves the predecessor's acting", async () => {
+    // workspaces-y6h49 (path 2, roll back: build-arch seam verdict, exec-cos 2026-12-20). The process world of the seat pane after the respawn:
+    // its shell (pid 100, group 100) with the successor agent in the foreground as a group of its own (pid 200, group 200). "stopped": the
+    // agent exits on TERM; "still_running": it survives TERM and KILL; "unknown": the pane pid cannot be read.
+    type StopWorld = "stopped" | "still_running" | "unknown";
+    function processWorld(outcome: StopWorld) {
+      let agentAlive = true;
+      const signals: string[] = [];
+      const readPanePid = vi.fn(() => Promise.resolve(outcome === "unknown" ? { state: "unknown" as const } : { state: "pid" as const, pid: 100 }));
+      const signalPid = vi.fn((pid: number, signal: "TERM" | "KILL") => {
+        signals.push(`${String(pid)} ${signal}`);
+        if (outcome === "stopped" && pid === 200) agentAlive = false;
+        return Promise.resolve({ ok: true as const });
+      });
+      const listProcesses = () => [
+        { pid: 100, ppid: 1, pgid: 100, tpgid: agentAlive ? 200 : 100, command: "zsh" },
+        ...(agentAlive ? [{ pid: 200, ppid: 100, pgid: 200, tpgid: 200, command: "codex" }] : []),
+      ];
+      return { signals, readPanePid, signalPid, listProcesses };
+    }
+
+    type PostReplacementExit = "fresh_context_delivery" | "rebuild_context_delivery" | "finalize" | "throw" | "start_agent";
+    const exitCodes: Record<PostReplacementExit, string> = {
+      fresh_context_delivery: "context_delivery_failed", rebuild_context_delivery: "context_delivery_failed", finalize: "handover_commit_failed",
+      throw: "handover_failed", start_agent: "successor_create_failed",
+    };
+
+    async function failAfterReplacement(exit: PostReplacementExit, outcome: StopWorld) {
       const { node } = seedSeat({ runtime: "codex" });
       const creds = credentials();
       const predecessor = must(creds.mintForCurrent(node.id));
-      db.exec("CREATE TEMP TRIGGER fail_handover_event BEFORE INSERT ON events WHEN NEW.type = 'seat.handover_completed' BEGIN SELECT RAISE(FAIL, 'injected commit failure'); END");
-      const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
-      expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0-fail", source: "fresh" })).toMatchObject({ ok: false, code: "handover_commit_failed" });
+      const tenureBefore = new SqliteSessionRecords(db).currentTenureOf(node.id)?.generationUuid;
+      const world = processWorld(outcome);
+      if (exit === "fresh_context_delivery" || exit === "rebuild_context_delivery") sendText.mockResolvedValue({ ok: false, code: "session_not_found", message: "can't find session" });
+      if (exit === "finalize") db.exec("CREATE TEMP TRIGGER fail_handover_event BEFORE INSERT ON events WHEN NEW.type = 'seat.handover_completed' BEGIN SELECT RAISE(FAIL, 'injected commit failure'); END");
+      if (exit === "start_agent") checkReady.mockResolvedValue({ ready: false, reason: "not interactive" });
+      const svc = newService(stubOf<TmuxAdapter>({ ...tmuxMembers(), readPanePid: world.readPanePid, signalPid: world.signalPid }), undefined, undefined, {
+        seatCredentials: creds, listProcesses: world.listProcesses,
+        ...(exit === "throw" ? { authoredRecapResolver: () => { throw new Error("injected recap failure"); } } : {}),
+      });
+      const source = exit === "rebuild_context_delivery" ? "rebuild" : "fresh";
+      let message: string;
+      if (exit === "throw") {
+        await expect(svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49", source })).rejects.toThrow("injected recap failure");
+        const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(node.id) as { payload: string }[];
+        expect(failed).toHaveLength(1);
+        message = (JSON.parse(must(failed[0]).payload) as { message: string }).message;
+      } else {
+        const result = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49", source });
+        expect(result).toMatchObject({ ok: false, code: exitCodes[exit] });
+        message = (result as { message: string }).message;
+      }
+      expect(respawnPane).toHaveBeenCalledTimes(1);  // positive control: the successor was started with its own credential
       const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
-      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "unknown" });
+      expect(env[SEAT_CREDENTIAL_ENV]).toMatch(/^orseat1_/);
+      return { node, creds, predecessor, tenureBefore, world, message, successorCredential: must(env[SEAT_CREDENTIAL_ENV]) };
+    }
+
+    const postReplacementExits: PostReplacementExit[] = ["fresh_context_delivery", "rebuild_context_delivery", "finalize", "throw", "start_agent"];
+    const stopWorlds: StopWorld[] = ["stopped", "still_running", "unknown"];
+    const agentSignals: Record<StopWorld, string[]> = { stopped: ["200 TERM"], still_running: ["200 TERM", "200 KILL"], unknown: [] };
+    for (const exit of postReplacementExits) {
+      for (const outcome of stopWorlds) {
+        it(`workspaces-y6h49: a handover failing after its successor started (${exit}, successor ${outcome}) revokes the successor credential, stops it in place without killSession, and keeps the tenure`, async () => {
+          // 12-19: the successor ran on with a credential the store no longer had (peer-proof-unknown-credential) while rig ps read the seat
+          // as ready on the retiree credential. The running occupant must never hold a credential the store dropped without the seat saying so.
+          const run = await failAfterReplacement(exit, outcome);
+          expect(run.creds.resolve(run.successorCredential)).toEqual({ kind: "revoked" });  // acts for nobody, and the store still knows it
+          expect(new SqliteSessionRecords(db).currentTenureOf(run.node.id)?.generationUuid).toBe(run.tenureBefore);
+          expect(run.tenureBefore).toBeTruthy();
+          expect(killSession).not.toHaveBeenCalled();
+          expect(run.world.signals).toEqual(agentSignals[outcome]);
+          expect(signalPaneProcess.mock.calls.filter((call) => call[0] === "%9").length).toBeGreaterThanOrEqual(2);  // the retiree, then the successor shell
+          if (outcome === "stopped") expect(run.message).not.toContain("successor_stop_unconfirmed");
+          else expect(run.message).toContain(`successor_stop_unconfirmed: the successor in the seat pane ${outcome === "still_running" ? "was still running after TERM and KILL" : "could not be shown stopped"}`);
+          if (outcome !== "stopped") expect(run.message).toContain('rig seat launch dev-impl@seat-rig --fresh --stop --reason "<why>"');
+          expect(run.creds.resolve(run.predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: run.node.id });  // the C1 residual: untouched
+        });
+      }
+    }
+
+    it("workspaces-y6h49: a successor pane on another machine is never signalled by pid: the stop is unconfirmed and the credential still revoked", async () => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const world = processWorld("stopped");
+      sendText.mockResolvedValue({ ok: false, code: "session_not_found", message: "can't find session" });
+      const svc = newService(stubOf<TmuxAdapter>({ ...tmuxMembers(), readPanePid: world.readPanePid, signalPid: world.signalPid }), undefined, undefined, {
+        seatCredentials: creds, listProcesses: world.listProcesses, localPane: () => false,
+      });
+      const result = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49-remote", source: "fresh" });
+      expect(result).toMatchObject({ ok: false, code: "context_delivery_failed" });
+      expect((result as { message: string }).message).toContain("successor_stop_unconfirmed: the successor in the seat pane could not be shown stopped");
+      expect(world.signals).toEqual([]);
+      expect(world.readPanePid).not.toHaveBeenCalled();
+      const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
+      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "revoked" });
+      expect(killSession).not.toHaveBeenCalled();
+      expect(node.id).toBeTruthy();
+    });
+
+    it("workspaces-y6h49: when whether the handover committed cannot be read, the successor credential is still revoked and the successor is left running", async () => {
+      // Revocation is unconditional after the replacement (exec-cos ruling); stopping is not: an unread commit may be a committed successor.
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const predecessor = must(creds.mintForCurrent(node.id));
+      const world = processWorld("stopped");
+      const records = new SqliteSessionRecords(db, () => watchdogObserver);
+      const readTenure = records.currentTenureOf.bind(records);
+      let tenureUnreadable = false;
+      vi.spyOn(records, "currentTenureOf").mockImplementation((id) => {
+        if (tenureUnreadable) throw new Error("injected tenure read failure");
+        return readTenure(id);
+      });
+      sendText.mockImplementation(() => { tenureUnreadable = true; return Promise.resolve({ ok: false, code: "session_not_found", message: "can't find session" }); });
+      const svc = newService(stubOf<TmuxAdapter>({ ...tmuxMembers(), readPanePid: world.readPanePid, signalPid: world.signalPid }), undefined, undefined, {
+        seatCredentials: creds, listProcesses: world.listProcesses, sessionRecords: records,
+      });
+      expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49-unread", source: "fresh" })).toMatchObject({ ok: false, code: "context_delivery_failed" });
+      expect(tenureUnreadable).toBe(true);  // positive control: the commit read was the one that failed
+      const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
+      expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "revoked" });
+      expect(world.signals).toEqual([]);
+      expect(world.readPanePid).not.toHaveBeenCalled();
+      expect(killSession).not.toHaveBeenCalled();
+      tenureUnreadable = false;
+      expect(creds.resolve(predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: node.id });
+    });
+
+    it("workspaces-y6h49: a handover failing before its successor started gives the unused credential back, signals no successor, and the predecessor keeps acting", async () => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const creds = credentials();
+      const predecessor = must(creds.mintForCurrent(node.id));
+      const world = processWorld("stopped");
+      isPaneDead.mockResolvedValue(false);  // the retiree never exits: the handover fails at create_successor before any respawn
+      const mint = vi.spyOn(creds, "mint");
+      const svc = newService(stubOf<TmuxAdapter>({ ...tmuxMembers(), readPanePid: world.readPanePid, signalPid: world.signalPid }), undefined, undefined, {
+        seatCredentials: creds, listProcesses: world.listProcesses,
+      });
+      expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "y6h49-pre", source: "fresh" })).toMatchObject({ ok: false, code: "successor_create_failed" });
+      expect(respawnPane).not.toHaveBeenCalled();
+      expect(mint).toHaveBeenCalledTimes(1);  // positive control: the successor credential was minted
+      // abandoned: its row is gone (nothing ran with it), so only the predecessor's remains
+      expect(db.prepare("SELECT COUNT(*) AS n FROM seat_credentials WHERE node_id = ?").get(node.id)).toEqual({ n: 1 });
+      expect(world.signals).toEqual([]);
+      expect(world.readPanePid).not.toHaveBeenCalled();
       expect(creds.resolve(predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: node.id });
     });
   });
@@ -1514,7 +1649,10 @@ describe("SeatHandoverService", () => {
 
     const rows = JSON.parse(durableRows()) as { events: { type: string; payload: string }[]; nodes: Record<string, unknown>[] };
     expect(rows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
-    expect(JSON.parse(must(rows.events[1]).payload)).toMatchObject({ code: "handover_failed", message: "injected recap failure" });
+    // workspaces-y6h49: the default stub cannot read the pane pid, so the successor stop is not confirmed and the record says so.
+    const failedPayload = JSON.parse(must(rows.events[1]).payload) as { code: string; message: string };
+    expect(failedPayload.code).toBe("handover_failed");
+    expect(failedPayload.message).toMatch(/^injected recap failure successor_stop_unconfirmed: /);
     expect(rows.nodes.find((row) => row["id"] === node.id)).toMatchObject({ handover_result: "failed" });
     // tmux: the respawn keeps the pane, so the binding is unchanged.
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");

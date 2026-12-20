@@ -13,7 +13,7 @@ import { SeatCredentialNumericUnavailableError, type SeatCredentialRevokeReason,
   type SeatCredentialStore, type SeatLaunchKind, type StoredSeatCredential,
 } from "../domain/seat-identity/seat-credentials.js";
 import {
-  decideExpiredRevocationPrunes, decideRevocations, isLiveCredential, respawnGiveBackRestores,
+  decideExpiredRevocationPrunes, decideRecordRevocation, decideRevocations, isLiveCredential, respawnGiveBackRestores,
   type CredentialRevocations, type StoredCredentialRetentionRecord, type StoredCredentialRevocation,
 } from "../domain/seat-identity/seat-credential-revocation.js";
 
@@ -108,6 +108,14 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
 
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number {
     return this.db.transaction(() => applyRevocations(this.db, decideRevocations(this.seatRows(seat), reason)))();
+  }
+
+  revokeRecord(id: number, reason: SeatCredentialRevokeReason): number {
+    safeCredentialId(id);
+    return this.db.transaction(() => {
+      const row = this.db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE id = ?`).get(id) as StoredCredentialRevocation | undefined;
+      return applyRevocations(this.db, decideRecordRevocation(row ? safeCredentialRows([row])[0] ?? null : null, reason));
+    })();
   }
 
   private seatRows(seat: NodeId): StoredCredentialRevocation[] {

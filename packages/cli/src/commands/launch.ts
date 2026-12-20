@@ -10,10 +10,12 @@ import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { answerShowsAction, isPlanAnswer, notAPlanMessage, planSupportRefusal } from "../launch-plan-guard.js";
+import { freshSeatLaunchCommand } from "../fresh-seat-advice.js";
 
 interface LaunchResponse extends Record<string, unknown> {
   ok: boolean;
   rigId?: string;
+  rigName?: string;
   nodeId?: string;
   logicalId?: string;
   sessionName?: string;
@@ -402,7 +404,9 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         for (const w of data.warnings ?? []) console.warn(`Warning: ${w}`);
       };
       if (data.code === "already_running" || (data.alreadyRunning && data.alreadyRunning.length > 0)) {
-        console.log(`Node ${logicalId} is already running in rig ${rigId} (not relaunched)`);
+        // workspaces-y6h49: already running is success for rig-here and scripts (exit 0), but a person relaunching a running seat on purpose
+        // (its credential rejected, say) needs the one command that replaces a running occupant.
+        console.log(`Node ${logicalId} is already running in rig ${rigId} (not relaunched). To replace its running occupant with a fresh one and a new seat credential, run: ${freshSeatLaunchCommand(logicalId, data.rigName ?? rigId, undefined, { stop: true })}`);
         printLaunchWarnings();
         return;
       }

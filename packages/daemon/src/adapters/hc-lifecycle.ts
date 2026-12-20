@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
-import { hcExactTerminalRef, sessionEnvFromLabels, sessionEnvLabels, SESSION_ENV_LABEL_PREFIX, SESSION_ENV_PRESENT_PREFIX } from "./hc-identity.js";
+import { hcExactTerminalRef, hcTerminalIsLocal, sessionEnvFromLabels, sessionEnvLabels, SESSION_ENV_LABEL_PREFIX, SESSION_ENV_PRESENT_PREFIX } from "./hc-identity.js";
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
 import { isShellForeground } from "../domain/shell-classifier.js";
 import { refusedLaunch } from "./hc-launch-refusal.js";
@@ -228,6 +228,10 @@ export class HcLifecycle {
           return killed;
         }
       } catch (err) {
+        // workspaces-y6h49: the kill never reached hc when the guard refused it before the call (a human typing in the seat, a lease
+        // that moved) or the core could not be reached at all, so the predecessor still runs on the credential just revoked: give it
+        // back. A lost kill reply (outcome_unknown) may have ended it, so that revocation stays.
+        if (err instanceof DeliveryGuardError || err instanceof HcUnavailableError) fresh.giveBack();
         return failure(err, seat);
       }
     }
@@ -327,7 +331,7 @@ export class HcLifecycle {
     } catch (err) {
       return failure(err, seat);
     }
-    if (terminal?.state !== "live" || terminal.pid == null || terminal.address.includes("/")) {
+    if (terminal?.state !== "live" || terminal.pid == null || !hcTerminalIsLocal(terminal.address)) {
       return { ok: false, code: "pane_pid_unavailable", message: `Could not resolve a live local pid for "${seat}".` };
     }
     if (!Number.isInteger(terminal.pid) || terminal.pid <= 1) {

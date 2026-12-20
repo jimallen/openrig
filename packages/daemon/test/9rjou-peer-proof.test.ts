@@ -110,6 +110,9 @@ describe("9rjou: the peer proves it is the daemon that minted the credential, on
       const refused = await refusal(verifiedHomeFetch(fetch, owner)(`${d.url}/api/x`, credentialed));
       expect(refused.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
       expect(refused.reason).toBe(mode === "unknown-key" ? "peer-proof-unknown-credential" : "peer-proof-failed");
+      // workspaces-y6h49: the remedy is the one command that replaces a running seat's occupant, run without this seat's credential.
+      expect(refused.message).toContain('rig seat launch <seat> --fresh --stop --reason "<why>"');
+      expect(refused.message).not.toContain("needs a fresh launch");
       expect(d.seen.filter((s) => s.credential)).toEqual([]);
       expect(d.seen.map((s) => s.path)).toEqual([PROOF_PATH]);
       expect(owner.asked()).toBe(0);

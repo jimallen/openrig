@@ -8,7 +8,11 @@
 //  2. Within one generation only the newest credential acts. A respawn or a restart in place keeps the generation and mints a new one, so the
 //     process it replaced acts as nobody from then on.
 //  3. A revoked credential acts for nobody.
-//  4. A launch that fails gives its credential back (abandon), so the process still running keeps acting; nothing else is touched.
+//  4. A launch that fails before its process started gives its credential back (abandon), so the process still running keeps acting;
+//     nothing else is touched. A handover that fails after its successor started (the retiree is already gone) never gives the
+//     successor credential back, because a dropped row would leave a running successor on a credential the store no longer knows
+//     (workspaces-y6h49): it revokes that one record (reason handover_unwound) and the successor is stopped in place. The seat tenure
+//     stays the predecessor, and the predecessor credential is not touched.
 //  5. No generation, no credential: a launch whose tenure ledger is unreadable mints nothing, and the launch goes on as before. A store that
 //     cannot be written mints nothing either (warned once per process): a launch never fails for want of a credential.
 //  6. A presented value that is not a seat credential's shape is unknown without a lookup; a store that cannot be read answers unknown, never a seat.
@@ -31,9 +35,9 @@ export class SeatCredentialNumericUnavailableError extends Error {
 
 /** Which kind of process start minted a credential, kept for the audit row. */
 export type SeatLaunchKind = "launch" | "handover" | "respawn";
-export type SeatCredentialRevokeReason = "archived" | "operator" | "respawn";
+export type SeatCredentialRevokeReason = "archived" | "operator" | "respawn" | "handover_unwound";
 /** Closed domain set of valid seat-credential revocation reasons (workspaces-6oe5x F515). */
-export const SEAT_CREDENTIAL_REVOKE_REASONS: readonly SeatCredentialRevokeReason[] = ["archived", "operator", "respawn"];
+export const SEAT_CREDENTIAL_REVOKE_REASONS: readonly SeatCredentialRevokeReason[] = ["archived", "operator", "respawn", "handover_unwound"];
 
 /** A recorded credential, as the store reads it back: never its value. */
 export interface StoredSeatCredential {
@@ -55,6 +59,8 @@ export interface SeatCredentialStore {
   newestId(seat: NodeId, generation: string): number | null;
   /** Revoke every live record of this seat; returns how many were revoked. */
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number;
+  /** Revoke the one record `id` when the revocation rule applies to it; no other record is touched. Returns how many were revoked (0 or 1). */
+  revokeRecord(id: number, reason: SeatCredentialRevokeReason): number;
   revokeByOperator(seat: NodeId, rigId: RigId, actor: string): { count: number; event: PersistedEvent };
   liveIds(seat: NodeId): number[];
   restoreRespawnRevocations(ids: readonly number[]): void;
@@ -148,6 +154,19 @@ export class SeatCredentials {
 
   /** Seats whose most recent respawn attempt could not record revocation. */
   failedRespawnRevocations(): readonly NodeId[] { return [...this.revocationFailures]; }
+
+  /** Revoke the credential of a handover successor that started and was not committed (invariant 4): it then acts for nobody, and no
+   *  other record is touched. A null is nothing to revoke. */
+  revokeUnwound(minted: MintedSeatCredential | null): number {
+    return minted ? this.deps.store.revokeRecord(minted.id, "handover_unwound") : 0;
+  }
+
+  /** Unwind the credential of a handover that did not commit (invariant 4): given back when its successor never started, revoked as
+   *  handover_unwound once it did, so a running successor never holds a credential the store has forgotten. */
+  unwindHandover(minted: MintedSeatCredential | null, successorStarted: boolean): void {
+    if (successorStarted) this.revokeUnwound(minted);
+    else this.abandon(minted);
+  }
 
   /** Give back a credential whose launch did not happen (invariant 4). A null is nothing to give back. */
   abandon(minted: MintedSeatCredential | null): void {

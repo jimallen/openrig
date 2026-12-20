@@ -5,7 +5,7 @@ import { SEAT_CREDENTIAL_ENV } from "./seat-identity/ports.js";
 import { seatBeadsActor } from "./seat/ports.js";
 import { seatGitEditorEnv } from "./seat/ports.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/ports.js";
-import type { PaneObservation, SessionControl, SessionLifecycle } from "./seat-terminal.js";
+import type { PaneObservation, PanePidReads, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { RuntimeHint } from "./discovery-types.js";
@@ -18,7 +18,8 @@ import type { CodexConfigWritePolicy } from "./provider/ports.js";
 import { resolveReadinessTimeoutMs, type ReadinessWarningSink } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
-import { terminatePaneInPlace, type FreshSeatTerminalDefaults, type PaneTerminationResult } from "./terminal/ports.js";
+import { stopForegroundJob, terminatePaneInPlace, type ForegroundJobStop, type FreshSeatTerminalDefaults, type PaneTerminationResult } from "./terminal/ports.js";
+import { UNAVAILABLE_NATIVE_LISTER, type NativeProcessLister } from "./native-process-lineage.js";
 import { handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";
@@ -114,10 +115,12 @@ export type SuccessorLaunchResult =
       message: string;
       /** True once the predecessor process has been replaced in its pane. */
       replacementStarted: boolean;
+      /** workspaces-y6h49: the pane the successor was launched into, once it is known (a failure after the blank shell was found). */
+      tmuxPane?: string;
     };
 
 /** What launching a successor into a seat's pane asks of the terminal: reading panes, respawning, and the blank shell to respawn into. */
-export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<SessionControl, "getDefaultShell">;
+export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<SessionControl, "getDefaultShell"> & PanePidReads;
 
 export class SuccessorSessionLauncher {
   private readonly monotonicClock: MonotonicClock;
@@ -140,6 +143,8 @@ export class SuccessorSessionLauncher {
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
   private claudeHomeRead: ClaudeHomeReader | null;
   private shimFiles: ShimFiles | null;
+  private listProcesses: NativeProcessLister;
+  private localPane: (paneId: string) => boolean;
 
   constructor(
     tmuxAdapter: SuccessorTerminal,
@@ -184,6 +189,11 @@ export class SuccessorSessionLauncher {
       /** workspaces-o9o.50: the git worktree shim's file port, as NodeLauncher takes it: the successor's PATH starts with
        *  <OPENRIG_HOME>/rig-bin, refreshed first. Absent: no shim on PATH and nothing is written (most unit tests). */
       shimFiles?: ShimFiles;
+      /** workspaces-y6h49: the process table, for stopping a successor that will not be committed. Absent: the stop reads "unknown". */
+      listProcesses?: NativeProcessLister;
+      /** workspaces-y6h49: whether a pane runs on this machine, so its pid is one this daemon can signal (hc: an address with a machine
+       *  is not). Absent: every pane is local, as on tmux. */
+      localPane?: (paneId: string) => boolean;
     },
   ) {
     this.monotonicClock = opts.monotonicClock;
@@ -206,6 +216,8 @@ export class SuccessorSessionLauncher {
     this.exitTimeoutMs = opts.exitTimeoutMs ?? 3_000;
     this.claudeHomeRead = opts.claudeHomeRead ?? null;
     this.shimFiles = opts.shimFiles ?? null;
+    this.listProcesses = opts.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
+    this.localPane = opts.localPane ?? (() => true);
   }
 
   /**
@@ -462,6 +474,7 @@ export class SuccessorSessionLauncher {
         code: "successor_pane_not_blank",
         step: "create_successor",
         replacementStarted: true,
+        tmuxPane: livePane.id,
         message: `Fresh successor pane "${livePane.id}" of "${departingSession}" is running "${blank.observed ?? "unknown"}" instead of a blank shell — refusing to launch into a non-blank pane. The pane's start command likely bakes in a harness invocation; recreate the pane (or hand over with --source discovered:<id>) and retry.`,
       };
     }
@@ -478,7 +491,7 @@ export class SuccessorSessionLauncher {
     //    shell in the pane; commit never runs, so the binding is not repointed.
     const started = await this.startAgent(input.node, departingSession, livePane.id, cwd, input.forkSource, input.occupantGeneration, input.startupDelivery);
     if (!started.ok) {
-      return { ok: false, code: started.code, step: "start_agent", message: started.message, replacementStarted: true };
+      return { ok: false, code: started.code, step: "start_agent", message: started.message, replacementStarted: true, tmuxPane: livePane.id };
     }
 
     const discovered = this.discoveryRepo.upsertDiscoveredSession({
@@ -663,6 +676,21 @@ export class SuccessorSessionLauncher {
    * (Graceful signal = SIGTERM as the desk-provisional default under build-ahead; dev-planner ratifies
    * the exact graceful mechanism — SIGTERM vs a runtime-specific quit — at their resume.)
    */
+  /**
+   * workspaces-y6h49: stop, in place, a successor that started and will not be committed. The job in the foreground of its pane is
+   * stopped first (stopForegroundJob: the agent is a process group of its own, which signalling the shell does not reach), then the
+   * pane shell is ended. The answer is what the process table showed for that job, never whether the shell ended. It never kills the
+   * session: the seat stays re-wakeable from its provider session file. A pane on another machine answers "unknown" without a signal
+   * to the job.
+   */
+  async stopSuccessor(paneId: string): Promise<ForegroundJobStop> {
+    const timing = { pollMs: this.exitPollMs, timeoutMs: this.exitTimeoutMs, sleep: this.sleep };
+    const stopped = this.localPane(paneId) ? await stopForegroundJob(this.tmuxAdapter, this.listProcesses, paneId, timing) : "unknown";
+    const shell = await terminatePaneInPlace(this.tmuxAdapter, paneId, timing, "Successor shell");
+    if (!shell.ok) console.error(`[openrig] ${shell.message}`);
+    return stopped;
+  }
+
   private async terminateRetiree(paneId: string): Promise<PaneTerminationResult> {
     return terminatePaneInPlace(this.tmuxAdapter, paneId, { pollMs: this.exitPollMs, timeoutMs: this.exitTimeoutMs, sleep: this.sleep });
   }

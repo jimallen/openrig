@@ -63,6 +63,12 @@ export function hcExactTerminalRef(target: string): string | null {
   return ADDRESS.test(target) ? target : hcTerminalName(target);
 }
 
+/** workspaces-y6h49: whether an hc terminal address names a terminal on this machine. A terminal on another machine is addressed
+ *  as machine/t7, and its pid belongs to that machine (HcLifecycle.signalPaneProcess reads it the same way, through this). */
+export function hcTerminalIsLocal(address: string): boolean {
+  return !address.includes("/");
+}
+
 /** Every failure that is hc's or the socket's, as opposed to a bug in the caller. */
 export function isHcFailure(err: unknown): err is HcError | HcUnavailableError | HcOutcomeUnknownError {
   return err instanceof HcError || err instanceof HcUnavailableError || err instanceof HcOutcomeUnknownError;

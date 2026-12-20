@@ -6,7 +6,7 @@ import type { SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitionStartupFiles, type DeliveredRoleEvidence } from "./startup-role-delivery.js";
 import { adapterStartupContent, type ResolvedStartupFile, type StartupDeliveryResult } from "./runtime-adapter.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
-import { observeSolePane, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
+import { observeSolePane, type ForegroundJobStop, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
 import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, type HandoverSeat, type HandoverSourceOutcome, type SeatHandoverFacts, type SeatHandoverTransitions, type SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
@@ -229,6 +229,10 @@ interface SeatHandoverServiceDeps {
   codexSeatHomeFs?: import("./provider/ports.js").CodexSeatHomeFs;
   /** workspaces-o9o.50: the git worktree shim's file port, handed to the successor launcher this service builds. */
   shimFiles?: import("./git-worktree-shim.js").ShimFiles;
+  /** workspaces-y6h49: the process table, for stopping a successor that started and will not be committed (SuccessorSessionLauncher). */
+  listProcesses?: import("./native-process-lineage.js").NativeProcessLister;
+  /** workspaces-y6h49: whether a pane runs on this machine (SuccessorSessionLauncher). */
+  localPane?: (paneId: string) => boolean;
   /**
    * Ghost-stage (e) seam — the per-store retiring-occupant invalidator, authored by the ghost-stage
    * slice and CALLED once at commit() so the cutover successor never inherits a predecessor's seat-name-
@@ -354,6 +358,8 @@ export class SeatHandoverService {
       ...(deps.codexSeatHomeFs ? { codexSeatHomeFs: deps.codexSeatHomeFs } : {}),
       clock: this.clock,
       ...(deps.shimFiles ? { shimFiles: deps.shimFiles } : {}),
+      ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
+      ...(deps.localPane ? { localPane: deps.localPane } : {}),
     });
     this.captureDeps = {
       contextUsageStore: deps.contextUsageStore ?? null,
@@ -561,15 +567,14 @@ export class SeatHandoverService {
     // the retiree's row. Every exit below that does not commit drops it.
     const occupantGeneration = this.launchGenerations.reserve(node.id);
     // workspaces-8en0: the successor's seat credential. The predecessor's goes stale at the commit that registers this generation, the same
-    // write (domain/seat-identity/seat-credentials.ts invariant 1). Given back on every exit that did not commit.
+    // write (domain/seat-identity/seat-credentials.ts invariant 1). Given back on every exit that did not commit before the successor started,
+    // revoked on every one after (invariant 4, workspaces-y6h49).
     const seatCredential = this.seatCredentials?.mint(node.id, occupantGeneration, "handover") ?? null;
-    const abandonLaunch = () => {
-      this.launchGenerations.abandon(node.id, occupantGeneration);
-      if (seatCredential && this.sessionRecords.currentTenureOf(node.id)?.generationUuid !== occupantGeneration) this.seatCredentials?.abandon(seatCredential);
-    };
     // workspaces-21u5: set once the retiree's process is gone. From then on the caller may be gone too (a seat handing itself over runs
     // `rig handover` as a child of that process), so every exit that does not commit is recorded on the seat, not only answered.
     const handoverProgress = { replacementStarted: false };
+    // workspaces-y6h49: the pane the successor was launched into, once known, so an exit that does not commit can stop it there.
+    const successor: { pane: string | null } = { pane: null };
     // workspaces-21u5 F2: the handover is committed once the seat's tenure carries this handover's generation (the commit's own write).
     // A committed handover stays committed: a step after the commit that fails is logged, never recorded as a failure of the handover.
     // A tenure that cannot be read records nothing either, because a failure written over a committed handover would undo it on the seat.
@@ -582,6 +587,39 @@ export class SeatHandoverService {
         return false;
       }
     };
+    // workspaces-y6h49 (path 2: roll back): every exit that did not commit drops the reserved launch. Before the successor started, its
+    // credential is given back (abandon): nothing runs with it. After, the successor is running on it, so dropping the row would leave a
+    // running occupant on a credential the store no longer knows, while the predecessor credential keeps the seat reading ready (the
+    // 2026-12-19 incident). Instead that one record is revoked (handover_unwound) whatever the stop finds, so the stop decides what is
+    // recorded, never authority; then the successor is stopped in place (never killSession). The tenure stays the predecessor. A tenure
+    // that cannot be read still revokes (fail closed) but stops nothing: a successor that may have committed is not stopped.
+    // Answers what the stop found, or null when nothing was stopped (committed, not started, or not knowable whether it committed).
+    const unwindLaunch = async (): Promise<ForegroundJobStop | null> => {
+      let committed: boolean | null;
+      try {
+        this.launchGenerations.abandon(node.id, occupantGeneration);
+        committed = this.sessionRecords.currentTenureOf(node.id)?.generationUuid === occupantGeneration;
+      } catch (error) {
+        console.error(`[openrig] handover of ${statusResult.status.seat_ref}: whether it committed could not be read (${error instanceof Error ? error.message : String(error)}).`);
+        committed = null;
+      }
+      if (committed === true) return null;
+      const successorStarted = handoverProgress.replacementStarted;
+      try { this.seatCredentials?.unwindHandover(seatCredential, successorStarted); }
+      catch (error) { console.error(`[openrig] handover of ${statusResult.status.seat_ref}: the successor credential could not be ${successorStarted ? "revoked" : "given back"} (${error instanceof Error ? error.message : String(error)})${successorStarted ? "; the successor may still act for the seat" : ""}.`); }
+      if (!successorStarted) return null;
+      if (committed === null) return null;
+      if (successor.pane === null) return "unknown";
+      try {
+        return await this.successorLauncher.stopSuccessor(successor.pane);
+      } catch (error) {
+        console.error(`[openrig] handover of ${statusResult.status.seat_ref}: stopping its successor failed (${error instanceof Error ? error.message : String(error)}).`);
+        return "unknown";
+      }
+    };
+    // workspaces-y6h49: what a failure says when the successor could not be shown stopped.
+    const successorStopNote = (stop: ForegroundJobStop | null): string => stop === null || stop === "stopped" ? ""
+      : ` successor_stop_unconfirmed: the successor in the seat pane ${stop === "still_running" ? "was still running after TERM and KILL" : "could not be shown stopped"}; its seat credential is revoked, so it acts for nobody. To end it and start a fresh occupant, run: rig seat launch ${statusResult.status.seat_ref} --fresh --stop --reason "<why>".`;
     let outcome: SeatHandoverResult;
     try {
       outcome = await (async (): Promise<SeatHandoverResult> => {
@@ -682,6 +720,7 @@ export class SeatHandoverService {
             if (predecessorGeneration) this.facts.invalidateLaunchObservation(predecessorGeneration);
           },
         });
+        successor.pane = launch.ok ? launch.tmuxPane : launch.tmuxPane ?? null;
         if (!launch.ok) {
           return {
             ok: false,
@@ -865,18 +904,19 @@ export class SeatHandoverService {
       })();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      // workspaces-sl1 (verify-qa2, second review, F2): every exit that did not commit drops the launch, a throw included. After the
+      // commit consumed it (applyHeldLaunchIdentity) this is a no-op: it drops only this exact generation while in flight.
+      const stop = await unwindLaunch();
       if (failureMayBeRecorded()) {
         await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator },
-          { code: "handover_failed", message });
+          { code: "handover_failed", message: message + successorStopNote(stop) });
       } else if (handoverProgress.replacementStarted) {
         console.error(`[openrig] handover of ${statusResult.status.seat_ref}: a step after its commit failed (${message}); the handover stays committed.`);
       }
       throw error;
-    } finally {
-      // workspaces-sl1 (verify-qa2, second review, F2): every exit that did not commit drops the launch, a throw included. After the
-      // commit consumed it (applyHeldLaunchIdentity) this is a no-op: abandonLaunch drops only this exact generation while in flight.
-      abandonLaunch();
     }
+    const stopNote = successorStopNote(await unwindLaunch());
+    if (stopNote && !outcome.ok) outcome = { ...outcome, message: outcome.message + stopNote };
     if (!outcome.ok && "code" in outcome && failureMayBeRecorded()) {
       await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator }, outcome);
     }

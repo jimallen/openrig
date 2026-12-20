@@ -35,8 +35,12 @@ import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { setContextValue } from "./helpers/context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { hcTerminalIsLocal } from "../src/adapters/hc-identity.js";
 
-function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
+/** workspaces-y6h49: the process lister the composition root puts on the context, which a failed handover stops its successor through. */
+const sentinelLister = (): never[] => [];
+
+function makeApp(sentinelOracle: object, sentinelInvalidator?: object, tmuxAdapter: object = {}) {
   const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", seatInventoryMiddleware(refusingSeatInventory()));
   app.use("*", seatWriterMiddleware(new InMemorySeats()));
@@ -49,8 +53,9 @@ function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
     c.set("sessionRegistry", {});
     c.set("discoveryRepo", {});
     c.set("eventBus", { eventLog: {} });
-    c.set("tmuxAdapter", {});
+    c.set("tmuxAdapter", tmuxAdapter);
     c.set("seatActivityService", sentinelOracle);
+    c.set("listProcesses", sentinelLister);
     if (sentinelInvalidator) c.set("occupantInvalidator", sentinelInvalidator);
     await next();
   });
@@ -76,6 +81,32 @@ describe("Wave-O B1 — production handover construction injects the one activit
     expect(constructed).toHaveLength(1);
     // The R2 discriminator, preserved: candidate captured `undefined` here.
     expect(must(constructed[0])["activityOracle"]).toBe(sentinel);
+  });
+
+  it("workspaces-y6h49: POST /api/seat/handover/:seatRef hands the service the context's process lister, and no remote-pane rule on tmux", async () => {
+    const app = makeApp({ declareOccupantSwap: vi.fn() });
+    const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reason: "context-wall", source: "fresh" }),
+    });
+    expect(res.status).toBe(200);
+    expect(constructed).toHaveLength(1);
+    expect(must(constructed[0])["listProcesses"]).toBe(sentinelLister);
+    expect(must(constructed[0])).not.toHaveProperty("localPane");
+  });
+
+  it("workspaces-y6h49: on an hc host the handover service is told which successor panes are on this machine", async () => {
+    const app = makeApp({ declareOccupantSwap: vi.fn() }, undefined, { hostKind: "hc" });
+    const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reason: "context-wall", source: "fresh" }),
+    });
+    expect(res.status).toBe(200);
+    expect(must(constructed[0])["localPane"]).toBe(hcTerminalIsLocal);
+    expect(hcTerminalIsLocal("t7")).toBe(true);
+    expect(hcTerminalIsLocal("stu/t7")).toBe(false);
   });
 
   // workspaces-o9o.50 (verify-qa, attempt 2): the handover route gives the service the git worktree shim's file port.
