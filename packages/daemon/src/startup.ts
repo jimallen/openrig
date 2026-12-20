@@ -345,7 +345,9 @@ import {
 } from "./domain/continuity-policy-materializer.js";
 import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
-import { SqliteEdgGraphStore } from "./adapters/sqlite-edg-graph-store.js";
+import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
+import { SqliteCodeModeExecStore } from "./adapters/sqlite-code-mode-exec-store.js";
+import { CodeModeVacuityHealthSource } from "./domain/code-mode-vacuity-health.js";
 import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
 import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-provenance.js";
 import { NodeGuardedExecutableResolver } from "./adapters/node-guarded-executable-resolver.js";
@@ -1866,7 +1868,21 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     topology: rigTopologyFacts, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     read: (_runtime, session) => piAdapter.readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number, systemClock), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()), systemClock)], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
+  const codeModeExecStore = new SqliteCodeModeExecStore(db);
+  const codeModeVacuityHealth = new CodeModeVacuityHealthSource({
+    seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory)
+      .filter((entry) => entry.canonicalSessionName !== null)
+      .map((entry) => ({
+        sessionName: String(entry.canonicalSessionName),
+        runtime: entry.runtime,
+        sessionStatus: entry.sessionStatus,
+        sessionCodeMode: resolveSessionCodeModeForEdg(db, String(entry.canonicalSessionName)) === true,
+      })),
+    usageSamples: () => usageSamples,
+    codeExecStore: codeModeExecStore,
+    clock: systemClock,
+  });
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number, systemClock), codeModeVacuityHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()), systemClock)], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy, clock: systemClock,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
@@ -2766,6 +2782,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   deps.workflowSpecs = workflowSpecs;
   const edgGraphStore = new SqliteEdgGraphStore(db);
   deps.edgGraphStore = edgGraphStore;
+  deps.codeModeExecStore = codeModeExecStore;
   let workflowRuntime: WorkflowRuntime | undefined;
   let workflowExceptionEnsurer:
     | import("./domain/workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem

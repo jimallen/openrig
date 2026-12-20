@@ -30,6 +30,46 @@ export interface EdgSelectorTokenCounts {
   readonly unmeasuredCalls: number;
 }
 
+/** workspaces-vf4pb.2: factual `openrig_code_exec` invocation counts, separate from `sessions.code_mode`. */
+export interface EdgCodeExecCounts {
+  readonly calls: number;
+  readonly errors: number;
+  readonly bridgeCalls: number;
+}
+
+/** Structural input for real `openrig_code_exec` invocations supplied to `summarizeEdgGraphs`. */
+export interface EdgCodeExecInvocationFact {
+  readonly rigId: string | null;
+  readonly ownerSession: string | null;
+  readonly ok: boolean;
+  readonly bridgeCalls: number;
+  readonly createdAt: string;
+}
+
+/** workspaces-vf4pb.2: factual graph shape metrics (1-node wrappers vs multi-node graphs). */
+export interface EdgGraphShapeSummary {
+  readonly measuredGraphs: number;
+  readonly unmeasuredGraphs: number;
+  readonly singleNodeGraphs: number;
+  readonly singleNodeGraphShare: number | null;
+  readonly avgNodesPerGraph: number | null;
+}
+
+/** Pure node-count extractor over a stored graph's `specJson` (`nodes` wire field, fallback `steps`). */
+export function graphNodeCountOf(specJson: string): number | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(specJson);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const record = Object.fromEntries(Object.entries(parsed));
+  if (Array.isArray(record["nodes"])) return record["nodes"].length;
+  if (Array.isArray(record["steps"])) return record["steps"].length;
+  return null;
+}
+
 export interface EdgSummaryBucket {
   readonly rigId: string | null;
   readonly ownerSession: string | null;
@@ -45,6 +85,10 @@ export interface EdgSummaryBucket {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+  /** workspaces-vf4pb.2: real `openrig_code_exec` invocations for this rig/seat in the window. */
+  readonly codeExec: EdgCodeExecCounts;
+  /** workspaces-vf4pb.2: graph shape for this rig/seat in the window. */
+  readonly graphShape: EdgGraphShapeSummary;
 }
 
 export interface EdgCodeModeSummaryBucket {
@@ -61,6 +105,8 @@ export interface EdgCodeModeSummaryBucket {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+  /** workspaces-vf4pb.2: graph shape for graphs in this code_mode bucket. */
+  readonly graphShape: EdgGraphShapeSummary;
 }
 
 export interface EdgSummaryReport {
@@ -76,6 +122,15 @@ export interface EdgSummaryReport {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+  /** workspaces-vf4pb.2: fraction of graphs whose `sessions.code_mode = 1` (flag only; null when graphs === 0). */
+  readonly codeModeSessionFlagShare: number | null;
+  /** workspaces-vf4pb.2: honest Code Mode share — fraction of graphs with `sessions.code_mode = 1` whose seat
+   *  also recorded >= 1 real `openrig_code_exec` call in the window. Never 1.0 when `codeExec.calls === 0`. */
+  readonly codeModeShare: number | null;
+  /** workspaces-vf4pb.2: real `openrig_code_exec` invocation counts, separate from `sessions.code_mode`. */
+  readonly codeExec: EdgCodeExecCounts;
+  /** workspaces-vf4pb.2: graph shape summary across selected graphs. */
+  readonly graphShape: EdgGraphShapeSummary;
   readonly window: {
     readonly since: string | null;
     readonly until: string | null;
@@ -270,6 +325,37 @@ export function parseEdgSummaryFilter(raw: RawEdgSummaryQuery): EdgSummaryFilter
   return { rig, seat, codeMode, sinceIso, untilIso, windowHours };
 }
 
+interface MutableShape {
+  measuredGraphs: number;
+  unmeasuredGraphs: number;
+  singleNodeGraphs: number;
+  totalNodes: number;
+}
+
+function emptyShape(): MutableShape {
+  return { measuredGraphs: 0, unmeasuredGraphs: 0, singleNodeGraphs: 0, totalNodes: 0 };
+}
+
+function recordShape(shape: MutableShape, nodeCount: number | null): void {
+  if (nodeCount === null) {
+    shape.unmeasuredGraphs += 1;
+    return;
+  }
+  shape.measuredGraphs += 1;
+  shape.totalNodes += nodeCount;
+  if (nodeCount === 1) shape.singleNodeGraphs += 1;
+}
+
+function finishShape(shape: MutableShape): EdgGraphShapeSummary {
+  return {
+    measuredGraphs: shape.measuredGraphs,
+    unmeasuredGraphs: shape.unmeasuredGraphs,
+    singleNodeGraphs: shape.singleNodeGraphs,
+    singleNodeGraphShare: shape.measuredGraphs > 0 ? shape.singleNodeGraphs / shape.measuredGraphs : null,
+    avgNodesPerGraph: shape.measuredGraphs > 0 ? shape.totalNodes / shape.measuredGraphs : null,
+  };
+}
+
 interface MutableCodeModeBucket {
   readonly codeMode: EdgCodeModeKind;
   graphs: number;
@@ -283,6 +369,7 @@ interface MutableCodeModeBucket {
   jevSelectorCalls: number;
   jevMeasuredTokens: number;
   jevUnmeasuredCalls: number;
+  readonly shape: MutableShape;
 }
 
 interface MutableBucket {
@@ -299,6 +386,10 @@ interface MutableBucket {
   jevSelectorCalls: number;
   jevMeasuredTokens: number;
   jevUnmeasuredCalls: number;
+  codeExecCalls: number;
+  codeExecErrors: number;
+  codeExecBridgeCalls: number;
+  readonly shape: MutableShape;
 }
 
 function compareNullableKey(a: string | null, b: string | null): number {
@@ -350,10 +441,33 @@ function selectEdgGraphs(
   return selected;
 }
 
+function emptyRigSeatBucket(rigId: string | null, ownerSession: string | null): MutableBucket {
+  return {
+    rigId,
+    ownerSession,
+    graphs: 0,
+    executions: 0,
+    certificates: 0,
+    fallbackGraphs: 0,
+    guardMissFallbacks: 0,
+    causes: new Map(),
+    resumes: 0,
+    boundaries: new Map(),
+    jevSelectorCalls: 0,
+    jevMeasuredTokens: 0,
+    jevUnmeasuredCalls: 0,
+    codeExecCalls: 0,
+    codeExecErrors: 0,
+    codeExecBridgeCalls: 0,
+    shape: emptyShape(),
+  };
+}
+
 /** Aggregate factual EDG counts from the domain store under the validated filter (pure, deterministic). */
 export function summarizeEdgGraphs(
   store: Pick<EdgGraphStore, "listGraphs" | "listExecutions" | "listCertificates">,
   filter: EdgSummaryFilter,
+  codeExecInvocations: readonly EdgCodeExecInvocationFact[] = [],
 ): EdgSummaryReport {
   let graphs = 0;
   let executions = 0;
@@ -364,31 +478,60 @@ export function summarizeEdgGraphs(
   let jevSelectorCalls = 0;
   let jevMeasuredTokens = 0;
   let jevUnmeasuredCalls = 0;
+  let codeExecCalls = 0;
+  let codeExecErrors = 0;
+  let codeExecBridgeCalls = 0;
+  const totalShape = emptyShape();
   const codeModeFilter = filter.codeMode ?? null;
   const totalBoundaries: Map<string, number> = new Map();
   const totalCauses: Map<FallbackCause, number> = new Map();
   const buckets: Map<string, MutableBucket> = new Map();
   const codeModeBuckets: Map<EdgCodeModeKind, MutableCodeModeBucket> = new Map();
 
+  // First select and tally real `openrig_code_exec` invocations under the exact same rig/seat/window filter.
+  const sinceMs = filter.sinceIso !== null ? Date.parse(filter.sinceIso) : null;
+  const untilMs = filter.untilIso !== null ? Date.parse(filter.untilIso) : null;
+  const hasWindow = sinceMs !== null || untilMs !== null;
+  const inWindow = (ts: string): boolean => {
+    if (!hasWindow) return true;
+    const ms = Date.parse(ts);
+    if (!Number.isFinite(ms)) return false;
+    if (sinceMs !== null && ms < sinceMs) return false;
+    if (untilMs !== null && ms >= untilMs) return false;
+    return true;
+  };
+
+  if (codeModeFilter === null || codeModeFilter === "code_mode") {
+    for (const inv of codeExecInvocations) {
+      if (filter.rig !== null && inv.rigId !== filter.rig) continue;
+      if (filter.seat !== null && inv.ownerSession !== filter.seat) continue;
+      if (!inWindow(inv.createdAt)) continue;
+      const bucketKey = JSON.stringify([inv.rigId, inv.ownerSession]);
+      let bucket = buckets.get(bucketKey);
+      if (!bucket) {
+        bucket = emptyRigSeatBucket(inv.rigId, inv.ownerSession);
+        buckets.set(bucketKey, bucket);
+      }
+      codeExecCalls += 1;
+      bucket.codeExecCalls += 1;
+      if (!inv.ok) {
+        codeExecErrors += 1;
+        bucket.codeExecErrors += 1;
+      }
+      const bridges = Math.max(0, Math.trunc(inv.bridgeCalls));
+      codeExecBridgeCalls += bridges;
+      bucket.codeExecBridgeCalls += bridges;
+    }
+  }
+
+  let codeModeFlagGraphs = 0;
+  let verifiedCodeModeGraphs = 0;
+
   for (const { graph, codeMode: cmKind, executions: matchingExecs, certificates: matchingCerts, updatedInWindow } of selectEdgGraphs(store, filter)) {
     const bucketKey = JSON.stringify([graph.rigId, graph.ownerSession]);
     let bucket = buckets.get(bucketKey);
     if (!bucket) {
-      bucket = {
-        rigId: graph.rigId,
-        ownerSession: graph.ownerSession,
-        graphs: 0,
-        executions: 0,
-        certificates: 0,
-        fallbackGraphs: 0,
-        guardMissFallbacks: 0,
-        causes: new Map(),
-        resumes: 0,
-        boundaries: new Map(),
-        jevSelectorCalls: 0,
-        jevMeasuredTokens: 0,
-        jevUnmeasuredCalls: 0,
-      };
+      bucket = emptyRigSeatBucket(graph.rigId, graph.ownerSession);
       buckets.set(bucketKey, bucket);
     }
 
@@ -407,6 +550,7 @@ export function summarizeEdgGraphs(
         jevSelectorCalls: 0,
         jevMeasuredTokens: 0,
         jevUnmeasuredCalls: 0,
+        shape: emptyShape(),
       };
       codeModeBuckets.set(cmKind, cmBucket);
     }
@@ -414,6 +558,17 @@ export function summarizeEdgGraphs(
     graphs += 1;
     bucket.graphs += 1;
     cmBucket.graphs += 1;
+    if (cmKind === "code_mode") {
+      codeModeFlagGraphs += 1;
+      if (bucket.codeExecCalls > 0) {
+        verifiedCodeModeGraphs += 1;
+      }
+    }
+
+    const nodeCount = graphNodeCountOf(graph.specJson);
+    recordShape(totalShape, nodeCount);
+    recordShape(bucket.shape, nodeCount);
+    recordShape(cmBucket.shape, nodeCount);
 
     // workspaces-q082e: every fallback counts once, under its own cause; only a guard_miss cause counts as a guard-miss fallback.
     const cause = fallbackCauseOfStatus(graph.status);
@@ -487,6 +642,7 @@ export function summarizeEdgGraphs(
       bypassesByBoundary: Object.fromEntries(b.boundaries),
       jevSelectorCalls: b.jevSelectorCalls,
       jevSelectorTokens: { measured: b.jevMeasuredTokens, unmeasuredCalls: b.jevUnmeasuredCalls },
+      graphShape: finishShape(b.shape),
     });
   }
 
@@ -505,7 +661,16 @@ export function summarizeEdgGraphs(
       bypassesByBoundary: Object.fromEntries(b.boundaries),
       jevSelectorCalls: b.jevSelectorCalls,
       jevSelectorTokens: { measured: b.jevMeasuredTokens, unmeasuredCalls: b.jevUnmeasuredCalls },
+      codeExec: {
+        calls: b.codeExecCalls,
+        errors: b.codeExecErrors,
+        bridgeCalls: b.codeExecBridgeCalls,
+      },
+      graphShape: finishShape(b.shape),
     }));
+
+  const codeModeSessionFlagShare = graphs > 0 ? codeModeFlagGraphs / graphs : null;
+  const codeModeShare = graphs > 0 ? (codeExecCalls > 0 ? verifiedCodeModeGraphs / graphs : 0) : null;
 
   return {
     graphs,
@@ -518,6 +683,14 @@ export function summarizeEdgGraphs(
     bypassesByBoundary: Object.fromEntries(totalBoundaries),
     jevSelectorCalls,
     jevSelectorTokens: { measured: jevMeasuredTokens, unmeasuredCalls: jevUnmeasuredCalls },
+    codeModeSessionFlagShare,
+    codeModeShare,
+    codeExec: {
+      calls: codeExecCalls,
+      errors: codeExecErrors,
+      bridgeCalls: codeExecBridgeCalls,
+    },
+    graphShape: finishShape(totalShape),
     window: {
       since: filter.sinceIso,
       until: filter.untilIso,
@@ -547,6 +720,8 @@ export interface EdgGraphListEntry {
   readonly updatedAt: string;
   /** Executions that started inside the window. */
   readonly executions: number;
+  /** workspaces-vf4pb.2: declared node count from `specJson` (`null` if unparseable). */
+  readonly nodeCount: number | null;
 }
 
 export interface EdgGraphListing {
@@ -568,6 +743,7 @@ export function listEdgGraphs(
       graphId: graph.graphId, rigId: graph.rigId, ownerSession: graph.ownerSession, scope: graph.scope.kind, status: graph.status.kind,
       fallbackCause: fallbackCauseOfStatus(graph.status), codeMode, createdAt: graph.createdAt, updatedAt: graph.updatedAt,
       executions: executions.length,
+      nodeCount: graphNodeCountOf(graph.specJson),
     })),
   };
 }

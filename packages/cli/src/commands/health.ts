@@ -294,7 +294,7 @@ function renderList(projection: HealthListProjection): void {
   console.log(`Fleet health — evaluated=${evaluated} findings=${String(projection.total)} limit=${String(projection.limit)}`);
   for (const c of projection.coverage ?? []) {
     if (c.status === "notice") {
-      const prefix = c.source === "seat-conversation-size" ? "" : "WAITING: ";
+      const prefix = c.source === "seat-conversation-size" || c.source === "code-mode-vacuity" ? "" : "WAITING: ";
       console.log(`${prefix}${/[.!?]$/.test(c.reason) ? c.reason : `${c.reason}.`}`);
       continue;
     }

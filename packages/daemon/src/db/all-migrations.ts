@@ -172,6 +172,7 @@ import { edgGraphsAndCertificatesSchema } from "./migrations/154_edg_graphs_and_
 import { queueNudgeFailureClassSchema } from "./migrations/155_queue_nudge_failure_class.js";
 import { edgGraphsCodeModeSchema } from "./migrations/156_edg_graphs_code_mode.js";
 import { edgGraphsFallbackCauseSchema } from "./migrations/157_edg_graphs_fallback_cause.js";
+import { codeModeExecInvocationsSchema } from "./migrations/158_code_mode_exec_invocations.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -328,4 +329,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   queueNudgeFailureClassSchema,
   edgGraphsCodeModeSchema,
   edgGraphsFallbackCauseSchema,
+  codeModeExecInvocationsSchema,
 ];

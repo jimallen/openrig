@@ -120,6 +120,7 @@ import { hostReadThrough } from "./middleware/host-read-through.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
 import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
+import { SqliteCodeModeExecStore } from "./adapters/sqlite-code-mode-exec-store.js";
 import { graphRoutes } from "./routes/graphs.js";
 import { jsonBodyErrorHandler, trackJsonBodyParseErrors } from "./middleware/json-body-error.js";
 import { upgradeBusyToRetryable } from "./middleware/sqlite-busy.js";
@@ -348,6 +349,8 @@ export interface AppDeps {
   queueRepo?: ComposedQueueRepository | undefined;
   /** workspaces-q0ygw.3.3 (EDG P3d): durable EDG graph store and local --on-receipt continuation service. */
   edgGraphStore?: import("./domain/edg/ports.js").EdgGraphStore | undefined;
+  /** workspaces-vf4pb.2: durable real `openrig_code_exec` invocation store. */
+  codeModeExecStore?: import("./domain/code-mode-exec/ports.js").CodeModeExecStore | undefined;
   edgContinuationService?: import("./domain/edg-continuation/ports.js").EdgContinuationService<import("./domain/queue-repository.js").QueueItem> | undefined;
   /** workspaces-q0ygw.3.4 (EDG P3e): bounded origin-polls-far-daemon observer for cross-host `--on-receipt` continuations. */
   edgCrossHostContinuationObserver?: import("./domain/edg-continuation/ports.js").CrossHostContinuationObserver | undefined;
@@ -1220,6 +1223,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/graphs", graphRoutes(deps.edgGraphStore ?? new SqliteEdgGraphStore(rigDb), {
     clock: systemClock,
     resolveSessionCodeMode: (ownerSession) => resolveSessionCodeModeForEdg(rigDb, ownerSession),
+    codeExecStore: deps.codeModeExecStore ?? new SqliteCodeModeExecStore(rigDb),
   }));
   app.route("/api/telemetry", telemetryRoutes({
     clock: systemClock,

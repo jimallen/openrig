@@ -81,6 +81,7 @@ import { edgGraphsAndCertificatesSchema } from "../../src/db/migrations/154_edg_
 import { queueNudgeFailureClassSchema } from "../../src/db/migrations/155_queue_nudge_failure_class.js";
 import { edgGraphsCodeModeSchema } from "../../src/db/migrations/156_edg_graphs_code_mode.js";
 import { edgGraphsFallbackCauseSchema } from "../../src/db/migrations/157_edg_graphs_fallback_cause.js";
+import { codeModeExecInvocationsSchema } from "../../src/db/migrations/158_code_mode_exec_invocations.js";
 import { discoverySchema } from "../../src/db/migrations/012_discovery.js";
 import { discoveryFkFix } from "../../src/db/migrations/013_discovery_fk_fix.js";
 import { agentspecRebootSchema } from "../../src/db/migrations/014_agentspec_reboot.js";
@@ -229,6 +230,9 @@ import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.
 import { SqliteTelemetryHistoryFacts } from "../../src/adapters/sqlite-telemetry-history-facts.js";
 import type { QueueTransitionTelemetry } from "../../src/domain/finite-telemetry.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
+import { SqliteCodeModeExecStore } from "../../src/adapters/sqlite-code-mode-exec-store.js";
+import { resolveSessionCodeModeForEdg } from "../../src/adapters/sqlite-edg-graph-store.js";
+import { CodeModeVacuityHealthSource } from "../../src/domain/code-mode-vacuity-health.js";
 import { SqlitePiUsage } from "../../src/adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "../../src/adapters/sqlite-seat-lookup.js";
 import { createNodeProcessTable } from "../../src/adapters/node-process-table.js";
@@ -251,7 +255,7 @@ import { nodeBootstrapSpecFile } from "../../src/adapters/node-bootstrap-spec-fi
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
-export const migrationsForFullTestDb = [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, packagesSchema, installJournalSchema, journalSeqSchema, bootstrapSchema, discoverySchema, discoveryFkFix, agentspecRebootSchema, startupContextSchema, chatMessagesSchema, podNamespaceSchema, contextUsageSchema, externalCliAttachmentSchema, rigServicesSchema, seatHandoverObservabilitySchema, nodeCodexConfigProfileSchema, nodePermissionPolicySchema, rigPermissionPolicySchema, nodePolicyProvenanceSchema, rigPolicyProvenanceSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, rigPolicySchema, rigArchiveSchema, resumeProvenanceSchema, resumeVerificationSchema, seatIdentityVerdictsSchema, selfHostIdentitySchema, occupantTenuresSchema, daemonLifecycleSchema, watchdogJobsSchema, occupantGenerationStampsSchema, projectionManifestSchema, watchdogTargetGenerationSchema, appliedLaunchObservationsSchema, appliedLaunchObservationInvalidationsSchema, threadSeatMapSchema, queueTransitionWakesSchema, nodeSessionSourceSchema, scopedOperatingPostureSchema, humanNotificationIntentSchema, reviewReadIndexesSchema, inventoryEventIndexesSchema, rigClaudeManagedBlockFileSchema, nodePermissionSelectionsSchema, humanReplyToSchema, humanQuestionsSchema, nodeEffortSchema, rigNonInterruptiveSchema, rigInstallRootSchema, threadPartMapSchema, queueTransitionsQitemIdOrderSchema, queueItemsRecoveryTagsSchema, resumeRotationSchema, nodeRemoteControlSchema, sessionStopIntentSchema, nodeEffortChoiceSchema, sessionRestorePolicyBackfillSchema, sessionFreshStartSchema, rigSpecSourceSchema, nodeCodexMcpServersSchema, rsiWakeStateSchema, nodePdaBindingSchema, nodeEnvPassthroughSchema, bindingTerminalAddressSchema, occupantConversationSchema, nodeModelOverridesSchema, nodePiLinkOperatorModelsSchema, seatQuestionsSchema, nodeClaudeConfigDirSchema, sessionClaudeConfigDirSchema, nodeAskInModalSchema, pluginCopyClaimsSchema, nodeCodeModeSchema, seatCredentialsSchema, queueItemsCreatedIndexSchema, nodeTaskRefSchema, personaLaunchProvenanceSchema, pendingRenewalSchema, rigManagedBlockDestinationsSchema, nodeSeatMcpServersSchema, watchdogDeliveryRetrySchema, nodePiSkillsSchema, queueItemsDestinationNodeSchema, queueRecoveryLinksSchema, nodeChromeSchema, bootstrapRunSettlementSchema, edgGraphsAndCertificatesSchema, queueNudgeFailureClassSchema, edgGraphsCodeModeSchema, edgGraphsFallbackCauseSchema];
+export const migrationsForFullTestDb = [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, packagesSchema, installJournalSchema, journalSeqSchema, bootstrapSchema, discoverySchema, discoveryFkFix, agentspecRebootSchema, startupContextSchema, chatMessagesSchema, podNamespaceSchema, contextUsageSchema, externalCliAttachmentSchema, rigServicesSchema, seatHandoverObservabilitySchema, nodeCodexConfigProfileSchema, nodePermissionPolicySchema, rigPermissionPolicySchema, nodePolicyProvenanceSchema, rigPolicyProvenanceSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, rigPolicySchema, rigArchiveSchema, resumeProvenanceSchema, resumeVerificationSchema, seatIdentityVerdictsSchema, selfHostIdentitySchema, occupantTenuresSchema, daemonLifecycleSchema, watchdogJobsSchema, occupantGenerationStampsSchema, projectionManifestSchema, watchdogTargetGenerationSchema, appliedLaunchObservationsSchema, appliedLaunchObservationInvalidationsSchema, threadSeatMapSchema, queueTransitionWakesSchema, nodeSessionSourceSchema, scopedOperatingPostureSchema, humanNotificationIntentSchema, reviewReadIndexesSchema, inventoryEventIndexesSchema, rigClaudeManagedBlockFileSchema, nodePermissionSelectionsSchema, humanReplyToSchema, humanQuestionsSchema, nodeEffortSchema, rigNonInterruptiveSchema, rigInstallRootSchema, threadPartMapSchema, queueTransitionsQitemIdOrderSchema, queueItemsRecoveryTagsSchema, resumeRotationSchema, nodeRemoteControlSchema, sessionStopIntentSchema, nodeEffortChoiceSchema, sessionRestorePolicyBackfillSchema, sessionFreshStartSchema, rigSpecSourceSchema, nodeCodexMcpServersSchema, rsiWakeStateSchema, nodePdaBindingSchema, nodeEnvPassthroughSchema, bindingTerminalAddressSchema, occupantConversationSchema, nodeModelOverridesSchema, nodePiLinkOperatorModelsSchema, seatQuestionsSchema, nodeClaudeConfigDirSchema, sessionClaudeConfigDirSchema, nodeAskInModalSchema, pluginCopyClaimsSchema, nodeCodeModeSchema, seatCredentialsSchema, queueItemsCreatedIndexSchema, nodeTaskRefSchema, personaLaunchProvenanceSchema, pendingRenewalSchema, rigManagedBlockDestinationsSchema, nodeSeatMcpServersSchema, watchdogDeliveryRetrySchema, nodePiSkillsSchema, queueItemsDestinationNodeSchema, queueRecoveryLinksSchema, nodeChromeSchema, bootstrapRunSettlementSchema, edgGraphsAndCertificatesSchema, queueNudgeFailureClassSchema, edgGraphsCodeModeSchema, edgGraphsFallbackCauseSchema, codeModeExecInvocationsSchema];
 
 /**
  * P24 — the DECLARED exclusions for {@link migrationsForFullTestDb}. That list is deliberately a
@@ -570,13 +574,31 @@ export function createTestApp(
   const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
   const rigLifecycleService = composeRigLifecycleService(composedRigRepo, { db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = testContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
-  const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
-    usageSamples: new SqliteUsageSamples(db),
-    rigRepo,
-    sessionRecords: sessionRegistry.sessionRecords,
-    contextUsageStore,
-    clock: systemClock,
-  }), undefined, undefined, systemClock);
+  const usageSamples = new SqliteUsageSamples(db);
+  const codeModeExecStore = opts?.appDeps?.codeModeExecStore ?? new SqliteCodeModeExecStore(db);
+  const seatInventoryForHealth = inventoryOver(db);
+  const healthProjection = new HealthProjectionService([
+    new LiveContextHealthSource({
+      usageSamples,
+      rigRepo,
+      sessionRecords: sessionRegistry.sessionRecords,
+      contextUsageStore,
+      clock: systemClock,
+    }),
+    new CodeModeVacuityHealthSource({
+      seats: () => [...seatInventoryForHealth.ofAllRigs().values()].flat()
+        .filter((entry) => entry.canonicalSessionName !== null)
+        .map((entry) => ({
+          sessionName: String(entry.canonicalSessionName),
+          runtime: entry.runtime,
+          sessionStatus: entry.sessionStatus,
+          sessionCodeMode: resolveSessionCodeModeForEdg(db, String(entry.canonicalSessionName)) === true,
+        })),
+      usageSamples: () => usageSamples,
+      codeExecStore: codeModeExecStore,
+      clock: systemClock,
+    }),
+  ], undefined, undefined, systemClock);
   const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({ clock: c5ClockFromDate(() => new Date()),
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
@@ -655,6 +677,7 @@ export function createTestApp(
     podBundleSourceResolver,
     contextUsageStore,
     healthProjection,
+    codeModeExecStore,
     whoamiService,
     missionControlDestinations: new SqliteMissionControlDestinations(db),
     savedStartupContexts: new SqliteSavedStartupContexts(db),

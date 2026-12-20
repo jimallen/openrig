@@ -24,6 +24,15 @@ function loadExecutor() {
   return executorPromise;
 }
 
+let reporterPromise = null;
+function loadReporter() {
+  if (!reporterPromise) {
+    const distReporter = path.resolve(__dirname, "../../../../dist/adapters/code-mode-telemetry-reporter.js");
+    reporterPromise = import(pathToFileURL(distReporter).href).catch(() => null);
+  }
+  return reporterPromise;
+}
+
 const TOOL_DEFINITION = {
   name: "openrig_code_exec",
   label: "OpenRig Code Mode (read-only)",
@@ -51,6 +60,11 @@ module.exports = function openrigCodeModeExtension(pi) {
       const workspaceRoot = (ctx && typeof ctx.cwd === "string" && ctx.cwd.length > 0) ? ctx.cwd : process.cwd();
       const executor = await loadExecutor();
       const result = await executor.execute({ code, workspaceRoot, timeoutMs });
+      void loadReporter().then((mod) => {
+        if (!mod || typeof mod.reportCodeModeExecInvocation !== "function") return;
+        const context = mod.codeModeTelemetryContextFromEnv(process.env);
+        return mod.reportCodeModeExecInvocation({ result, runtime: context.runtime ?? "pi" }, { context });
+      }).catch(() => undefined);
       return {
         content: [{ type: "text", text: JSON.stringify(result) }],
         isError: !result.ok,

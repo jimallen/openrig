@@ -178,6 +178,6 @@ export {
   type EdgSnapshotValidation,
 } from "./edg-snapshot-record.js";
 export {
-  EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, listEdgGraphs, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
-  type EdgCodeModeKind, type EdgGraphListEntry, type EdgGraphListing, type EdgCodeModeSummaryBucket, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
+  EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, graphNodeCountOf, listEdgGraphs, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
+  type EdgCodeExecCounts, type EdgCodeExecInvocationFact, type EdgCodeModeKind, type EdgGraphListEntry, type EdgGraphListing, type EdgCodeModeSummaryBucket, type EdgGraphShapeSummary, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
 } from "./edg-summary.js";

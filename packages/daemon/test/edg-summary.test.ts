@@ -196,6 +196,10 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         },
         jevSelectorCalls: 3,
         jevSelectorTokens: { measured: 1320, unmeasuredCalls: 1 },
+        codeModeSessionFlagShare: 0,
+        codeModeShare: 0,
+        codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+        graphShape: { measuredGraphs: 4, unmeasuredGraphs: 0, singleNodeGraphs: 4, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
         window: { since: null, until: null, windowHours: null },
         filters: { rig: null, seat: null, codeMode: null },
         byCodeMode: [
@@ -215,6 +219,7 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             },
             jevSelectorCalls: 3,
             jevSelectorTokens: { measured: 1320, unmeasuredCalls: 1 },
+            graphShape: { measuredGraphs: 4, unmeasuredGraphs: 0, singleNodeGraphs: 4, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
           },
         ],
         byRigSeat: [
@@ -231,6 +236,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             bypassesByBoundary: { daemon_workflow_step: 1 },
             jevSelectorCalls: 1,
             jevSelectorTokens: { measured: 0, unmeasuredCalls: 1 },
+            codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+            graphShape: { measuredGraphs: 1, unmeasuredGraphs: 0, singleNodeGraphs: 1, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
           },
           {
             rigId: "rig-alpha",
@@ -245,6 +252,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             bypassesByBoundary: { in_seat_turn: 3 },
             jevSelectorCalls: 2,
             jevSelectorTokens: { measured: 1320, unmeasuredCalls: 0 },
+            codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+            graphShape: { measuredGraphs: 2, unmeasuredGraphs: 0, singleNodeGraphs: 2, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
           },
           {
             rigId: "rig-beta",
@@ -259,6 +268,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             bypassesByBoundary: { seat_wakeup: 1 },
             jevSelectorCalls: 0,
             jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+            codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+            graphShape: { measuredGraphs: 1, unmeasuredGraphs: 0, singleNodeGraphs: 1, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
           },
         ],
       });
@@ -372,6 +383,10 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
         bypassesByBoundary: { in_seat_turn: 1 },
         jevSelectorCalls: 1,
         jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
+        codeModeSessionFlagShare: 0,
+        codeModeShare: 0,
+        codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+        graphShape: { measuredGraphs: 1, unmeasuredGraphs: 0, singleNodeGraphs: 1, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
         window: { since: "2026-12-15T11:15:00.000Z", until: "2026-12-15T11:25:00.000Z", windowHours: null },
         filters: { rig: "rig-alpha", seat: "impl@alpha", codeMode: null },
         byCodeMode: [
@@ -387,6 +402,7 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             bypassesByBoundary: { in_seat_turn: 1 },
             jevSelectorCalls: 1,
             jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
+            graphShape: { measuredGraphs: 1, unmeasuredGraphs: 0, singleNodeGraphs: 1, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
           },
         ],
         byRigSeat: [
@@ -403,6 +419,8 @@ describe("EDG P2d — GET /api/graphs/summary factual counts (workspaces-aw5h9)"
             bypassesByBoundary: { in_seat_turn: 1 },
             jevSelectorCalls: 1,
             jevSelectorTokens: { measured: 420, unmeasuredCalls: 0 },
+            codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+            graphShape: { measuredGraphs: 1, unmeasuredGraphs: 0, singleNodeGraphs: 1, singleNodeGraphShare: 1, avgNodesPerGraph: 1 },
           },
         ],
       });
