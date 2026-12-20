@@ -65,7 +65,7 @@ const codexSeat = (
   claudeConfigDir: null,
 });
 
-const absentCodexLocation: CodexSeatAuthLocation = { inspect: () => ({ kind: "absent" }) };
+const sharedDefaultCodexLocation: CodexSeatAuthLocation = { resolve: () => ({ kind: "shared_default" }) };
 
 describe("seat-login-homes domain (workspaces-fuenh)", () => {
   it("builds exact login commands for unset Claude default, explicit Claude home, Codex home, and paths with spaces", () => {
@@ -89,7 +89,7 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
       claudeSeat("exec-cos@openrig", "exec.cos", "openrig", null),
       codexSeat("verify-sec@openrig", "verify.sec", "openrig"),
     ];
-    const groups = groupSeatLoginHomes(seats, "claude", baseHost(), absentCodexLocation);
+    const groups = groupSeatLoginHomes(seats, "claude", baseHost(), sharedDefaultCodexLocation);
     expect(groups).toEqual([
       {
         home: "/Users/jima/.claude",
@@ -121,7 +121,7 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
       seat,
       "claude",
       baseHost({ daemonClaudeConfigDir: "/Users/jima/.claude-daemon" }),
-      absentCodexLocation,
+      sharedDefaultCodexLocation,
     );
     expect(resolved).toEqual({
       home: "/Users/jima/.claude-daemon",
@@ -131,7 +131,7 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
     });
   });
 
-  it("resolves Codex seats across absent auth.json (shared default), symlink to shared, symlink to custom home, and seat-owned regular auth.json", () => {
+  it("resolves Codex seats across shared default, external home pointing to shared or custom home, and seat-owned home", () => {
     const host = baseHost();
     const sharedSeat = codexSeat("verify-qa@openrig", "verify.qa", "openrig");
     const ownSeat = codexSeat("verify-sec@openrig", "verify.sec", "openrig");
@@ -143,11 +143,11 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
     const sharedLinkHome = codexSeatHomePath(host.openrigHome, sharedLinkSeat.sessionName);
 
     const location: CodexSeatAuthLocation = {
-      inspect: (seatHome) => {
-        if (seatHome === ownHome) return { kind: "own_file" };
-        if (seatHome === customLinkHome) return { kind: "symlink", targetPath: "/Users/jima/.codex-ops/auth.json" };
-        if (seatHome === sharedLinkHome) return { kind: "symlink", targetPath: "/Users/jima/.codex/auth.json" };
-        return { kind: "absent" };
+      resolve: (seatHome) => {
+        if (seatHome === ownHome) return { kind: "seat_owned", home: ownHome };
+        if (seatHome === customLinkHome) return { kind: "external_home", home: "/Users/jima/.codex-ops" };
+        if (seatHome === sharedLinkHome) return { kind: "external_home", home: "/Users/jima/.codex" };
+        return { kind: "shared_default" };
       },
     };
 
@@ -195,7 +195,7 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
   it("refuses a relative daemon CODEX_HOME rather than guessing against cwd", () => {
     const seat = codexSeat("verify-qa@openrig", "verify.qa", "openrig");
     expect(() =>
-      resolveSeatLoginHome(seat, "codex", baseHost({ daemonCodexHome: "relative/.codex" }), absentCodexLocation),
+      resolveSeatLoginHome(seat, "codex", baseHost({ daemonCodexHome: "relative/.codex" }), sharedDefaultCodexLocation),
     ).toThrow(InvalidSharedCodexHomeError);
   });
 
@@ -217,7 +217,7 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
         claudeSeat("exec-cos@other", "exec.cos", "other", "/Users/jima/.claude-other"),
       ],
       hostInfo: () => baseHost(),
-      codexAuthLocation: absentCodexLocation,
+      codexAuthLocation: sharedDefaultCodexLocation,
       probe,
     });
 
@@ -245,10 +245,10 @@ describe("seat-login-homes domain (workspaces-fuenh)", () => {
 });
 
 describe("seat-login-homes Node adapters (workspaces-fuenh)", () => {
-  it("nodeCodexSeatAuthLocation inspects metadata only (handles absent, regular unreadable 0000 file, symlink, directory)", () => {
+  it("nodeCodexSeatAuthLocation translates metadata only (absent, unreadable 0000 regular file, absolute & relative symlinks, directory)", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "codex-loc-"));
     try {
-      expect(nodeCodexSeatAuthLocation.inspect(path.join(root, "missing"))).toEqual({ kind: "absent" });
+      expect(nodeCodexSeatAuthLocation.resolve(path.join(root, "missing"))).toEqual({ kind: "shared_default" });
 
       const ownDir = path.join(root, "own");
       fs.mkdirSync(ownDir);
@@ -256,7 +256,7 @@ describe("seat-login-homes Node adapters (workspaces-fuenh)", () => {
       fs.writeFileSync(ownFile, '{"token":"SECRET_NEVER_OPENED"}', { mode: 0o600 });
       fs.chmodSync(ownFile, 0o000);
       try {
-        expect(nodeCodexSeatAuthLocation.inspect(ownDir)).toEqual({ kind: "own_file" });
+        expect(nodeCodexSeatAuthLocation.resolve(ownDir)).toEqual({ kind: "seat_owned", home: ownDir });
       } finally {
         fs.chmodSync(ownFile, 0o600);
       }
@@ -264,14 +264,22 @@ describe("seat-login-homes Node adapters (workspaces-fuenh)", () => {
       const linkDir = path.join(root, "linked");
       fs.mkdirSync(linkDir);
       fs.symlinkSync("/Users/jima/.codex-custom/auth.json", path.join(linkDir, "auth.json"));
-      expect(nodeCodexSeatAuthLocation.inspect(linkDir)).toEqual({
-        kind: "symlink",
-        targetPath: "/Users/jima/.codex-custom/auth.json",
+      expect(nodeCodexSeatAuthLocation.resolve(linkDir)).toEqual({
+        kind: "external_home",
+        home: "/Users/jima/.codex-custom",
+      });
+
+      const relLinkDir = path.join(root, "rel-linked");
+      fs.mkdirSync(relLinkDir);
+      fs.symlinkSync("../shared-codex/auth.json", path.join(relLinkDir, "auth.json"));
+      expect(nodeCodexSeatAuthLocation.resolve(relLinkDir)).toEqual({
+        kind: "external_home",
+        home: path.join(root, "shared-codex"),
       });
 
       const subDir = path.join(root, "dir-named-auth");
       fs.mkdirSync(path.join(subDir, "auth.json"), { recursive: true });
-      expect(nodeCodexSeatAuthLocation.inspect(subDir)).toEqual({ kind: "absent" });
+      expect(nodeCodexSeatAuthLocation.resolve(subDir)).toEqual({ kind: "shared_default" });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -406,7 +414,7 @@ describe("GET /api/seat/login-homes route (workspaces-fuenh)", () => {
 
   it("answers 400 for missing/unsupported runtime and invalid probe query values", async () => {
     const reader: SeatLoginHomesReader = {
-      read: () => Promise.resolve({ runtime: "claude", rig: null, host: { id: "h", name: "h", platform: "linux" }, statusCheckScope: "local_only", homes: [] }),
+      read: () => Promise.resolve({ runtime: "claude", rig: null, host: { id: "h", name: "h", platform: "linux", homeDir: "/home/h" }, statusCheckScope: "local_only", homes: [] }),
     };
     const app = buildApp(reader);
     expect((await app.request("/api/seat/login-homes")).status).toBe(400);
@@ -426,7 +434,7 @@ describe("GET /api/seat/login-homes route (workspaces-fuenh)", () => {
         return Promise.resolve({
           runtime: opts.runtime,
           rig: opts.rigName ?? null,
-          host: { id: "stu", name: "stu", platform: "darwin" },
+          host: { id: "stu", name: "stu", platform: "darwin", homeDir: "/Users/jima" },
           statusCheckScope: "local_only",
           homes: [
             {

@@ -33,6 +33,7 @@ export interface AuthLoginHostInfo {
   readonly id: string | null;
   readonly name: string;
   readonly platform: string;
+  readonly homeDir: string;
 }
 
 export interface AuthLoginDaemonReport {
@@ -49,6 +50,7 @@ export interface AuthLoginOutputPayload {
   readonly host: AuthLoginHostInfo;
   readonly runOnHost: string;
   readonly macosNote: string | null;
+  readonly homeMismatchNote: string | null;
   readonly statusCheckScope: "local_only";
   readonly statusDisclaimer: string;
   readonly all: boolean;
@@ -91,7 +93,14 @@ export function parseSeatLoginHomesResponse(raw: unknown): AuthLoginDaemonReport
   const hostId = hostRaw["id"];
   const hostName = hostRaw["name"];
   const hostPlatform = hostRaw["platform"];
-  if ((hostId !== null && typeof hostId !== "string") || typeof hostName !== "string" || typeof hostPlatform !== "string") {
+  const hostHomeDir = hostRaw["homeDir"];
+  if (
+    (hostId !== null && typeof hostId !== "string")
+    || typeof hostName !== "string"
+    || typeof hostPlatform !== "string"
+    || typeof hostHomeDir !== "string"
+    || hostHomeDir.length === 0
+  ) {
     return null;
   }
   const homesRaw = raw["homes"];
@@ -148,10 +157,16 @@ export function parseSeatLoginHomesResponse(raw: unknown): AuthLoginDaemonReport
   return {
     runtime,
     rig,
-    host: { id: hostId, name: hostName, platform: hostPlatform },
+    host: { id: hostId, name: hostName, platform: hostPlatform, homeDir: hostHomeDir },
     statusCheckScope: "local_only",
     homes,
   };
+}
+
+function shellQuoteArg(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value)
+    ? value
+    : `'${value.replaceAll("'", "'\"'\"'")}'`;
 }
 
 /** Exit-code-only local login status check (stdio: "ignore" — never captures stdout/stderr or opens auth files). */
@@ -160,8 +175,12 @@ export function probeLoginHomeStatusLocal(
   envVar: LoginHomeEnvVar | null,
   envValue: string | null,
   baseEnv: NodeJS.ProcessEnv = process.env,
+  daemonHomeDir?: string,
 ): LoginHomeState {
   const childEnv: NodeJS.ProcessEnv = { ...baseEnv };
+  if (daemonHomeDir !== undefined && daemonHomeDir.length > 0) {
+    childEnv["HOME"] = daemonHomeDir;
+  }
   if (runtime === "claude") {
     childEnv["DISABLE_AUTOUPDATER"] = "1";
     if (envVar === "CLAUDE_CONFIG_DIR" && envValue !== null) {
@@ -194,26 +213,40 @@ export function buildAuthLoginPayload(input: {
   readonly report: AuthLoginDaemonReport;
   readonly resolvedHomes: readonly AuthLoginResolvedHomeRow[];
   readonly all: boolean;
+  readonly callerHome?: string | undefined;
   readonly hostOverride?: string | undefined;
   readonly crossHost?: { readonly host: string; readonly target: string; readonly transport: "http" } | undefined;
 }): AuthLoginOutputPayload {
-  const { report, resolvedHomes, all, hostOverride, crossHost } = input;
+  const { report, resolvedHomes, all, callerHome, hostOverride, crossHost } = input;
   const runOnHost = hostOverride ?? report.host.id ?? report.host.name;
   const isDarwin = report.host.platform === "darwin";
   const macosNote = isDarwin
     ? `On macOS (${runOnHost}), if a status check over SSH disagrees with a local terminal, trust the local terminal.`
     : null;
-  const visibleHomes = all ? [...resolvedHomes] : resolvedHomes.filter((h) => h.state !== "logged_in");
+  const callerHomeMismatch = crossHost === undefined
+    && callerHome !== undefined
+    && callerHome.length > 0
+    && callerHome !== report.host.homeDir;
+  const adjustedHomes: AuthLoginResolvedHomeRow[] = resolvedHomes.map((h) => (
+    callerHomeMismatch && h.envVar === null
+      ? { ...h, loginCommand: `HOME=${shellQuoteArg(report.host.homeDir)} ${h.loginCommand}` }
+      : h
+  ));
+  const homeMismatchNote = callerHomeMismatch && adjustedHomes.some((h) => h.envVar === null)
+    ? `Caller HOME (${callerHome}) differs from daemon HOME (${report.host.homeDir}); default-home status checks and commands target ${report.host.homeDir} (if the daemon runs as another OS user, run them as that user).`
+    : null;
+  const visibleHomes = all ? [...adjustedHomes] : adjustedHomes.filter((h) => h.state !== "logged_in");
   return {
     runtime: report.runtime,
     rig: report.rig,
     host: report.host,
     runOnHost,
     macosNote,
+    homeMismatchNote,
     statusCheckScope: report.statusCheckScope,
     statusDisclaimer: AUTH_LOGIN_STATUS_DISCLAIMER,
     all,
-    totalHomes: resolvedHomes.length,
+    totalHomes: adjustedHomes.length,
     homes: visibleHomes,
     ...(crossHost ? { cross_host: crossHost } : {}),
   };
@@ -236,11 +269,13 @@ export function formatAuthLoginHuman(payload: AuthLoginOutputPayload): string[] 
     lines.push(
       `All ${String(payload.totalHomes)} ${payload.runtime} login home${payload.totalHomes === 1 ? "" : "s"} on ${payload.runOnHost} are locally logged in (pass --all to list them).`,
     );
+    if (payload.homeMismatchNote) lines.push(`Home note: ${payload.homeMismatchNote}`);
     if (payload.macosNote) lines.push(`macOS note: ${payload.macosNote}`);
     lines.push(`Note: ${payload.statusDisclaimer}`);
     return lines;
   }
   lines.push(`Run login commands on host: ${payload.runOnHost}`);
+  if (payload.homeMismatchNote) lines.push(`Home note: ${payload.homeMismatchNote}`);
   if (payload.macosNote) lines.push(`macOS note: ${payload.macosNote}`);
   lines.push(`Note: ${payload.statusDisclaimer}`);
   for (const home of payload.homes) {

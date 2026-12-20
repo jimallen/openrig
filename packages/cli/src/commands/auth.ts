@@ -2,6 +2,7 @@
 // Capability-grouped with runtime as an orthogonal flag (NOT `rig codex-auth`, NOT a `rig codex` noun)
 // per conventions/cli-read-command-grammar. Every line printed here is built ONLY from the structured,
 // non-secret result fields of the secret-safe lib — a token value can never reach stdout/stderr.
+import os from "node:os";
 import { Command } from "commander";
 import { isVendor, VENDORS, type Vendor } from "@openrig/daemon/runtime";
 import { DaemonClient } from "../client.js";
@@ -59,6 +60,7 @@ export interface AuthCommandDeps {
     runtime: Vendor,
     envVar: LoginHomeEnvVar | null,
     envValue: string | null,
+    daemonHomeDir?: string,
   ) => LoginHomeState | Promise<LoginHomeState>;
   /** clock for seats set updated_ts (default new Date().toISOString()). */
   now?: () => string;
@@ -238,7 +240,8 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
         return;
       }
       const probeHome = depsOverride?.loginHomeStatus
-        ?? ((rt: Vendor, ev: LoginHomeEnvVar | null, val: string | null) => probeLoginHomeStatusLocal(rt, ev, val, env));
+        ?? ((rt: Vendor, ev: LoginHomeEnvVar | null, val: string | null, daemonHomeDir?: string) =>
+          probeLoginHomeStatusLocal(rt, ev, val, env, daemonHomeDir));
       const resolvedHomes: AuthLoginResolvedHomeRow[] = await Promise.all(
         report.homes.map(async (h): Promise<AuthLoginResolvedHomeRow> => ({
           home: h.home,
@@ -247,10 +250,12 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
           envValue: h.envValue,
           loginCommand: h.loginCommand,
           seats: h.seats,
-          state: await probeHome(runtime, h.envVar, h.envValue),
+          state: await probeHome(runtime, h.envVar, h.envValue, report.host.homeDir),
         })),
       );
-      const payload = buildAuthLoginPayload({ report, resolvedHomes, all });
+      const rawCallerHome = env["HOME"]?.trim();
+      const callerHome = rawCallerHome !== undefined && rawCallerHome.length > 0 ? rawCallerHome : os.homedir();
+      const payload = buildAuthLoginPayload({ report, resolvedHomes, all, callerHome });
       if (json) console.log(JSON.stringify(payload));
       else for (const line of formatAuthLoginHuman(payload)) console.log(line);
     });

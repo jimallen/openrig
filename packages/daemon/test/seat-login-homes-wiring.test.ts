@@ -94,6 +94,7 @@ exit 1
       fs.writeFileSync(path.join(ownCodexSeatHome, "auth.json"), '{"token":"DO_NOT_READ"}', { mode: 0o600 });
 
       const claudeReport = await reader.read({ runtime: "claude", probe: true });
+      expect(claudeReport.host.homeDir).toBe(fakeHome);
       expect(claudeReport.homes).toEqual([
         {
           home: path.join(fakeHome, ".claude"),

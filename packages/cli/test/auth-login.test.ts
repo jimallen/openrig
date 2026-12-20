@@ -8,10 +8,12 @@
 // - Host name and hedged macOS (darwin) SSH/local-terminal note are shown on darwin and omitted on linux.
 // - Read-only + zero-secret leak-hunt: auth files hold a canary SENTINEL and stub CLIs emit SENTINEL on
 //   stdout and stderr; SENTINEL never appears in stdout, stderr, JSON, or errors, and no login is ever run.
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { authCommand, type AuthCommandDeps } from "../src/commands/auth.js";
@@ -24,6 +26,39 @@ import {
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 const SENTINEL = "CANARY_AUTH_LOGIN_SECRET_f9e8d7c6_NEVER_PRINT";
+const CLI_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/index.ts");
+
+function runRealCliSubprocess(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--import", "tsx", CLI_ENTRY, ...args], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => { outChunks.push(chunk); });
+    child.stderr.on("data", (chunk: Buffer) => { errChunks.push(chunk); });
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`real CLI subprocess timed out: ${args.join(" ")}`));
+    }, 20_000);
+    child.once("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      resolve({
+        stdout: Buffer.concat(outChunks).toString("utf8"),
+        stderr: Buffer.concat(errChunks).toString("utf8"),
+        exitCode: code,
+      });
+    });
+  });
+}
 
 const servers: http.Server[] = [];
 
@@ -144,7 +179,7 @@ exit 99
     const daemonReport: AuthLoginDaemonReport = {
       runtime: "claude",
       rig: null,
-      host: { id: "stu", name: "stu", platform: "darwin" },
+      host: { id: "stu", name: "stu", platform: "darwin", homeDir: fixtureRoot },
       statusCheckScope: "local_only",
       homes: [
         {
@@ -297,7 +332,7 @@ exit 99
     const daemonReport: AuthLoginDaemonReport = {
       runtime: "codex",
       rig: "openrig",
-      host: { id: "sparky", name: "sparky", platform: "linux" },
+      host: { id: "sparky", name: "sparky", platform: "linux", homeDir: fixtureRoot },
       statusCheckScope: "local_only",
       homes: [
         {
@@ -354,7 +389,7 @@ exit 99
     const remoteReport: AuthLoginDaemonReport = {
       runtime: "claude",
       rig: null,
-      host: { id: "stu", name: "stu", platform: "darwin" },
+      host: { id: "stu", name: "stu", platform: "darwin", homeDir: "/Users/jima" },
       statusCheckScope: "local_only",
       homes: [
         {
@@ -438,7 +473,7 @@ exit 99
     const allOkReport: AuthLoginDaemonReport = {
       runtime: "claude",
       rig: null,
-      host: { id: "sparky", name: "sparky", platform: "linux" },
+      host: { id: "sparky", name: "sparky", platform: "linux", homeDir: "/home/jima" },
       statusCheckScope: "local_only",
       homes: [singleHome],
     };
@@ -455,5 +490,142 @@ exit 99
     // Parser rejects malformed daemon responses cleanly
     expect(parseSeatLoginHomesResponse(null)).toBeNull();
     expect(parseSeatLoginHomesResponse({ runtime: "pi", homes: [] })).toBeNull();
+    expect(parseSeatLoginHomesResponse({
+      runtime: "claude",
+      rig: null,
+      host: { id: "h", name: "h", platform: "linux" },
+      statusCheckScope: "local_only",
+      homes: [],
+    })).toBeNull();
   });
+
+  it("real CLI subprocess: checks & targets the daemon HOME when caller HOME differs and never leaks child stdout/stderr (kills stdio:inherit)", async () => {
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "auth-login-proc-"));
+    try {
+      const callerHome = path.join(fixtureRoot, "caller-home");
+      const daemonHome = path.join(fixtureRoot, "daemon-home");
+      const openrigHome = path.join(fixtureRoot, "openrig-home");
+      const binDir = path.join(fixtureRoot, "bin");
+      const loginCallsLog = path.join(fixtureRoot, "login-calls.log");
+      fs.mkdirSync(callerHome, { recursive: true });
+      fs.mkdirSync(path.join(daemonHome, ".claude"), { recursive: true });
+      fs.mkdirSync(openrigHome, { recursive: true });
+      fs.mkdirSync(binDir, { recursive: true });
+
+      // Marker file controls which HOME reports logged_in (exit 0) vs not_logged_in (exit 1).
+      const loggedInHomeMarker = path.join(fixtureRoot, "logged-in-home.txt");
+      fs.writeFileSync(
+        path.join(binDir, "claude"),
+        `#!/bin/sh
+echo "${SENTINEL}"
+echo "${SENTINEL}" 1>&2
+if [ "$1" = "auth" ] && [ "$2" = "login" ]; then
+  echo "login|\${HOME-__UNSET__}|\${CLAUDE_CONFIG_DIR-__UNSET__}" >> "${loginCallsLog}"
+  exit 0
+fi
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+  OK_HOME="$(cat "${loggedInHomeMarker}")"
+  if [ "\${CLAUDE_CONFIG_DIR-__UNSET__}" = "__UNSET__" ] && [ "\${HOME-__UNSET__}" = "$OK_HOME" ]; then
+    exit 0
+  fi
+  exit 1
+fi
+exit 99
+`,
+        { mode: 0o755 },
+      );
+
+      const daemonReport: AuthLoginDaemonReport = {
+        runtime: "claude",
+        rig: null,
+        host: { id: "sparky", name: "sparky", platform: "linux", homeDir: daemonHome },
+        statusCheckScope: "local_only",
+        homes: [
+          {
+            home: path.join(daemonHome, ".claude"),
+            source: "daemon_default",
+            envVar: null,
+            envValue: null,
+            loginCommand: "claude auth login",
+            seats: [{ rigName: "openrig", logicalId: "exec.cos", sessionName: "exec-cos@openrig", lifecycleState: "running" }],
+          },
+        ],
+      };
+
+      const { port } = await startStubDaemon((req, res) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        if (req.url === "/healthz") {
+          res.end(JSON.stringify({ status: "ok", pid: process.pid }));
+          return;
+        }
+        res.end(JSON.stringify(daemonReport));
+      });
+
+      fs.writeFileSync(
+        path.join(openrigHome, "daemon.json"),
+        JSON.stringify({ pid: process.pid, port, host: "127.0.0.1", db: path.join(openrigHome, "db.sqlite"), startedAt: "2026-12-20T00:00:00Z" }),
+      );
+
+      const childEnv: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: callerHome,
+        OPENRIG_HOME: openrigHome,
+        OPENRIG_URL: "",
+        RIGGED_URL: "",
+        CLAUDE_CONFIG_DIR: "",
+        PATH: `${binDir}:${process.env["PATH"] ?? ""}`,
+      };
+
+      // Direction A: callerHome is logged in, daemonHome is NOT logged in.
+      // Default output (no --all) MUST NOT hide daemonHome, MUST NOT leak SENTINEL on real OS stdout/stderr,
+      // and executing its printed command under callerHome MUST target daemonHome with CLAUDE_CONFIG_DIR unset.
+      fs.writeFileSync(loggedInHomeMarker, callerHome);
+      const runAJson = await runRealCliSubprocess(["auth", "login", "--runtime", "claude", "--json"], childEnv);
+      expect(runAJson.exitCode).toBe(0);
+      expect(runAJson.stderr).not.toContain(SENTINEL);
+      expect(runAJson.stdout).not.toContain(SENTINEL);
+      const payloadA = JSON.parse(runAJson.stdout) as {
+        totalHomes: number;
+        homeMismatchNote: string | null;
+        homes: { home: string; state: string; loginCommand: string }[];
+      };
+      expect(payloadA.totalHomes).toBe(1);
+      expect(payloadA.homeMismatchNote).toContain(daemonHome);
+      expect(payloadA.homes).toHaveLength(1);
+      const homeRow = payloadA.homes[0];
+      expect(homeRow?.home).toBe(path.join(daemonHome, ".claude"));
+      expect(homeRow?.state).toBe("not_logged_in");
+      expect(homeRow?.loginCommand).toContain(`HOME=${daemonHome}`);
+
+      // Actually execute the printed command under callerHome and prove it targets daemonHome with CLAUDE_CONFIG_DIR unset!
+      const execCmd = spawnSync("/bin/sh", ["-c", homeRow?.loginCommand ?? ""], {
+        env: { HOME: callerHome, PATH: `${binDir}:${process.env["PATH"] ?? ""}` },
+        encoding: "utf8",
+        timeout: 5_000,
+      });
+      expect(execCmd.status).toBe(0);
+      expect(fs.readFileSync(loginCallsLog, "utf8").trim()).toBe(`login|${daemonHome}|__UNSET__`);
+
+      // Human output also checks real OS stdout/stderr and shows the home mismatch note.
+      const runAHuman = await runRealCliSubprocess(["auth", "login", "--runtime", "claude"], childEnv);
+      expect(runAHuman.exitCode).toBe(0);
+      expect(runAHuman.stdout).not.toContain(SENTINEL);
+      expect(runAHuman.stderr).not.toContain(SENTINEL);
+      expect(runAHuman.stdout).toContain("Home note:");
+      expect(runAHuman.stdout).toContain(`Command: HOME=${daemonHome} claude auth login`);
+
+      // Direction B (opposite fixture): callerHome is logged OUT, daemonHome is logged IN.
+      // Default output (no --all) MUST show 0 needed logins (no false login command), with zero SENTINEL leak.
+      fs.writeFileSync(loggedInHomeMarker, daemonHome);
+      const runBJson = await runRealCliSubprocess(["auth", "login", "--runtime", "claude", "--json"], childEnv);
+      expect(runBJson.exitCode).toBe(0);
+      expect(runBJson.stdout).not.toContain(SENTINEL);
+      expect(runBJson.stderr).not.toContain(SENTINEL);
+      const payloadB = JSON.parse(runBJson.stdout) as { totalHomes: number; homes: unknown[] };
+      expect(payloadB.totalHomes).toBe(1);
+      expect(payloadB.homes).toEqual([]);
+    } finally {
+      fs.rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

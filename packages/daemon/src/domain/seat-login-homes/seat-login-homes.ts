@@ -3,17 +3,18 @@
 // authentication homes. Pure domain core: no filesystem, process, network, or framework imports.
 //
 // Invariants:
-// - Never reads auth file contents: Codex seat home inspection (CodexSeatAuthLocation) reads lstat/readlink metadata
-//   only, and login status probing (LoginHomeStatusProbe) uses exit code only with stdio ignored.
+// - Never reads auth file contents: Codex seat home resolution (CodexSeatAuthLocation) returns an effective
+//   home fact derived from metadata only, and login status probing (LoginHomeStatusProbe) uses exit code only
+//   with stdio ignored.
 // - Never runs a login or mutates a seat: read-only report of homes, local states, and operator commands.
 // - Claude default home invariant (claude-config-dir.ts): when a Claude seat has no per-seat claude_config_dir and
 //   the daemon itself runs without CLAUDE_CONFIG_DIR set, the seat launches with CLAUDE_CONFIG_DIR UNSET (not
 //   CLAUDE_CONFIG_DIR=$HOME/.claude, which selects a different keychain item and .claude.json). The resolved home
 //   carries envVar=null, envValue=null, and command `claude auth login`; status probing unsets CLAUDE_CONFIG_DIR.
 // - Codex seat home invariant (codex-seat-home.ts): each managed Codex seat launches with CODEX_HOME set to
-//   codexSeatHomePath(openrigHome, sessionName), where auth.json is normally symlinked to the shared Codex home,
-//   or may be the seat's own regular file or a symlink to another Codex home. Resolution derives the real login
-//   home from the seat's actual auth.json metadata without ever opening or reading the file.
+//   codexSeatHomePath(openrigHome, sessionName), whose active login home may be the seat's own home, another
+//   explicit Codex home, or the shared daemon Codex home. The outbound port resolves that domain fact without
+//   exposing filesystem link mechanics or reading auth file contents.
 
 import path from "node:path";
 import { shellPath } from "../active-occupant.js";
@@ -82,20 +83,21 @@ export interface SeatLoginHomesReport {
     readonly id: string | null;
     readonly name: string;
     readonly platform: HostPlatform;
+    readonly homeDir: string;
   };
   readonly statusCheckScope: "local_only";
   readonly homes: readonly SeatLoginHomeGroup[];
 }
 
-/** Metadata-only inspection result of `<seatHome>/auth.json` (never opens or reads auth bytes). */
+/** Domain fact: effective Codex login-home provenance for one seat, without OS filesystem link mechanics. */
 export type CodexSeatAuthTarget =
-  | { readonly kind: "own_file" }
-  | { readonly kind: "symlink"; readonly targetPath: string }
-  | { readonly kind: "absent" };
+  | { readonly kind: "seat_owned"; readonly home: string }
+  | { readonly kind: "external_home"; readonly home: string }
+  | { readonly kind: "shared_default" };
 
-/** Outbound port: inspect a Codex seat home's auth.json link/file metadata without ever reading file contents. */
+/** Outbound port: resolve the effective login home for a Codex seat without exposing filesystem link mechanics or reading auth contents. */
 export interface CodexSeatAuthLocation {
-  inspect(seatHome: string): CodexSeatAuthTarget;
+  resolve(seatHome: string): CodexSeatAuthTarget;
 }
 
 /** Outbound port: run a local, exit-code-only login status check for one resolved login home (stdio ignored). */
@@ -168,23 +170,21 @@ export function resolveSeatLoginHome(
 
   const sharedCodexHome = resolveSharedCodexHome(hostInfo.daemonCodexHome, hostInfo.homeDir);
   const seatHome = codexSeatHomePath(hostInfo.openrigHome, seat.sessionName);
-  const inspected = codexAuthLocation.inspect(seatHome);
-  if (inspected.kind === "own_file") {
+  const resolved = codexAuthLocation.resolve(seatHome);
+  if (resolved.kind === "seat_owned") {
     return {
-      home: seatHome,
+      home: resolved.home,
       source: "seat_home",
       envVar: "CODEX_HOME",
-      envValue: seatHome,
+      envValue: resolved.home,
     };
   }
-  if (inspected.kind === "symlink") {
-    const resolvedTarget = path.resolve(seatHome, inspected.targetPath);
-    const targetHome = path.dirname(resolvedTarget);
+  if (resolved.kind === "external_home") {
     return {
-      home: targetHome,
-      source: targetHome === sharedCodexHome ? "daemon_default" : "seat_home",
+      home: resolved.home,
+      source: resolved.home === sharedCodexHome ? "daemon_default" : "seat_home",
       envVar: "CODEX_HOME",
-      envValue: targetHome,
+      envValue: resolved.home,
     };
   }
   return {
@@ -299,6 +299,7 @@ export function seatLoginHomesReader(deps: SeatLoginHomesReaderDeps): SeatLoginH
           id: host.id,
           name: host.name,
           platform: host.platform,
+          homeDir: host.homeDir,
         },
         statusCheckScope: "local_only",
         homes,
