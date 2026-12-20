@@ -30,6 +30,12 @@ describe("typed process table adapter", () => {
     ps(["PID PPID STARTED COMMAND", "12 1 Sat Jul  5 09:03:07 2031 claude", "13 1 Sat Xyz  5 09:03:07 2031 claude"]);
     const starts = await createNodeProcessTable().listStartTimes();
     expect(starts.map((row) => [row.pid, typeof row.startedAt, row.startedAt])).toEqual([[12, "number", STARTED_MS]]);
+    ps(["PID PPID UID RSS UCOMM STARTED", "12 1 501 1024 node Sat Jul  5 09:03:07 2031", "13 1 501 1024 node Sat Xyz  5 09:03:07 2031"]);
+    expect(await createNodeProcessTable().listMemoryWatch()).toEqual({
+      ok: true,
+      rows: [{ pid: 12, ppid: 1, uid: 501, rssBytes: 1048576, ucomm: "node", startedAt: STARTED_MS }],
+      skippedRows: 1, skippedReasons: ["invalid_fields_at_line_3"],
+    });
   });
   it("returns structured lineage without a ps header", async () => {
     ps(["PID PPID PGID TPGID UCOMM STARTED COMMAND", "12 1 12 12 Slack Helper Sat Jul  5 09:03:07 2031 claude --resume token"]);
