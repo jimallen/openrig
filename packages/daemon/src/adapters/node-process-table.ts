@@ -1,6 +1,6 @@
 // Node implementation of the ProcessTable port: reads and parses ps output, /proc, and osascript into typed host facts.
 // Domain consumers judge those facts without parsing ps output.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import {
   DARWIN_PROCARGS2_MAX_BYTES,
@@ -20,6 +20,14 @@ import { ProcessTableScanGate } from "../domain/process-table-scan-gate.js";
 const MAX_PID = 2_147_483_647;
 export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch" | "argv" | "foreground-groups";
 
+/** How long a `ps` sent SIGKILL may take to exit before the read gives up on it (workspaces-g46dl). On macOS a `ps` in uninterruptible sleep
+ *  (U state) defers SIGKILL, so its close event can be minutes away or never come; the read must not wait for it. */
+export const PROCESS_TABLE_KILL_GRACE_MS = 1_000;
+
+/** `ps` children sent SIGKILL that had not exited a grace period later (workspaces-g46dl). While any is here the host's `ps` is wedged, and
+ *  readProcessTable starts no new one: each would wedge too, and they would pile up without limit. A child leaves the set when it finally closes. */
+const unreapedPs: Set<ChildProcess> = new Set();
+
 /** Runs `ps` with `args` and returns all it prints, read as a stream with no buffer smaller than `maxBytes`
  *  (default PROCESS_TABLE_MAX_BYTES). Rejects with ProcessTableTooLargeError past the bound (and stops `ps` at once),
  *  with the spawn error (ENOENT ...) when `ps` cannot start, and when `ps` exits non-zero or is killed because it printed
@@ -28,6 +36,8 @@ export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch" | "a
  *  until the daemon reads it, so time the daemon's event loop spent stalled is not time `ps` hung. When the bound runs out,
  *  the kill waits one setImmediate, which runs after the loop has polled the pipe: output already waiting there counts as
  *  progress and starts the bound again. A `ps` that prints nothing, or stops printing, is still killed.
+ *  A killed `ps` that has not exited PROCESS_TABLE_KILL_GRACE_MS later rejects the read and is held as unreaped; while one is held, every read
+ *  rejects at once without starting `ps` (workspaces-g46dl), so a wedged host fails every reader fast instead of holding them forever.
  *  The one way every full process-table listing reads `ps` (artery: native process observation). */
 export function readProcessTable(
   args: readonly string[],
@@ -35,6 +45,9 @@ export function readProcessTable(
 ): Promise<string> {
   const maxBytes = opts.maxBytes ?? PROCESS_TABLE_MAX_BYTES;
   const quietMs = opts.timeoutMs ?? PROCESS_TABLE_TIMEOUT_MS;
+  if (unreapedPs.size > 0) {
+    return Promise.reject(new Error(`ps ${args.join(" ")} not started: ${String(unreapedPs.size)} earlier ps still unreaped ${String(PROCESS_TABLE_KILL_GRACE_MS)} ms or more after SIGKILL (the host's ps is wedged)`));
+  }
   return new Promise((resolve, reject) => {
     const child = spawn("ps", [...args], { env: opts.env ?? process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const chunks: Buffer[] = [];
@@ -42,10 +55,21 @@ export function readProcessTable(
     let stderr = "";
     let settled = false;
     let quiet: NodeJS.Timeout | undefined;
+    let grace: NodeJS.Timeout | undefined;
+    // SIGKILL, then a grace period: a child still open at its end is held as unreaped, and a read still unsettled rejects (workspaces-g46dl).
+    const killHard = (): void => {
+      child.kill("SIGKILL");
+      grace ??= setTimeout(() => {
+        unreapedPs.add(child);
+        if (settled) return;
+        settled = true;
+        reject(new Error(`ps ${args.join(" ")} did not exit within ${String(PROCESS_TABLE_KILL_GRACE_MS)} ms of SIGKILL`));
+      }, PROCESS_TABLE_KILL_GRACE_MS);
+    };
     // A bound that ran out kills only if it is still the current one when the deferred check runs: output read in between re-armed it.
     const armQuiet = (): void => {
       const mine = setTimeout(() => setImmediate(() => {
-        if (!settled && quiet === mine) child.kill("SIGKILL");
+        if (!settled && quiet === mine) killHard();
       }), quietMs);
       quiet = mine;
     };
@@ -54,7 +78,7 @@ export function readProcessTable(
       if (settled) return;
       settled = true;
       clearTimeout(quiet);
-      child.kill("SIGKILL");
+      killHard();
       reject(err);
     };
     child.stdout.on("data", (chunk: Buffer) => {
@@ -69,6 +93,8 @@ export function readProcessTable(
     child.stderr.on("data", (chunk: Buffer) => { if (stderr.length < 4096) stderr += chunk.toString("utf8"); });
     child.on("error", fail);
     child.on("close", (code, signal) => {
+      clearTimeout(grace);
+      unreapedPs.delete(child);
       if (settled) return;
       settled = true;
       clearTimeout(quiet);
