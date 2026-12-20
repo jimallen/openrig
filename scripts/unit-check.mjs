@@ -44,6 +44,8 @@ const LIST_FLAGS = new Map([
   ["--node", "node"],
 ]);
 
+const VITEST_STAGES = new Set(["daemon", "cli", "tui"]);
+
 const PACKAGE_PREFIXES = new Map([
   ["daemon", "packages/daemon/"],
   ["cli", "packages/cli/"],
@@ -238,6 +240,23 @@ export function parseVitestSummary(output) {
     tests,
     summary: parts.join("; "),
   };
+}
+
+/** How many failing tests a receipt names per stage; the rest are counted (workspaces-me2ri). */
+export const FAILED_TESTS_CAP = 20;
+
+/**
+ * The failing tests in Vitest's default-reporter output, in order (Vitest prints each failing test once): each ` FAIL  <file> > <title>` line,
+ * and ` FAIL  <file> [ <file> ]` for a file that failed to load (title null).
+ */
+export function parseVitestFailedTests(output) {
+  const found = [];
+  for (const line of stripAnsi(output).split(/\r?\n/)) {
+    const match = line.match(/^\s*FAIL\s+(\S+)\s+(?:>\s+(.+?)|\[\s*\S+\s*\])\s*$/);
+    if (!match) continue;
+    found.push({ file: match[1], title: match[2] ?? null });
+  }
+  return found;
 }
 
 /** Extract `tests`, `pass`, `fail`, etc. summary lines from `node --test` output. */
@@ -551,6 +570,8 @@ async function executeStagePlan(plan, { runCommand, cwd, env, now, failures }) {
     const combinedOutput = `${result.stdout ?? ""}${result.stderr ?? ""}`;
     const passed = result.exitCode === 0;
     const { metrics, summary } = summarizeStage(stage.name, result.exitCode, combinedOutput, result.error);
+    // workspaces-me2ri: a failing test stage names its failing tests, so the receipt says which test failed.
+    const failedTests = !passed && VITEST_STAGES.has(stage.name) ? parseVitestFailedTests(combinedOutput) : [];
 
     stages.push({
       name: stage.name,
@@ -563,6 +584,9 @@ async function executeStagePlan(plan, { runCommand, cwd, env, now, failures }) {
       files: stage.files,
       summary,
       metrics,
+      ...(failedTests.length > 0
+        ? { failedTests: { shown: failedTests.slice(0, FAILED_TESTS_CAP), omitted: Math.max(0, failedTests.length - FAILED_TESTS_CAP) } }
+        : {}),
       // Keep failure evidence in the JSON receipt; aggregate counts alone hide the failed test or lint rule.
       ...(!passed
         ? { failureOutput: stripAnsi([result.stdout ?? "", result.stderr ?? ""].filter(Boolean).join("\n")) }
@@ -687,6 +711,17 @@ export function formatMarkdownReceipt(receipt) {
     lines.push("### Failures");
     for (const failure of receipt.failures) {
       lines.push(`- ${failure}`);
+    }
+    for (const stage of receipt.stages) {
+      if (!stage.failedTests) continue;
+      lines.push(`- **${escapeCell(stage.name)}** failing tests:`);
+      for (const failed of stage.failedTests.shown) {
+        const name = failed.title === null ? `${failed.file} (the file failed to load)` : `${failed.file} > ${failed.title}`;
+        lines.push(`  - \`${escapeCell(name)}\``);
+      }
+      if (stage.failedTests.omitted > 0) {
+        lines.push(`  - and ${stage.failedTests.omitted} more failing tests (the JSON receipt's failureOutput has the full output)`);
+      }
     }
   }
 
