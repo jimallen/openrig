@@ -453,8 +453,38 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const notChecked = warnings.filter((w) => w.startsWith("skills_drift_unchecked:"));
     expect(notChecked, JSON.stringify(warnings)).toHaveLength(1);
     expect(notChecked[0]).toContain("work-skill");
-    expect(driftEvents()).toEqual([]);
+    // workspaces-l6nmh: the refused comparison is recorded, so rig seat status says the skills were not checked instead of
+    // null ("no drift known"), with the refusal and the way out.
+    const events = driftEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ startupSource: "stored", specSource: linkSpec, extra: [], missing: [], fix: FIX });
+    expect(String(events[0]?.["unchecked"])).toContain("work-skill");
+    const shown = status().skills_drift;
+    expect(shown).toMatchObject({ state: "unchecked", startupSource: "stored", specSource: linkSpec, extra: [], missing: [], fix: FIX });
+    expect(shown?.reason).toContain("work-skill");
     expect(tree(workdir)).toEqual(before);
+  });
+
+  it("workspaces-l6nmh: a later stored launch that can compare clears the unchecked state", async () => {
+    await launchRig();
+    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    if (!workLoadout.ok) throw new Error("work loadout");
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: workLoadout.loadout, runtime, cwd: workdir, apply: true, clock: systemClock }).ok).toBe(true);
+    const skillFile = path.join(skillsDir(), "work-skill", "SKILL.md");
+    const original = fs.readFileSync(skillFile, "utf-8");
+    fs.writeFileSync(skillFile, SKILL("work-skill", "operator edit"));
+    retarget("bbbbbbb");
+    expect((await freshLaunch("stored")).ok).toBe(true);
+    expect(status().skills_drift).toMatchObject({ state: "unchecked" });
+
+    fs.writeFileSync(skillFile, original);
+    retarget("aaaaaaa");
+    const result = await freshLaunch("stored");
+
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(status().skills_drift).toBeNull();
+    expect(driftEvents().at(-1)).toMatchObject({ startupSource: "stored", extra: [], missing: [] });
+    expect(driftEvents().at(-1)).not.toHaveProperty("unchecked");
   });
 
   it("--plan of a stored launch shows the drift and records nothing", async () => {

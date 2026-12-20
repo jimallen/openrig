@@ -302,6 +302,11 @@ describe("rig seat status", () => {
       extra: [], missing: ["beta"], specSource: "/s", startupSource: "snapshot", snapshotId: "S1",
       fix: "F", observedAt: "T",
     }, "Skills drift: in the spec but not projected: beta (spec /s; seen T after a launch from snapshot S1's copy of its startup files). To bring them in line with the spec, run: F"],
+    // workspaces-l6nmh: a launch that replayed its saved files and could not read its spec says the skills were not checked.
+    ["skills not checked after a stored launch", {
+      state: "unchecked", extra: [], missing: [], specSource: "/lib/team/rig.yaml", startupSource: "stored",
+      reason: "the spec lies inside the seat's working directory (/Users/me)", fix: "F", observedAt: "T",
+    }, "Skills drift: not checked: the spec /lib/team/rig.yaml could not be read when it was last compared (seen T after a launch from its saved startup files): the spec lies inside the seat's working directory (/Users/me). Fix that, then bring the skills in line with the spec: F"],
     ["no drift known", null, "Skills drift: none known"],
   ] as const)("prints the skills drift line: %s", async (_label, drift, line) => {
     const deps = makeDeps({ status: 200, data: { ...STATUS, skills_drift: drift } }, []);
