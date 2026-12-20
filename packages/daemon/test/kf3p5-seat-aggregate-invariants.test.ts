@@ -608,5 +608,30 @@ describe("workspaces-kf3p5: Seat Aggregate invariants (F260, F261)", () => {
       expect(res.deleteBlocked).toBe(true);
       expect(res.errors.some((e) => e.includes("SEAT-INV-1: injected compensation refusal"))).toBe(true);
     });
+
+    it("workspaces-39r49 L824 M9/M10: SqliteRigTeardownStorage preserves node binding when stopSessionRow is refused", () => {
+      // M9: commitStoppedSeat must forward stop refusal and leave the node binding intact.
+      const f1 = createTwoSeatFixture();
+      const storage1 = new SqliteRigTeardownStorage(f1.db);
+      expect(f1.sessionRecords.bindingOf(f1.nodeA.id)).not.toBeNull();
+      vi.spyOn(f1.sessionRecords, "transition").mockReturnValue({ ok: false, reason: "injected stop refusal M9" });
+      const m9Outcome = storage1.commitStoppedSeat({ sessionId: f1.sA.id, nodeId: f1.nodeA.id }, f1.sessionRecords);
+      expect(m9Outcome).toEqual({ kind: "refused", reason: "injected stop refusal M9" });
+      expect(f1.sessionRecords.bindingOf(f1.nodeA.id)).not.toBeNull();
+
+      // M10: commitAlreadyStoppedSeatIfUnchanged must return false and leave the node binding intact on stop refusal.
+      const f2 = createTwoSeatFixture();
+      const storage2 = new SqliteRigTeardownStorage(f2.db);
+      f2.db.prepare("UPDATE sessions SET status = 'exited', intentionally_stopped = 0 WHERE id = ?").run(f2.sA.id);
+      const expectedBinding = f2.sessionRecords.bindingOf(f2.nodeA.id);
+      expect(expectedBinding).not.toBeNull();
+      vi.spyOn(f2.sessionRecords, "transition").mockReturnValue({ ok: false, reason: "injected stop refusal M10" });
+      const m10Committed = storage2.commitAlreadyStoppedSeatIfUnchanged(
+        { rigId: f2.rig.id, sessionId: f2.sA.id, nodeId: f2.nodeA.id, expectedBinding },
+        f2.sessionRecords,
+      );
+      expect(m10Committed).toBe(false);
+      expect(f2.sessionRecords.bindingOf(f2.nodeA.id)).not.toBeNull();
+    });
   });
 });

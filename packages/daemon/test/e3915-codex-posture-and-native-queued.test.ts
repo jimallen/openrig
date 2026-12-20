@@ -7,7 +7,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { AgentActivityStore, pickLatestByOrdering } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -138,6 +138,23 @@ describe("workspaces-e3915 D1: mid-turn SessionStart does not drop open-turn pos
     const verdict = classifyPaneActivity(pane, { runtime: "codex" });
     expect(verdict.state).toBe("agent_active");
     expect(verdict.reason).toBe("mid_work_pattern");
+  });
+
+  it("preserves openToolCalls across a mid-turn SessionStart (workspaces-39r49 L763 M2)", () => {
+    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "codex", hookEvent: "UserPromptSubmit", subtype: null, generation: "gen-1", occurredAt: new Date(T0).toISOString() }).ok).toBe(true);
+    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "codex", hookEvent: "PreToolUse", subtype: "Bash", toolCallId: "call-before-compact", generation: "gen-1", occurredAt: new Date(T0 + MIN).toISOString() }).ok).toBe(true);
+    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "codex", hookEvent: "SessionStart", subtype: "compact", generation: "gen-1", occurredAt: new Date(T0 + 2 * MIN).toISOString() }).ok).toBe(true);
+
+    const open = store.openToolCalls({ sessionName: SEAT });
+    expect(open.map((call) => call.callId)).toContain("call-before-compact");
+  });
+
+  it("pickLatestByOrdering does not treat a newer-generation SessionStart as mid-turn of a prior generation (workspaces-39r49 L763 M4)", () => {
+    const picked = pickLatestByOrdering([
+      { id: "gen2-start", activity: { rawEvent: "SessionStart", rawSubtype: null, generation: "gen-2", eventAt: instantOf(new Date(T0 + MIN)) } },
+      { id: "gen1-prompt", activity: { rawEvent: "UserPromptSubmit", rawSubtype: null, generation: "gen-1", eventAt: instantOf(new Date(T0)) } },
+    ]);
+    expect(picked?.id).toBe("gen2-start");
   });
 });
 

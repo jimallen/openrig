@@ -325,4 +325,38 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(notes["re_approval"]).toBeUndefined();
     expect(notes["reason"]).toBeUndefined();
   });
+
+  it("ROUTE (workspaces-39r49 L756/L782): refuses invalid and null approvalScope with 400 approval_scope_invalid while omitted defaults to delivery", async () => {
+    const { Hono } = await import("hono");
+    const { scopeApproveRoutes } = await import("../src/routes/scope-approve.js");
+    const indexerStub = { isReady: () => true, slicesRoot: missionsRoot };
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) setContextValue(c, key, value);
+      await next();
+    });
+    app.route("/api/scope/approve", scopeApproveRoutes());
+    const post = (body: Record<string, unknown>) =>
+      app.request("/api/scope/approve", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-OpenRig-Session": "pm@rig" },
+        body: JSON.stringify(body),
+      });
+
+    // L756(4): unrecognized approvalScope string refused 400 without writing anything.
+    const bogus = await post({ scopeTier: "slice", scopePath: base.scopePath, approvalScope: "bogus" });
+    expect(bogus.status).toBe(400);
+    expect(((await bogus.json()) as { error: string }).error).toBe("approval_scope_invalid");
+
+    // L782(1): explicit null refused 400 (never coalesced to delivery).
+    const explicitNull = await post({ scopeTier: "slice", scopePath: base.scopePath, approvalScope: null });
+    expect(explicitNull.status).toBe(400);
+    expect(((await explicitNull.json()) as { error: string }).error).toBe("approval_scope_invalid");
+    expect(auditBrowse.query({ scopeId: "OPR.X.18" }).rows).toHaveLength(0);
+
+    // Positive control: omitted approvalScope defaults to delivery -> 201.
+    const omitted = await post({ scopeTier: "slice", scopePath: base.scopePath });
+    expect(omitted.status).toBe(201);
+    expect(frontmatterOf(readmePath)["approved-by"]).toBe("pm@rig");
+  });
 });

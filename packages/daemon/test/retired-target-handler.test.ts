@@ -129,4 +129,22 @@ describe("retired target integration", () => {
     expect(store.outcomeOf(messageId("received"))).toBe("received");
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 1 });
   });
+
+  it("publishes the committed wake event on EventBus when superseding a retired wake intent (workspaces-39r49 L756)", async () => {
+    const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
+    const store = new MessageStore(db);
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const published: string[] = [];
+    bus.subscribe((ev) => { published.push(ev.type); });
+    const queue = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock, validateRig: () => true });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+    const item = await queue.create({ nudge: false, sourceSession: "lead@rig@host", destinationSession: "old@rig", body: "task" });
+    const wakeId = messageId(`wake-intent-${item.qitemId}`);
+    store.accept({ id: wakeId, seat: "old@rig", sender: "lead@rig@host", body: "wake", messageClass: "content", auditPointer: item.qitemId }, targetNode.node(nodeId("old-node")));
+    published.length = 0;
+
+    const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue);
+    expect(handler.settle(must(store.headOf("old@rig")), null, { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(published).toContain("queue.updated");
+  });
 });

@@ -388,6 +388,24 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(await f.tmux.killSession("private-probe")).toMatchObject({ok:false});
     expect(f.commands).toHaveLength(count);f.db.close();
   });
+  it("refuses a nested operation on an inherited lease when the seat target or occupant changes mid-lease (workspaces-39r49 L756)", async () => {
+    const f = transportFixture();
+    let nestedRan = false;
+    try {
+      await f.guard.operation("a", async () => {
+        f.targets["a"] = { ...must(f.targets["a"]), occupant: "replaced-occupant" };
+        await expect(
+          f.guard.operation("a", () => {
+            nestedRan = true;
+            return Promise.resolve("unexpected");
+          }),
+        ).rejects.toMatchObject({ code: "guard_target_changed" });
+      });
+      expect(nestedRan).toBe(false);
+    } finally {
+      f.db.close();
+    }
+  });
 });
 
 function queueFixture() {

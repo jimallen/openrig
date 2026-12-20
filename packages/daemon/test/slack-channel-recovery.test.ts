@@ -233,6 +233,22 @@ it.each([
   await r.run(); expect(r.status().state).toBe("incomplete"); expect(r.status().coverage?.coveredThrough).toBe("1000.000000");
 });
 
+it("stops on the first nonprogressing page when oldestInPage.micros <= lower without burning pass-budget (workspaces-39r49 L732)", async () => {
+  let fetches = 0;
+  const f = fixture();
+  const r = f.recovery();
+  f.settledThrough(1_010_000);
+  f.respond(() => {
+    fetches += 1;
+    return Response.json({ ok: true, messages: [event("1000.000000"), event("1001.1")], has_more: true });
+  });
+  await r.run();
+  expect(r.status().state).toBe("incomplete");
+  expect(r.status().reason).toBe("history-page-no-progress");
+  expect(r.status().coverage?.coveredThrough).toBe("1000.000000");
+  expect(fetches).toBe(1);
+});
+
 it.each([undefined, "thread_broadcast"])("honors %s cursor continuation and yields mid-page without losing earlier work", async subtype => {
   const f=fixture(); const r=f.recovery(); f.settledThrough(1_010_000);
   const reply = (ts: string) => event(ts, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) });

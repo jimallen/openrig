@@ -1,7 +1,10 @@
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRigSpecExporter } from "../src/adapters/sqlite-rigspec-composition.js";
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type Database from "better-sqlite3";
 import type { Hono } from "hono";
 import type { RigRepository } from "../src/domain/rig-repository.js";
@@ -820,5 +823,54 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
     const body = (await res.json()) as RigSpecJson;
     expect(body.rigId).toBe(rig.id);
     expect(body.nodes).toEqual([{ logicalId: "research.scout", status: "materialized" }]);
+  });
+
+  it("POST /api/rigs/import/preflight wires probeCodexProfile and refuses a failing Codex profile (workspaces-39r49 L884)", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rigspec-codex-profile-"));
+    const agentDir = path.join(tmp, "agents", "impl");
+    const binDir = path.join(tmp, "bin");
+    fs.mkdirSync(agentDir, { recursive: true });
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(agentDir, "agent.yaml"),
+      'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []\n',
+    );
+    const stubCodex = path.join(binDir, "codex");
+    fs.writeFileSync(
+      stubCodex,
+      `#!${process.execPath}\nif (process.argv.includes("--version")) { console.log("codex 0.140.0"); process.exit(0); }\nconsole.error("Error: failed to load configuration: invalid toml in broken_prof");\nprocess.exit(1);\n`,
+      { mode: 0o700 },
+    );
+    const yaml = `
+version: "0.2"
+name: codex-profile-rig
+pods:
+  - id: dev
+    label: Dev
+    members:
+      - id: impl
+        agent_ref: "local:agents/impl"
+        profile: default
+        runtime: codex
+        codex_config_profile: broken_prof
+        cwd: ${tmp}
+    edges: []
+edges: []
+`;
+    vi.stubEnv("PATH", `${binDir}${path.delimiter}${process.env["PATH"] ?? "/usr/bin:/bin"}`);
+    try {
+      const res = await app.request("/api/rigs/import/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain", "X-Rig-Root": tmp },
+        body: yaml,
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as RigSpecJson;
+      expect(body.ready).toBe(false);
+      expect(body.errors.some((e) => e.includes("Codex profile 'broken_prof' failed to load"))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

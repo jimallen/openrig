@@ -1,4 +1,5 @@
 import { systemClock } from "../src/adapters/system-clock.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { daemonOutboxIdAuthority } from "../src/domain/outbox-handler.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -428,5 +429,46 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     await seed("{not json");
     await repo.drainPendingWakeIntents();
     expect(groupLines()).toEqual([]);
+  });
+
+  it("throttles wake-peers naming by monotonicClock, not wall clock, across forward and backward wall jumps (workspaces-39r49 L797)", async () => {
+    let wallMs = Date.parse("2031-05-01T12:00:00.000Z");
+    let monoMs = 1_000_000;
+    const jumpRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+      clock: { now: () => instantOf(new Date(wallMs)) },
+      monotonicClock: { nowMs: () => monoMs },
+      validateRig: () => true,
+    });
+    jumpRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
+    jumpRepo.attachTransport({ send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } });
+
+    const dir = new DbSeatDirectory(db, new SqliteSessionRecords(db));
+    const stageWake = async (suffix: string) => {
+      const target = await jumpRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: `target-${suffix}` });
+      const wakeId = `wake-intent-jump-${suffix}`;
+      outbox.record({ messageClass: "content", outboxId: wakeId, daemonIdAuthority: daemonOutboxIdAuthority(wakeId), senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(dir, "owner@rig"));
+      return target;
+    };
+
+    const first = await stageWake("1");
+    outbox.record({ messageClass: "content", outboxId: "wake-intent-peer-jump", daemonIdAuthority: daemonOutboxIdAuthority("wake-intent-peer-jump"), senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: first.qitemId }, targetNodeAtAdmission(dir, "owner@rig"));
+    db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'wake-intent-peer-jump'").run('["queue:return:c1"');
+
+    await jumpRepo.drainPendingWakeIntents();
+    expect(groupLines()).toHaveLength(1);
+
+    // Wall jumps +15 min forward while monotonic advances only +1 s: must stay throttled.
+    wallMs += 15 * 60_000;
+    monoMs += 1_000;
+    await stageWake("2");
+    await jumpRepo.drainPendingWakeIntents();
+    expect(groupLines()).toHaveLength(1);
+
+    // Wall jumps -30 min backward while monotonic advances +10 min: must log again.
+    wallMs -= 30 * 60_000;
+    monoMs += 10 * 60_000;
+    await stageWake("3");
+    await jumpRepo.drainPendingWakeIntents();
+    expect(groupLines()).toHaveLength(2);
   });
 });

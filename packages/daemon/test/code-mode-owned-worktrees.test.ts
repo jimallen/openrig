@@ -46,6 +46,20 @@ describe("Code Mode owned worktree access", () => {
     roots = [];
     expect(await read(path.join(owned, "owned.txt"))).toMatchObject({ ok: false });
   });
+  it("keeps prefix-sharing owned worktrees distinct (workspaces-39r49 L892)", async () => {
+    const ownedSibling = path.join(tmp, "owned-2");
+    const unauthorizedSibling = path.join(tmp, "owned-evil");
+    fs.mkdirSync(ownedSibling);
+    fs.mkdirSync(unauthorizedSibling);
+    fs.writeFileSync(path.join(ownedSibling, "sibling.txt"), "owned-2-data");
+    fs.writeFileSync(path.join(unauthorizedSibling, "secret.txt"), "secret");
+    // Sorted lexicographically like ownedCodeModeWorktrees(): "owned" precedes "owned-2".
+    roots = [owned, ownedSibling].sort();
+    const executor = new NodeCodeModeExecutor({ ownedWorktreeRoots: () => Promise.resolve(roots) });
+    const read = (file: string) => executor.execute({ workspaceRoot: seat, code: `return await ws.readText(${JSON.stringify(file)});` });
+    expect(await read(path.join(ownedSibling, "sibling.txt"))).toMatchObject({ ok: true, value: "owned-2-data" });
+    expect(await read(path.join(unauthorizedSibling, "secret.txt"))).toMatchObject({ ok: false });
+  });
   it("preserves relative reads when an ancestor directory has a secret-like name", async () => {
     const workspace = path.join(tmp, "project-secret"); fs.mkdirSync(workspace);
     fs.writeFileSync(path.join(workspace, "public.txt"), "public");

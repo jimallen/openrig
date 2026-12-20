@@ -233,4 +233,18 @@ describe("GraphRun", () => {
     const brandEnforced: AssertFalse<GraphRunBody extends GraphRun ? true : false> = false;
     expect(brandEnforced).toBe(false);
   });
+
+  it("resumedFrom strips halt so a resumed halted run stays valid for fromDocument (workspaces-39r49 L775 1b)", () => {
+    const s = spec();
+    const afterA = withRan(newRun(s, gid("g"), at), id("a"), seen, spill);
+    const haltedRun = halted(afterA, { kind: "guard_miss", step: id("b") });
+    const resumed = resumedFrom(s, haltedRun, id("b"), at);
+
+    expect("halt" in resumed).toBe(false);
+    const doc = toDocument(resumed);
+    expect("halt" in (JSON.parse(doc) as Record<string, unknown>)).toBe(false);
+    const reloaded = fromDocument(doc);
+    expect(reloaded).not.toBeNull();
+    expect(reloaded?.status).toBe("running");
+  });
 });
