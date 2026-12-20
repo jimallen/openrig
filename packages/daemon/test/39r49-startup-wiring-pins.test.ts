@@ -15,6 +15,7 @@ import { Reconciler } from "../src/domain/reconciler.js";
 import type { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import * as seatLostHealth from "../src/domain/seat-lost-health.js";
 import * as seatBackgroundJobs from "../src/domain/seat-background-jobs.js";
+import * as queueSeatTasksModule from "../src/adapters/queue-seat-tasks.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { PendingRenewal } from "../src/domain/seat-pending-renewal.js";
@@ -30,6 +31,7 @@ const renewalBind = vi.spyOn(PendingRenewalRunner.prototype, "bind");
 // startup destructures these two from their modules while it composes, so they are spied before createDaemon runs.
 const inventory = vi.spyOn(seatLostHealth, "inventoryOfLiveRigsWithActivity");
 const jobs = vi.spyOn(seatBackgroundJobs, "claudeSeatBackgroundJobs");
+const queueTasksSpy = vi.spyOn(queueSeatTasksModule, "queueSeatTasks");
 let db: Database.Database;
 let deps: AppDeps;
 let app: Awaited<ReturnType<typeof createDaemon>>["app"];
@@ -136,3 +138,21 @@ it("the renewal observer counts only an own runtime key as registered and reads 
   expect(handover).toHaveBeenCalledTimes(1);
   expect(store.list(seat).at(-1)).toMatchObject({ state: "completed" });
 }, 60_000);
+
+it("sqliteOpenQueueRows wired at startup excludes prior-node rows via seatDirectory when liveNodeId is omitted (workspaces-39r49 L920 R260)", async () => {
+  const wiredQueueRows = queueTasksSpy.mock.calls.at(-1)?.[0];
+  if (!wiredQueueRows) throw new Error("createDaemon did not wire sqliteOpenQueueRows into queueSeatTasks");
+  if (!deps.queueRepo) throw new Error("queueRepo not wired");
+  const rig = deps.rigRepo.createRig("dir-fallback-rig");
+  const node = deps.rigRepo.addNode(rig.id, logicalId("dev.dir"), { runtime: "terminal" });
+  const seat = sessionName("dev-dir@dir-fallback-rig");
+  const session = deps.sessionRegistry.registerSession(node.id, seat);
+  forceSessionStatus(deps.sessionRegistry, session.id, "running");
+
+  const item = await deps.queueRepo.create({ sourceSession: seat, destinationSession: seat, body: "directory-fallback pin", nudge: false });
+  expect(wiredQueueRows.openIdsFor(seat, 20)).toContain(item.qitemId);
+
+  db.prepare("UPDATE queue_items SET destination_node_id = ?, destination_node_recorded = 1 WHERE qitem_id = ?").run("node-replaced-before-dir-fallback", item.qitemId);
+  // Call WITHOUT liveNodeId so openIdsFor must use the seatDirectory passed to sqliteOpenQueueRows(db, seatDirectory).
+  expect(wiredQueueRows.openIdsFor(seat, 20)).toEqual([]);
+});

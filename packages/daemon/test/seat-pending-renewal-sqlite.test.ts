@@ -113,4 +113,20 @@ describe("pending renewal persistence", () => {
       expect(store.list()[0]).toMatchObject({ state: "cancelled" });
     } finally { db.close(); }
   });
+
+  it("runner tick expires overdue pending rows through store.expireDue (workspaces-39r49 L729(3) M3)", async () => {
+    const db = createDb();
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const store = new SqlitePendingRenewal(db);
+      store.create({ ...row, requestedAt: "2020-01-01T00:00:00.000Z", expiresAt: "2020-01-01T00:05:00.000Z" });
+      const runner = new PendingRenewalRunner(store, () => Promise.resolve(null));
+      runner.bind({
+        hold: () => Promise.resolve(null),
+        handover: () => Promise.resolve({ ok: false, deferred: false, message: "should not run for expired row" }),
+      });
+      await runner.tick();
+      expect(store.list()[0]).toMatchObject({ id: row.id, state: "expired" });
+    } finally { db.close(); }
+  });
 });

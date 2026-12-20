@@ -6,6 +6,7 @@ import {
   admitRemoteEnvelope,
   farSendFallback,
   admitFarTarget,
+  isMessageWithinByteLimit,
 } from "../src/domain/seat-messaging/message-admission.js";
 
 describe("seat messaging admission", () => {
@@ -58,5 +59,10 @@ describe("seat messaging admission", () => {
       seatAnswer: () => Promise.resolve({ kind: "takes", seat: "reader@rig" }),
     });
     expect(decision).toEqual({ kind: "unbound", seat: "reader@rig" });
+  });
+
+  it("enforces the literal 1 MiB (1048576 byte) message size cap (workspaces-39r49 L888)", () => {
+    expect(isMessageWithinByteLimit("a".repeat(1_048_576))).toBe(true);
+    expect(isMessageWithinByteLimit("a".repeat(1_048_577))).toBe(false);
   });
 });

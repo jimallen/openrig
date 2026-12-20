@@ -2,13 +2,14 @@ import http from "node:http";
 import type { NetConnectOpts, Socket } from "node:net";
 import { expect, it, vi } from "vitest";
 
-const netOverride: { remoteAddress: string | null } = vi.hoisted(() => ({ remoteAddress: null }));
+const netOverride: { remoteAddress: string | null; connectCalls: number } = vi.hoisted(() => ({ remoteAddress: null, connectCalls: 0 }));
 vi.mock("node:net", async () => {
   const actual = await vi.importActual<typeof import("node:net")>("node:net");
   function connect(options: NetConnectOpts, connectionListener?: () => void): Socket;
   function connect(port: number, host?: string, connectionListener?: () => void): Socket;
   function connect(path: string, connectionListener?: () => void): Socket;
   function connect(first: NetConnectOpts | number | string, second?: string | (() => void), third?: () => void): Socket {
+    netOverride.connectCalls += 1;
     const socket = typeof first === "number"
       ? typeof second === "string"
         ? actual.connect(first, second, third)
@@ -106,5 +107,19 @@ it("keeps ownership checks for a loopback hostname when the connected peer addre
   } finally {
     netOverride.remoteAddress = null;
     await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve(); }); });
+  }
+});
+
+it("refuses non-http/https protocols before opening a socket (workspaces-39r49 L729(1) M1)", async () => {
+  const inspect = vi.fn(() => true);
+  netOverride.connectCalls = 0;
+  try {
+    await expect(verifiedHomeFetch(fetch, { ownedByCurrentUser: inspect })("ftp://127.0.0.1:1/secret", {
+      method: "POST", headers: { authorization: "Bearer synthetic" }, body: "x",
+    })).rejects.toThrow(new TypeError("Unsupported protocol"));
+    expect(netOverride.connectCalls).toBe(0);
+    expect(inspect).not.toHaveBeenCalled();
+  } finally {
+    netOverride.connectCalls = 0;
   }
 });

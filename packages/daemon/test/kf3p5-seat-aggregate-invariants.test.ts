@@ -633,5 +633,145 @@ describe("workspaces-kf3p5: Seat Aggregate invariants (F260, F261)", () => {
       expect(m10Committed).toBe(false);
       expect(f2.sessionRecords.bindingOf(f2.nodeA.id)).not.toBeNull();
     });
+
+    it("workspaces-39r49 L824 M6: RigTeardownOrchestrator records refusal and blocks deletion when early duplicate stopSessionRow refuses", async () => {
+      const f = createTwoSeatFixture();
+      const sDup = f.sA;
+      const sKept = f.registry.registerSession(f.nodeA.id, mintSessionName("dev-impl@kf3p5-rig"));
+      forceSessionStatus(f.registry, sKept.id, "running");
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:00:00.000Z' WHERE id = ?").run(sDup.id);
+      f.db.prepare("UPDATE sessions SET created_at = '2026-12-18T10:02:00.000Z' WHERE id = ?").run(sKept.id);
+
+      const composedRig = composeRigRepository(f.db);
+      const eventBus = new EventBus(new SqliteRigEventLog(f.db));
+      const snapshotCapture = new SqliteSnapshotCapture({
+        db: f.db,
+        composedRigRepo: composedRig,
+        sessionRegistry: f.registry,
+        sessionRecords: f.sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(f.db),
+        checkpointStore: new SqliteCheckpointStore(f.db),
+        continuityStates: new SqliteContinuityStates(f.db),
+        podRepo: new SqlitePodRepository(f.db),
+      });
+      const okTmux = stubOf<TmuxAdapter>({
+        hasSession: vi.fn(() => Promise.resolve(true)),
+        probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+        killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      });
+      const spyStorage = new SqliteRigTeardownStorage(f.db);
+      vi.spyOn(spyStorage, "stopSessionRow").mockReturnValueOnce({
+        kind: "refused",
+        reason: "SEAT-INV: injected early duplicate stop refusal M6",
+      });
+
+      const orchestrator = new RigTeardownOrchestrator({
+        storage: spyStorage,
+        files: nodeRigTeardownFiles,
+        rigRepo: composedRig.repository,
+        sessionRecords: f.sessionRecords,
+        tmuxAdapter: okTmux,
+        snapshotCapture,
+        eventBus,
+        rigRecords: new SqliteRigRecords(f.db, composedRig),
+        platform: process.platform,
+      });
+
+      const res = await orchestrator.teardown(f.rig.id, { delete: true });
+      expect(res.deleteBlocked).toBe(true);
+      expect(res.deleted).toBe(false);
+      expect(res.errors.some((e) => e.includes("Failed to stop duplicate session") && e.includes("injected early duplicate stop refusal M6"))).toBe(true);
+    });
+
+    it("workspaces-39r49 L824 M7: RigTeardownOrchestrator records refusal and blocks deletion when detachAdoptedSession refuses", async () => {
+      const f = createTwoSeatFixture();
+      f.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(f.sA.id);
+
+      const composedRig = composeRigRepository(f.db);
+      const eventBus = new EventBus(new SqliteRigEventLog(f.db));
+      const snapshotCapture = new SqliteSnapshotCapture({
+        db: f.db,
+        composedRigRepo: composedRig,
+        sessionRegistry: f.registry,
+        sessionRecords: f.sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(f.db),
+        checkpointStore: new SqliteCheckpointStore(f.db),
+        continuityStates: new SqliteContinuityStates(f.db),
+        podRepo: new SqlitePodRepository(f.db),
+      });
+      const okTmux = stubOf<TmuxAdapter>({
+        hasSession: vi.fn(() => Promise.resolve(true)),
+        probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+        killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      });
+      const spyStorage = new SqliteRigTeardownStorage(f.db);
+      vi.spyOn(spyStorage, "detachAdoptedSession").mockReturnValue({
+        kind: "refused",
+        reason: "SEAT-INV: injected adopted detach refusal M7",
+      });
+
+      const orchestrator = new RigTeardownOrchestrator({
+        storage: spyStorage,
+        files: nodeRigTeardownFiles,
+        rigRepo: composedRig.repository,
+        sessionRecords: f.sessionRecords,
+        tmuxAdapter: okTmux,
+        snapshotCapture,
+        eventBus,
+        rigRecords: new SqliteRigRecords(f.db, composedRig),
+        platform: process.platform,
+      });
+
+      const res = await orchestrator.teardown(f.rig.id, { delete: true });
+      expect(res.deleteBlocked).toBe(true);
+      expect(res.deleted).toBe(false);
+      expect(res.errors.some((e) => e.includes("injected adopted detach refusal M7"))).toBe(true);
+    });
+
+    it("workspaces-39r49 L824 M8: RigTeardownOrchestrator records refusal and blocks deletion when post-kill commitStoppedSeat refuses", async () => {
+      const f = createTwoSeatFixture();
+      const composedRig = composeRigRepository(f.db);
+      const eventBus = new EventBus(new SqliteRigEventLog(f.db));
+      const snapshotCapture = new SqliteSnapshotCapture({
+        db: f.db,
+        composedRigRepo: composedRig,
+        sessionRegistry: f.registry,
+        sessionRecords: f.sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(f.db),
+        checkpointStore: new SqliteCheckpointStore(f.db),
+        continuityStates: new SqliteContinuityStates(f.db),
+        podRepo: new SqlitePodRepository(f.db),
+      });
+      const okTmux = stubOf<TmuxAdapter>({
+        hasSession: vi.fn(() => Promise.resolve(true)),
+        probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+        killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      });
+      const spyStorage = new SqliteRigTeardownStorage(f.db);
+      vi.spyOn(spyStorage, "commitStoppedSeat").mockReturnValue({
+        kind: "refused",
+        reason: "SEAT-INV: injected post-kill write refusal M8",
+      });
+
+      const orchestrator = new RigTeardownOrchestrator({
+        storage: spyStorage,
+        files: nodeRigTeardownFiles,
+        rigRepo: composedRig.repository,
+        sessionRecords: f.sessionRecords,
+        tmuxAdapter: okTmux,
+        snapshotCapture,
+        eventBus,
+        rigRecords: new SqliteRigRecords(f.db, composedRig),
+        platform: process.platform,
+      });
+
+      const res = await orchestrator.teardown(f.rig.id, { delete: true });
+      expect(res.deleteBlocked).toBe(true);
+      expect(res.deleted).toBe(false);
+      expect(res.errors.some((e) => e.includes("injected post-kill write refusal M8"))).toBe(true);
+    });
   });
 });
