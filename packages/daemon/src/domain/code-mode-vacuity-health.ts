@@ -1,12 +1,20 @@
 // workspaces-vf4pb.2: read-only `rig health` vacuity notice when running Code Mode seats
-// (on harnesses exposing `openrig_code_exec`: codex, pi, agy) burn tokens over a window
-// with zero real `openrig_code_exec` invocations recorded in that window.
+// on measured harnesses burn tokens over a window with zero real Code Mode invocations:
+// - `pi` / `agy`: zero real `openrig_code_exec` invocations in the window
+// - `codex`: zero native Codex `exec` cells (and zero `openrig_code_exec` calls) in the window
+// `claude-code` (native REPL) is excluded here.
 import type { Clock } from "./time-values.js";
 import { instantOf } from "./time-values.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/ports.js";
 import type { UsageSamples } from "./usage-samples.js";
 import { computeTopBurn } from "./usage-series.js";
-import { usesOpenRigCodeExec, type CodeModeExecStore } from "./code-mode-exec/ports.js";
+import {
+  isMeasuredCodeModeRuntime,
+  usesNativeCodexCodeMode,
+  type CodeModeExecStore,
+  type CodexNativeExecReader,
+  type NativeCodexExecCell,
+} from "./code-mode-exec/ports.js";
 
 export const DEFAULT_CODE_MODE_VACUITY_WINDOW_HOURS = 6;
 
@@ -25,13 +33,15 @@ export interface CodeModeVacuityEntry {
 }
 
 /**
- * Pure domain evaluator: returns every running Code Mode seat whose runtime exposes `openrig_code_exec`
- * that burned positive tokens over `[now - windowHours, now]` while recording 0 real `openrig_code_exec` calls.
+ * Pure domain evaluator: returns every running Code Mode seat on a measured runtime (`codex`, `pi`, `agy`)
+ * that burned positive tokens over `[now - windowHours, now]` while recording 0 real Code Mode invocations
+ * (`openrig_code_exec` for `pi`/`agy`; native Codex `exec` cells or `openrig_code_exec` for `codex`).
  */
 export function evaluateCodeModeVacuity(input: {
   readonly seats: readonly CodeModeVacuitySeat[];
   readonly usageSamples: UsageSamples;
   readonly codeExecStore: Pick<CodeModeExecStore, "listInvocations">;
+  readonly codexNativeExecCells?: readonly NativeCodexExecCell[] | undefined;
   readonly nowIso: string;
   readonly windowHours?: number | undefined;
 }): readonly CodeModeVacuityEntry[] {
@@ -43,7 +53,7 @@ export function evaluateCodeModeVacuity(input: {
   for (const seat of input.seats) {
     if (seat.sessionStatus !== "running") continue;
     if (!seat.sessionCodeMode) continue;
-    if (!usesOpenRigCodeExec(seat.runtime)) continue;
+    if (!isMeasuredCodeModeRuntime(seat.runtime)) continue;
     eligibleSeats.set(seat.sessionName, seat);
   }
   if (eligibleSeats.size === 0) return [];
@@ -64,12 +74,21 @@ export function evaluateCodeModeVacuity(input: {
     callsBySeat.set(inv.ownerSession, (callsBySeat.get(inv.ownerSession) ?? 0) + 1);
   }
 
+  const nativeCellsBySeat: Map<string, number> = new Map();
+  for (const cell of input.codexNativeExecCells ?? []) {
+    if (!cell.ownerSession) continue;
+    const ms = Date.parse(cell.createdAt);
+    if (!Number.isFinite(ms) || ms < sinceMs || ms > nowMs) continue;
+    nativeCellsBySeat.set(cell.ownerSession, (nativeCellsBySeat.get(cell.ownerSession) ?? 0) + 1);
+  }
+
   const vacuous: CodeModeVacuityEntry[] = [];
   for (const [sessionName, seat] of eligibleSeats) {
     const tokensDelta = burnBySeat.get(sessionName) ?? 0;
     if (tokensDelta <= 0) continue;
-    const calls = callsBySeat.get(sessionName) ?? 0;
-    if (calls > 0) continue;
+    const openrigCalls = callsBySeat.get(sessionName) ?? 0;
+    const nativeCells = usesNativeCodexCodeMode(seat.runtime) ? (nativeCellsBySeat.get(sessionName) ?? 0) : 0;
+    if (openrigCalls + nativeCells > 0) continue;
     vacuous.push({
       sessionName,
       runtime: seat.runtime ?? "unknown",
@@ -84,6 +103,7 @@ export class CodeModeVacuityHealthSource implements HealthObservationSource {
   private readonly seats: () => readonly CodeModeVacuitySeat[];
   private readonly usageSamples: () => UsageSamples;
   private readonly codeExecStore: Pick<CodeModeExecStore, "listInvocations">;
+  private readonly codexNativeExecReader: CodexNativeExecReader | undefined;
   private readonly clock: Clock;
   private readonly windowHours: number;
   readonly name = "code-mode-vacuity";
@@ -92,12 +112,14 @@ export class CodeModeVacuityHealthSource implements HealthObservationSource {
     readonly seats: () => readonly CodeModeVacuitySeat[];
     readonly usageSamples: () => UsageSamples;
     readonly codeExecStore: Pick<CodeModeExecStore, "listInvocations">;
+    readonly codexNativeExecReader?: CodexNativeExecReader | undefined;
     readonly clock: Clock;
     readonly windowHours?: number | undefined;
   }) {
     this.seats = deps.seats;
     this.usageSamples = deps.usageSamples;
     this.codeExecStore = deps.codeExecStore;
+    this.codexNativeExecReader = deps.codexNativeExecReader;
     this.clock = deps.clock;
     this.windowHours = deps.windowHours ?? DEFAULT_CODE_MODE_VACUITY_WINDOW_HOURS;
   }
@@ -115,6 +137,7 @@ export class CodeModeVacuityHealthSource implements HealthObservationSource {
         seats: this.seats(),
         usageSamples: this.usageSamples(),
         codeExecStore: this.codeExecStore,
+        codexNativeExecCells: this.codexNativeExecReader?.listNativeExecCells(),
         nowIso,
         windowHours: this.windowHours,
       });
@@ -129,7 +152,7 @@ export class CodeModeVacuityHealthSource implements HealthObservationSource {
       .join(", ");
     const reason =
       `Code Mode vacuity: ${String(vacuous.length)} running Code Mode seat(s) burned tokens over the last ` +
-      `${String(this.windowHours)}h with 0 real openrig_code_exec calls: ${details}`;
+      `${String(this.windowHours)}h with 0 real Code Mode calls (openrig_code_exec / native Codex exec): ${details}`;
     return [{ source: this.name, evaluatedAt, status: "notice", partial: false, reason }];
   }
 }

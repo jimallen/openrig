@@ -8,6 +8,9 @@
  *    over a window with zero real `openrig_code_exec` calls (clears on real call; no false positive on Claude/stopped/non-CM).
  * 4. Best-effort `reportCodeModeExecInvocation` adapter never throws and forwards seat token + bridgeCalls.
  */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -15,13 +18,17 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { graphNodeCountOf, summarizeEdgGraphs, validateGraph } from "../src/domain/edg/ports.js";
 import { InMemoryEdgGraphStore } from "../src/domain/edg/in-memory-edg-graph-store.js";
-import { InMemoryCodeModeExecStore } from "../src/domain/code-mode-exec/ports.js";
+import {
+  InMemoryCodeModeExecStore,
+  parseCodexRolloutExecCells,
+} from "../src/domain/code-mode-exec/ports.js";
 import { evaluateCodeModeVacuity } from "../src/domain/code-mode-vacuity-health.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import {
   codeModeTelemetryContextFromEnv,
   reportCodeModeExecInvocation,
 } from "../src/adapters/code-mode-telemetry-reporter.js";
+import { CodexRolloutExecCellsReader } from "../src/adapters/codex-rollout-exec-cells.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
@@ -387,7 +394,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       if (!isRecord(vacuity1)) return;
       expect(vacuity1["status"]).toBe("notice");
       expect(String(vacuity1["reason"])).toContain("build-impl2@openrig");
-      expect(String(vacuity1["reason"])).toContain("0 real openrig_code_exec");
+      expect(String(vacuity1["reason"])).toContain("0 real Code Mode calls");
 
       // Record a real openrig_code_exec call inside the window -> vacuity notice clears!
       const execPost = await app.request("/api/graphs/code-exec", {
@@ -542,5 +549,240 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       { context: codeModeTelemetryContextFromEnv({}) },
     );
     expect(skipped).toBe(false);
+  });
+
+  it("parseCodexRolloutExecCells distinguishes batched vs single native Codex exec cells, counts nested calls, dedupes call_id, and ignores non-exec tools", () => {
+    const lines = [
+      "{truncated first line",
+      JSON.stringify({
+        timestamp: "2026-12-20T12:00:00.000Z",
+        type: "response_item",
+        payload: {
+          type: "custom_tool_call",
+          call_id: "call-batched-multi",
+          name: "exec",
+          input: "const a = await tools.read_file({path:'a.ts'}); const b = await tools.grep({pattern:'x'}); return [a,b];",
+        },
+      }),
+      // Duplicate call_id must be ignored.
+      JSON.stringify({
+        timestamp: "2026-12-20T12:00:01.000Z",
+        type: "response_item",
+        payload: {
+          type: "custom_tool_call",
+          call_id: "call-batched-multi",
+          name: "exec",
+          input: "tools.read_file({path:'dup.ts'})",
+        },
+      }),
+      // Single textual tools.* call inside Promise.all -> batched=true, nestedCalls=1.
+      JSON.stringify({
+        timestamp: "2026-12-20T12:01:00.000Z",
+        type: "response_item",
+        payload: {
+          type: "function_call",
+          call_id: "call-batched-promise",
+          name: "exec",
+          arguments: JSON.stringify({ code: "return await Promise.all(files.map((p) => tools.read_file({path: p})));" }),
+        },
+      }),
+      // Single cell with 1 nested call.
+      JSON.stringify({
+        timestamp: "2026-12-20T12:02:00.000Z",
+        type: "response_item",
+        payload: {
+          type: "custom_tool_call",
+          call_id: "call-single-1",
+          name: "exec",
+          input: "return await tools.exec_command({cmd: 'git status'});",
+        },
+      }),
+      // Non-exec tool (`exec_command` != `exec`) and outputs MUST NOT be counted.
+      JSON.stringify({
+        timestamp: "2026-12-20T12:02:05.000Z",
+        type: "response_item",
+        payload: { type: "function_call", call_id: "call-shell", name: "exec_command", arguments: "{}" },
+      }),
+      JSON.stringify({
+        timestamp: "2026-12-20T12:02:06.000Z",
+        type: "response_item",
+        payload: { type: "custom_tool_call_output", call_id: "call-single-1", output: "ok" },
+      }),
+      JSON.stringify({
+        timestamp: "2026-12-20T12:02:07.000Z",
+        type: "event_msg",
+        payload: { type: "task_complete" },
+      }),
+    ];
+
+    const cells = parseCodexRolloutExecCells(lines, { rigId: "openrig", ownerSession: "verify-sec@openrig" });
+    expect(cells).toEqual([
+      {
+        callId: "call-batched-multi",
+        rigId: "openrig",
+        ownerSession: "verify-sec@openrig",
+        batched: true,
+        nestedCalls: 2,
+        createdAt: timeTextOf("2026-12-20T12:00:00.000Z"),
+      },
+      {
+        callId: "call-batched-promise",
+        rigId: "openrig",
+        ownerSession: "verify-sec@openrig",
+        batched: true,
+        nestedCalls: 1,
+        createdAt: timeTextOf("2026-12-20T12:01:00.000Z"),
+      },
+      {
+        callId: "call-single-1",
+        rigId: "openrig",
+        ownerSession: "verify-sec@openrig",
+        batched: false,
+        nestedCalls: 1,
+        createdAt: timeTextOf("2026-12-20T12:02:00.000Z"),
+      },
+    ]);
+  });
+
+  it("CodexRolloutExecCellsReader reads real rollout files, enforces bounded tail cap, and refuses symlinks", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vf4pb2-codex-rollout-"));
+    try {
+      const rolloutPath = path.join(tmpDir, "rollout.jsonl");
+      const linkPath = path.join(tmpDir, "symlink.jsonl");
+      const line1 = JSON.stringify({
+        timestamp: "2026-12-20T11:00:00.000Z",
+        type: "response_item",
+        payload: { type: "custom_tool_call", call_id: "c1", name: "exec", input: "await tools.read_file({path:'a'}); await tools.grep({pattern:'b'});" },
+      });
+      const line2 = JSON.stringify({
+        timestamp: "2026-12-20T12:00:00.000Z",
+        type: "response_item",
+        payload: { type: "custom_tool_call", call_id: "c2", name: "exec", input: "await tools.read_file({path:'c'});" },
+      });
+      fs.writeFileSync(rolloutPath, `${line1}\n${line2}\n`, "utf8");
+      fs.symlinkSync(rolloutPath, linkPath);
+
+      const fullReader = new CodexRolloutExecCellsReader({
+        targets: () => [
+          { rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath },
+          { rigId: "openrig", ownerSession: "symlink-seat@openrig", rolloutPath: linkPath },
+          { rigId: "openrig", ownerSession: "dir-seat@openrig", rolloutPath: tmpDir },
+          { rigId: "openrig", ownerSession: "missing-seat@openrig", rolloutPath: path.join(tmpDir, "nope.jsonl") },
+        ],
+      });
+      const fullCells = fullReader.listNativeExecCells();
+      expect(fullCells.map((c) => [c.ownerSession, c.callId, c.batched, c.nestedCalls])).toEqual([
+        ["verify-sec@openrig", "c1", true, 2],
+        ["verify-sec@openrig", "c2", false, 1],
+      ]);
+
+      // Bounded tail cap smaller than line1+line2 drops partial line1 cleanly and keeps line2.
+      const tailReader = new CodexRolloutExecCellsReader({
+        targets: () => [{ rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath }],
+        maxBytes: Buffer.byteLength(`${line2}\n`, "utf8") + 10,
+      });
+      const tailCells = tailReader.listNativeExecCells();
+      expect(tailCells.map((c) => c.callId)).toEqual(["c2"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("GET /api/graphs/summary counts native Codex exec cells (batched vs single) as verified Code Mode use and clears Codex vacuity", async () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const now = Date.now();
+      const t1 = new Date(now - 90 * 60_000).toISOString();
+      const t2 = new Date(now - 10 * 60_000).toISOString();
+      const tOld = new Date(now - 10 * 3_600_000).toISOString();
+
+      db.prepare(`INSERT INTO rigs (id, name, created_at, updated_at) VALUES ('openrig', 'openrig', ?, ?)`).run(t1, t2);
+      db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd, code_mode, created_at) VALUES ('n-codex', 'openrig', 'verify-sec', 'codex', '/tmp', 1, ?)`).run(t1);
+      db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd, code_mode, created_at) VALUES ('n-pi', 'openrig', 'build-pi', 'pi', '/tmp', 1, ?)`).run(t1);
+      db.prepare(`INSERT INTO sessions (id, node_id, session_name, status, code_mode) VALUES ('s-codex', 'n-codex', 'verify-sec@openrig', 'running', 1)`).run();
+      db.prepare(`INSERT INTO sessions (id, node_id, session_name, status, code_mode) VALUES ('s-pi', 'n-pi', 'build-pi@openrig', 'running', 1)`).run();
+
+      // Both seats burn tokens inside the 6h window.
+      for (const [seat, node] of [
+        ["verify-sec@openrig", "n-codex"],
+        ["build-pi@openrig", "n-pi"],
+      ] as const) {
+        db.prepare(`INSERT INTO usage_samples (seat_session, node_id, lane, total_input_tokens, total_output_tokens, used_percentage, captured_at) VALUES (?, ?, 'context', 2000, 1000, 5, ?)`).run(seat, node, t1);
+        db.prepare(`INSERT INTO usage_samples (seat_session, node_id, lane, total_input_tokens, total_output_tokens, used_percentage, captured_at) VALUES (?, ?, 'context', 22000, 4000, 20, ?)`).run(seat, node, t2);
+      }
+
+      const nativeCells = [
+        {
+          callId: "c-batched",
+          rigId: "openrig",
+          ownerSession: "verify-sec@openrig",
+          batched: true,
+          nestedCalls: 3,
+          createdAt: timeTextOf(t2),
+        },
+        {
+          callId: "c-single",
+          rigId: "openrig",
+          ownerSession: "verify-sec@openrig",
+          batched: false,
+          nestedCalls: 1,
+          createdAt: timeTextOf(t2),
+        },
+        {
+          callId: "c-stale",
+          rigId: "openrig",
+          ownerSession: "verify-sec@openrig",
+          batched: true,
+          nestedCalls: 4,
+          createdAt: timeTextOf(tOld),
+        },
+      ];
+
+      const { app } = createTestApp(db, {
+        appDeps: {
+          codexNativeExecReader: { listNativeExecCells: () => nativeCells },
+        },
+      });
+
+      // Record 1 code_mode graph for Codex seat (has native exec cells) and 1 for Pi seat (0 openrig_code_exec calls).
+      for (const [graphId, ownerSession] of [
+        ["g-codex", "verify-sec@openrig"],
+        ["g-pi", "build-pi@openrig"],
+      ] as const) {
+        const res = await app.request("/api/graphs/record", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(wireGraph({ graphId, rigId: "openrig", ownerSession, nodeCount: 2, createdAt: t2, codeMode: true })),
+        });
+        expect(res.status).toBe(200);
+      }
+
+      // Summary over last 6h: stale native cell excluded; Codex counts as verified Code Mode (1/2 = 0.5), Pi does not.
+      const sumRes = await app.request("/api/graphs/summary?window_hours=6");
+      expect(sumRes.status).toBe(200);
+      const sumBody: unknown = await sumRes.json();
+      expect(isRecord(sumBody)).toBe(true);
+      if (!isRecord(sumBody)) return;
+      expect(sumBody["codeModeSessionFlagShare"]).toBe(1);
+      expect(sumBody["codeModeShare"]).toBe(0.5);
+      expect(sumBody["codeExec"]).toEqual({ calls: 0, errors: 0, bridgeCalls: 0 });
+      expect(sumBody["codexNativeExec"]).toEqual({ cells: 2, batchedCells: 1, singleCells: 1, nestedCalls: 4 });
+
+      // Health vacuity: verify-sec@openrig (Codex) cleared via native exec cells; build-pi@openrig (Pi) STILL flagged!
+      const healthRes = await app.request("/api/health");
+      expect(healthRes.status).toBe(200);
+      const healthBody: unknown = await healthRes.json();
+      expect(isRecord(healthBody)).toBe(true);
+      if (!isRecord(healthBody)) return;
+      const coverage: unknown[] = Array.isArray(healthBody["coverage"]) ? healthBody["coverage"] : [];
+      const vacuity: unknown = coverage.find((c) => isRecord(c) && c["source"] === "code-mode-vacuity");
+      expect(vacuity).toBeDefined();
+      if (!isRecord(vacuity)) return;
+      expect(String(vacuity["reason"])).toContain("build-pi@openrig");
+      expect(String(vacuity["reason"])).not.toContain("verify-sec@openrig");
+    } finally {
+      db.close();
+    }
   });
 });

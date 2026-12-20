@@ -29,11 +29,24 @@ export {
   InMemoryCodeModeExecStore,
   OPENRIG_CODE_EXEC_RUNTIMES,
   OPENRIG_CODE_EXEC_TOOL_NAME,
+  isMeasuredCodeModeRuntime,
   parseCodeModeExecInvocationInput,
+  usesNativeCodexCodeMode,
   usesOpenRigCodeExec,
   type CodeModeExecStore,
   type StoredCodeModeExecInvocation,
 } from "./invocations.js";
+
+export {
+  EMPTY_CODEX_NATIVE_EXEC_READER,
+  NATIVE_CODEX_EXEC_TOOL_NAME,
+  countCodexExecNestedToolCalls,
+  isBatchedCodexExecScript,
+  parseCodexRolloutExecCellLine,
+  parseCodexRolloutExecCells,
+  type CodexNativeExecReader,
+  type NativeCodexExecCell,
+} from "./native-codex-exec.js";
 
 export interface CodeModeExecRequest {
   readonly code: string;
