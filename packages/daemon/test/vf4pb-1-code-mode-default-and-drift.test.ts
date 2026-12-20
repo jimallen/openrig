@@ -56,6 +56,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { HEALTH_DETECTORS } from "../src/domain/health/health-policy.js";
 import { resolveEffectiveCodeMode } from "../src/domain/provider/ports.js";
 import { evaluateCodeModeDrift } from "../src/domain/code-mode-drift.js";
+import { codexCommandIsAppServer, codexCommandResumeToken } from "../src/domain/native-process-lineage.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { decideApplySeatSpec } from "../src/domain/seat/ports.js";
 import { seatPersistence, testLifecycleDeps } from "./helpers/seat-persistence.js";
@@ -1088,5 +1089,11 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
     } finally {
       rdb.close();
     }
+  });
+
+  it("recognizes Codex --enable/--disable flags ahead of resume and app-server (vf4pb.4 + vf4pb.1 compatibility)", () => {
+    expect(codexCommandResumeToken("codex --no-daemon -m gpt-5.5 --enable code_mode_host resume thread-abc-123")).toBe("thread-abc-123");
+    expect(codexCommandResumeToken("codex --disable some_feature resume thread-xyz-999")).toBe("thread-xyz-999");
+    expect(codexCommandIsAppServer("codex --enable code_mode_host app-server --listen unix:///tmp/codex.sock")).toBe(true);
   });
 });

@@ -195,6 +195,8 @@ function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expec
 const CODEX_TOP_LEVEL_VALUE_OPTIONS = new Set([
   "-a", "--ask-for-approval", "-c", "--config", "-m", "--model",
   "-p", "--profile", "-s", "--sandbox",
+  // workspaces-vf4pb.4 + workspaces-vf4pb.1: native Codex Code Mode emits `--enable code_mode_host` ahead of `resume`/`app-server`.
+  "--enable", "--disable",
   // workspaces-hfdb.3: a socket seat's TUI connects with `--remote unix://<socket>` ahead of its subcommand.
   "--remote",
 ]);

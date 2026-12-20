@@ -1165,7 +1165,7 @@ function descendants(rows: NativeProcessRow[], codexPid: number, chain: NativePr
 const VALUE_OPTIONS: Record<string, keyof Omit<EffectiveSettings, "bypass" | "config"> | "config" | null> = {
   "-m": "model", "--model": "model", "-p": "profile", "--profile": "profile", "-s": "sandbox", "--sandbox": "sandbox",
   "-a": "approval", "--ask-for-approval": "approval", "-c": "config", "--config": "config",
-  "-C": null, "--cd": null, "--add-dir": null, "-i": null, "--image": null,
+  "-C": null, "--cd": null, "--add-dir": null, "-i": null, "--image": null, "--enable": null, "--disable": null,
 };
 
 /** The launch choices a running Codex's argv records, reused so the relaunch keeps them without probing. */
