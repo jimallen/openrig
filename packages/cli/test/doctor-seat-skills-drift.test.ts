@@ -44,6 +44,8 @@ describe("rig doctor: seats whose skills are not in line with their spec", () =>
     const bad = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ bad: true }) });
     expect(await fetchSeatSkillsDrift(BASE, () => Promise.resolve(true), bad)).toBeNull();
     expect(await fetchSeatSkillsDrift(BASE, () => Promise.reject(new Error("owner probe unavailable")), bad)).toBeNull();
+    // An older daemon whose seat status has no skills_drift key cannot say the skills are in line.
+    expect(await fetchSeatSkillsDrift(BASE, () => Promise.resolve(true), routes({ "old@rig": { seat_ref: "old@rig" } }, []))).toBeNull();
     const calls: string[] = [];
     const failing = routes({ "impl@rig": { skills_drift: null } }, calls);
     expect(await fetchSeatSkillsDrift(BASE, () => Promise.resolve(true), (url) => url.includes("/api/seat/status/") ? Promise.resolve({ ok: false, json: () => Promise.resolve({}) }) : failing(url))).toBeNull();
