@@ -1,3 +1,4 @@
+import type { SnapshotCaptureKind } from "../src/domain/snapshot-occupant-reading.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
@@ -71,7 +72,7 @@ afterEach(() => db.close());
 function seedRigWithSnapshots() {
   const rig = setup.rigRepo.createRig("r");
   setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
-  const mk = (kind: string) => setup.snapshotCapture.captureSnapshot(rig.id, kind);
+  const mk = (kind: SnapshotCaptureKind) => setup.snapshotCapture.captureSnapshot(rig.id, kind);
   const first = mk("manual");
   const damaged = mk("auto-pre-down");
   const last = mk("manual");

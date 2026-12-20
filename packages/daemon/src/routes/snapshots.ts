@@ -6,6 +6,7 @@ import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.j
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import { resolveNodeReference } from "../domain/node-reference.js";
 import type { NodeId } from "../domain/node-id.js";
+import { isSnapshotCaptureKind } from "../domain/snapshot-occupant-reading.js";
 import type { Hono } from "hono";
 
 export const snapshotsRoutes: Hono = createRouteApp();
@@ -34,7 +35,12 @@ function requireRigId(c: Context) {
 snapshotsRoutes.post("/", async (c) => {
   const rigId = requireRigId(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
-  const kind = typeof body["kind"] === "string" ? body["kind"] : "manual";
+  const requestedKind = typeof body["kind"] === "string" ? body["kind"] : "manual";
+  // workspaces-xdac4: a snapshot kind decides how the capture reads each seat's occupant, so only a kind with a decision is captured.
+  if (!isSnapshotCaptureKind(requestedKind)) {
+    return c.json({ error: `Unknown snapshot kind '${requestedKind}'. Omit kind for a manual snapshot.` }, 400);
+  }
+  const kind = requestedKind;
   const { snapshotCapture, resumeMetadataRefresher, sessionRecords, rigRepo } = getDeps(c);
 
   try {

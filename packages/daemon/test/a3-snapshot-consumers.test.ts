@@ -1,3 +1,4 @@
+import type { SnapshotCaptureKind } from "../src/domain/snapshot-occupant-reading.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 // OF-168 (a3): every place that offers or replays a snapshot copy of a seat's startup files passes over a snapshot whose saved data is
@@ -32,7 +33,7 @@ afterEach(() => { h.cleanup(); });
 const exists = (p: string) => fs.existsSync(p);
 const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);
 const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
-const capture = (rigId: string, kind = "manual") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
+const capture = (rigId: string, kind: SnapshotCaptureKind = "manual") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
 /** A snapshot newer than every other one whose data is not JSON (a truncated save). */
 const damagedNewer = (rigId: string) => h.db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES ('snap-bad-new', ?, 'auto-periodic', 'active', '{not json', datetime('now', '+1 day'))").run(rigId);
 

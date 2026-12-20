@@ -1,3 +1,4 @@
+import type { SnapshotCaptureKind } from "../src/domain/snapshot-occupant-reading.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // Review of 4728c079 (rev-of36-9j, PASS-WITH-NITS): F1-F4 and the tie-break pin (probe A2). Each row measured red at
 // 4728c079 except the tie-break pin, which is green there and is killed by the reviewer's mutant R2.
@@ -25,7 +26,7 @@ afterEach(() => { h.cleanup(); });
 const exists = (p: string) => fs.existsSync(p);
 const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);
 const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
-const capture = (rigId: string, kind = "auto-pre-down") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
+const capture = (rigId: string, kind: SnapshotCaptureKind = "auto-pre-down") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
 interface EditableSnapshotData {
   nodeStartupContext?: Record<string, { resolvedStartupFiles?: Record<string, unknown>[] | Record<string, unknown> }>;
 }

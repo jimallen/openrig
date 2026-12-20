@@ -42,7 +42,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
     expect(result.ok).toBe(true);
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot).toBeDefined();
 
     // Snapshot should include the expanded pod
@@ -58,7 +58,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     expect(expandResult.ok).toBe(true);
 
     // Snapshot
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "pre-restore");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot).toBeDefined();
 
     // Teardown (kill sessions, mark stopped)
@@ -91,7 +91,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod("custom-ns", "worker") });
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "ns-test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
     await setup.teardownOrchestrator.teardown(rig.id);
     await setup.restoreOrchestrator.restore(snapshot.id);
 
@@ -118,7 +118,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     const rigBefore = setup.rigRepo.getRig(rig.id);
     expect(must(rigBefore).edges.some((e) => e.kind === "delegates_to")).toBe(true);
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "edge-test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
     await setup.teardownOrchestrator.teardown(rig.id);
     await setup.restoreOrchestrator.restore(snapshot.id);
 
@@ -132,7 +132,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "shape-test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
     const pod = must(snapshot.data.pods).find((p) => p.namespace === "infra");
 
     // Should have standard Pod fields — no special "expanded" flag

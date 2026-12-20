@@ -1,3 +1,4 @@
+import type { SnapshotCaptureKind } from "../src/domain/snapshot-occupant-reading.js";
 import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-255. The laptop's eztrack rig: two seats were relaunched with `rig seat launch --fresh`, the host shut down,
@@ -199,7 +200,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       });
       return { rig, node, rows };
     }
-    const occupantIn = (rigId: string, kind: string, nodeId: string) =>
+    const occupantIn = (rigId: string, kind: SnapshotCaptureKind, nodeId: string) =>
       snapshotCapture.captureSnapshot(mintRigId(rigId), kind).data.activeOccupantsByNode?.[nodeId];
 
     it("names a detached occupant when the rig is being stopped", () => {
@@ -256,7 +257,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       return { rig, node, successor };
     }
 
-    it.each(["auto-pre-down", "auto-rehydrate"])("records a stopped fresh successor as no live occupant, not an ambiguity (%s)", (kind) => {
+    it.each<SnapshotCaptureKind>(["auto-pre-down", "auto-rehydrate"])("records a stopped fresh successor as no live occupant, not an ambiguity (%s)", (kind) => {
       const { rig, node } = freshSuccessorThen(`stopped-successor-${kind}`, (id) => sessionRegistry.markIntentionallyStopped(id));
       const data = snapshotCapture.captureSnapshot(rig.id, kind).data;
       expect(data.activeOccupantsByNode?.[node.id]).toEqual({ kind: "absent" });
@@ -322,7 +323,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     // Scope pin: the manual snapshot keeps the running-only rule. (auto-periodic left it in workspaces-xdac4: a periodic capture
     // minutes after a reboot recorded the detached seats with no occupant and became the restore source. Pinned in
     // xdac4-periodic-capture-after-host-loss.test.ts.)
-    it.each(["manual"])("leaves a %s snapshot on the running-only rule", (kind) => {
+    it.each<SnapshotCaptureKind>(["manual"])("leaves a %s snapshot on the running-only rule", (kind) => {
       const { rig, node } = seatWith(`scope-${kind}`, ["detached"]);
       expect(occupantIn(rig.id, kind, node.id)).toEqual({ kind: "absent" });
     });

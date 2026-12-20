@@ -7,11 +7,12 @@
  */
 export type OccupantReading = "lost-occupants" | "running-only";
 
-/** Every snapshot kind the daemon captures (census: test/snapshot-kind-occupant-reading-census.test.ts). */
-export type DecidedSnapshotKind = "auto-rehydrate" | "auto-pre-down" | "auto-periodic" | "manual" | "pre_restore";
+/** Every snapshot kind the daemon captures, closed: a capture of any other kind does not compile, and the Record below
+ *  makes each kind carry a decision (workspaces-xdac4, review-272 F1). */
+export type SnapshotCaptureKind = "auto-rehydrate" | "auto-pre-down" | "auto-periodic" | "manual" | "pre_restore";
 
 /** One decision per snapshot kind. */
-export const OCCUPANT_READING_BY_KIND: Readonly<Record<DecidedSnapshotKind, OccupantReading>> = {
+export const OCCUPANT_READING_BY_KIND: Readonly<Record<SnapshotCaptureKind, OccupantReading>> = {
   // OF-255: the capture after a host loss, taken while the startup reconcile has left lost seats detached.
   "auto-rehydrate": "lost-occupants",
   // OF-255: the capture of a rig being stopped, which after a reboot can be part detached.
@@ -20,7 +21,7 @@ export const OCCUPANT_READING_BY_KIND: Readonly<Record<DecidedSnapshotKind, Occu
   // while lost seats are detached. Running-only, it recorded those seats with no occupant and became the freshest restore
   // source, and the restore stopped them at absent_history without checking their tokens.
   "auto-periodic": "lost-occupants",
-  // The operator's "rig snapshot" (and the route's default kind): the stopped-seat restore contract pins a manual capture
+  // The operator's "rig snapshot" (the route's default kind): the stopped-seat restore contract pins a manual capture
   // of a seat with only detached history to "ask before resuming".
   "manual": "running-only",
   // The rollback record a restore takes before it touches the rig. Never preferred over a crash-insurance capture as an
@@ -28,12 +29,12 @@ export const OCCUPANT_READING_BY_KIND: Readonly<Record<DecidedSnapshotKind, Occu
   "pre_restore": "running-only",
 };
 
-function isDecidedKind(kind: string): kind is DecidedSnapshotKind {
+/** True for a kind the daemon captures. The snapshot route uses it to refuse a kind the client names that has no decision. */
+export function isSnapshotCaptureKind(kind: string): kind is SnapshotCaptureKind {
   return Object.prototype.hasOwnProperty.call(OCCUPANT_READING_BY_KIND, kind);
 }
 
-/** The reading for a capture of the given kind. A kind with no decision (an operator may name any kind through the
- *  snapshot route) reads as the route's default, "manual", does. */
-export function occupantReadingOf(kind: string): OccupantReading {
-  return isDecidedKind(kind) ? OCCUPANT_READING_BY_KIND[kind] : OCCUPANT_READING_BY_KIND.manual;
+/** The reading for a capture of the given kind. */
+export function occupantReadingOf(kind: SnapshotCaptureKind): OccupantReading {
+  return OCCUPANT_READING_BY_KIND[kind];
 }

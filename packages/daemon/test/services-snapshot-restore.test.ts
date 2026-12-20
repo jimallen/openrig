@@ -64,7 +64,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     const spec: RigServicesSpec = { kind: "compose", composeFile: "docker-compose.yml" };
     const rig = seedRigWithServices(spec);
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
 
     expect(snapshot.data.envReceipt).toBeDefined();
     expect(must(snapshot.data.envReceipt).kind).toBe("compose");
@@ -88,7 +88,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
       const stored = (db.prepare("SELECT latest_receipt_json FROM rig_services WHERE rig_id = ?").get(rig.id) as { latest_receipt_json: string }).latest_receipt_json;
       expect(stored).toContain(`"capturedAt":"${at}"`);
 
-      const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
+      const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
       const data = (db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshot.id) as { data: string }).data;
       expect(data).toContain(`"capturedAt":"${at}"`);
       expect(data.split(`"capturedAt":`)).toHaveLength(2);
@@ -100,7 +100,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
   it("snapshot without services has null envReceipt", () => {
     const rig = setup.rigRepo.createRig("plain-rig");
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
 
     expect(snapshot.data.envReceipt).toBeNull();
   });
@@ -161,7 +161,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     const spec: RigServicesSpec = { kind: "compose", composeFile: "docker-compose.yml" };
     const rig = seedRigWithServices(spec);
 
-    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
+    const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // envReceipt is present but there are no checkpoint artifacts
     expect(snapshot.data.envReceipt).toBeDefined();
