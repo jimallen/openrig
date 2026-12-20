@@ -54,7 +54,8 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { HEALTH_DETECTORS } from "../src/domain/health/health-policy.js";
-import { resolveEffectiveCodeMode } from "../src/domain/provider/ports.js";
+import { resolveEffectiveCodeMode, resolveSpecCodeModeDeclaration } from "../src/domain/provider/ports.js";
+import { specClaudeFields } from "../src/domain/seat/seat-spec-apply.js";
 import { evaluateCodeModeDrift } from "../src/domain/code-mode-drift.js";
 import { codexCommandIsAppServer, codexCommandResumeToken } from "../src/domain/native-process-lineage.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
@@ -1095,5 +1096,160 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
     expect(codexCommandResumeToken("codex --no-daemon -m gpt-5.5 --enable code_mode_host resume thread-abc-123")).toBe("thread-abc-123");
     expect(codexCommandResumeToken("codex --disable some_feature resume thread-xyz-999")).toBe("thread-xyz-999");
     expect(codexCommandIsAppServer("codex --enable code_mode_host app-server --listen unix:///tmp/codex.sock")).toBe(true);
+  });
+
+  it("review-261 F1: set-code-mode off persists nodes.code_mode=0 even when Claude is already effectively off (no home or remote_control=1) and survives later home/RC changes", async () => {
+    const rdb = createFullTestDb();
+    try {
+      const claudeRec = recordingAdapter("claude-code");
+      const { app, sessionRecords, appDependencies } = createTestApp(rdb, {
+        adapters: { "claude-code": claudeRec.adapter },
+      });
+      rdb.prepare("INSERT INTO rigs (id, name) VALUES ('r-f1', 'f1-rig')").run();
+      rdb.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n-nohome', 'r-f1', 'dev.nohome', 'claude-code', ?)").run(WORKSPACE);
+      rdb.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd, remote_control, claude_config_dir) VALUES ('n-rc', 'r-f1', 'dev.rc', 'claude-code', ?, 1, ?)").run(WORKSPACE, SEAT_HOME_DIR);
+
+      // Both start undeclared (NULL) and effectively off (no home / remote_control=1).
+      expect(rdb.prepare<[], { code_mode: number | null }>("SELECT code_mode FROM nodes WHERE id = 'n-nohome'").get()).toEqual({ code_mode: null });
+      expect(rdb.prepare<[], { code_mode: number | null }>("SELECT code_mode FROM nodes WHERE id = 'n-rc'").get()).toEqual({ code_mode: null });
+
+      // Operator explicitly opts out BOTH seats via HTTP route -> must persist nodes.code_mode = 0.
+      const resNoHome = await app.request("/api/seat/set-code-mode/dev-nohome%40f1-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state: "off", reason: "opt out before adding home", operator: "jim@local" }),
+      });
+      expect(resNoHome.status).toBe(200);
+      expect(await resNoHome.json()).toMatchObject({ ok: true, from: false, to: false, changed: true });
+      expect(rdb.prepare<[], { code_mode: number | null }>("SELECT code_mode FROM nodes WHERE id = 'n-nohome'").get()).toEqual({ code_mode: 0 });
+
+      const resRc = await app.request("/api/seat/set-code-mode/dev-rc%40f1-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state: "off", reason: "opt out while RC is on", operator: "jim@local" }),
+      });
+      expect(resRc.status).toBe(200);
+      expect(await resRc.json()).toMatchObject({ ok: true, from: false, to: false, changed: true });
+      expect(rdb.prepare<[], { code_mode: number | null }>("SELECT code_mode FROM nodes WHERE id = 'n-rc'").get()).toEqual({ code_mode: 0 });
+
+      // Repeating off once nodes.code_mode is already 0 is a no-op (changed: false).
+      const repeatOff = await app.request("/api/seat/set-code-mode/dev-nohome%40f1-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state: "off", reason: "repeat off", operator: "jim@local" }),
+      });
+      expect(repeatOff.status).toBe(200);
+      expect(await repeatOff.json()).toMatchObject({ ok: true, from: false, to: false, changed: false });
+
+      // Later adding a Claude home to n-nohome and clearing remote_control on n-rc MUST keep Code Mode OFF on fresh launch!
+      rdb.prepare("UPDATE nodes SET claude_config_dir = ? WHERE id = 'n-nohome'").run(SEAT_HOME_DIR);
+      rdb.prepare("UPDATE nodes SET remote_control = 0 WHERE id = 'n-rc'").run();
+
+      const orchestrator = must(appDependencies.startupOrchestrator);
+      const plan = { runtime: "claude-code", cwd: WORKSPACE, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] };
+      for (const [nodeId, seatName] of [
+        ["n-nohome", "dev-nohome@f1-rig"],
+        ["n-rc", "dev-rc@f1-rig"],
+      ] as const) {
+        const s = sessionRecords.registerSession(mintNodeId(nodeId), mintSessionName(seatName));
+        const launched = await orchestrator.startNode({
+          rigId: mintRigId("r-f1"),
+          nodeId: mintNodeId(nodeId),
+          sessionId: s.id,
+          binding: { id: `b-${nodeId}`, nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(seatName), tmuxWindow: null, tmuxPane: null, updatedAt: s.createdAt, cwd: WORKSPACE },
+          adapter: claudeRec.adapter,
+          plan,
+          resolvedStartupFiles: [],
+          startupActions: [],
+          isRestore: false,
+          sessionName: mintSessionName(seatName),
+        });
+        expect(launched.ok).toBe(true);
+        expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
+        expect(sessionRecords.sessionCodeModeOf(s.id)).toBe(false);
+      }
+    } finally {
+      rdb.close();
+    }
+  });
+
+  it("review-261 F2: spec refresh and apply-spec preserve explicit nodes.code_mode=0 across remote_control on -> off transitions", async () => {
+    // Pure policy check: existing false survives remote_control: true when code_mode is omitted; stale true still clears to null.
+    expect(resolveSpecCodeModeDeclaration({ memberCodeMode: undefined, memberRemoteControl: true, existingCodeMode: false })).toBe(false);
+    expect(resolveSpecCodeModeDeclaration({ memberCodeMode: undefined, memberRemoteControl: true, existingCodeMode: true })).toBeNull();
+    expect(resolveSpecCodeModeDeclaration({ memberCodeMode: undefined, memberRemoteControl: false, existingCodeMode: false })).toBe(false);
+
+    // seat-spec-apply (`specClaudeFields`) check: existing codeModeDeclaration=false survives remote_control=true -> remote_control=false.
+    const rcOnFields = specClaudeFields(
+      { remoteControl: true },
+      { remoteControl: false, chrome: false, askInModal: false, codeMode: false, codeModeDeclaration: false },
+    );
+    expect(rcOnFields.remoteControl).toBe(true);
+    expect(rcOnFields.codeMode).toBe(false);
+    expect(rcOnFields.codeModeDeclaration).toBe(false);
+
+    const rcOffFields = specClaudeFields({ remoteControl: false }, rcOnFields);
+    expect(rcOffFields.remoteControl).toBe(false);
+    expect(rcOffFields.codeMode).toBe(false);
+    expect(rcOffFields.codeModeDeclaration).toBe(false);
+
+    // End-to-end spec refresh (`recordSpecLaunchConfig` via `launchBinding`): nodes.code_mode=0 survives remote_control: true -> omitted.
+    const rdb = createFullTestDb();
+    try {
+      const claudeRec = recordingAdapter("claude-code");
+      const setup = createTestApp(rdb, {
+        adapters: { "claude-code": claudeRec.adapter },
+        podInstantiatorFsOps: {
+          readFile: (p: string) => {
+            if (p.includes("agents/impl")) return agentYaml("impl");
+            throw new Error(`Not found: ${p}`);
+          },
+          exists: (p: string) => p.includes("agents/impl"),
+        },
+      });
+      const mat = await setup.podInstantiator.materializeStructured(
+        rawSpec([rawMember("cos", "claude-code", { code_mode: false, claude_config_dir: SEAT_HOME_DIR })], "rc-optout-rig"),
+        RIG_ROOT,
+      );
+      expect(mat.ok, JSON.stringify(mat)).toBe(true);
+      if (!mat.ok) return;
+      const nodeId = must(rdb.prepare<[], { id: string }>("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get()).id;
+      expect(rdb.prepare<[], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
+
+      // Spec refresh with remote_control: true and omitted code_mode -> must preserve code_mode = 0 (never erase to NULL).
+      const rcOnSpec = RigSpecSchema.normalize(rawSpec([rawMember("cos", "claude-code", { remote_control: true, claude_config_dir: SEAT_HOME_DIR })], "rc-optout-rig"));
+      const podOn = must(rcOnSpec.pods[0]);
+      const launchOn = await setup.podInstantiator.launchBinding({
+        rigId: mintRigId(mat.result.rigId),
+        rigSpec: rcOnSpec,
+        rigRoot: RIG_ROOT,
+        pod: podOn,
+        member: must(podOn.members[0]),
+        qualifiedId: mintLogicalId("dev.cos"),
+        nodeId: mintNodeId(nodeId),
+      });
+      expect(launchOn.status, JSON.stringify(launchOn)).toBe("launched");
+      expect(rdb.prepare<[], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: 1 });
+
+      // Stop the seat before the next relaunch from spec removing remote_control (still omitting code_mode).
+      rdb.prepare("DELETE FROM bindings WHERE node_id = ?").run(nodeId);
+      rdb.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = ?").run(nodeId);
+      const rcOffSpec = RigSpecSchema.normalize(rawSpec([rawMember("cos", "claude-code", { claude_config_dir: SEAT_HOME_DIR })], "rc-optout-rig"));
+      const podOff = must(rcOffSpec.pods[0]);
+      const launchOff = await setup.podInstantiator.launchBinding({
+        rigId: mintRigId(mat.result.rigId),
+        rigSpec: rcOffSpec,
+        rigRoot: RIG_ROOT,
+        pod: podOff,
+        member: must(podOff.members[0]),
+        qualifiedId: mintLogicalId("dev.cos"),
+        nodeId: mintNodeId(nodeId),
+      });
+      expect(launchOff.status, JSON.stringify(launchOff)).toBe("launched");
+      expect(rdb.prepare<[], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
+      expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
+    } finally {
+      rdb.close();
+    }
   });
 });

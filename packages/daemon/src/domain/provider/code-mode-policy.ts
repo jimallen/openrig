@@ -42,10 +42,9 @@ export function resolveEffectiveCodeMode(input: EffectiveCodeModeInput): boolean
  * Canonical tri-state `nodes.code_mode` transition when syncing a seat from its rig spec
  * (`recordSpecLaunchConfig` and `rig seat apply-spec`):
  * - Explicit `code_mode: true` or `code_mode: false` in the spec writes `true` (1) or `false` (0).
- * - Omitting `code_mode` while declaring `remote_control: true` clears any stale `1` to `null`
+ * - Omitting `code_mode` preserves an existing explicit operator opt-out (`0` / `false`) even when
+ *   `remote_control: true` is declared, while clearing any stale `1` (`true`) back to `null`
  *   so `remote_control = 1` and `code_mode = 1` can never coexist.
- * - Omitting `code_mode` otherwise preserves an explicit operator opt-out (`0` / `false`),
- *   while withdrawing a prior spec `true` (`1`) back to undeclared (`null` / default-on).
  */
 export function resolveSpecCodeModeDeclaration(input: {
   readonly memberCodeMode?: boolean | undefined;
@@ -53,6 +52,5 @@ export function resolveSpecCodeModeDeclaration(input: {
   readonly existingCodeMode: boolean | null;
 }): boolean | null {
   if (input.memberCodeMode !== undefined) return input.memberCodeMode;
-  if (input.memberRemoteControl === true) return null;
   return input.existingCodeMode === false ? false : null;
 }
