@@ -122,7 +122,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
       const [, status, body] = must(new RegExp(`^${kind} (\\d+) (.*)$`).exec(must(lines("hop.log").find((x) => x.startsWith(`${kind} `)))));
       return { status: Number(status), body: JSON.parse(must(body)) as Record<string, unknown> };
     };
-    return { dir, seat, nodeId: node.id, tenure, route, noted, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };
+    return { dir, seat, nodeId: node.id, tenure, retiree: retiree.address, route, noted, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };
   }
 
   type Row = Record<string, unknown>;
@@ -155,21 +155,32 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
   // workspaces-21u5 (stu exec-cos@eztrack, 2026-12-08): a handover that fails after the in-place respawn left the seat pane_pid_gone with no
   // handover result, and `rig seat launch --fresh --stop --plan` refused unmanaged_session_collision. A self-handover's caller dies at the respawn,
   // so the seat itself is the only place that failure can be read.
-  it("a handover that fails after the respawn leaves a seat that names the failure and that a fresh launch with --stop accepts", async () => {
+  // workspaces-y6h49 (roll back + review-258b): the unwind stops the successor in place and revokes its credential, leaving no live terminal in
+  // the seat. The seat's binding is cleared so it never names a finished terminal, the failure names no terminal, and a fresh --stop plan accepts.
+  it("a handover that fails after the respawn stops its successor, clears the dead binding, names the failure, and a fresh launch with --stop accepts", async () => {
     const f = await fixture({ gate: "no-gate", inspect: true });
     expect((await f.route()).body).toMatchObject({ code: "context_delivery_failed" });
     const status = (await f.noted("status")).body as { handover_result: string | null; session_reason: string | null };
     const plan = await f.noted("plan");
     const [live] = f.query("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?", f.seat) as { tmux_pane: string }[];
     const failed = f.query("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'", f.nodeId) as { payload: string }[];
+    const terminals = (await core.client.call<{ terminals: { address: string; state: string; labels?: Record<string, string> }[] }>("terminal.list", { all: true })).terminals
+      .filter((t) => t.labels?.["openrig.seat"] === f.seat);
     expect({
       handoverResult: status.handover_result, sessionReason: status.session_reason, planStatus: plan.status, planLaunchable: plan.body["launchable"], planCode: plan.body["code"] ?? null, planBlockers: plan.body["blockers"] ?? [],
       failedEvents: failed.map((row) => JSON.parse(row.payload) as Record<string, unknown>),
-      bindingAddress: (f.query("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId) as { terminal_address: string | null }[])[0]?.terminal_address,
+      bindingRows: f.query("SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?", f.nodeId),
+      terminals: terminals.map((t) => ({ address: t.address, state: t.state })),
+      successorCredentials: f.query("SELECT revoke_reason AS reason, revoked_at IS NOT NULL AS revoked FROM seat_credentials WHERE node_id = ? AND generation != ?", f.nodeId, f.tenure),
     }).toEqual({
       handoverResult: "failed", sessionReason: null, planStatus: 200, planLaunchable: true, planCode: null, planBlockers: [],
-      failedEvents: [expect.objectContaining({ code: "context_delivery_failed", terminalAddress: must(live).tmux_pane })],
-      bindingAddress: must(live).tmux_pane,
+      failedEvents: [expect.objectContaining({
+        code: "context_delivery_failed", terminalAddress: null,
+        message: expect.not.stringContaining("successor_stop_unconfirmed") as unknown,
+      })],
+      bindingRows: [],
+      terminals: [{ address: f.retiree, state: "finished" }, { address: must(live).tmux_pane, state: "finished" }],
+      successorCredentials: [{ reason: "handover_unwound", revoked: 1 }],
     });
   }, 90_000 * MAX_LOAD_SCALE);
 

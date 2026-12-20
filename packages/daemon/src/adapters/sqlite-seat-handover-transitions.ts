@@ -161,15 +161,19 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
   }
   recordHandoverFailure(input: HandoverFailureInput): ReturnType<SeatHandoverTransitions["recordHandoverFailure"]> {
     return this.db.transaction(() => {
-      if (input.binding) {
-        const bound = this.seatWriter.replaceBinding(seatId(input.rigId, input.logicalId), toExactSeatBinding(input.binding));
+      const seat = seatId(input.rigId, input.logicalId);
+      if (input.binding.kind === "rebind") {
+        const bound = this.seatWriter.replaceBinding(seat, toExactSeatBinding(input.binding.target));
         if (bound.kind === "refused" || bound.kind === "no-seat") throw new Error(bound.kind === "refused" ? bound.reason : `Seat ${input.logicalId} no longer exists`);
+      } else if (input.binding.kind === "clear") {
+        const cleared = this.seatWriter.clearBinding(seat);
+        if (cleared.kind === "refused" || cleared.kind === "no-seat") throw new Error(cleared.kind === "refused" ? cleared.reason : `Seat ${input.logicalId} no longer exists`);
       }
       this.db.prepare("UPDATE nodes SET handover_result = 'failed', handover_at = ? WHERE id = ?").run(input.failedAt, input.nodeId);
       const event = appendEventInTransaction(this.db, {
         type: "seat.handover_failed", rigId: input.rigId, nodeId: input.nodeId, logicalId: input.logicalId, sessionName: input.sessionName,
         code: input.code, message: input.message, reason: input.reason, operator: input.operator,
-        terminalAddress: input.binding?.attachmentType === "hc" ? input.binding.terminalAddress : null,
+        terminalAddress: input.binding.kind === "rebind" && input.binding.target.attachmentType === "hc" ? input.binding.target.terminalAddress : null,
       });
       return { event };
     })();

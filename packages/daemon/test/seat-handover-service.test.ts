@@ -30,6 +30,7 @@ import type { DiscoveryRepository } from "../src/domain/discovery-repository.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
 import { SeatHandoverService as DomainSeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { decideFailedHandoverBinding } from "../src/domain/seat-handover-persistence.js";
 import type { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -367,13 +368,15 @@ describe("SeatHandoverService", () => {
       });
     });
 
-    // workspaces-21u5 F1 (verify-qa2): the failure rebind observes the seat through the real HcIdentity.listPanes, which takes only a
-    // terminal labelled as this seat. The retiree's terminal (t5) is the seat's until the respawn, which fails; then the seat's hc name holds t6.
+    // workspaces-21u5 F1 (verify-qa2) + workspaces-y6h49 (review-258b): the failure rebind observes the seat through the real HcIdentity.listPanes,
+    // which takes only a terminal labelled as this seat. The retiree's terminal (t5) was already terminated before the respawn, which fails;
+    // when no live seat-labelled terminal exists (unlabelled/probe holds the name), the dead retiree binding is cleared rather than kept or
+    // pointed at the foreign terminal. Only the control (seat-labelled live t6) rebinds.
     it.each([
-      ["an unlabelled terminal", {}, "t5", null],
-      ["a probe of the seat", { "openrig.probe": "dev-impl@seat-rig" }, "t5", null],
-      ["control: the seat's own terminal", { [SEAT_LABEL]: "dev-impl@seat-rig" }, "t6", "t6"],
-    ] as const)("a failure after the respawn rebinds only to a terminal labelled as this seat (%s holds its name)", async (_case, labels, bound, named) => {
+      ["an unlabelled terminal", {}, undefined, null],
+      ["a probe of the seat", { "openrig.probe": "dev-impl@seat-rig" }, undefined, null],
+      ["control: the seat's own terminal", { [SEAT_LABEL]: "dev-impl@seat-rig" }, { attachment_type: "hc", terminal_address: "t6" }, "t6"],
+    ] as const)("a failure after the respawn rebinds only to a terminal labelled as this seat and otherwise clears the dead binding (%s holds its name)", async (_case, labels, bound, named) => {
       const { node } = seedSeat();
       db.prepare("UPDATE bindings SET attachment_type = 'hc', tmux_pane = NULL, terminal_address = 't5' WHERE node_id = ?").run(node.id);
       let respawned = false;
@@ -385,9 +388,62 @@ describe("SeatHandoverService", () => {
       respawnPane.mockImplementation(() => { respawned = true; return Promise.resolve({ ok: false as const, code: "no_server", message: "no server running" }); });
       const result = await newService(hcTmux()).handover({ seatRef: "dev-impl@seat-rig", reason: "hc-f1", source: "fresh", operator: "orch-lead@seat-rig" });
       expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
-      expect(db.prepare("SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual({ attachment_type: "hc", terminal_address: bound });
+      expect(db.prepare("SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual(bound);
       const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(node.id) as { payload: string }[];
       expect(failed.map((row) => (JSON.parse(row.payload) as { terminalAddress: string | null }).terminalAddress)).toEqual([named]);
+    });
+
+    it.each([
+      ["hc with no live terminal (pane_missing)", "hc", "missing", undefined, "running"],
+      ["hc when hc cannot be read (tmux_unavailable)", "hc", "throw", undefined, "running"],
+      ["tmux with pane missing (pane_missing)", "tmux", "missing", undefined, "running"],
+      ["tmux when tmux cannot be read (tmux_unavailable)", "tmux", "throw", { attachment_type: "tmux", tmux_pane: "%0", terminal_address: null }, "running"],
+    ] as const)("workspaces-y6h49 (review-258b): post-replacement failure clears a dead binding and keeps tenure/session (%s)", async (_label, hostKind, afterRespawn, expectedBinding, expectedSessionStatus) => {
+      const { node, sessionId } = seedSeat();
+      const tenureBefore = new SqliteSessionRecords(db).currentTenureOf(node.id)?.generationUuid;
+      if (hostKind === "hc") {
+        db.prepare("UPDATE bindings SET attachment_type = 'hc', tmux_pane = NULL, terminal_address = 't5' WHERE node_id = ?").run(node.id);
+      }
+      let respawned = false;
+      listPanes.mockImplementation(() => {
+        if (!respawned) return Promise.resolve(paneOf(hostKind === "hc" ? "t5" : "%0"));
+        if (afterRespawn === "throw") return Promise.reject(new Error("transport unavailable"));
+        return Promise.resolve([]);
+      });
+      respawnPane.mockImplementation(() => {
+        respawned = true;
+        return Promise.resolve({ ok: false as const, code: "no_server", message: "no server running" });
+      });
+      const result = await newService(hostKind === "hc" ? hcTmux() : tmux()).handover({
+        seatRef: "dev-impl@seat-rig", reason: "y6h49-review-258b", source: "fresh", operator: "orch-lead@seat-rig",
+      });
+      expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
+      expect(db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual(expectedBinding);
+      expect(db.prepare("SELECT status FROM sessions WHERE id = ?").get(must(sessionId))).toEqual({ status: expectedSessionStatus });
+      expect(new SqliteSessionRecords(db).currentTenureOf(node.id)?.generationUuid).toBe(tenureBefore);
+      expect(db.prepare("SELECT handover_result FROM nodes WHERE id = ?").get(node.id)).toEqual({ handover_result: "failed" });
+      const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(node.id) as { payload: string }[];
+      expect(failed.map((row) => (JSON.parse(row.payload) as { terminalAddress: string | null }).terminalAddress)).toEqual([null]);
+    });
+
+    it("workspaces-y6h49 (review-258b): decideFailedHandoverBinding covers every hostKind x observation branch", () => {
+      const seat = mintSessionName("dev-impl@seat-rig");
+      expect(decideFailedHandoverBinding({ hostKind: "hc", sessionName: seat, observed: { ok: true, pane: "t6" } }))
+        .toEqual({ kind: "rebind", target: { attachmentType: "hc", tmuxSession: seat, terminalAddress: "t6" } });
+      expect(decideFailedHandoverBinding({ hostKind: "hc", sessionName: seat, observed: { ok: false, code: "pane_missing" } }))
+        .toEqual({ kind: "clear" });
+      expect(decideFailedHandoverBinding({ hostKind: "hc", sessionName: seat, observed: { ok: false, code: "pane_ambiguous" } }))
+        .toEqual({ kind: "clear" });
+      expect(decideFailedHandoverBinding({ hostKind: "hc", sessionName: seat, observed: { ok: false, code: "tmux_unavailable" } }))
+        .toEqual({ kind: "clear" });
+      expect(decideFailedHandoverBinding({ hostKind: "tmux", sessionName: seat, observed: { ok: true, pane: "%9" } }))
+        .toEqual({ kind: "keep" });
+      expect(decideFailedHandoverBinding({ hostKind: "tmux", sessionName: seat, observed: { ok: false, code: "pane_missing" } }))
+        .toEqual({ kind: "clear" });
+      expect(decideFailedHandoverBinding({ hostKind: "tmux", sessionName: seat, observed: { ok: false, code: "tmux_unavailable" } }))
+        .toEqual({ kind: "keep" });
+      expect(decideFailedHandoverBinding({ hostKind: "tmux", sessionName: seat, observed: { ok: false, code: "pane_ambiguous" } }))
+        .toEqual({ kind: "keep" });
     });
 
     it("a successor record that names no terminal cannot be bound: refused, and the seat's row is left as it was", async () => {

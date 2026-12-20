@@ -17,6 +17,7 @@ import type { NodeBinding } from "./runtime-adapter.js";
 import type { EffortResolution } from "./seat-effort.js";
 import type { DiscoveryOutcome } from "./agent-images/ports.js";
 import type { HostKind } from "./host-environment.js";
+import type { PaneBindingObservation } from "./terminal/ports.js";
 import { validateResumeToken, type ResumeType } from "./resume-token-validation.js";
 
 export interface HandoverSeat {
@@ -105,19 +106,45 @@ export interface HandoverCommitInput {
   handoverAt: Instant;
 }
 /**
- * workspaces-21u5: a handover that failed after the retiree's process was replaced. The seat keeps its occupant record (nothing committed), and
- * the record says the handover failed. On hc the respawn ran the seat's terminal again under a new address, so the binding follows the live
- * terminal: left on the killed one, the seat reads as gone and a fresh launch refuses to stop the process actually in it. On tmux the respawn
- * keeps the pane id, so the binding stays as it is. No observed terminal: the binding stays, and the record says so.
+ * workspaces-y6h49 (review-258b): what a handover that failed after the retiree was terminated does to the seat's binding.
+ * - `rebind`: point the binding at the live, seat-labelled terminal observed in the seat (`hc`).
+ * - `clear`: delete the binding row so it never names a finished or missing terminal.
+ * - `keep`: leave the binding unchanged (`tmux` when the pane is still observed live or the transport could not be probed).
  */
-export function decideFailedHandoverBinding(facts: { hostKind: HostKind; sessionName: SessionName; observedPane: string | null }): SeatBindingTarget | null {
-  return facts.hostKind === "hc" && facts.observedPane ? { attachmentType: "hc", tmuxSession: facts.sessionName, terminalAddress: facts.observedPane } : null;
+export type FailedHandoverBindingDecision =
+  | { readonly kind: "rebind"; readonly target: SeatBindingTarget }
+  | { readonly kind: "clear" }
+  | { readonly kind: "keep" };
+
+/**
+ * workspaces-21u5 + workspaces-y6h49 (review-258b): a handover that failed after the retiree's process was replaced. The seat keeps its
+ * occupant record (nothing committed), and the record says the handover failed.
+ * - On hc, the retiree's terminal was already ended before replacement started, and hc never reuses a finished terminal address: if a live
+ *   seat-labelled terminal is observed, rebind to it so `rig seat launch --fresh --stop` can end it; otherwise clear the binding row so it
+ *   never names the finished retiree terminal.
+ * - On tmux, the respawn keeps the pane id when live (binding stays unchanged); if the pane is positively missing (`pane_missing`), clear
+ *   the binding row so it never names a gone pane.
+ */
+export function decideFailedHandoverBinding(facts: {
+  hostKind: HostKind;
+  sessionName: SessionName;
+  observed: Pick<PaneBindingObservation, "ok"> & ({ readonly ok: true; readonly pane: string } | { readonly ok: false; readonly code: "pane_missing" | "pane_ambiguous" | "tmux_unavailable" });
+}): FailedHandoverBindingDecision {
+  if (facts.hostKind === "hc") {
+    return facts.observed.ok
+      ? { kind: "rebind", target: { attachmentType: "hc", tmuxSession: facts.sessionName, terminalAddress: facts.observed.pane } }
+      : { kind: "clear" };
+  }
+  if (!facts.observed.ok && facts.observed.code === "pane_missing") {
+    return { kind: "clear" };
+  }
+  return { kind: "keep" };
 }
 
 export interface HandoverFailureInput {
   rigId: RigId; logicalId: LogicalId; nodeId: NodeId; sessionName: SessionName;
   code: string; message: string; reason: string; operator: string | null;
-  binding: SeatBindingTarget | null;
+  binding: FailedHandoverBindingDecision;
   failedAt: Instant;
 }
 export interface SeatHandoverTransitions {

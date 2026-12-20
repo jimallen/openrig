@@ -943,9 +943,10 @@ export class SeatHandoverService {
   }
 
   /**
-   * workspaces-21u5: a handover that failed after the retiree's process was replaced is written on the seat (its result, the event, a log line),
-   * and on hc the binding follows the live terminal now in the seat (decideFailedHandoverBinding), so `rig seat launch --fresh --stop` can end
-   * it. Recording never replaces the handover's own failure: a recording that fails is logged and the original result still returns.
+   * workspaces-21u5 + workspaces-y6h49: a handover that failed after the retiree's process was replaced is written on the seat (its result,
+   * the event, a log line). `decideFailedHandoverBinding` rebinds on hc to a live seat-labelled terminal (so `rig seat launch --fresh --stop`
+   * can end it), clears the binding when no live terminal exists (so a binding never names a finished/missing terminal), or keeps a live tmux
+   * binding. Recording never replaces the handover's own failure: a recording that fails is logged and the original result still returns.
    */
   private async recordFailureAfterReplacement(
     seat: { status: SeatStatus; node: HandoverSeat; sessionName: SessionName; reason: string; operator: string | null },
@@ -954,14 +955,18 @@ export class SeatHandoverService {
     const where = seat.status.seat_ref;
     try {
       const observed = await observeSolePane(this.tmuxAdapter, seat.sessionName);
-      const binding = decideFailedHandoverBinding({ hostKind: this.host.hostKind(), sessionName: seat.sessionName, observedPane: observed.ok ? observed.pane : null });
+      const binding = decideFailedHandoverBinding({ hostKind: this.host.hostKind(), sessionName: seat.sessionName, observed });
       const { event } = this.transitions.recordHandoverFailure({
         rigId: seat.status.rig_id, logicalId: seat.status.logical_id, nodeId: seat.node.id, sessionName: seat.sessionName,
         code: failure.code, message: failure.message, reason: seat.reason, operator: seat.operator, binding, failedAt: this.clock.now(),
       });
       this.eventBus.notifySubscribers(event);
-      console.error(`[openrig] handover of ${where} failed after its process was replaced (${failure.code}): ${failure.message}. `
-        + (binding?.attachmentType === "hc" ? `The seat's binding now names its live terminal ${binding.terminalAddress}.` : "The seat's binding is unchanged."));
+      const bindingSummary = binding.kind === "rebind" && binding.target.attachmentType === "hc"
+        ? `The seat's binding now names its live terminal ${binding.target.terminalAddress}.`
+        : binding.kind === "clear"
+        ? "The seat's binding was cleared (no live terminal)."
+        : "The seat's binding is unchanged.";
+      console.error(`[openrig] handover of ${where} failed after its process was replaced (${failure.code}): ${failure.message}. ${bindingSummary}`);
     } catch (error) {
       console.error(`[openrig] handover of ${where} failed after its process was replaced (${failure.code}: ${failure.message}), and that failure could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
     }
