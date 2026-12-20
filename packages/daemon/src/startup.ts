@@ -1879,6 +1879,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           rigId: entry.rigId,
           ownerSession: seat,
           rolloutPath: currentSessionCodexRollout(seat),
+          allowedRoots: [codexSeatHomePath(OPENRIG_HOME, sessionName(seat)), codexHome],
         };
       }),
   });

@@ -1,10 +1,28 @@
 // workspaces-vf4pb.2: pure domain model, port, and strict input parser for real
 // `openrig_code_exec` invocation records — counted separately from `sessions.code_mode`.
-// Zero I/O, zero ambient clock reads.
-import { randomUUID } from "node:crypto";
+// Zero I/O, zero node:* imports, zero ambient clock reads.
 import { instantOf, timeTextOf, type TimeText } from "../time-values.js";
+import { CODE_MODE_LIMITS } from "./policy.js";
 
 export const OPENRIG_CODE_EXEC_TOOL_NAME = "openrig_code_exec";
+
+/** Closed domain set of structured error codes accepted on failed `openrig_code_exec` telemetry records. */
+export const CODE_MODE_EXEC_ERROR_CODES = [
+  "ast_guard_blocked",
+  "invalid_workspace",
+  "permission_model_inactive",
+  "timeout",
+  "runtime_error",
+  "worker_failed",
+] as const;
+
+export type CodeModeExecErrorCode = (typeof CODE_MODE_EXEC_ERROR_CODES)[number];
+
+const ALLOWED_ERROR_CODES: ReadonlySet<string> = new Set(CODE_MODE_EXEC_ERROR_CODES);
+
+/** Domain-sized upper bounds for numeric telemetry fields (derived from CODE_MODE_LIMITS). */
+export const CODE_MODE_EXEC_MAX_BRIDGE_CALLS: number = CODE_MODE_LIMITS.maxBridgeCalls;
+export const CODE_MODE_EXEC_MAX_DURATION_MS: number = CODE_MODE_LIMITS.maxTimeoutMs * 2;
 
 /** Runtimes whose Code Mode surface exposes `openrig_code_exec` (MCP for Agy, Pi extension for Pi). */
 export const OPENRIG_CODE_EXEC_RUNTIMES: readonly string[] = ["pi", "agy"];
@@ -32,6 +50,12 @@ const MAX_LABEL_CHARS = 160;
 const STRICT_ISO_TIMESTAMP_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
 
+export interface AuthenticatedCodeModeSeat {
+  readonly ownerSession: string;
+  readonly rigId: string | null;
+  readonly runtime: string | null;
+}
+
 export interface StoredCodeModeExecInvocation {
   readonly invocationId: string;
   readonly rigId: string | null;
@@ -39,7 +63,7 @@ export interface StoredCodeModeExecInvocation {
   readonly runtime: string | null;
   readonly toolName: string;
   readonly ok: boolean;
-  readonly errorCode: string | null;
+  readonly errorCode: CodeModeExecErrorCode | null;
   readonly bridgeCalls: number;
   readonly durationMs: number;
   readonly createdAt: TimeText;
@@ -88,12 +112,37 @@ function optionalBoundedText(raw: unknown, field: string, maxChars: number): str
   return trimmed;
 }
 
-function optionalNonNegativeInt(raw: unknown, field: string, fallback: number): number {
+function optionalBoundedNonNegativeInt(raw: unknown, field: string, fallback: number, max: number): number {
   if (raw === undefined || raw === null) return fallback;
   if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0) {
     throw new CodeModeExecInputError(`${field} must be a non-negative integer`);
   }
+  if (raw > max) {
+    throw new CodeModeExecInputError(`${field} exceeds maximum allowed value (${String(max)})`);
+  }
   return raw;
+}
+
+function isCodeModeExecErrorCode(value: string): value is CodeModeExecErrorCode {
+  return ALLOWED_ERROR_CODES.has(value);
+}
+
+function parseOptionalErrorCode(raw: unknown, ok: boolean): CodeModeExecErrorCode | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string") {
+    throw new CodeModeExecInputError("errorCode must be a string or null");
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+  if (ok) {
+    throw new CodeModeExecInputError("errorCode must be null when ok is true");
+  }
+  if (!isCodeModeExecErrorCode(trimmed)) {
+    throw new CodeModeExecInputError(
+      `unsupported errorCode — expected one of: ${CODE_MODE_EXEC_ERROR_CODES.join(", ")}`,
+    );
+  }
+  return trimmed;
 }
 
 function parseStrictIso(raw: string, field: string): TimeText {
@@ -141,19 +190,22 @@ export function parseCodeModeExecInvocationInput(
   raw: unknown,
   opts: {
     readonly nowIso: string;
-    readonly resolveSessionRig?: (ownerSession: string) => string | null;
-    readonly mintId?: () => string;
+    readonly authenticated: AuthenticatedCodeModeSeat;
+    readonly mintId: () => string;
   },
 ): StoredCodeModeExecInvocation {
   if (!isPlainRecord(raw)) {
     throw new CodeModeExecInputError("Request body must be a JSON object");
   }
   const providedId = optionalBoundedText(raw["invocationId"], "invocationId", MAX_ID_CHARS);
-  const invocationId = providedId ?? (opts.mintId ? opts.mintId() : randomUUID());
-  const ownerSession = optionalBoundedText(raw["ownerSession"], "ownerSession", MAX_LABEL_CHARS);
-  const explicitRigId = optionalBoundedText(raw["rigId"], "rigId", MAX_LABEL_CHARS);
-  const rigId = explicitRigId ?? (ownerSession && opts.resolveSessionRig ? opts.resolveSessionRig(ownerSession) : null);
-  const runtime = optionalBoundedText(raw["runtime"], "runtime", MAX_LABEL_CHARS);
+  const invocationId = providedId ?? opts.mintId();
+  if (invocationId.trim().length === 0 || invocationId.length > MAX_ID_CHARS) {
+    throw new CodeModeExecInputError(`invocationId must be a non-empty string up to ${String(MAX_ID_CHARS)} characters`);
+  }
+  // review-262 F1: seat identity (ownerSession, rigId, runtime) is derived exclusively from the verified seat credential.
+  const ownerSession = opts.authenticated.ownerSession;
+  const rigId = opts.authenticated.rigId;
+  const runtime = opts.authenticated.runtime;
   const toolName = optionalBoundedText(raw["toolName"], "toolName", MAX_LABEL_CHARS) ?? OPENRIG_CODE_EXEC_TOOL_NAME;
   if (toolName !== OPENRIG_CODE_EXEC_TOOL_NAME) {
     throw new CodeModeExecInputError(`unsupported toolName "${toolName}" — expected "${OPENRIG_CODE_EXEC_TOOL_NAME}"`);
@@ -162,9 +214,9 @@ export function parseCodeModeExecInvocationInput(
     throw new CodeModeExecInputError("ok must be a boolean");
   }
   const ok = raw["ok"];
-  const errorCode = ok ? null : optionalBoundedText(raw["errorCode"], "errorCode", MAX_LABEL_CHARS);
-  const bridgeCalls = optionalNonNegativeInt(raw["bridgeCalls"], "bridgeCalls", 0);
-  const durationMs = optionalNonNegativeInt(raw["durationMs"], "durationMs", 0);
+  const errorCode = parseOptionalErrorCode(raw["errorCode"], ok);
+  const bridgeCalls = optionalBoundedNonNegativeInt(raw["bridgeCalls"], "bridgeCalls", 0, CODE_MODE_EXEC_MAX_BRIDGE_CALLS);
+  const durationMs = optionalBoundedNonNegativeInt(raw["durationMs"], "durationMs", 0, CODE_MODE_EXEC_MAX_DURATION_MS);
   const createdAtRaw = raw["createdAt"];
   let createdAt: TimeText;
   if (createdAtRaw === undefined || createdAtRaw === null) {

@@ -35,8 +35,15 @@ import { handleCodeModeMcpMessage } from "../src/adapters/code-mode-mcp-server.j
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
+import { SqliteSeatCredentialStore } from "../src/adapters/sqlite-seat-credentials.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { graphRoutes } from "../src/routes/graphs.js";
 import { Hono } from "hono";
+import type Database from "better-sqlite3";
 
 function buildSpec(graphId: string, nodeCount: number): { specJson: string; graphHash: string } {
   const nodes = Array.from({ length: nodeCount }, (_, idx) => ({
@@ -99,18 +106,65 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function mintSeatCredentialForTest(
+  db: Database.Database,
+  opts: {
+    readonly rigId: string;
+    readonly rigName: string;
+    readonly nodeId: string;
+    readonly logicalId: string;
+    readonly runtime: string;
+    readonly sessionName: string;
+    readonly nowIso?: string;
+    readonly codeMode?: number;
+    readonly markRunning?: boolean;
+  },
+): { readonly seatCredentials: SeatCredentials; readonly credential: string } {
+  const now = opts.nowIso ?? "2026-12-19T14:00:00.000Z";
+  db.prepare(`INSERT OR IGNORE INTO rigs (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`).run(opts.rigId, opts.rigName, now, now);
+  db.prepare(`INSERT OR IGNORE INTO nodes (id, rig_id, logical_id, runtime, cwd, code_mode, created_at) VALUES (?, ?, ?, ?, '/tmp', ?, ?)`).run(
+    opts.nodeId,
+    opts.rigId,
+    opts.logicalId,
+    opts.runtime,
+    opts.codeMode ?? 1,
+    now,
+  );
+  const records = new SqliteSessionRecords(db);
+  let seq = 0;
+  const seatCredentials = new SeatCredentials({
+    store: new SqliteSeatCredentialStore(db),
+    source: { next: () => String(++seq).padStart(43, "a") },
+    records,
+  });
+  const generation = `gen-${opts.nodeId}-1`;
+  const minted = seatCredentials.mint(mintNodeId(opts.nodeId), generation, "launch");
+  if (!minted) throw new Error("failed to mint test seat credential");
+  const session = records.registerSession(mintNodeId(opts.nodeId), mintSessionName(opts.sessionName), { reservedGeneration: generation });
+  if (opts.markRunning) {
+    records.transition(session.id, "running");
+  }
+  return { seatCredentials, credential: minted.credential.reveal() };
+}
+
 describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exec counts, graph shape, and vacuity notice", () => {
   it("POST /api/graphs/code-exec records real invocations (calls, errors, bridge_calls) separately and idempotently", async () => {
     const db = createFullTestDb();
     try {
-      const { app } = createTestApp(db);
+      const { seatCredentials, credential } = mintSeatCredentialForTest(db, {
+        rigId: "rig-1",
+        rigName: "openrig",
+        nodeId: "node-impl2",
+        logicalId: "build-impl2",
+        runtime: "codex",
+        sessionName: "build-impl2@openrig",
+      });
+      const { app } = createTestApp(db, { appDeps: { seatCredentials } });
       const r1 = await app.request("/api/graphs/code-exec", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: credential },
         body: JSON.stringify({
           invocationId: "inv-1",
-          ownerSession: "build-impl2@openrig",
-          runtime: "codex",
           ok: true,
           bridgeCalls: 4,
           durationMs: 120,
@@ -122,11 +176,9 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
 
       const r1Dup = await app.request("/api/graphs/code-exec", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: credential },
         body: JSON.stringify({
           invocationId: "inv-1",
-          ownerSession: "build-impl2@openrig",
-          runtime: "codex",
           ok: true,
           bridgeCalls: 4,
           durationMs: 120,
@@ -138,11 +190,9 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
 
       const r2 = await app.request("/api/graphs/code-exec", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: credential },
         body: JSON.stringify({
           invocationId: "inv-2",
-          ownerSession: "build-impl2@openrig",
-          runtime: "codex",
           ok: false,
           errorCode: "timeout",
           bridgeCalls: 1,
@@ -178,25 +228,35 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
   it("POST /api/graphs/code-exec rejects malformed inputs (400) and oversized bodies (413)", async () => {
     const db = createFullTestDb();
     try {
-      const { app } = createTestApp(db);
+      const { seatCredentials, credential } = mintSeatCredentialForTest(db, {
+        rigId: "rig-r",
+        rigName: "r",
+        nodeId: "node-a",
+        logicalId: "a",
+        runtime: "codex",
+        sessionName: "a@r",
+      });
+      const { app } = createTestApp(db, { appDeps: { seatCredentials } });
       for (const payload of [
         { ownerSession: "a@r" }, // missing boolean ok
         { ok: true, bridgeCalls: -1 },
         { ok: true, bridgeCalls: 1.5 },
+        { ok: true, bridgeCalls: 65 },
         { ok: true, toolName: "bash" },
+        { ok: false, errorCode: "arbitrary_string" },
         { ok: true, createdAt: "not-a-timestamp" },
       ]) {
         const res = await app.request("/api/graphs/code-exec", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: credential },
           body: JSON.stringify(payload),
         });
         expect(res.status).toBe(400);
       }
       const huge = await app.request("/api/graphs/code-exec", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ok: true, ownerSession: "x".repeat(70_000) }),
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: credential },
+        body: JSON.stringify({ ok: true, invocationId: "x".repeat(70_000) }),
       });
       expect(huge.status).toBe(413);
     } finally {
@@ -213,6 +273,11 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
         graphRoutes(new SqliteEdgGraphStore(db), {
           clock: { now: () => parseInstant("2026-12-19T15:00:00.000Z") },
           codeExecStore: new SqliteCodeModeExecStore(db),
+          resolveSeatRuntime: () => "codex",
+          resolveSeatCredential: (c) =>
+            c.req.header(SEAT_CREDENTIAL_HEADER) === "test-cred-impl2"
+              ? { kind: "seat", seat: mintNodeId("node-impl2"), sessionName: mintSessionName("build-impl2@openrig") }
+              : { kind: "absent" },
         }),
       );
 
@@ -248,11 +313,9 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       // Now only build-impl2@openrig executes a real openrig_code_exec call inside the window.
       const execRes = await app.request("/api/graphs/code-exec", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: "test-cred-impl2" },
         body: JSON.stringify({
           invocationId: "inv-real-1",
-          ownerSession: "build-impl2@openrig",
-          runtime: "codex",
           ok: true,
           bridgeCalls: 3,
           durationMs: 85,
@@ -379,13 +442,21 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       const t1 = new Date(now.getTime() - 20 * 60_000).toISOString();
       const t2 = new Date(now.getTime() - 5 * 60_000).toISOString();
 
-      db.prepare(`INSERT INTO rigs (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`).run("rig-1", "openrig", t1, t2);
-      db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd, code_mode, created_at) VALUES (?, ?, ?, 'codex', '/tmp', 1, ?)`).run("node-1", "rig-1", "build-impl2", t1);
-      db.prepare(`INSERT INTO sessions (id, node_id, session_name, status, code_mode, created_at) VALUES (?, ?, 'build-impl2@openrig', 'running', 1, ?)`).run("sess-1", "node-1", t1);
+      const { seatCredentials, credential } = mintSeatCredentialForTest(db, {
+        rigId: "rig-1",
+        rigName: "openrig",
+        nodeId: "node-1",
+        logicalId: "build-impl2",
+        runtime: "codex",
+        sessionName: "build-impl2@openrig",
+        nowIso: t1,
+        codeMode: 1,
+        markRunning: true,
+      });
       db.prepare(`INSERT INTO usage_samples (seat_session, node_id, lane, total_input_tokens, total_output_tokens, used_percentage, captured_at) VALUES (?, ?, 'context', ?, ?, ?, ?)`).run("build-impl2@openrig", "node-1", 10000, 2000, 10, t1);
       db.prepare(`INSERT INTO usage_samples (seat_session, node_id, lane, total_input_tokens, total_output_tokens, used_percentage, captured_at) VALUES (?, ?, 'context', ?, ?, ?, ?)`).run("build-impl2@openrig", "node-1", 60000, 12000, 30, t2);
 
-      const { app } = createTestApp(db);
+      const { app } = createTestApp(db, { appDeps: { seatCredentials } });
       const res1 = await app.request("/api/health");
       expect(res1.status).toBe(200);
       const body1: unknown = await res1.json();
@@ -402,11 +473,9 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       // Record a real openrig_code_exec call inside the window -> vacuity notice clears!
       const execPost = await app.request("/api/graphs/code-exec", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: credential },
         body: JSON.stringify({
           invocationId: "inv-clear-1",
-          ownerSession: "build-impl2@openrig",
-          runtime: "codex",
           ok: true,
           bridgeCalls: 2,
           durationMs: 40,
@@ -487,15 +556,16 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
     }
   });
 
-  it("reportCodeModeExecInvocation posts factual telemetry with seat token and fails silent when daemon is unreachable", async () => {
+  it("reportCodeModeExecInvocation posts factual telemetry with seat credential header and fails silent when daemon is unreachable", async () => {
     const ctx = codeModeTelemetryContextFromEnv({
       OPENRIG_DAEMON_URL: "http://127.0.0.1:4311/",
       OPENRIG_SESSION: "build-impl2@openrig",
       OPENRIG_RIG: "openrig",
       OPENRIG_RUNTIME: "codex",
-      OPENRIG_SEAT_TOKEN: "tok-123",
+      [SEAT_CREDENTIAL_ENV]: "orseat1_testcred123",
     });
     expect(ctx.daemonUrl).toBe("http://127.0.0.1:4311");
+    expect(ctx.seatCredential).toBe("orseat1_testcred123");
 
     const calls: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
     const ok = await reportCodeModeExecInvocation(
@@ -520,12 +590,9 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       url: "http://127.0.0.1:4311/api/graphs/code-exec",
-      headers: { "content-type": "application/json", "x-openrig-seat-token": "tok-123" },
+      headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: "orseat1_testcred123" },
       body: {
         invocationId: "inv-adapter-1",
-        rigId: "openrig",
-        ownerSession: "build-impl2@openrig",
-        runtime: "codex",
         toolName: "openrig_code_exec",
         ok: true,
         errorCode: null,
@@ -546,12 +613,18 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
     );
     expect(failed).toBe(false);
 
-    // Absent daemonUrl -> returns false without calling fetch.
+    // Absent daemonUrl or seatCredential -> returns false without calling fetch.
     const skipped = await reportCodeModeExecInvocation(
       { result: { ok: true, value: null, logs: [], truncated: false, durationMs: 1 } },
       { context: codeModeTelemetryContextFromEnv({}) },
     );
     expect(skipped).toBe(false);
+
+    const noCred = await reportCodeModeExecInvocation(
+      { result: { ok: true, value: null, logs: [], truncated: false, durationMs: 1 } },
+      { context: codeModeTelemetryContextFromEnv({ OPENRIG_DAEMON_URL: "http://127.0.0.1:4311" }) },
+    );
+    expect(noCred).toBe(false);
   });
 
   it("parseCodexRolloutExecCells distinguishes batched vs single native Codex exec cells, counts nested calls, dedupes call_id, and ignores non-exec tools", () => {
@@ -667,10 +740,10 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
 
       const fullReader = new CodexRolloutExecCellsReader({
         targets: () => [
-          { rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath },
-          { rigId: "openrig", ownerSession: "symlink-seat@openrig", rolloutPath: linkPath },
-          { rigId: "openrig", ownerSession: "dir-seat@openrig", rolloutPath: tmpDir },
-          { rigId: "openrig", ownerSession: "missing-seat@openrig", rolloutPath: path.join(tmpDir, "nope.jsonl") },
+          { rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath, allowedRoots: [tmpDir] },
+          { rigId: "openrig", ownerSession: "symlink-seat@openrig", rolloutPath: linkPath, allowedRoots: [tmpDir] },
+          { rigId: "openrig", ownerSession: "dir-seat@openrig", rolloutPath: tmpDir, allowedRoots: [tmpDir] },
+          { rigId: "openrig", ownerSession: "missing-seat@openrig", rolloutPath: path.join(tmpDir, "nope.jsonl"), allowedRoots: [tmpDir] },
         ],
       });
       const fullCells = fullReader.listNativeExecCells();
@@ -681,7 +754,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
 
       // Bounded tail cap smaller than line1+line2 drops partial line1 cleanly and keeps line2.
       const tailReader = new CodexRolloutExecCellsReader({
-        targets: () => [{ rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath }],
+        targets: () => [{ rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath, allowedRoots: [tmpDir] }],
         maxBytes: Buffer.byteLength(`${line2}\n`, "utf8") + 10,
       });
       const tailCells = tailReader.listNativeExecCells();
@@ -853,5 +926,137 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it("review-262 F1: POST /api/graphs/code-exec requires a verified seat credential, derives seat/rig/runtime from it, bounds bridgeCalls, and enforces closed errorCode enum", async () => {
+    const db = createFullTestDb();
+    try {
+      const now = "2026-12-20T14:00:00.000Z";
+      db.prepare("INSERT INTO rigs (id, name, created_at, updated_at) VALUES ('r-1', 'openrig', ?, ?)").run(now, now);
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd, code_mode, created_at) VALUES ('n-pi', 'r-1', 'build-pi', 'pi', '/tmp', 1, ?)").run(now);
+      let seq = 0;
+      const baseSetup = createTestApp(db);
+      const seatCredentials = new SeatCredentials({
+        store: new SqliteSeatCredentialStore(db),
+        source: { next: () => String(++seq).padStart(43, "a") },
+        records: baseSetup.sessionRecords,
+      });
+      const minted = seatCredentials.mint(mintNodeId("n-pi"), "gen-pi-1", "launch");
+      expect(minted).not.toBeNull();
+      if (!minted) return;
+      baseSetup.sessionRecords.registerSession(mintNodeId("n-pi"), mintSessionName("build-pi@openrig"), { reservedGeneration: "gen-pi-1" });
+      const { app } = createTestApp(db, { appDeps: { seatCredentials } });
+
+      // 1. Unauthenticated peer POST (no seat credential) MUST be refused (401/403) with 0 persisted rows.
+      const unauth = await app.request("/api/graphs/code-exec", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          invocationId: "forged-unauth",
+          ownerSession: "other-seat@other-rig",
+          rigId: "other-rig",
+          runtime: "codex",
+          ok: true,
+          bridgeCalls: 1,
+          durationMs: 10,
+          createdAt: now,
+        }),
+      });
+      expect([401, 403]).toContain(unauth.status);
+
+      // 2. Forged/unknown seat credential MUST be refused (403).
+      const forged = await app.request("/api/graphs/code-exec", {
+        method: "POST",
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: "orseat1_" + "b".repeat(43) },
+        body: JSON.stringify({ invocationId: "forged-cred", ok: true, bridgeCalls: 1, durationMs: 10, createdAt: now }),
+      });
+      expect(forged.status).toBe(403);
+
+      // 3. Authenticated seat POST with bridgeCalls > CODE_MODE_LIMITS.maxBridgeCalls (64) MUST be refused (400).
+      const hugeBridge = await app.request("/api/graphs/code-exec", {
+        method: "POST",
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: minted.credential.reveal() },
+        body: JSON.stringify({ invocationId: "huge-bridge", ok: true, bridgeCalls: 12345, durationMs: 10, createdAt: now }),
+      });
+      expect(hugeBridge.status).toBe(400);
+
+      // 4. Authenticated seat POST with arbitrary free-text errorCode MUST be refused (400).
+      const freeTextErr = await app.request("/api/graphs/code-exec", {
+        method: "POST",
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: minted.credential.reveal() },
+        body: JSON.stringify({ invocationId: "secret-err", ok: false, errorCode: "Bearer fixture-secret", bridgeCalls: 1, durationMs: 10, createdAt: now }),
+      });
+      expect(freeTextErr.status).toBe(400);
+
+      // 5. Authenticated seat POST with spoofed body ownerSession/rigId/runtime MUST derive seat, rig, and runtime from credential (ignoring body identity).
+      const spoofed = await app.request("/api/graphs/code-exec", {
+        method: "POST",
+        headers: { "content-type": "application/json", [SEAT_CREDENTIAL_HEADER]: minted.credential.reveal() },
+        body: JSON.stringify({
+          invocationId: "auth-valid-1",
+          ownerSession: "victim@other-rig",
+          rigId: "other-rig",
+          runtime: "codex",
+          ok: true,
+          bridgeCalls: 3,
+          durationMs: 42,
+          createdAt: now,
+        }),
+      });
+      expect(spoofed.status).toBe(200);
+      const store = new SqliteCodeModeExecStore(db);
+      const rows = store.listInvocations();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        invocationId: "auth-valid-1",
+        ownerSession: "build-pi@openrig",
+        rigId: "openrig",
+        runtime: "pi",
+        bridgeCalls: 3,
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("review-262 F2: CodexRolloutExecCellsReader refuses ancestor symlinks, paths outside allowedRoots, and non-.jsonl files", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vf4pb2-f2-contain-"));
+    try {
+      const expected = path.join(tmpDir, "expected");
+      const outside = path.join(tmpDir, "outside");
+      fs.mkdirSync(path.join(expected, "real-sessions"), { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      const cellLine = (callId: string) => JSON.stringify({
+        timestamp: "2026-12-20T12:00:00.000Z",
+        type: "response_item",
+        payload: { type: "custom_tool_call", call_id: callId, name: "exec", input: "await tools.read_file({path:'a'});" },
+      });
+      const outsideFile = path.join(outside, "rollout.jsonl");
+      const realFile = path.join(expected, "real-sessions", "rollout.jsonl");
+      const nonJsonl = path.join(expected, "auth.json");
+      fs.writeFileSync(outsideFile, `${cellLine("outside-call")}\n`, "utf8");
+      fs.writeFileSync(realFile, `${cellLine("inside-call")}\n`, "utf8");
+      fs.writeFileSync(nonJsonl, `${cellLine("non-jsonl-call")}\n`, "utf8");
+      // Ancestor symlink: expected/sessions -> outside
+      fs.symlinkSync(outside, path.join(expected, "sessions"));
+
+      const reader = new CodexRolloutExecCellsReader({
+        targets: () => [
+          { rigId: "openrig", ownerSession: "ancestor-sym@openrig", rolloutPath: path.join(expected, "sessions", "rollout.jsonl"), allowedRoots: [expected] },
+          { rigId: "openrig", ownerSession: "outside-direct@openrig", rolloutPath: outsideFile, allowedRoots: [expected] },
+          { rigId: "openrig", ownerSession: "non-jsonl@openrig", rolloutPath: nonJsonl, allowedRoots: [expected] },
+          { rigId: "openrig", ownerSession: "real-seat@openrig", rolloutPath: realFile, allowedRoots: [expected] },
+        ],
+      });
+      const cells = reader.listNativeExecCells();
+      expect(cells.map((c) => [c.ownerSession, c.callId])).toEqual([["real-seat@openrig", "inside-call"]]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("review-262 F3: domain/code-mode-exec/invocations.ts has zero node:* imports (HEX-001)", () => {
+    const src = fs.readFileSync(new URL("../src/domain/code-mode-exec/invocations.ts", import.meta.url), "utf8");
+    expect(src).not.toMatch(/from\s+["']node:/);
   });
 });
