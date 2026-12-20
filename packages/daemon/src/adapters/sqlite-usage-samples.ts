@@ -8,6 +8,15 @@ import { assertValidContextSample, assertValidProviderWindowSample, StoredUsageN
 import type { ClaudeWindowSample } from "../domain/provider/claude-usage-windows.js";
 import { storedTimeOf, type Instant, type TimeText } from "../domain/time-values.js";
 
+/** Whether migration 062's usage_samples table exists (minimal test fixtures may omit it). */
+function hasUsageSamplesTable(db: Database): boolean {
+  try {
+    return db.prepare("PRAGMA table_info(usage_samples)").all().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether migration 105's cost columns exist (a database built from 062 alone has none). */
 function hasClientCostColumns(db: Database): boolean {
   try {
@@ -127,6 +136,7 @@ export class SqliteUsageSamples implements UsageSamples {
   }
 
   private readSeries(q: UsageSeriesQuery, complete: boolean): UsageSeriesRow[] {
+    if (!hasUsageSamplesTable(this.db)) return [];
     const where: string[] = [];
     const params: unknown[] = [];
     if (q.seatSession) { where.push("seat_session = ?"); params.push(q.seatSession); }
@@ -166,6 +176,7 @@ export class SqliteUsageSamples implements UsageSamples {
   }
 
   seatsWithSamples(): string[] {
+    if (!hasUsageSamplesTable(this.db)) return [];
     return (this.db.prepare(`SELECT DISTINCT seat_session AS s FROM usage_samples`).all() as { s: string }[]).map((r) => r.s);
   }
 
