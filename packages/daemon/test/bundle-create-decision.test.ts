@@ -176,11 +176,17 @@ describe("validateBundleManifestBySchema", () => {
 });
 
 describe("the create route delegates its decisions", () => {
+  // workspaces-43k2.98: the install-time manifest check moved with the install into the bundle domain (extractBundleInstallMetadata, which
+  // BundleInstallOperation's callers share). The route delegates to it and must not validate the manifest by schema itself.
   it("routes/bundles.ts calls the domain operations and holds no format or refusal rule of its own", () => {
     const route = fs.readFileSync(new URL("../src/routes/bundles.ts", import.meta.url), "utf8");
-    for (const op of ["decideBundleCreateRequest", "decideBundleCreateSpec", "decideLegacyBundleContents", "decidePodBundleConfiguration", "validateBundleManifestBySchema"]) {
+    for (const op of ["decideBundleCreateRequest", "decideBundleCreateSpec", "decideLegacyBundleContents", "decidePodBundleConfiguration", "extractBundleInstallMetadata", "bundleInstallOperationOf"]) {
       expect(route, op).toContain(`${op}(`);
     }
+    expect(route).not.toContain("validateBundleManifestBySchema(");
+    const operation = fs.readFileSync(new URL("../src/domain/bundle/bundle-install-operation.ts", import.meta.url), "utf8");
+    const extract = operation.slice(operation.indexOf("export async function extractBundleInstallMetadata("));
+    expect(extract.slice(0, extract.indexOf("\n}\n")), "the install-time manifest check").toContain("validateBundleManifestBySchema(bundleManifest)");
     expect(route).not.toContain("isPodAware");
     expect(route).not.toContain("decideBundleExport(");
     expect(route).not.toContain("validateLegacyBundleManifest(");
