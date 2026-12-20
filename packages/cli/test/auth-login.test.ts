@@ -34,7 +34,7 @@ function runRealCliSubprocess(
 ): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--import", "tsx", CLI_ENTRY, ...args], {
-      env,
+      env: { ...env, TSX_DISABLE_CACHE: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const outChunks: Buffer[] = [];

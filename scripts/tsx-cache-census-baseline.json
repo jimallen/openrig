@@ -1,4 +1,5 @@
 [
+  "packages/cli/test/auth-login.test.ts:c412223ba31d01d3da8b2f2a3c4ec725ddb054793c07f30675740777304d47ac",
   "packages/cli/test/edg-file-store.test.ts:485e55c4032a3961baf9a23e95d452f5a5d05ad05076382202948ddf5324f2c7",
   "packages/cli/test/host-bindings.test.ts:d8fbddf9b090920c6d83e067bc39ed646d875e731e874dc541db3744d4fb48c4",
   "packages/cli/test/mcp-daemon-endpoint-native.test.ts:6d024ff96dda97ca495dd87d7880a22fcba62b7a003f3643c89594fbae11464f",
