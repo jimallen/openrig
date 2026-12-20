@@ -515,6 +515,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         error: scriptCheck.reason,
         logs: [],
         durationMs: elapsed(),
+        bridgeCalls: 0,
       };
     }
     const guard = loadSharedAstGuard();
@@ -525,6 +526,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         error: "openrig_code_exec AST guard unavailable (fail closed)",
         logs: [],
         durationMs: elapsed(),
+        bridgeCalls: 0,
       };
     }
     const astVerdict = guard.checkCodeModeExec(req.code, { maxBytes: CODE_MODE_LIMITS.maxCodeBytes });
@@ -535,6 +537,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         error: astVerdict.reason,
         logs: [],
         durationMs: elapsed(),
+        bridgeCalls: 0,
       };
     }
 
@@ -549,6 +552,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
           error: `workspaceRoot "${req.workspaceRoot}" is not a directory`,
           logs: [],
           durationMs: elapsed(),
+          bridgeCalls: 0,
         };
       }
     } catch (err) {
@@ -558,6 +562,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         error: `workspaceRoot "${req.workspaceRoot}" could not be resolved: ${err instanceof Error ? err.message : String(err)}`,
         logs: [],
         durationMs: elapsed(),
+        bridgeCalls: 0,
       };
     }
 
@@ -571,7 +576,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
       try {
         const timeout: Promise<null> = new Promise((resolve) => { timer = setTimeout(() => { resolve(null); }, Math.max(1, deadlineAt - Date.now())); });
         const roots = await Promise.race([Promise.resolve().then(() => resolveOwnedRoots(workspaceRootReal)).catch(() => []), timeout]);
-        if (roots === null) return { ok: false, code: "timeout", error: `openrig_code_exec timed out after ${String(timeoutMs)}ms`, logs: [], durationMs: elapsed() };
+        if (roots === null) return { ok: false, code: "timeout", error: `openrig_code_exec timed out after ${String(timeoutMs)}ms`, logs: [], durationMs: elapsed(), bridgeCalls: 0 };
         ownedRoots = roots;
       } finally { if (timer) clearTimeout(timer); }
     }
@@ -586,6 +591,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         error: `code-mode worker script unavailable: ${err instanceof Error ? err.message : String(err)}`,
         logs: [],
         durationMs: elapsed(),
+        bridgeCalls: 0,
       };
     }
 
@@ -620,6 +626,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
           error: `openrig_code_exec timed out after ${String(timeoutMs)}ms`,
           logs: [],
           durationMs: elapsed(),
+          bridgeCalls,
         });
       }, Math.max(1, deadlineAt - Date.now()));
       killTimer.unref();
@@ -646,6 +653,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
               logs: capped.logs,
               truncated: capped.truncated,
               durationMs: elapsed(),
+              bridgeCalls,
             });
           } else {
             finish({
@@ -654,6 +662,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
               error: typeof msg["error"] === "string" ? msg["error"] : "runtime error",
               logs: capped.logs,
               durationMs: elapsed(),
+              bridgeCalls,
             });
           }
           return;
@@ -692,6 +701,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
           error: `worker spawn failed: ${err.message}`,
           logs: [],
           durationMs: elapsed(),
+          bridgeCalls,
         });
       });
 
@@ -705,6 +715,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
             error: errText || "Node --permission model inactive (fail closed)",
             logs: [],
             durationMs: elapsed(),
+            bridgeCalls,
           });
           return;
         }
@@ -714,6 +725,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
           error: errText || `worker exited unexpectedly with code ${String(code)}`,
           logs: [],
           durationMs: elapsed(),
+          bridgeCalls,
         });
       });
 

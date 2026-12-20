@@ -7,6 +7,11 @@ import { pathToFileURL } from "node:url";
 import { CODE_MODE_LIMITS, type CodeModeExecutorPort } from "../domain/code-mode-exec/ports.js";
 import { NodeCodeModeExecutor } from "./code-mode-executor.js";
 import { ownedCodeModeWorktrees } from "./code-mode-owned-worktrees.js";
+import {
+  codeModeTelemetryContextFromEnv,
+  reportCodeModeExecInvocation,
+  type ReportCodeModeExecInput,
+} from "./code-mode-telemetry-reporter.js";
 
 export const OPENRIG_CODE_EXEC_TOOL_NAME = "openrig_code_exec";
 export const OPENRIG_CODE_MODE_MCP_SERVER_NAME = "openrig_code_mode";
@@ -85,10 +90,17 @@ export interface JsonRpcRequest {
   readonly params?: Record<string, unknown> | undefined;
 }
 
+export interface HandleCodeModeMcpOpts {
+  /** Best-effort fire-and-forget telemetry sink for real `openrig_code_exec` invocations (never blocks or throws). */
+  readonly reportTelemetry?: (input: ReportCodeModeExecInput) => unknown;
+  readonly runtime?: string | null | undefined;
+}
+
 export async function handleCodeModeMcpMessage(
   msg: JsonRpcRequest,
   workspaceRoot: string,
   executor: CodeModeExecutorPort,
+  opts?: HandleCodeModeMcpOpts,
 ): Promise<Record<string, unknown> | null> {
   const id = msg.id;
   if (msg.method === "notifications/initialized") return null;
@@ -141,6 +153,17 @@ export async function handleCodeModeMcpMessage(
       };
     }
     const execResult = await executor.execute({ code, workspaceRoot, timeoutMs });
+    if (opts?.reportTelemetry) {
+      try {
+        const pending = opts.reportTelemetry({
+          result: execResult,
+          ...(opts.runtime !== undefined ? { runtime: opts.runtime } : {}),
+        });
+        void Promise.resolve(pending).catch(() => undefined);
+      } catch {
+        // Telemetry reporting is best-effort and must never fail or delay tool execution.
+      }
+    }
     return {
       jsonrpc: "2.0",
       id: id ?? null,
@@ -170,6 +193,16 @@ export async function runCodeModeMcpServer(argv: readonly string[] = process.arg
 
   const seat = args.sessionName;
   const executor = new NodeCodeModeExecutor({ ownedWorktreeRoots: (root) => ownedCodeModeWorktrees(root, seat) });
+  const envTelemetry = codeModeTelemetryContextFromEnv(process.env);
+  const telemetryContext = {
+    ...envTelemetry,
+    ownerSession: seat ?? envTelemetry.ownerSession,
+    runtime: envTelemetry.runtime ?? "agy",
+  };
+  const mcpOpts: HandleCodeModeMcpOpts = {
+    runtime: telemetryContext.runtime,
+    reportTelemetry: (input) => reportCodeModeExecInvocation(input, { context: telemetryContext }),
+  };
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   const writeResponse = (payload: Record<string, unknown>): void => {
     process.stdout.write(`${JSON.stringify(payload)}\n`);
@@ -190,7 +223,7 @@ export async function runCodeModeMcpServer(argv: readonly string[] = process.arg
       return;
     }
     chain = chain.then(async () => {
-      const response = await handleCodeModeMcpMessage(parsed as JsonRpcRequest, args.workspaceRoot, executor);
+      const response = await handleCodeModeMcpMessage(parsed as JsonRpcRequest, args.workspaceRoot, executor, mcpOpts);
       if (response) writeResponse(response);
     });
   });
