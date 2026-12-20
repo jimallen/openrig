@@ -413,6 +413,7 @@ export class PluginVendorService {
     }
     parseNumericVersion(sourceVersion, `${skillName} source`);
     const keep = new Set([GLOBAL_VENDOR_VERSION]);
+    const refusals: string[] = [];
     for (const seedRoot of globalSkillRoots) {
       const root = typeof seedRoot === "string" ? seedRoot : seedRoot.dir;
       const targetDir = nodePath.join(root, skillName);
@@ -450,10 +451,15 @@ export class PluginVendorService {
       // `globalSkillSeedRoots` names its own anchor, a trusted root (the user's home, else the filesystem root), so a linked
       // Claude home or a linked ancestor of one is refused too (workspaces-vj3vg, review-273 F1).
       const anchor = typeof seedRoot === "string" ? nodePath.dirname(root) : seedRoot.guardedFrom;
+      // A refused root is never silent: every refusal is raised after the other roots are seeded, so the caller's warning
+      // (the daemon log at start, the launch's warnings at a seat launch) names the link (workspaces-vj3vg).
+      const refusal = this.unsafe(anchor, targetDir, targetDir);
+      if (refusal !== null) { refusals.push(`not writing ${targetDir}: ${refusal}`); continue; }
       this.mirror(sourceDir, targetDir, keep, anchor);
       if (!this.unsafe(anchor, targetDir, versionMarker)) this.fs.writeFile(versionMarker, `${sourceVersion}\n`);
       this.reportDrift(`global skill '${skillName}'`, sourceDir, targetDir, keep);
     }
+    if (refusals.length > 0) throw new Error(refusals.join("; "));
   }
 
   /**
