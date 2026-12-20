@@ -5,7 +5,7 @@ import {
   deriveRehydrateOccupantsByNode,
   deriveRehydrateSessionIdByNode,
 } from "./active-occupant.js";
-import { occupantReadingOf, type SnapshotCaptureKind } from "./snapshot-occupant-reading.js";
+import { UnknownSnapshotKindError, isSnapshotCaptureKind, occupantReadingOf, type SnapshotCaptureKind } from "./snapshot-occupant-reading.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
@@ -78,6 +78,9 @@ export class SnapshotCapture {
      *  (`keyArtifactsUnreadable`, an empty list) and reported here. Never refuses: the list only feeds a resume prompt. */
     onUnreadableCheckpoint?: (nodeId: NodeId, message: string) => void;
   }): RestoreUsableSnapshot {
+    // 0. workspaces-xdac4 (review-272b F1b): a kind with no decision is refused before anything is read or stored.
+    if (!isSnapshotCaptureKind(kind)) throw new UnknownSnapshotKindError(kind);
+
     // 1. Get rig with nodes, edges, bindings
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {

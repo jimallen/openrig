@@ -34,6 +34,18 @@ export function isSnapshotCaptureKind(kind: string): kind is SnapshotCaptureKind
   return Object.prototype.hasOwnProperty.call(OCCUPANT_READING_BY_KIND, kind);
 }
 
+/** A capture asked for a kind with no decision. The type keeps typed callers out; this keeps an untyped caller (JS, a cast) from
+ *  capturing with an undecided occupant reading (workspaces-xdac4, review-272b F1b). */
+export class UnknownSnapshotKindError extends Error {
+  readonly kind: string;
+
+  constructor(kind: string) {
+    super(`Unknown snapshot kind '${kind}': no occupant-reading decision, so nothing was captured.`);
+    this.name = "UnknownSnapshotKindError";
+    this.kind = kind;
+  }
+}
+
 /** The reading for a capture of the given kind. */
 export function occupantReadingOf(kind: SnapshotCaptureKind): OccupantReading {
   return OCCUPANT_READING_BY_KIND[kind];

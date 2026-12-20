@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { OCCUPANT_READING_BY_KIND, isSnapshotCaptureKind, occupantReadingOf } from "../src/domain/snapshot-occupant-reading.js";
+import { OCCUPANT_READING_BY_KIND, UnknownSnapshotKindError, isSnapshotCaptureKind, occupantReadingOf, type SnapshotCaptureKind } from "../src/domain/snapshot-occupant-reading.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -68,6 +68,13 @@ describe("snapshot kinds and how they read occupants after a host loss (workspac
       "auto-rehydrate": "lost-occupants", "auto-pre-down": "lost-occupants", "auto-periodic": "lost-occupants",
       manual: "running-only", pre_restore: "running-only",
     });
+  });
+
+  it("capture refuses a kind with no decision from an untyped caller and stores nothing (review-272b F1b)", () => {
+    const { rig } = rebootedRig();
+    const untyped: string = "auto-crash-insurance";
+    expect(() => setup.snapshotCapture.captureSnapshot(rig.id, untyped as SnapshotCaptureKind)).toThrow(UnknownSnapshotKindError);
+    expect(setup.snapshotRepo.listSnapshots(rig.id)).toEqual([]);
   });
 
   it("the snapshot route refuses a kind with no decision and captures nothing", async () => {
