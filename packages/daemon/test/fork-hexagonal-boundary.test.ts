@@ -14,7 +14,7 @@ import ts from "typescript";
 import {
   ALLOWED_DOMAIN_NODE_BUILTINS, BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, GLOBAL_REQUEST, GLOBAL_RESPONSE, INFRASTRUCTURE_MODULES, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
   describeComparison, isForbiddenInfrastructureSpecifier, isForkUrl,
-  formatBaseline, parseBaseline, planSync, scanDomain, scanGlobalFetch, scanImports, violationKey, violationsInSource, type BaselineEntry, type Violation,
+  formatBaseline, isPerimeterPath, parseBaseline, planSync, scanDomain, scanGlobalFetch, scanImports, violationKey, violationsInSource, type BaselineEntry, type Violation,
 } from "./helpers/fork-hexagonal-boundary.js";
 
 const scan = scanDomain();
@@ -170,6 +170,29 @@ describe("hexagonal boundary census: every file the daemon build compiles is sca
       const s = scanDomain(root);
       expect(s.files).toEqual(["src/domain/view.tsx"]);
       expect(s.violations.map(violationKey)).toEqual(["src/domain/view.tsx node:child_process value"]);
+    });
+  });
+
+  // workspaces-39r49 L363: the one-hop perimeter covers everything under src/lib (M6), and node:net is infrastructure a perimeter module can reach (M8).
+  it("a domain file reaching node:net through a nested src/lib module is a perimeter violation (39r49 L363 M6)", () => {
+    expect(isPerimeterPath("src/lib/nested/net-wrap.ts")).toBe(true);
+    probeRoot({
+      "src/domain/uses-wrap.ts": "import { wrap } from \"../lib/nested/net-wrap.js\";\nexport const w = wrap;\n",
+      "src/lib/nested/net-wrap.ts": "import { connect } from \"node:net\";\nexport const wrap = connect;\n",
+    }, (root) => {
+      const s = scanDomain(root);
+      expect(s.perimeter).toEqual(["src/lib/nested/net-wrap.ts"]);
+      expect(s.violations.map((v) => [v.file, v.target, v.rule, v.reaches?.join(",")].join(" "))).toEqual(["src/domain/uses-wrap.ts src/lib/nested/net-wrap.js domain-reaches-infrastructure node:net"]);
+    });
+  });
+
+  it("a top-level src module importing node:net carries node:net to the domain file that imports it (39r49 L363 M8)", () => {
+    probeRoot({
+      "src/domain/uses-net.ts": "import { dial } from \"../dialer.js\";\nexport const d = dial;\n",
+      "src/dialer.ts": "import { connect } from \"node:net\";\nexport const dial = connect;\n",
+    }, (root) => {
+      const s = scanDomain(root);
+      expect(s.violations.map((v) => [v.file, v.target, v.rule, v.reaches?.join(",")].join(" "))).toEqual(["src/domain/uses-net.ts src/dialer.js domain-reaches-infrastructure node:net"]);
     });
   });
 });
