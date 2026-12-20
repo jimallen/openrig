@@ -191,12 +191,18 @@ for (const runtime of ["claude-code", "codex"] as const) describe(`workspaces-kn
     { pid: 4243, ppid: 4242, pgid: 4243, tpgid: 4243, startedAt: "2026-12-20T09:00:01Z", command: runtime === "codex" ? "codex resume native-uuid" : "claude", executableName: runtime === "codex" ? "codex" : "claude" },
   ];
 
+  /** The skill ids of each plan handed to the adapter, in launch order. */
+  let projectedSkills: string[][];
+
   beforeEach(() => {
+    projectedSkills = [];
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "knarr-")));
     // A: the persona selects alpha. B: the persona gains beta (its own) and shared:rig-graph (imported from the shipped
     // shared spec, as Jim's agents release does).
     writeRelease(path.join(root, "releases", "aaaaaaa", "rigs", "team"), "1.0.0", runtime, ["alpha"]);
     writeRelease(path.join(root, "releases", "bbbbbbb", "rigs", "team"), "2.0.0", runtime, ["alpha", "beta", "shared:rig-graph"]);
+    // C: the persona also selects work-skill, which the managed catalog below owns.
+    writeRelease(path.join(root, "releases", "ccccccc", "rigs", "team"), "3.0.0", runtime, ["alpha", "work-skill"]);
     current = path.join(root, "releases", "current");
     fs.symlinkSync(path.join(root, "releases", "aaaaaaa"), current);
     fs.mkdirSync(path.join(root, "library"));
@@ -256,7 +262,7 @@ for (const runtime of ["claude-code", "codex"] as const) describe(`workspaces-kn
       runtime,
       listInstalled: () => Promise.resolve([]),
       // The real runtime adapter writes the plan's skill entries: what the seat's next harness actually reads.
-      project: (plan, binding) => real.project(plan, binding),
+      project: (plan, binding) => { projectedSkills.push(plan.entries.filter((entry) => entry.category === "skill").map((entry) => entry.effectiveId)); return real.project(plan, binding); },
       deliverStartup: (files) => Promise.resolve({ delivered: files.length, failed: [] }),
       launchHarness: () => Promise.resolve({ ok: true, resumeToken: "native-uuid", resumeType: runtime === "codex" ? "codex_id" : "claude_session_id" }),
       checkReady: () => Promise.resolve({ ready: true }),
@@ -352,6 +358,19 @@ for (const runtime of ["claude-code", "codex"] as const) describe(`workspaces-kn
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
     expect(node?.status, JSON.stringify(node)).toBe("fresh-primed");
     expect(onDisk()).toEqual(["alpha", "beta", "shared:rig-graph"]);
+  });
+
+  // The other half of the rule: a skill the managed catalog owns stays out of the adapter's projection on the re-read and
+  // reaches the seat through S04's reconciler, as before; only the skills the catalog does not own go through the plan.
+  it("a catalog-owned skill stays with the reconciler on the re-read; the persona's own goes through the plan", async () => {
+    await launchRig();
+    retarget("ccccccc");
+
+    const result = await freshLaunch();
+
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(projectedSkills.at(-1)).toEqual(["alpha"]);
+    expect(onDisk()).toEqual(["alpha", "work-skill"]);
   });
 
   it("a fresh launch from the spec repairs a persona skill folder the cwd lost", async () => {

@@ -274,14 +274,14 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     expect(JSON.parse(event.payload)).toMatchObject({ startupSource: "spec", specSource: linkSpec });
     // The seat keeps its own working folder; the spec's `cwd: .` does not move it.
     expect(projected.at(-1)?.cwd).toBe(workdir);
-    // OF-32 N6, the one sanctioned change of this pin. Stage 2 pinned "the live skill set is not reinstalled": a re-read
-    // projected no skill at all, so a release that added or changed a skill was delivered only in part. The plan's
-    // skill entries still stay out of the adapter's projection (S04's reconciler owns the live skill set, as on the
-    // stored path); what changed is that the re-read now runs that reconciler, as first launch does: checked before
-    // the stop (apply false), applied before the launch (apply true), same cwd and same owner as first launch.
-    // Delivery itself is pinned in reread-skill-reconcile.test.ts.
-    expect(seat.firstLaunchPlan?.entries.some((e) => e.category === "skill")).toBe(true);
-    expect(projected.at(-1)?.entries.some((e) => e.category === "skill")).toBe(false);
+    // OF-32 N6 changed this pin once: the re-read runs S04's reconciler, as first launch does: checked before the stop
+    // (apply false), applied before the launch (apply true), same cwd and same owner as first launch. workspaces-knarr
+    // changed it again: only the skills that reconciler owns (its managed loadout) stay out of the adapter's projection.
+    // This catalog is empty, so the reconciler owns none, and the persona's own team-skill reaches the adapter on the
+    // re-read as it did at first launch (before, it was dropped and never installed). Delivery is pinned in
+    // reread-skill-reconcile.test.ts and fresh-launch-persona-skills.test.ts.
+    expect(seat.firstLaunchPlan?.entries.filter((e) => e.category === "skill").map((e) => e.effectiveId)).toEqual(["team-skill"]);
+    expect(projected.at(-1)?.entries.filter((e) => e.category === "skill").map((e) => e.effectiveId)).toEqual(["team-skill"]);
     expect(reconciler.mock.calls.map(([call]) => `${String(call.apply)}:${call.cwd}:${call.topologyOwner ?? "undefined"}`)).toEqual([
       `true:${workdir}:dev-impl@team`, `false:${workdir}:dev-impl@team`, `true:${workdir}:dev-impl@team`,
     ]);
