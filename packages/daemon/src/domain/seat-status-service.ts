@@ -36,7 +36,8 @@ export interface SeatStatus {
   handover_at: string | null;
   restore_outcome: NodeInventoryEntry["restoreOutcome"];
   /** workspaces-o9o.30: the seat's skills differ from its spec's, as its newest launch that replayed saved startup files
-   *  found them; null when no drift is known (none found, or a later launch found its skills in line). */
+   *  found them; null when no drift is known (none found, or a later launch found its skills in line). `state`
+   *  "unchecked" (workspaces-l6nmh): that launch could not read its spec to compare against, so its skills are unknown. */
   skills_drift: SeatSkillDriftStatus | null;
   permissions: {
     selectionState: "explicit" | "inherit" | "unknown";

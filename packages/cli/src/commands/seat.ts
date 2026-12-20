@@ -68,7 +68,7 @@ interface SeatStatusResponse {
   handover_at: string | null;
   restore_outcome: string;
   /** workspaces-o9o.30; absent from a daemon older than it. */
-  skills_drift?: { extra: string[]; missing: string[]; specSource: string; startupSource: "stored" | "snapshot"; snapshotId?: string; fix: string; observedAt: string } | null;
+  skills_drift?: { state?: "drift" | "unchecked"; reason?: string; extra: string[]; missing: string[]; specSource: string; startupSource: "stored" | "snapshot"; snapshotId?: string; fix: string; observedAt: string } | null;
 }
 
 interface SeatStatusError {
@@ -225,11 +225,16 @@ function printHuman(status: SeatStatusResponse): void {
 /** workspaces-o9o.30: one line for `rig seat status`, naming the fix as the daemon spelled it. */
 function skillsDriftLine(drift: NonNullable<SeatStatusResponse["skills_drift"]> | null): string {
   if (!drift) return "none known";
+  const from = drift.startupSource === "snapshot" ? `snapshot ${drift.snapshotId ?? "(unknown)"}'s copy of its startup files` : "its saved startup files";
+  if (drift.state === "unchecked") {
+    // workspaces-l6nmh: the launch could not read the spec, so nothing was compared; the cause comes first, then the launch.
+    const reason = (drift.reason ?? "no reason recorded").replace(/\.$/, "");
+    return `not checked: the spec ${drift.specSource} could not be read when it was last compared (seen ${drift.observedAt} after a launch from ${from}): ${reason}. Fix that, then bring the skills in line with the spec: ${drift.fix}`;
+  }
   const parts = [
     drift.extra.length > 0 ? `no longer in the spec: ${drift.extra.join(", ")}` : null,
     drift.missing.length > 0 ? `in the spec but not projected: ${drift.missing.join(", ")}` : null,
   ].filter((part): part is string => part !== null);
-  const from = drift.startupSource === "snapshot" ? `snapshot ${drift.snapshotId ?? "(unknown)"}'s copy of its startup files` : "its saved startup files";
   return `${parts.join("; ")} (spec ${drift.specSource}; seen ${drift.observedAt} after a launch from ${from}). To bring them in line with the spec, run: ${drift.fix}`;
 }
 

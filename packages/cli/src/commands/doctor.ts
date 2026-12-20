@@ -81,38 +81,101 @@ export function codexAuthAttentionCheck(nodes: readonly CodexStartupNode[] | nul
   };
 }
 
+/** A GET against the home daemon, as the doctor rows that read seats use it. */
+type DoctorNodeRoute = (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+
+/** Every node row of every rig the home daemon serves, or null when any answer is not the expected shape. */
+async function readNodeRows(base: string, fetchNodeRoute: DoctorNodeRoute): Promise<unknown[] | null> {
+  const rigsResponse = await fetchNodeRoute(`${base}/api/rigs`);
+  const rigs: unknown = await rigsResponse.json();
+  if (!rigsResponse.ok || !Array.isArray(rigs)) return null;
+  const rows: unknown[] = [];
+  for (const rig of rigs) {
+    const id = asPlainRecord(rig)?.["id"];
+    if (typeof id !== "string") return null;
+    const response = await fetchNodeRoute(`${base}/api/rigs/${encodeURIComponent(id)}/nodes`);
+    const body: unknown = await response.json();
+    if (!response.ok || !Array.isArray(body)) return null;
+    rows.push(...body);
+  }
+  return rows;
+}
+
 /** Read only public node startup projections, after the same daemon-owner gate used by other doctor rows. */
 export async function fetchCodexStartupNodes(
   base: string,
   ownerAccepted: () => Promise<boolean>,
-  fetchNodeRoute: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
+  fetchNodeRoute: DoctorNodeRoute,
 ): Promise<CodexStartupNode[] | null> {
   try {
     if (!await ownerAccepted()) return null;
-    const rigsResponse = await fetchNodeRoute(`${base}/api/rigs`);
-    const rigs: unknown = await rigsResponse.json();
-    if (!rigsResponse.ok || !Array.isArray(rigs)) return null;
+    const body = await readNodeRows(base, fetchNodeRoute);
+    if (body === null) return null;
     const nodes: CodexStartupNode[] = [];
-    for (const rig of rigs) {
-      const id = asPlainRecord(rig)?.["id"];
-      if (typeof id !== "string") return null;
-      const response = await fetchNodeRoute(`${base}/api/rigs/${encodeURIComponent(id)}/nodes`);
-      const body: unknown = await response.json();
-      if (!response.ok || !Array.isArray(body)) return null;
-      for (const item of body) {
-        const row = asPlainRecord(item);
-        if (!row || typeof row["runtime"] !== "string" && row["runtime"] !== null
-          || typeof row["startupStatus"] !== "string" && row["startupStatus"] !== null
-          || typeof row["latestError"] !== "string" && row["latestError"] !== null
-          || typeof row["canonicalSessionName"] !== "string" && row["canonicalSessionName"] !== null) return null;
-        nodes.push({
-          sessionName: row["canonicalSessionName"] ?? (typeof row["logicalId"] === "string" ? row["logicalId"] : "unknown"),
-          runtime: row["runtime"], startupStatus: row["startupStatus"], latestError: row["latestError"],
-        });
-      }
+    for (const item of body) {
+      const row = asPlainRecord(item);
+      if (!row || typeof row["runtime"] !== "string" && row["runtime"] !== null
+        || typeof row["startupStatus"] !== "string" && row["startupStatus"] !== null
+        || typeof row["latestError"] !== "string" && row["latestError"] !== null
+        || typeof row["canonicalSessionName"] !== "string" && row["canonicalSessionName"] !== null) return null;
+      nodes.push({
+        sessionName: row["canonicalSessionName"] ?? (typeof row["logicalId"] === "string" ? row["logicalId"] : "unknown"),
+        runtime: row["runtime"], startupStatus: row["startupStatus"], latestError: row["latestError"],
+      });
     }
     return nodes;
   } catch { return null; }
+}
+
+/** workspaces-l6nmh: a seat's skills against its spec as `rig seat status` reports them; null: none known. */
+export interface SeatSkillsDriftRow {
+  sessionName: string;
+  state: "drift" | "unchecked" | null;
+}
+
+/**
+ * workspaces-l6nmh: every launched seat's `skills_drift`, read from its `rig seat status` after the daemon-owner gate. A seat
+ * whose fresh launch replayed its saved startup files never reconciles its skills, and when its spec could not be read the
+ * launch warning was the only trace. Null when any answer is unreadable: unknown, never in line.
+ */
+export async function fetchSeatSkillsDrift(
+  base: string,
+  ownerAccepted: () => Promise<boolean>,
+  fetchNodeRoute: DoctorNodeRoute,
+): Promise<SeatSkillsDriftRow[] | null> {
+  try {
+    if (!await ownerAccepted()) return null;
+    const nodes = await readNodeRows(base, fetchNodeRoute);
+    if (nodes === null) return null;
+    const rows: SeatSkillsDriftRow[] = [];
+    for (const node of nodes) {
+      const sessionName = asPlainRecord(node)?.["canonicalSessionName"];
+      if (typeof sessionName !== "string") continue; // never launched: no status to read
+      const response = await fetchNodeRoute(`${base}/api/seat/status/${encodeURIComponent(sessionName)}`);
+      const status = asPlainRecord(await response.json());
+      if (!response.ok || !status || !("skills_drift" in status)) return null;
+      const drift = status["skills_drift"];
+      if (drift === null) { rows.push({ sessionName, state: null }); continue; }
+      const record = asPlainRecord(drift);
+      if (!record) return null;
+      rows.push({ sessionName, state: record["state"] === "unchecked" ? "unchecked" : "drift" });
+    }
+    return rows;
+  } catch { return null; }
+}
+
+/** workspaces-l6nmh: the seats whose last launch left their skills out of line with their spec, or not compared with it. */
+export function seatSkillsDriftCheck(rows: readonly SeatSkillsDriftRow[] | null): DoctorCheck {
+  const name = "seat_skills_drift";
+  if (rows === null) return { name, status: "skipped", message: "Live seat statuses could not be read; seat skills were not checked against their specs." };
+  const flagged = rows.filter((row) => row.state !== null);
+  if (flagged.length === 0) return { name, status: "pass", message: `No skills drift or unchecked skills recorded among ${String(rows.length)} local seats.` };
+  return {
+    name, status: "warn",
+    message: `Skills out of line with the spec, or not checked, after the last launch: ${flagged.map((row) => `${row.sessionName} (${row.state === "unchecked" ? "not checked" : "drift"})`).join(", ")}.`,
+    reason: "A launch that replays saved startup files never reconciles skills. Not checked means the spec could not be read to compare against (for example a recorded spec source the trust check refuses), so the seat's skills are unknown.",
+    fix: "Run `rig seat status <seat>` for each seat: it names the cause and the launch that brings its skills in line with the spec.",
+  };
 }
 
 export interface DoctorDeps {
@@ -161,6 +224,8 @@ export interface DoctorDeps {
   fetchHostRows?: ((input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null>) | undefined;
   /** Current local node startup results from the owner-verified daemon, or null when unavailable. */
   fetchCodexStartupNodes?: (() => Promise<CodexStartupNode[] | null>) | undefined;
+  /** workspaces-l6nmh: every launched seat's skills against its spec, from the owner-verified daemon; null when unavailable. */
+  fetchSeatSkillsDrift?: (() => Promise<SeatSkillsDriftRow[] | null>) | undefined;
   /** Internal callback capturing guided daemon refusals across doctor checks (workspaces-ob79.2). */
   onGuidedRefusal?: (refusal: Record<string, unknown>) => void;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).
@@ -383,6 +448,7 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
   if (hcProbe.available) asyncChecks.push(buildHcCoreCheck(deps));
   asyncChecks.push(buildSpecConformanceCheck(deps));
   if (deps.fetchCodexStartupNodes) asyncChecks.push(deps.fetchCodexStartupNodes().then(codexAuthAttentionCheck));
+  if (deps.fetchSeatSkillsDrift) asyncChecks.push(deps.fetchSeatSkillsDrift().then(seatSkillsDriftCheck));
   const slackSecretsEnvFile = deps.slackSecretsEnvFile;
   if (slackSecretsEnvFile) asyncChecks.push(slackSecretsEnvFile().then((f) => judgeSlackSecretsFile(f)));
 
@@ -702,6 +768,11 @@ export function productionDoctorDeps(
       const base = baseOf();
       if (base === null || nodeFetch === undefined) return null;
       return fetchCodexStartupNodes(base, async () => (await daemonOwner()) === null, nodeFetch);
+    },
+    fetchSeatSkillsDrift: async () => {
+      const base = baseOf();
+      if (base === null || nodeFetch === undefined) return null;
+      return fetchSeatSkillsDrift(base, async () => (await daemonOwner()) === null, nodeFetch);
     },
     daemonOwner,
   };

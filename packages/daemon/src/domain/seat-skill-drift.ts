@@ -77,14 +77,20 @@ type SkillsDriftEvent = Extract<RigEvent, { type: "seat.skills_drift_observed" }
 export type SkillsAfterLaunch =
   /** A replay whose recorded skills differ from the spec's. */
   | { kind: "drift"; observation: SeatSkillDriftObservation }
+  /** workspaces-l6nmh: a replay whose spec could not be read to compare against (`reason`): its skills are unknown, which
+   *  `rig seat status` and `rig doctor` show until a launch compares them again. */
+  | { kind: "unchecked"; specSource: string; replayed: ReplayedStartup; reason: string; fix: string }
   /** The skills match the spec: a launch from the spec (it reconciled them), or a replay whose comparison found no drift. */
   | { kind: "in_line"; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string }
-  /** Nothing was compared (no spec source, a seat the spec does not declare, an unreadable spec, a restore replay the
+  /** Nothing was compared (no spec source, a seat the spec does not declare, a restore replay the
    *  operator did not ask for): whatever was recorded before still stands. */
   | { kind: "unknown" };
 
-/** A seat's current skill drift as `rig seat status` reports it, or null. */
+/** A seat's current skill drift as `rig seat status` reports it, or null. `state` "unchecked" (workspaces-l6nmh): its newest
+ *  replay could not read its spec to compare against, so its skills are unknown; `reason` says why. */
 export interface SeatSkillDriftStatus extends SeatSkillDrift {
+  state: "drift" | "unchecked";
+  reason?: string;
   specSource: string;
   startupSource: "stored" | "snapshot";
   snapshotId?: string;
@@ -102,8 +108,11 @@ export function readSeatSkillDrift(events: RigEventLog, nodeId: NodeId): SeatSki
   if (!row) return null;
   let event: SkillsDriftEvent;
   try { event = JSON.parse(row.payload) as SkillsDriftEvent; } catch { return null; }
-  if (event.startupSource === "spec" || !event.fix || (event.extra.length === 0 && event.missing.length === 0)) return null;
+  if (event.startupSource === "spec" || !event.fix) return null;
+  const unchecked = event.unchecked;
+  if (unchecked === undefined && event.extra.length === 0 && event.missing.length === 0) return null;
   return {
+    state: unchecked === undefined ? "drift" : "unchecked", ...(unchecked === undefined ? {} : { reason: unchecked }),
     extra: event.extra, missing: event.missing, specSource: event.specSource, startupSource: event.startupSource,
     ...(event.snapshotId ? { snapshotId: event.snapshotId } : {}), fix: event.fix, observedAt: row.createdAt.text,
   };
@@ -126,6 +135,14 @@ export function skillsDriftEventAfterLaunch(
       specSource: observation.specSource, startupSource: observation.replayed.kind,
       ...(observation.replayed.kind === "snapshot" ? { snapshotId: observation.replayed.snapshotId } : {}),
       extra: [...observation.extra], missing: [...observation.missing], fix: observation.fix,
+    };
+  }
+  if (after.kind === "unchecked") {
+    return {
+      type: "seat.skills_drift_observed", ...seat,
+      specSource: after.specSource, startupSource: after.replayed.kind,
+      ...(after.replayed.kind === "snapshot" ? { snapshotId: after.replayed.snapshotId } : {}),
+      extra: [], missing: [], fix: after.fix, unchecked: after.reason,
     };
   }
   if (after.kind === "in_line" && shownDrift) {

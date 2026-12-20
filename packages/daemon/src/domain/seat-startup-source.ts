@@ -179,12 +179,15 @@ export interface FreshStartupContext {
   skillsDrift?: SeatSkillDriftObservation;
   /** workspaces-o9o.30: set only on a replay whose comparison found its skills in line with the spec. */
   skillsInLine?: { specSource: string; replayed: ReplayedStartup };
+  /** workspaces-l6nmh: set only on a replay whose spec could not be read to compare against. */
+  skillsUnchecked?: { specSource: string; replayed: ReplayedStartup; reason: string; fix: string };
 }
 
 /** workspaces-o9o.30: what a launch from this context, once started, says about its seat's skills against its spec. */
 export function skillsAfterLaunch(context: FreshStartupContext): SkillsAfterLaunch {
   if (context.source.kind === "spec") return { kind: "in_line", specSource: context.source.specSource, startupSource: "spec" };
   if (context.skillsDrift) return { kind: "drift", observation: context.skillsDrift };
+  if (context.skillsUnchecked) return { kind: "unchecked", ...context.skillsUnchecked };
   const inLine = context.skillsInLine;
   if (!inLine) return { kind: "unknown" };
   return { kind: "in_line", specSource: inLine.specSource, startupSource: inLine.replayed.kind, ...(inLine.replayed.kind === "snapshot" ? { snapshotId: inLine.replayed.snapshotId } : {}) };
@@ -392,7 +395,8 @@ export async function resolveFreshSeatStartup(
  * workspaces-o9o.30: a replayed context never reconciles skills, so compare the seat's recorded topology selection with
  * the one its spec gives now, through the same re-read a spec-sourced launch runs, which checks its skills and writes
  * nothing. Nothing from the re-read is used for the launch: only the comparison. A drift becomes a source warning and
- * `context.skillsDrift`; a spec that cannot be read leaves the launch as it is and says the skills were not compared.
+ * `context.skillsDrift`; a spec that cannot be read leaves the launch as it is, says the skills were not compared, and
+ * sets `context.skillsUnchecked`, which the launch records so `rig seat status` and `rig doctor` show it (workspaces-l6nmh).
  * No recorded source, a seat the spec does not declare, or no skills to reconcile: nothing to compare, nothing said.
  */
 async function checkReplayedSkillDrift(
@@ -402,9 +406,13 @@ async function checkReplayedSkillDrift(
   replayed: ReplayedStartup,
 ): Promise<void> {
   const adapter = input.runtime ? deps.runtimeAdapters[input.runtime] : undefined;
-  if (!deps.specReader || !adapter || !deps.rigRepo.getRigSpecSource(input.rigId)) return;
+  const specSource = deps.rigRepo.getRigSpecSource(input.rigId);
+  if (!deps.specReader || !adapter || !specSource) return;
   const read = await deps.specReader.readSeatStartupFromSpec({ rigId: input.rigId, nodeId: input.nodeId, adapter, sessionName: input.sessionName });
+  const rigName = deps.rigNames.nameOf(input.rigId);
+  const fix = seatSkillDriftFix(input.logicalId, rigName === undefined ? input.rigId : rigAdviceHandle(deps.rigNames.refs, input.rigId, rigName));
   if (read.kind === "refused") {
+    context.skillsUnchecked = { specSource, replayed, reason: read.message, fix };
     context.sourceWarnings.push(seatSkillDriftUncheckedWarning(replayed, read.message));
     return;
   }
@@ -414,11 +422,7 @@ async function checkReplayedSkillDrift(
     context.skillsInLine = { specSource: read.specSource, replayed };
     return;
   }
-  const rigName = deps.rigNames.nameOf(input.rigId);
-  const observation: SeatSkillDriftObservation = {
-    ...drift, specSource: read.specSource, replayed,
-    fix: seatSkillDriftFix(input.logicalId, rigName === undefined ? input.rigId : rigAdviceHandle(deps.rigNames.refs, input.rigId, rigName)),
-  };
+  const observation: SeatSkillDriftObservation = { ...drift, specSource: read.specSource, replayed, fix };
   context.skillsDrift = observation;
   context.sourceWarnings.push(seatSkillDriftWarning(observation));
 }

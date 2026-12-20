@@ -85,7 +85,7 @@ export type RigEvent =
    *  startup files (which never reconciles skills) records every drift it finds, with the `fix`; a launch that finds the
    *  skills in line (a spec launch reconciled them, or a replay found no drift) records empty lists, only while a drift
    *  is shown, which clears it. `rig seat status` reports the newest. */
-  | { type: "seat.skills_drift_observed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
+  | { type: "seat.skills_drift_observed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string; unchecked?: string }
   | { type: "seat.fresh_launch_failed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
   | { type: "snapshot.created"; rigId: RigId; snapshotId: string; kind: string }
   | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection | undefined; intendedRoster?: { nodeId: NodeId; logicalId: LogicalId }[]; excludedNodes?: RestoreExcludedNode[] }
