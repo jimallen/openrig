@@ -44,6 +44,7 @@
     "./hc": { "types": "./dist/hc-surface.d.ts", "import": "./dist/hc-surface.js" },
     "./owned-temp": { "types": "./dist/owned-temp-surface.d.ts", "import": "./dist/owned-temp-surface.js" },
     "./credential-file": { "types": "./dist/credential-file-surface.d.ts", "import": "./dist/credential-file-surface.js" },
+    "./shared-codex-home": { "types": "./dist/shared-codex-home-surface.d.ts", "import": "./dist/shared-codex-home-surface.js" },
     "./crash-cart": {
       "types": "./dist/crash-cart-surface.d.ts",
       "import": "./dist/crash-cart-surface.js"

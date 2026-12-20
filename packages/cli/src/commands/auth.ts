@@ -17,6 +17,7 @@ import {
   SEAT_REGISTRY_DISCLAIMER,
   type CodexAuthPaths,
 } from "../lib/codex-auth.js";
+import { InvalidSharedCodexHomeError } from "@openrig/daemon/shared-codex-home";
 
 export interface AuthCommandDeps {
   /** env source (default process.env) — tests point CODEX_HOME at a fixture. */
@@ -44,7 +45,14 @@ function ensureRuntime(runtime: string): boolean {
 
 export function authCommand(depsOverride?: AuthCommandDeps): Command {
   const env = depsOverride?.env ?? process.env;
-  const paths = (): CodexAuthPaths => resolveCodexHome(env);
+  // workspaces-bjn57: a Codex home the daemon's rule refuses (relative, or from a missing HOME) ends the command with its reason, before any
+  // file is read or written.
+  const paths = (): CodexAuthPaths | null => {
+    try { return resolveCodexHome(env); } catch (error) {
+      if (error instanceof InvalidSharedCodexHomeError) { fail("codex_home_refused: " + error.message); return null; }
+      throw error;
+    }
+  };
   const withRuntime = (c: Command): Command => c.option("--runtime <runtime>", "Runtime axis (MVP: codex)", "codex");
 
   const auth = new Command("auth").description(
@@ -55,7 +63,9 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("Auth-file presence + local login state (no secrets; server refresh is not checked).")
     .action((opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const r = authStatus(paths(), { loginStatus: depsOverride?.loginStatus });
+      const p = paths();
+      if (p === null) return;
+      const r = authStatus(p, { loginStatus: depsOverride?.loginStatus });
       console.log(`codex_home: ${r.codexHome}`);
       console.log(`codex_home_present: ${r.codexHomePresent ? "yes" : "no"}`);
       console.log(`active_auth_present: ${r.activeAuthPresent ? "yes" : "no"}`);
@@ -71,14 +81,18 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("List saved profiles by name.")
     .action((opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      for (const name of authList(paths())) console.log(name);
+      const p = paths();
+      if (p === null) return;
+      for (const name of authList(p)) console.log(name);
     });
 
   withRuntime(auth.command("save <profile>"))
     .description("Snapshot the active auth state into a named profile (file copy; contents never echoed).")
     .action((profile: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const r = authSave(paths(), profile);
+      const p = paths();
+      if (p === null) return;
+      const r = authSave(p, profile);
       if (!r.ok) { fail(r.reason); return; }
       console.log(`saved_profile: ${r.name}`);
       console.log(`profile_path: ${r.path}`);
@@ -90,7 +104,9 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("Activate a saved profile.")
     .action((profile: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const r = authSwitch(paths(), profile);
+      const p = paths();
+      if (p === null) return;
+      const r = authSwitch(p, profile);
       if (!r.ok) { fail(r.reason); return; }
       console.log(`activated_profile: ${r.name}`);
       console.log(`active_auth: ${r.activePath}`);
@@ -102,7 +118,9 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("Check a profile's file mode + JSON parseability (NOT live-auth).")
     .action((profile: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const r = authValidate(paths(), profile);
+      const p = paths();
+      if (p === null) return;
+      const r = authValidate(p, profile);
       if (!r.ok) { fail(r.reason); return; }
       console.log(`profile_valid: ${r.name}`);
       console.log(`profile_path: ${r.path}`);
@@ -116,7 +134,9 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("List seat -> profile mappings.")
     .action((opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const listed = authSeatsListResult(paths());
+      const p = paths();
+      if (p === null) return;
+      const listed = authSeatsListResult(p);
       if (!listed.ok) { fail(`${listed.reason}: ${listed.detail}`); return; }
       for (const row of listed.rows) console.log(`${row.seat}\t${row.authProfile}\t${row.updatedTs}`);
       console.log(`# ${SEAT_REGISTRY_DISCLAIMER}`);
@@ -126,7 +146,9 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("Show the registry row for one seat.")
     .action((seat: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const r = authSeatShow(paths(), seat);
+      const p = paths();
+      if (p === null) return;
+      const r = authSeatShow(p, seat);
       if (!r.ok) { fail(r.detail ? `${r.reason}: ${r.detail}` : r.reason); return; }
       console.log(`seat: ${r.row.seat}`);
       console.log(`rig: ${r.row.rig}`);
@@ -145,8 +167,10 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .option("--profile <profile>", "Auth profile label (or omit for unknown)")
     .action((opts: { runtime: string; seat?: string; rig?: string; cwd?: string; profile?: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
+      const p = paths();
+      if (p === null) return;
       const r = authSeatSet(
-        paths(),
+        p,
         { seat: opts.seat ?? "", rig: opts.rig ?? "", runtime: "codex", cwd: opts.cwd, authProfile: opts.profile },
         depsOverride?.now,
       );
@@ -161,7 +185,9 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .description("Counts: total / known / unknown / malformed.")
     .action((opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
-      const r = authSeatsReport(paths());
+      const p = paths();
+      if (p === null) return;
+      const r = authSeatsReport(p);
       console.log(`registry_present: ${r.registryPresent ? "yes" : "no"}`);
       console.log(`registry_mode: ${r.registryMode ?? "n/a"}`);
       console.log(`registry_mode_safe: ${String(r.registryModeSafe)}`);

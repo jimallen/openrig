@@ -12,6 +12,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import { resolveSharedCodexHome } from "@openrig/daemon/shared-codex-home";
 import { CODEX_AUTH_POLICY, CODEX_SAVED_LOGINS_FOLDER, CODEX_SEAT_REGISTRY_POLICY, inspectCredentialFile, judgeOpenedCredentialFile, readCredentialFile, readOwnFile, rewriteGuardedFile } from "@openrig/daemon/credential-file";
 
 /** Strict profile-name whitelist: alnum-led, then [A-Za-z0-9._-], 1..64 chars. Excludes /, \, ~,
@@ -33,12 +34,11 @@ export interface CodexAuthPaths {
   registryPath: string;
 }
 
-/** Resolve the Codex paths from an env map (default process.env). CODEX_HOME wins; else $HOME/.codex. */
+/** Resolve the Codex paths from an env map (default process.env). CODEX_HOME wins; else $HOME/.codex. The daemon's own rule decides
+ *  (workspaces-bjn57): a relative CODEX_HOME, or a relative or missing HOME when CODEX_HOME is unset, throws InvalidSharedCodexHomeError
+ *  instead of resolving against the current directory, where the auth commands would read and write credential files. */
 export function resolveCodexHome(env: NodeJS.ProcessEnv = process.env): CodexAuthPaths {
-  const codexHome =
-    typeof env["CODEX_HOME"] === "string" && env["CODEX_HOME"].length > 0
-      ? env["CODEX_HOME"]
-      : path.join(env["HOME"] ?? "", ".codex");
+  const codexHome = resolveSharedCodexHome(env["CODEX_HOME"], env["HOME"] ?? "");
   return {
     codexHome,
     profileDir: path.join(codexHome, CODEX_SAVED_LOGINS_FOLDER),

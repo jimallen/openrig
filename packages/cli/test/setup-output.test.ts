@@ -25,7 +25,8 @@ function fixture(failed: boolean): SetupDeps {
   return {
     readSeatProcesses: () => [],  // workspaces-o9o.185: no test reads this host's processes
     platform: "darwin",
-    env: {},
+    // workspaces-bjn57: an absolute HOME, as a ready host has; with none, the Codex home is refused and codex_auth fails (readFile reads nothing).
+    env: { HOME: "/home/setup-fixture" },
     exec: vi.fn((cmd: string) => {
       if (cmd === "claude auth status" && failed) throw new Error("fixture login missing");
       if (cmd === "hc --version") return `hc ${HC_TESTED_VERSION}`;

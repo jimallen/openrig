@@ -1,6 +1,7 @@
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { resolveCodexHome } from "./lib/codex-auth.js";
+import { InvalidSharedCodexHomeError } from "@openrig/daemon/shared-codex-home";
 import type { CredentialFileRead } from "@openrig/daemon/credential-file";
 
 export interface ProviderAuthDeps {
@@ -82,7 +83,19 @@ export function checkClaudeAuth(deps: ProviderAuthDeps, installed: boolean): Pro
 export function checkCodexAuth(deps: ProviderAuthDeps, installed: boolean): ProviderCheck {
   if (installed) {
     const env = deps.env ?? process.env;
-    const configPath = path.join(resolveCodexHome(env).codexHome, "config.toml");
+    let codexHome: string;
+    try { codexHome = resolveCodexHome(env).codexHome; } catch (error) {
+      if (!(error instanceof InvalidSharedCodexHomeError)) throw error;
+      // workspaces-bjn57: the daemon refuses this Codex home, so no config.toml is read from the current directory in its place.
+      return {
+        name: "codex_auth",
+        status: "fail",
+        message: "Codex's home is not an absolute path, so OpenRig does not read its config.toml or login files: " + error.message,
+        reason: "A relative CODEX_HOME, or a missing HOME, would resolve against the current directory; the daemon refuses it the same way.",
+        fix: "Set CODEX_HOME to an absolute path (or unset it and run with HOME set), then rerun.",
+      };
+    }
+    const configPath = path.join(codexHome, "config.toml");
     let configText: string | null;
     if (deps.readCodexConfig) {
       const read = deps.readCodexConfig(configPath);
