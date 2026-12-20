@@ -63,7 +63,14 @@ function isLaunchdJobLoaded(label: string): boolean {
   try { runLaunchctl(["print", launchdTarget(label)]); return true; }
   catch (error) {
     const failure = error as NodeJS.ErrnoException & { status?: number; stderr?: string | Buffer };
-    if (failure.status === 113 && String(failure.stderr ?? "").includes(`Could not find service "${label}"`)) return false;
+    const stderr = String(failure.stderr ?? "");
+    if (failure.status === 113 && stderr.includes(`Could not find service "${label}"`)) return false;
+    if (failure.status === 125 && stderr.includes("Could not print domain")) {
+      throw new Error(
+        "No one is logged in at the Mac's desktop, so the OpenRig LaunchAgent cannot run; log in at the desktop or over Screen Sharing, and it starts by itself.",
+        { cause: error },
+      );
+    }
     throw new Error(`Cannot determine whether the launchd job is loaded: ${String(error)}`, { cause: error });
   }
 }

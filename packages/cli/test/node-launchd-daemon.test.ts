@@ -58,6 +58,24 @@ describe("launchd probe diagnostics", () => {
     expect(result.stderr).toContain("permission denied by launchctl");
     expect(result.stderr).not.toContain("Daemon start path: detached");
   }, 30_000);
+
+  it("names the cause and fix when the macOS launchd gui domain is absent (no desktop login)", () => {
+    const result = startWithFake("printf 'Bad request.\\nCould not print domain: 125: Domain does not support specified action\\n' >&2; exit 125");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("No one is logged in at the Mac's desktop, so the OpenRig LaunchAgent cannot run");
+    expect(result.stderr).toContain("log in at the desktop or over Screen Sharing, and it starts by itself");
+    expect(result.stderr).not.toContain("Cannot determine whether the launchd job is loaded");
+    expect(result.stderr).not.toContain("Daemon start path: detached");
+  }, 30_000);
+
+  it("keeps the generic launchctl error for exit 125 without Could not print domain", () => {
+    const result = startWithFake("echo 'some other launchctl 125 failure' >&2; exit 125");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Cannot determine whether the launchd job is loaded");
+    expect(result.stderr).toContain("some other launchctl 125 failure");
+    expect(result.stderr).not.toContain("No one is logged in at the Mac's desktop");
+    expect(result.stderr).not.toContain("Daemon start path: detached");
+  }, 30_000);
 });
 
 function runSupervisorProbeScenario(opts: {
