@@ -46,6 +46,23 @@ export interface EdgCodeExecInvocationFact {
   readonly createdAt: string;
 }
 
+/** workspaces-vf4pb.2: factual native Codex Code Mode `exec` cell counts (separate from `sessions.code_mode`). */
+export interface EdgCodexNativeExecCounts {
+  readonly cells: number;
+  readonly batchedCells: number;
+  readonly singleCells: number;
+  readonly nestedCalls: number;
+}
+
+/** Structural input for native Codex `exec` cells supplied to `summarizeEdgGraphs`. */
+export interface EdgCodexNativeExecCellFact {
+  readonly rigId: string | null;
+  readonly ownerSession: string | null;
+  readonly batched: boolean;
+  readonly nestedCalls: number;
+  readonly createdAt: string;
+}
+
 /** workspaces-vf4pb.2: factual graph shape metrics (1-node wrappers vs multi-node graphs). */
 export interface EdgGraphShapeSummary {
   readonly measuredGraphs: number;
@@ -87,6 +104,8 @@ export interface EdgSummaryBucket {
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
   /** workspaces-vf4pb.2: real `openrig_code_exec` invocations for this rig/seat in the window. */
   readonly codeExec: EdgCodeExecCounts;
+  /** workspaces-vf4pb.2: native Codex Code Mode `exec` cells for this rig/seat in the window. */
+  readonly codexNativeExec: EdgCodexNativeExecCounts;
   /** workspaces-vf4pb.2: graph shape for this rig/seat in the window. */
   readonly graphShape: EdgGraphShapeSummary;
 }
@@ -125,10 +144,13 @@ export interface EdgSummaryReport {
   /** workspaces-vf4pb.2: fraction of graphs whose `sessions.code_mode = 1` (flag only; null when graphs === 0). */
   readonly codeModeSessionFlagShare: number | null;
   /** workspaces-vf4pb.2: honest Code Mode share — fraction of graphs with `sessions.code_mode = 1` whose seat
-   *  also recorded >= 1 real `openrig_code_exec` call in the window. Never 1.0 when `codeExec.calls === 0`. */
+   *  also recorded >= 1 real `openrig_code_exec` call or >= 1 native Codex `exec` cell in the window.
+   *  Never 1.0 when both `codeExec.calls === 0` and `codexNativeExec.cells === 0`. */
   readonly codeModeShare: number | null;
   /** workspaces-vf4pb.2: real `openrig_code_exec` invocation counts, separate from `sessions.code_mode`. */
   readonly codeExec: EdgCodeExecCounts;
+  /** workspaces-vf4pb.2: native Codex Code Mode `exec` cell counts, separate from `sessions.code_mode`. */
+  readonly codexNativeExec: EdgCodexNativeExecCounts;
   /** workspaces-vf4pb.2: graph shape summary across selected graphs. */
   readonly graphShape: EdgGraphShapeSummary;
   readonly window: {
@@ -389,6 +411,10 @@ interface MutableBucket {
   codeExecCalls: number;
   codeExecErrors: number;
   codeExecBridgeCalls: number;
+  codexNativeExecCells: number;
+  codexNativeExecBatchedCells: number;
+  codexNativeExecSingleCells: number;
+  codexNativeExecNestedCalls: number;
   readonly shape: MutableShape;
 }
 
@@ -459,6 +485,10 @@ function emptyRigSeatBucket(rigId: string | null, ownerSession: string | null): 
     codeExecCalls: 0,
     codeExecErrors: 0,
     codeExecBridgeCalls: 0,
+    codexNativeExecCells: 0,
+    codexNativeExecBatchedCells: 0,
+    codexNativeExecSingleCells: 0,
+    codexNativeExecNestedCalls: 0,
     shape: emptyShape(),
   };
 }
@@ -468,6 +498,7 @@ export function summarizeEdgGraphs(
   store: Pick<EdgGraphStore, "listGraphs" | "listExecutions" | "listCertificates">,
   filter: EdgSummaryFilter,
   codeExecInvocations: readonly EdgCodeExecInvocationFact[] = [],
+  codexNativeExecCells: readonly EdgCodexNativeExecCellFact[] = [],
 ): EdgSummaryReport {
   let graphs = 0;
   let executions = 0;
@@ -481,6 +512,10 @@ export function summarizeEdgGraphs(
   let codeExecCalls = 0;
   let codeExecErrors = 0;
   let codeExecBridgeCalls = 0;
+  let codexNativeCells = 0;
+  let codexNativeBatchedCells = 0;
+  let codexNativeSingleCells = 0;
+  let codexNativeNestedCalls = 0;
   const totalShape = emptyShape();
   const codeModeFilter = filter.codeMode ?? null;
   const totalBoundaries: Map<string, number> = new Map();
@@ -522,6 +557,29 @@ export function summarizeEdgGraphs(
       codeExecBridgeCalls += bridges;
       bucket.codeExecBridgeCalls += bridges;
     }
+    for (const cell of codexNativeExecCells) {
+      if (filter.rig !== null && cell.rigId !== filter.rig) continue;
+      if (filter.seat !== null && cell.ownerSession !== filter.seat) continue;
+      if (!inWindow(cell.createdAt)) continue;
+      const bucketKey = JSON.stringify([cell.rigId, cell.ownerSession]);
+      let bucket = buckets.get(bucketKey);
+      if (!bucket) {
+        bucket = emptyRigSeatBucket(cell.rigId, cell.ownerSession);
+        buckets.set(bucketKey, bucket);
+      }
+      codexNativeCells += 1;
+      bucket.codexNativeExecCells += 1;
+      if (cell.batched) {
+        codexNativeBatchedCells += 1;
+        bucket.codexNativeExecBatchedCells += 1;
+      } else {
+        codexNativeSingleCells += 1;
+        bucket.codexNativeExecSingleCells += 1;
+      }
+      const nested = Math.max(0, Math.trunc(cell.nestedCalls));
+      codexNativeNestedCalls += nested;
+      bucket.codexNativeExecNestedCalls += nested;
+    }
   }
 
   let codeModeFlagGraphs = 0;
@@ -560,7 +618,7 @@ export function summarizeEdgGraphs(
     cmBucket.graphs += 1;
     if (cmKind === "code_mode") {
       codeModeFlagGraphs += 1;
-      if (bucket.codeExecCalls > 0) {
+      if (bucket.codeExecCalls > 0 || bucket.codexNativeExecCells > 0) {
         verifiedCodeModeGraphs += 1;
       }
     }
@@ -666,11 +724,18 @@ export function summarizeEdgGraphs(
         errors: b.codeExecErrors,
         bridgeCalls: b.codeExecBridgeCalls,
       },
+      codexNativeExec: {
+        cells: b.codexNativeExecCells,
+        batchedCells: b.codexNativeExecBatchedCells,
+        singleCells: b.codexNativeExecSingleCells,
+        nestedCalls: b.codexNativeExecNestedCalls,
+      },
       graphShape: finishShape(b.shape),
     }));
 
   const codeModeSessionFlagShare = graphs > 0 ? codeModeFlagGraphs / graphs : null;
-  const codeModeShare = graphs > 0 ? (codeExecCalls > 0 ? verifiedCodeModeGraphs / graphs : 0) : null;
+  const totalVerifiedCodeModeUnits = codeExecCalls + codexNativeCells;
+  const codeModeShare = graphs > 0 ? (totalVerifiedCodeModeUnits > 0 ? verifiedCodeModeGraphs / graphs : 0) : null;
 
   return {
     graphs,
@@ -689,6 +754,12 @@ export function summarizeEdgGraphs(
       calls: codeExecCalls,
       errors: codeExecErrors,
       bridgeCalls: codeExecBridgeCalls,
+    },
+    codexNativeExec: {
+      cells: codexNativeCells,
+      batchedCells: codexNativeBatchedCells,
+      singleCells: codexNativeSingleCells,
+      nestedCalls: codexNativeNestedCalls,
     },
     graphShape: finishShape(totalShape),
     window: {

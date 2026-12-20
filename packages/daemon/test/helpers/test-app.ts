@@ -596,6 +596,7 @@ export function createTestApp(
         })),
       usageSamples: () => usageSamples,
       codeExecStore: codeModeExecStore,
+      codexNativeExecReader: opts?.appDeps?.codexNativeExecReader,
       clock: systemClock,
     }),
   ], undefined, undefined, systemClock);
@@ -678,6 +679,7 @@ export function createTestApp(
     contextUsageStore,
     healthProjection,
     codeModeExecStore,
+    ...(opts?.appDeps?.codexNativeExecReader ? { codexNativeExecReader: opts.appDeps.codexNativeExecReader } : {}),
     whoamiService,
     missionControlDestinations: new SqliteMissionControlDestinations(db),
     savedStartupContexts: new SqliteSavedStartupContexts(db),

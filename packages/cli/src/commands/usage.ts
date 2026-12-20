@@ -213,6 +213,18 @@ function formatCodeExecCounts(
   return `openrig_code_exec: calls=${String(codeExec.calls)}  errors=${String(codeExec.errors)}  bridge_calls=${String(codeExec.bridgeCalls)}`;
 }
 
+function formatCodexNativeExecCounts(
+  nativeExec: {
+    readonly cells: number;
+    readonly batchedCells: number;
+    readonly singleCells: number;
+    readonly nestedCalls: number;
+  } | undefined,
+): string | null {
+  if (!nativeExec) return null;
+  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)})`;
+}
+
 type FormatEdgCodeModeBucketInput = Omit<EdgCodeModeSummaryBucket, "graphShape"> & Partial<Pick<EdgCodeModeSummaryBucket, "graphShape">>;
 
 function formatEdgCodeModeLine(bucket: FormatEdgCodeModeBucketInput): string {
@@ -229,12 +241,14 @@ function formatEdgCodeModeLine(bucket: FormatEdgCodeModeBucketInput): string {
   ].join("  ");
 }
 
-type FormatEdgBucketInput = Omit<EdgSummaryBucket, "codeExec" | "graphShape"> & Partial<Pick<EdgSummaryBucket, "codeExec" | "graphShape">>;
+type FormatEdgBucketInput = Omit<EdgSummaryBucket, "codeExec" | "codexNativeExec" | "graphShape"> &
+  Partial<Pick<EdgSummaryBucket, "codeExec" | "codexNativeExec" | "graphShape">>;
 
 function formatEdgBucketLine(bucket: FormatEdgBucketInput): string {
   const rig = bucket.rigId ?? "(unassigned)";
   const seat = bucket.ownerSession ?? "(unassigned)";
   const execText = formatCodeExecCounts(bucket.codeExec);
+  const nativeText = formatCodexNativeExecCounts(bucket.codexNativeExec);
   const shapeText = formatGraphShape(bucket.graphShape);
   return [
     `  rig=${rig}`,
@@ -246,15 +260,16 @@ function formatEdgBucketLine(bucket: FormatEdgBucketInput): string {
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
     ...(execText ? [execText] : []),
+    ...(nativeText ? [nativeText] : []),
     ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
 
 export type FormatEdgSummaryInput = Omit<
   EdgSummaryReport,
-  "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "graphShape" | "byCodeMode" | "byRigSeat"
+  "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape" | "byCodeMode" | "byRigSeat"
 > &
-  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "graphShape">> & {
+  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape">> & {
     readonly byCodeMode: readonly FormatEdgCodeModeBucketInput[];
     readonly byRigSeat: readonly FormatEdgBucketInput[];
   };
@@ -279,7 +294,8 @@ export function formatEdgSummaryLines(
   if (summary.filters.codeMode !== null) scopeParts.push(`code_mode=${summary.filters.codeMode}`);
 
   const codeExecCalls = summary.codeExec?.calls ?? 0;
-  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0) {
+  const codexNativeCells = summary.codexNativeExec?.cells ?? 0;
+  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0) {
     return [
       `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
       "no EDG graphs recorded for this filter/window",
@@ -295,7 +311,8 @@ export function formatEdgSummaryLines(
     lines.push(`graph shape: ${shapeLine}`);
   }
   const codeExecLine = formatCodeExecCounts(summary.codeExec);
-  if (codeExecLine || summary.codeModeShare !== undefined || summary.codeModeSessionFlagShare !== undefined) {
+  const codexNativeLine = formatCodexNativeExecCounts(summary.codexNativeExec);
+  if (codeExecLine || codexNativeLine || summary.codeModeShare !== undefined || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];
     if (summary.codeModeShare !== undefined) {
       cmParts.push(`code_mode_share=${formatPercent(summary.codeModeShare)}`);
@@ -304,6 +321,7 @@ export function formatEdgSummaryLines(
       cmParts.push(`session_flag_share=${formatPercent(summary.codeModeSessionFlagShare)}`);
     }
     if (codeExecLine) cmParts.push(codeExecLine);
+    if (codexNativeLine) cmParts.push(codexNativeLine);
     lines.push(`code mode: ${cmParts.join("  ")}`);
   }
   const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");

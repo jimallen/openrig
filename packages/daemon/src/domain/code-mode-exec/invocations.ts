@@ -6,12 +6,22 @@ import { instantOf, timeTextOf, type TimeText } from "../time-values.js";
 
 export const OPENRIG_CODE_EXEC_TOOL_NAME = "openrig_code_exec";
 
-/** Runtimes whose Code Mode surface exposes `openrig_code_exec` (MCP or Pi extension). */
-export const OPENRIG_CODE_EXEC_RUNTIMES: readonly string[] = ["codex", "pi", "agy"];
+/** Runtimes whose Code Mode surface exposes `openrig_code_exec` (MCP for Agy, Pi extension for Pi). */
+export const OPENRIG_CODE_EXEC_RUNTIMES: readonly string[] = ["pi", "agy"];
 
 export function usesOpenRigCodeExec(runtime: string | null | undefined): boolean {
   if (typeof runtime !== "string") return false;
   return OPENRIG_CODE_EXEC_RUNTIMES.includes(runtime);
+}
+
+/** Runtime whose Code Mode surface uses Codex's native `exec` cells (`--enable code_mode_host`, vf4pb.4). */
+export function usesNativeCodexCodeMode(runtime: string | null | undefined): boolean {
+  return runtime === "codex";
+}
+
+/** Runtimes whose Code Mode invocation activity is factually measured (either `openrig_code_exec` or native Codex `exec`). */
+export function isMeasuredCodeModeRuntime(runtime: string | null | undefined): boolean {
+  return usesOpenRigCodeExec(runtime) || usesNativeCodexCodeMode(runtime);
 }
 
 /** Max body bytes accepted by `POST /api/graphs/code-exec`. */

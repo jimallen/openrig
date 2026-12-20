@@ -9,6 +9,7 @@ import {
   CodeModeExecInputError,
   parseCodeModeExecInvocationInput,
   type CodeModeExecStore,
+  type CodexNativeExecReader,
 } from "../domain/code-mode-exec/ports.js";
 import type { Clock } from "../domain/time-values.js";
 import { seatOwnerRigOf } from "../domain/session-name.js";
@@ -46,10 +47,12 @@ export function graphRoutes(
     clock: Clock;
     resolveSessionCodeMode?: (ownerSession: string) => boolean | null;
     codeExecStore?: CodeModeExecStore | undefined;
+    codexNativeExecReader?: CodexNativeExecReader | undefined;
   },
 ): Hono {
   const resolveSessionCodeMode = opts.resolveSessionCodeMode;
   const codeExecStore = opts.codeExecStore;
+  const codexNativeExecReader = opts.codexNativeExecReader;
   const app = createRouteApp();
   app.post("/code-exec", async c => {
     if (!codeExecStore) {
@@ -104,7 +107,8 @@ export function graphRoutes(
     }
     try {
       const invocations = codeExecStore ? codeExecStore.listInvocations() : [];
-      return c.json(summarizeEdgGraphs(store, filter, invocations));
+      const nativeCodexCells = codexNativeExecReader ? codexNativeExecReader.listNativeExecCells() : [];
+      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeCodexCells));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   // workspaces-q082e: read-only listing of the graphs the summary counts (same query keys, same window rule), so a census of

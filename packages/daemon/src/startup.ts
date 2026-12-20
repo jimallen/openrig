@@ -347,6 +347,7 @@ import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "./adapters/sqlite-code-mode-exec-store.js";
+import { CodexRolloutExecCellsReader } from "./adapters/codex-rollout-exec-cells.js";
 import { CodeModeVacuityHealthSource } from "./domain/code-mode-vacuity-health.js";
 import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
 import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-provenance.js";
@@ -1869,6 +1870,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     read: (_runtime, session) => piAdapter.readModelErrorLoop(session),
   });
   const codeModeExecStore = new SqliteCodeModeExecStore(db);
+  const codexNativeExecReader = new CodexRolloutExecCellsReader({
+    targets: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory)
+      .filter((entry) => entry.runtime === "codex" && entry.canonicalSessionName !== null)
+      .map((entry) => {
+        const seat = String(entry.canonicalSessionName);
+        return {
+          rigId: entry.rigId,
+          ownerSession: seat,
+          rolloutPath: currentSessionCodexRollout(seat),
+        };
+      }),
+  });
   const codeModeVacuityHealth = new CodeModeVacuityHealthSource({
     seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory)
       .filter((entry) => entry.canonicalSessionName !== null)
@@ -1880,6 +1893,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       })),
     usageSamples: () => usageSamples,
     codeExecStore: codeModeExecStore,
+    codexNativeExecReader,
     clock: systemClock,
   });
   const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number, systemClock), codeModeVacuityHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()), systemClock)], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
@@ -2783,6 +2797,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const edgGraphStore = new SqliteEdgGraphStore(db);
   deps.edgGraphStore = edgGraphStore;
   deps.codeModeExecStore = codeModeExecStore;
+  deps.codexNativeExecReader = codexNativeExecReader;
   let workflowRuntime: WorkflowRuntime | undefined;
   let workflowExceptionEnsurer:
     | import("./domain/workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem

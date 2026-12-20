@@ -172,4 +172,62 @@ describe("workspaces-vf4pb.2 CLI formatting — truthful code_mode_share, openri
     expect(lines[0]).toContain("nodes=3");
     expect(lines[1]).toContain("nodes=unknown");
   });
+
+  it("renders native Codex exec cells (batched vs single, nested calls) even when 0 EDG graphs ran", () => {
+    const lines = formatEdgSummaryLines({
+      graphs: 0,
+      executions: 0,
+      certificates: 0,
+      fallbackGraphs: 0,
+      guardMissFallbacks: 0,
+      fallbacksByCause: {},
+      resumes: 0,
+      bypassesByBoundary: {},
+      jevSelectorCalls: 0,
+      jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+      codeModeSessionFlagShare: null,
+      codeModeShare: null,
+      codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+      codexNativeExec: { cells: 5, batchedCells: 3, singleCells: 2, nestedCalls: 11 },
+      graphShape: {
+        measuredGraphs: 0,
+        unmeasuredGraphs: 0,
+        singleNodeGraphs: 0,
+        singleNodeGraphShare: null,
+        avgNodesPerGraph: null,
+      },
+      window: { since: null, until: null, windowHours: 6 },
+      filters: { rig: "openrig", seat: null, codeMode: null },
+      byCodeMode: [],
+      byRigSeat: [
+        {
+          rigId: "openrig",
+          ownerSession: "verify-sec@openrig",
+          graphs: 0,
+          executions: 0,
+          certificates: 0,
+          fallbackGraphs: 0,
+          guardMissFallbacks: 0,
+          fallbacksByCause: {},
+          resumes: 0,
+          bypassesByBoundary: {},
+          jevSelectorCalls: 0,
+          jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+          codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+          codexNativeExec: { cells: 5, batchedCells: 3, singleCells: 2, nestedCalls: 11 },
+          graphShape: {
+            measuredGraphs: 0,
+            unmeasuredGraphs: 0,
+            singleNodeGraphs: 0,
+            singleNodeGraphShare: null,
+            avgNodesPerGraph: null,
+          },
+        },
+      ],
+    });
+    const joined = lines.join("\n");
+    expect(joined).not.toContain("no EDG graphs recorded");
+    expect(joined).toContain("codex_exec: cells=5 (batched=3, single=2, nested=11)");
+    expect(joined).toContain("rig=openrig  seat=verify-sec@openrig");
+  });
 });
