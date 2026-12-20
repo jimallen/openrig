@@ -731,8 +731,10 @@ export class SeatLifecycleService {
     }
 
     let changed = false;
-    // Also allow explicit "off" to clear a stale explicit `nodes.code_mode = 1` row even if effective `from` was already false.
-    if (from !== to || (!to && declared === true)) {
+    // review-261 F1: persist an explicit `nodes.code_mode = 0` on an `off` request whenever the stored declaration
+    // is not already `false` (including `declared === null` when effective `from` was already false via missing
+    // Claude home or `remote_control = 1`, so later adding a home or disabling RC honours the operator's opt-out).
+    if (from !== to || (!to && declared !== false)) {
       const written = this.seatWriter.changeCodeMode(seatId(seat.rigId, seat.logicalId), to, {
         type: "node.code_mode_changed",
         rigId: seat.rigId,
