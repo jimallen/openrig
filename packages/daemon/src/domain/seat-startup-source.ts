@@ -322,9 +322,12 @@ export async function resolveFreshSeatStartup(
       };
     }
     if (read.kind === "spec") {
-      // The plan's skill entries stay out of the adapter's projection, as on the stored path: S04's reconciler owns the
-      // live skill set. A re-read reaches it through `read.skills` instead (OF-32 N6), as first launch does.
-      const entries = read.plan.entries.filter((entry) => entry.category !== "skill");
+      // The skills S04's reconciler owns (the re-read's managed loadout) stay out of the adapter's projection: a re-read
+      // reaches them through `read.skills` instead (OF-32 N6), as first launch does. Every other skill the persona selects
+      // (its own, or one it imports, such as shared:rig-graph) has no reconciler, so it stays in the plan and the adapter
+      // installs it, as at first launch (workspaces-knarr: dropping it meant a skill a persona gained never reached a seat).
+      const reconciled = new Set(read.skills?.loadout.entries.map((skill) => skill.id) ?? []);
+      const entries = read.plan.entries.filter((entry) => entry.category !== "skill" || !reconciled.has(entry.effectiveId));
       try {
         resolveStartupProof(read.startupActions, "fresh_start");
       } catch (err) {
