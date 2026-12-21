@@ -19,7 +19,7 @@ import type { LogicalId } from "../../src/domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../../src/domain/seat/seat-reader.js";
 import { answeringAttachment, type NameAttachment } from "../../src/domain/seat/name-attachment.js";
 import type {
-  MarkStartupOptions, OccupantRegistration, ReconcileClaimedSeatInput, SeatLaunchOutcome, SeatRegisterOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
+  LaunchAttemptRollback, LaunchAttemptRollbackOutcome, MarkStartupOptions, OccupantRegistration, ReconcileClaimedSeatInput, SeatLaunchOutcome, SeatRegisterOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../../src/domain/seat/seat-writer.js";
 import { must } from "./must.js";
 
@@ -316,6 +316,37 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     held.binding = { ...binding };
     return { kind: "done" };
   }
+  /** workspaces-bfhvm: the same steps as the adapter, all-or-nothing: a fault restores the held seat as it was. */
+  rollbackLaunchAttempt(id: SeatId, rollback: LaunchAttemptRollback): LaunchAttemptRollbackOutcome {
+    const held = this.seats.get(seatKey(id));
+    if (!held) return { kind: "no-seat" };
+    const before = structuredClone(held);
+    try {
+      if (rollback.supersedeCurrent) {
+        const superseded = this.supersedeCurrent(id);
+        if (superseded.kind === "no-seat") return { kind: "no-seat" };
+        if (superseded.kind === "refused") return { kind: "refused", reason: superseded.reason };
+      }
+      const sessionRefusals: string[] = [];
+      for (const prior of rollback.priorSessions) {
+        const restored = this.restoreSessionRow(id, prior.sessionId, prior.status);
+        if (restored.kind === "refused") sessionRefusals.push("session " + prior.sessionId + ": " + restored.reason);
+      }
+      let bindingRefusal: string | null = null;
+      if (rollback.priorBinding !== undefined) {
+        const replaced = this.replaceBinding(id, rollback.priorBinding, rollback.rolledBackSessionId !== undefined ? { rollbackOfSessionId: rollback.rolledBackSessionId } : undefined);
+        if (replaced.kind === "refused") {
+          bindingRefusal = replaced.reason;
+          this.clearBinding(id);
+        }
+      }
+      return { kind: "done", sessionRefusals, bindingRefusal };
+    } catch (err) {
+      this.seats.set(seatKey(id), before);
+      throw err;
+    }
+  }
+
 
   recordIdentityVerdict(id: SeatId, verdict: SeatIdentity): SeatWriteOutcome {
     if (!this.seats.has(seatKey(id))) return { kind: "no-seat" };

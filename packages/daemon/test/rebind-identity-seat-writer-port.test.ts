@@ -33,7 +33,7 @@ function recordingWriter() {
     launchFreshSession: unused, supersedeForFreshLaunch: unused, reconcileClaimedSeat: unused, recordStop: unused, recordDetached: unused, supersedeCurrent: unused, markStartup: unused,
     registerOccupant: unused, detachSessionRow: unused, stopSessionRow: unused, restoreSessionRow: unused, restoreDuplicateAfterFailedKill: unused,
     bindTo: (id, binding) => { bindings.push({ id, binding }); return DONE; },
-    clearBinding: unused, replaceBinding: unused,
+    clearBinding: unused, replaceBinding: unused, rollbackLaunchAttempt: unused,
     // workspaces-pocg.9.25b2: the lifecycle commands, unused here.
     changeModel: unused, changeClaudeHome: unused, changeCodeMode: unused, changeEnvPassthrough: unused, changeEffort: unused, changeMcpServer: unused, applyDeclaredFields: unused, selectPermissions: unused, recordOlderSessionEnds: unused, cleanStaleOccupants: unused, recordFreshLaunch: unused, recordManagedStop: unused, recordFailedFreshLaunch: unused, recordSpecLaunchConfig: unused,
     recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },

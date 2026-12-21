@@ -2,7 +2,7 @@
 // across both InMemorySeats and SqliteSeatWriter + SqliteSeatReader, plus the single SQLite binding writer boundary.
 import { readFileSync } from "node:fs";
 import type Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -349,6 +349,69 @@ describe.each([
         { rollbackOfSessionId: aborted2.sessionId },
       ).kind,
     ).toBe("refused");
+  });
+
+  it("workspaces-bfhvm: rollbackLaunchAttempt keeps replaceBinding's rollback exemption for the launched row, and clears a prior binding SEAT-INV-2 still refuses", () => {
+    const launched = sess(1, "running", { sessionName: NAME });
+    h.seed(seatOf(DEV, [launched], bindingOf({ tmuxPane: "%9" })));
+    const prior: SeatBindingExact = { attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: null, tmuxPane: "%5", terminalAddress: null, externalSessionName: null };
+    expect(h.writer.rollbackLaunchAttempt(DEV, { supersedeCurrent: true, priorSessions: [], priorBinding: prior, rolledBackSessionId: launched.sessionId }))
+      .toEqual({ kind: "done", sessionRefusals: [], bindingRefusal: null });
+    const seat = must(h.reader.seat(DEV));
+    expect(must(seat.sessions[0]).status).toBe("superseded");
+    expect(seat.binding).toEqual(prior);
+
+    // Without the exemption the same binding names only a closed row: refused, and cleared in the same write.
+    const dev2 = seatId(RIG, logicalId("dev-2"));
+    const launched2 = sess(2, "running", { sessionName: NAME });
+    h.seed(seatOf(dev2, [launched2], bindingOf({ tmuxPane: "%9" })));
+    const out = h.writer.rollbackLaunchAttempt(dev2, { supersedeCurrent: true, priorSessions: [], priorBinding: prior });
+    expect(out.kind).toBe("done");
+    if (out.kind !== "done") return;
+    expect(out.bindingRefusal).toContain("closed");
+    const seat2 = must(h.reader.seat(dev2));
+    expect(seat2.binding).toBeNull();
+    expect(seatViolations(seat2)).toEqual([]);
+  });
+
+  it("workspaces-bfhvm: rollbackLaunchAttempt puts the prior live row and its binding back in one write, and a refused supersede writes nothing", () => {
+    const prior = sess(1, "superseded", { sessionName: OLD_NAME });
+    const launched = sess(2, "running", { sessionName: NAME });
+    h.seed(seatOf(DEV, [prior, launched], bindingOf({ tmuxPane: "%9" })));
+    const priorBinding: SeatBindingExact = { attachmentKind: "tmux", tmuxSession: OLD_NAME, tmuxWindow: null, tmuxPane: "%2", terminalAddress: null, externalSessionName: null };
+    expect(h.writer.rollbackLaunchAttempt(DEV, { supersedeCurrent: true, priorSessions: [{ sessionId: prior.sessionId, status: "running" }], priorBinding }))
+      .toEqual({ kind: "done", sessionRefusals: [], bindingRefusal: null });
+    const seat = must(h.reader.seat(DEV));
+    expect(seat.sessions.map((s) => [s.sessionId, s.status])).toEqual([[prior.sessionId, "running"], [launched.sessionId, "superseded"]]);
+    expect(seat.binding).toEqual(priorBinding);
+    expect(seatViolations(seat)).toEqual([]);
+
+    // No session at all: the supersede is refused and nothing at all is written (the binding stays as it was).
+    const dev3 = seatId(RIG, logicalId("dev-3"));
+    const kept = bindingOf({ tmuxSession: ALT_NAME, tmuxPane: "%3" });
+    h.seed(seatOf(dev3, [], kept));
+    const refused = h.writer.rollbackLaunchAttempt(dev3, { supersedeCurrent: true, priorSessions: [], priorBinding });
+    expect(refused.kind).toBe("refused");
+    expect(must(h.reader.seat(dev3)).sessions).toEqual([]);
+    expect(must(h.reader.seat(dev3)).binding?.tmuxPane).toBe("%3");
+    expect(h.writer.rollbackLaunchAttempt(MISSING_SEAT, { supersedeCurrent: true, priorSessions: [] })).toEqual({ kind: "no-seat" });
+  });
+
+  it("workspaces-bfhvm: a fault in the binding step rolls the supersede and the row restores back too, so the seat is never left on the superseded launch", () => {
+    const prior = sess(1, "superseded", { sessionName: OLD_NAME });
+    const launched = sess(2, "running", { sessionName: NAME });
+    const launchBinding = bindingOf({ tmuxPane: "%9" });
+    h.seed(seatOf(DEV, [prior, launched], launchBinding));
+    vi.spyOn(h.writer, "replaceBinding").mockImplementation(() => { throw new Error("injected binding fault"); });
+    expect(() => h.writer.rollbackLaunchAttempt(DEV, {
+      supersedeCurrent: true,
+      priorSessions: [{ sessionId: prior.sessionId, status: "running" }],
+      priorBinding: { attachmentKind: "tmux", tmuxSession: OLD_NAME, tmuxWindow: null, tmuxPane: "%2", terminalAddress: null, externalSessionName: null },
+    })).toThrow("injected binding fault");
+    const seat = must(h.reader.seat(DEV));
+    expect(seat.sessions.map((s) => [s.sessionId, s.status])).toEqual([[prior.sessionId, "superseded"], [launched.sessionId, "running"]]);
+    expect(seat.binding?.tmuxPane).toBe("%9");
+    expect(seatViolations(seat)).toEqual([]);
   });
 
   it("SEAT-INV-3: supersedeForFreshLaunch routes through planFreshLaunch (live + detached superseded, closed untouched) and optionally clears binding", () => {

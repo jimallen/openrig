@@ -13,7 +13,7 @@ import type { Seat, SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, S
 import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planRestoreDuplicateAfterFailedKill, planRestoreSessionRow, planSessionRowsWrite, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type {
   DeclaredRetainedFields, FreshLaunchRecord, SpecLaunchConfig, SpecLaunchConfigOutcome, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
-  OccupantRegistration, ReconcileClaimedSeatInput, SeatCommandOutcome, SeatRegisterOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
+  LaunchAttemptRollback, LaunchAttemptRollbackOutcome, OccupantRegistration, ReconcileClaimedSeatInput, SeatCommandOutcome, SeatRegisterOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../domain/seat/seat-writer.js";
 import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -285,6 +285,37 @@ export class SqliteSeatWriter implements SeatWriter {
       }
       const changed = replaceSeatBindingRow(this.db, asNodeId(node), binding);
       return changed ? { kind: "done" } : { kind: "noop" };
+    })();
+  }
+
+  /** workspaces-bfhvm: one outer transaction over the seat's own commands (each a savepoint that keeps its own plan), so a fault at any
+   *  step rolls the supersede back too and the seat is never left bound to the superseded launch. */
+  rollbackLaunchAttempt(id: SeatId, rollback: LaunchAttemptRollback): LaunchAttemptRollbackOutcome {
+    return this.db.transaction((): LaunchAttemptRollbackOutcome => {
+      if (nodeOfSeat(this.db, id) === null) return { kind: "no-seat" };
+      if (rollback.supersedeCurrent) {
+        const superseded = this.supersedeCurrent(id);
+        if (superseded.kind === "no-seat") return { kind: "no-seat" };
+        if (superseded.kind === "refused") return { kind: "refused", reason: superseded.reason };
+      }
+      const sessionRefusals: string[] = [];
+      for (const prior of rollback.priorSessions) {
+        try {
+          const restored = this.restoreSessionRow(id, prior.sessionId, prior.status);
+          if (restored.kind === "refused") sessionRefusals.push("session " + prior.sessionId + ": " + restored.reason);
+        } catch (err) {
+          sessionRefusals.push("session " + prior.sessionId + ": " + (err instanceof Error ? err.message : String(err)));
+        }
+      }
+      let bindingRefusal: string | null = null;
+      if (rollback.priorBinding !== undefined) {
+        const replaced = this.replaceBinding(id, rollback.priorBinding, rollback.rolledBackSessionId !== undefined ? { rollbackOfSessionId: rollback.rolledBackSessionId } : undefined);
+        if (replaced.kind === "refused") {
+          bindingRefusal = replaced.reason;
+          this.clearBinding(id);
+        }
+      }
+      return { kind: "done", sessionRefusals, bindingRefusal };
     })();
   }
 

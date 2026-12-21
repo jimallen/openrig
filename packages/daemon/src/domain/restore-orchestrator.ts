@@ -49,6 +49,20 @@ import type { AppliedLaunchObservationWriter } from "./applied-launch-observatio
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { seatId, type SeatBindingExact } from "./seat/ports.js";
+
+/** A stored binding as the exact, non-merging snapshot SeatWriter.replaceBinding takes (null when there was none). */
+function exactSeatBindingOf(binding: import("./types.js").Binding | null): SeatBindingExact | null {
+  return binding
+    ? {
+        attachmentKind: binding.attachmentType ?? "tmux",
+        tmuxSession: binding.tmuxSession,
+        tmuxWindow: binding.tmuxWindow,
+        tmuxPane: binding.tmuxPane,
+        terminalAddress: binding.terminalAddress ?? null,
+        externalSessionName: binding.externalSessionName ?? null,
+      }
+    : null;
+}
 import type { SeatWriter } from "./seat/ports.js";
 import { validatePreRestore, type FreshSeatStartupOverride } from "./restore/ports.js";
 import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seatStartupForRestore, unreadableSnapshotsNote, type SeatStartupForRestore } from "./own-startup-replay.js";
@@ -1044,7 +1058,6 @@ export class RestoreOrchestrator {
     priorState: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] },
     rigId: RigId,
     logicalId: LogicalId,
-    rolledBackSessionId?: string,
   ): void {
     const id = seatId(rigId, logicalId);
     // Restore prior session statuses first so SeatWriter.replaceBinding (SEAT-INV-2) sees the prior
@@ -1062,22 +1075,8 @@ export class RestoreOrchestrator {
       }
     }
     // Restore prior binding EXACTLY (non-merging) through SeatWriter.replaceBinding, or clear when
-    // no prior binding existed. Shared by launch-failure compensation and rollbackToZeroSession.
-    const exactPrior: SeatBindingExact | null = priorState.binding
-      ? {
-          attachmentKind: priorState.binding.attachmentType ?? "tmux",
-          tmuxSession: priorState.binding.tmuxSession,
-          tmuxWindow: priorState.binding.tmuxWindow,
-          tmuxPane: priorState.binding.tmuxPane,
-          terminalAddress: priorState.binding.terminalAddress ?? null,
-          externalSessionName: priorState.binding.externalSessionName ?? null,
-        }
-      : null;
-    const replaced = this.seatWriter.replaceBinding(
-      id,
-      exactPrior,
-      rolledBackSessionId ? { rollbackOfSessionId: rolledBackSessionId } : undefined,
-    );
+    // no prior binding existed (launch-failure compensation; rollbackToZeroSession uses rollbackLaunchAttempt).
+    const replaced = this.seatWriter.replaceBinding(id, exactSeatBindingOf(priorState.binding));
     if (replaced.kind === "refused") {
       this.seatWriter.clearBinding(id);
       if (failures.length === 0) {
@@ -1649,18 +1648,24 @@ export class RestoreOrchestrator {
     try {
       await this.tmuxAdapter.killSession(sessionName);
     } catch { /* best-effort — the row + projection rollback below is the source of truth */ }
-    if (launchedSessionId) {
-      // workspaces-kf3p5 (F261): fail loudly if superseding the launched session fails or is refused,
-      // rather than swallowing the error and letting restoreNodeState attempt to restore a second live row.
-      const superseded = this.seatWriter.supersedeCurrent(seatId(rigId, logicalId));
-      if (superseded.kind === "refused") {
-        throw new Error(`rollbackToZeroSession could not supersede launched session ${launchedSessionId} for ${logicalId}: ${superseded.reason}`);
-      }
+    // workspaces-bfhvm: supersede the launched session, put the prior rows and binding back, all in ONE seat write, so a fault between
+    // them can never leave the seat bound to the superseded launch (SEAT-INV-2). The launched row is exempt from the binding check (the
+    // regrown seat's prior binding shares its session name), as replaceBinding documents; a prior binding still refused is cleared.
+    const outcome = this.seatWriter.rollbackLaunchAttempt(seatId(rigId, logicalId), {
+      supersedeCurrent: launchedSessionId !== undefined,
+      priorSessions: priorState ? priorState.sessions.map((s) => ({ sessionId: s.id, status: s.status })) : [],
+      ...(priorState ? { priorBinding: exactSeatBindingOf(priorState.binding) } : {}),
+      ...(launchedSessionId !== undefined ? { rolledBackSessionId: launchedSessionId } : {}),
+    });
+    // workspaces-kf3p5 (F261): fail loudly if superseding the launched session is refused (nothing was written), rather than restoring a
+    // second live row.
+    if (outcome.kind === "refused") {
+      throw new Error("rollbackToZeroSession could not supersede launched session " + String(launchedSessionId) + " for " + logicalId + ": " + outcome.reason);
     }
     // workspaces-mo3k: the launch recorded its continuity outcome; no session runs now, so none is left describing one.
     try { this.rigRepo.recordNodeContinuityOutcome(nodeId, null); } catch { /* best-effort */ }
-    if (priorState) {
-      this.restoreNodeState(nodeId, priorState, rigId, logicalId, launchedSessionId);
+    if (outcome.kind === "done" && outcome.sessionRefusals.length > 0) {
+      throw new Error("could not restore prior session status (" + outcome.sessionRefusals.join("; ") + ")");
     }
   }
 

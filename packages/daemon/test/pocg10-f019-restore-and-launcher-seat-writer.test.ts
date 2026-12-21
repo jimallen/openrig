@@ -52,6 +52,8 @@ class RecordingSeatWriter extends SqliteSeatWriter {
   readonly boundSeats: SeatId[] = [];
   readonly supersededSeats: { id: SeatId; clearBinding?: boolean | undefined }[] = [];
   readonly replacedBindings: { id: SeatId; binding: SeatBindingExact | null; rollbackOfSessionId?: string }[] = [];
+  /** workspaces-bfhvm: the next replaceBinding throws, as a daemon dying or a store fault would. */
+  throwOnNextReplaceBinding = false;
   readonly supersededCurrentSeats: SeatId[] = [];
   readonly detachedSeats: SeatId[] = [];
   refuseNextBind: string | null = null;
@@ -77,17 +79,14 @@ class RecordingSeatWriter extends SqliteSeatWriter {
     return super.supersedeForFreshLaunch(id, opts);
   }
 
-  override replaceBinding(
-    id: SeatId,
-    binding: SeatBindingExact | null,
-    opts?: { readonly rollbackOfSessionId?: string },
-  ): ReturnType<SqliteSeatWriter["replaceBinding"]> {
-    this.replacedBindings.push({
-      id,
-      binding,
-      ...(opts?.rollbackOfSessionId ? { rollbackOfSessionId: opts.rollbackOfSessionId } : {}),
-    });
-    return super.replaceBinding(id, binding, opts);
+  override replaceBinding(...args: Parameters<SqliteSeatWriter["replaceBinding"]>): ReturnType<SqliteSeatWriter["replaceBinding"]> {
+    const rollbackOfSessionId = args[2]?.rollbackOfSessionId;
+    this.replacedBindings.push({ id: args[0], binding: args[1], ...(rollbackOfSessionId !== undefined ? { rollbackOfSessionId } : {}) });
+    if (this.throwOnNextReplaceBinding) {
+      this.throwOnNextReplaceBinding = false;
+      throw new Error("injected replaceBinding fault");
+    }
+    return super.replaceBinding(...args);
   }
 
   override supersedeCurrent(id: SeatId): ReturnType<SqliteSeatWriter["supersedeCurrent"]> {
@@ -519,6 +518,73 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
     });
     expect(seat.binding?.tmuxPane).toBe("%5");
     expect(seat.binding?.tmuxSession).toBe(derived);
+  });
+
+  it("workspaces-bfhvm: a fault restoring the binding after the supersede leaves the seat sound, never bound to a superseded session (one atomic rollback)", async () => {
+    const rig = rigRepo.createRig("inv2-regrown-rig");
+    const logical = mintLogicalId("seat-r");
+    const node = rigRepo.addNode(rig.id, logical, { runtime: "claude-code", cwd: "/tmp" });
+    const derived = deriveSessionName("inv2-regrown-rig", logical);
+
+    // Seed a resumable snapshot with a Claude token first, then simulate a regrown seat
+    // (0 prior session rows, prior binding carrying the derived session name).
+    const snapSession = sessionRegistry.registerSession(node.id, derived);
+    forceSessionStatus(sessionRegistry, snapSession.id, "running");
+    updateResumeToken(sessionRegistry, snapSession.id, "claude_id", "tok-rollback-1", "hook");
+
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
+    const snapshotCapture = makeSnapshotCapture(snapshotRepo, checkpointStore);
+    const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
+
+    // Simulate regrown seat state: wipe session rows, leave a prior binding.
+    db.prepare("DELETE FROM sessions WHERE node_id = ?").run(node.id);
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: derived, tmuxPane: "%5" });
+
+    const tmux = makeTmux();
+    const nodeLauncher = composeNodeLauncher(composedRigRepo, {
+      db,
+      sessionRegistry,
+      sessionRecords,
+      seatWriter,
+      launchGenerations: testLaunchGenerations(db),
+      eventBus,
+      tmuxAdapter: tmux.adapter,
+      host: fixedHostEnvironment(),
+      credentialFiles: TMP_CREDENTIAL_FILES,
+    });
+    const composed = composeRestoreOrchestrator(withSeatEffortReads({
+      db,
+      composedRigRepo,
+      nodeLauncher,
+      seatHistory: testSeatHistory(db),
+      seatInventoryFacts: testSeatInventoryFacts(db),
+      launchObservations: new SqliteAppliedLaunchObservations(db),
+      nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+      ...testSeatStartupPorts(db),
+      seatWriter,
+      outboxPorts: testOutboxPorts(db),
+      host: fixedHostEnvironment(),
+      sessionRecords,
+      eventBus,
+      snapshotRepo,
+      snapshotCapture,
+      checkpointStore,
+      tmuxAdapter: tmux.adapter,
+      claudeResume: stubOf<ClaudeSeatResume>({
+        canResume: () => true,
+        resume: () => Promise.resolve({ ok: false, code: "resume_failed", message: "conversation not found" }),
+      }),
+      codexResume: stubOf<CodexSeatResume>({ canResume: () => false }),
+    }));
+
+    // Launch succeeds, then resume concludes failed -> rollbackToZeroSession, whose binding write faults after the supersede.
+    seatWriter.throwOnNextReplaceBinding = true;
+    await composed.orchestrator.restore(snap.id).catch(() => undefined);
+    expect(seatWriter.replacedBindings.length, "the injected fault was reached").toBeGreaterThan(0);
+    const seat = must(reader.seat(seatId(rig.id, logical)));
+    // SEAT-INV-2: the binding never names a closed session. Two separate writes left it on the superseded launch.
+    expect(seatViolations(seat)).toEqual([]);
   });
 
   it("composeRestoreOrchestrator refuses a SeatWriter bound to a different database connection", () => {

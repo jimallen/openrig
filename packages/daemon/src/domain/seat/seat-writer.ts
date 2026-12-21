@@ -30,6 +30,26 @@ export type SeatWriteOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-seat" };
 
+/** workspaces-bfhvm: what a launch-attempt rollback puts back, as one atomic seat write. */
+export interface LaunchAttemptRollback {
+  /** Retire the current occupant (the launch being rolled back) first. */
+  readonly supersedeCurrent: boolean;
+  /** The seat's rows as they were before the launch, each back to its prior status (SEAT-INV-1 + SEAT-INV-4 compensation). */
+  readonly priorSessions: readonly { readonly sessionId: string; readonly status: string }[];
+  /** The prior binding to put back exactly; null clears it; absent leaves the binding as it is. */
+  readonly priorBinding?: SeatBindingExact | null;
+  /** The rolled-back launch's row: excluded from the SEAT-INV-2 check when the prior binding is put back (replaceBinding's documented
+   *  rollback exemption, kept by workspaces-bfhvm so a regrown seat gets its prior binding back on the new node). */
+  readonly rolledBackSessionId?: string;
+}
+
+export type LaunchAttemptRollbackOutcome =
+  | { readonly kind: "no-seat" }
+  /** The supersede was refused: nothing was written. */
+  | { readonly kind: "refused"; readonly reason: string }
+  /** Written in one transaction. Rows that could not be put back are named; a prior binding SEAT-INV-2 refuses was cleared instead. */
+  | { readonly kind: "done"; readonly sessionRefusals: readonly string[]; readonly bindingRefusal: string | null };
+
 /** A verified no-op can record an attempt, but cannot claim a state change. */
 export function seatWriteAllowsEvent(outcome: SeatWriteOutcome, meaning: "change" | "attempt"): boolean {
   return outcome.kind === "done" || (meaning === "attempt" && outcome.kind === "noop");
@@ -184,6 +204,11 @@ export interface SeatWriter {
   /** SEAT-INV-2: replace the seat's binding row exactly (no field merging), or clear it when `binding` is null.
    *  When rolling back a failed launch attempt (`rollbackOfSessionId`), the aborted session row itself is excluded from SEAT-INV-2 closure checks. */
   replaceBinding(id: SeatId, binding: SeatBindingExact | null, opts?: { readonly rollbackOfSessionId?: string }): SeatWriteOutcome;
+  /** workspaces-bfhvm (SEAT-INV-2, SEAT-INV-1, SEAT-INV-4): roll a launch attempt back in ONE transaction: supersede the current occupant
+   *  (a refusal writes nothing), put each prior row back to its status (refusals are reported, the rest still land), then put the prior
+   *  binding back (rolledBackSessionId exempt from SEAT-INV-2, as replaceBinding documents), or clear it when SEAT-INV-2 still refuses
+   *  it. A fault anywhere rolls all of it back, so the seat is never left bound to the superseded launch. */
+  rollbackLaunchAttempt(id: SeatId, rollback: LaunchAttemptRollback): LaunchAttemptRollbackOutcome;
   /** Record what the identity reconciler observed about the seat; the last observation wins. `no-seat` when the rig has no such seat: nothing is
    *  written (workspaces-pocg.10.5: the store this replaces inserted a verdict for a node row that was gone, which no reader could see). A stored
    *  table that is absent is the caller's failure, not a silent skip: the write throws, as the store's did. */
