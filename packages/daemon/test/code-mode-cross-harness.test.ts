@@ -724,9 +724,10 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       expect(codeModeDriverOf("pi")).toBe("pi_code_exec");
       expect(supportsCodeMode("terminal")).toBe(false);
 
-      // Codex: empty when off; on, the native code-mode host feature and no MCP server (workspaces-vf4pb.4).
+      // Codex: on, the native code-mode host feature and no MCP server (workspaces-vf4pb.4); an explicit opt-out pins it off
+      // (workspaces-2cmxa: Codex runs code_mode_host by default); nothing pinned stays byte-identical.
       const serverPath = resolveCodeModeMcpServerPath();
-      expect(renderCodexNativeCodeModeArg(false)).toBe("");
+      expect(renderCodexNativeCodeModeArg(false)).toBe(" --disable code_mode_host");
       expect(renderCodexNativeCodeModeArg(undefined)).toBe("");
       expect(renderCodexNativeCodeModeArg(true)).toBe(" --enable code_mode_host");
 
