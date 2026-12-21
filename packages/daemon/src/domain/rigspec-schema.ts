@@ -437,6 +437,12 @@ function validateWorkspaceBlock(raw: unknown, prefix: string): string[] {
     errors.push(`${prefix}.workspace_root: required non-empty string`);
   }
 
+  // workspaces-i9a2j: normalize resolves relative repo paths against this root, so a relative root would resolve against the
+  // daemon's working directory and the paths would depend on where the daemon was started.
+  if (typeof wr === "string" && wr.trim() !== "" && !path.isAbsolute(wr)) {
+    errors.push(prefix + ".workspace_root: must be an absolute path (got " + JSON.stringify(wr) + "); a relative root would resolve against the daemon's working directory");
+  }
+
   const rawRepos = obj["repos"];
   const repoNames: Set<string> = new Set();
   if (!Array.isArray(rawRepos)) {

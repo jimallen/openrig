@@ -82,7 +82,7 @@ Workspace initialization no longer seeds a getting-started mission (§3).
 
 In YAML the block is spelled `workspace: { workspace_root, repos: [{ name,
 path, kind }], default_repo?, knowledge_root? }`. Validation requires a
-non-empty `workspace_root`, a `repos` array whose names are unique and whose
+non-empty, absolute `workspace_root`, a `repos` array whose names are unique and whose
 `kind` is one of the five kinds, a `default_repo` that names a declared repo,
 and a non-empty `knowledge_root` when present.
 

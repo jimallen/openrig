@@ -61,6 +61,16 @@ describe("RigSpec validation — workspace block (PL-007)", () => {
     expect(result.errors.some((e) => e.includes("workspace_root"))).toBe(true);
   });
 
+  // workspaces-i9a2j: a relative workspace_root was accepted and its repos resolved against the daemon's working directory, so where
+  // the daemon was started decided the paths. A root that is not absolute is refused, through both the full and the block validation.
+  it.each(["rel/dir", "./ws", "~/ws"])("rejects a workspace_root that is not absolute (%s)", (root) => {
+    const expected = "workspace.workspace_root: must be an absolute path (got " + JSON.stringify(root) + "); a relative root would resolve against the daemon's working directory";
+    const result = RigSpecSchema.validate({ ...baseRig, workspace: { ...workspaceBlock, workspace_root: root } });
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(expected);
+    expect(RigSpecSchema.validateWorkspace({ ...workspaceBlock, workspace_root: root }).errors).toEqual([expected]);
+  });
+
   it("rejects an unknown kind", () => {
     const broken = {
       ...baseRig,
