@@ -276,7 +276,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
           resolveSeatRuntime: () => "codex",
           resolveSeatCredential: (c) =>
             c.req.header(SEAT_CREDENTIAL_HEADER) === "test-cred-impl2"
-              ? { kind: "seat", seat: mintNodeId("node-impl2"), sessionName: mintSessionName("build-impl2@openrig") }
+              ? { kind: "seat", seat: mintNodeId("node-impl2"), generation: "gen-node-impl2-1", sessionName: mintSessionName("build-impl2@openrig") }
               : { kind: "absent" },
         }),
       );
