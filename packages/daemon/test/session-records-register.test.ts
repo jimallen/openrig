@@ -78,6 +78,13 @@ describe("registerSession", () => {
       SESSION, { ...EXTRAS, claude_config_dir: "/homes/work", code_mode: 1 }, [T1("initial")]);
   });
 
+  it("records an explicit Code Mode opt-out as declared (0), never as unrecorded (workspaces-vf4pb.1)", () => {
+    const w = world();
+    declare(w, "code_mode = 0");
+    same(w, () => w.records.registerSession(w.a, "dev-impl@rig-r" as SessionName), () => w.registry.registerSession(w.b, "dev-impl@rig-r" as SessionName),
+      SESSION, { ...EXTRAS, code_mode: 0 }, [T1("initial")]);
+  });
+
   it("kind 'fresh' marks the row fresh_start, and so does the freshStart flag on any kind", () => {
     const w = world();
     same(w, () => w.records.registerSession(w.a, "dev-impl@rig-r" as SessionName, { kind: "fresh" }), () => w.registry.registerSession(w.b, "dev-impl@rig-r" as SessionName, "fresh"),
