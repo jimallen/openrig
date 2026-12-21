@@ -8,6 +8,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { localConnectionLocality, localConnectionOwnership } from "./connection-ownership.js";
 import {
   isTransientOwnershipReason,
+  isUnfinishedPeerProof,
   nextNoMatchingSocketRetryDelayMs,
   normalizeOwnershipRetryBudgetMs,
   remainingInspectionTimeoutMs,
@@ -26,14 +27,13 @@ import {
   PeerProofNonce,
   peerProofRequest,
   peerProofVerdict,
+  peerProofWithheldReason,
   type PeerProofVerdict,
 } from "../domain/seat-identity/peer-proof.js";
 
 /** workspaces-9rjou: when the peer has no proof route (404, an older daemon), whether the one-release fallback may trust a loopback
  *  peer without inspecting the socket (the home path's rule since 67046bc71). False: the fallback inspects the socket owner. */
 const PEER_PROOF_ABSENT_TRUSTS_LOOPBACK = false;
-/** How long the peer has to answer the proof, as long as the probe's connect timeout. */
-const PEER_PROOF_TIMEOUT_MS = 10_000;
 /** A proof answer is a 64-character hex string in a small JSON object; anything larger is not one. */
 const PEER_PROOF_BODY_LIMIT = 4 * 1024;
 /** A 401 answered to a request whose credential was withheld on the way, with the reason (workspaces-clkz). */
@@ -116,7 +116,7 @@ function withheldNextStep(reason: WithheldReason): string {
   if (reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential") {
     return `Check which daemon serves that address with ${setOff("rig daemon status")}; if this seat's credential was revoked, it cannot act until its occupant is replaced: from a shell without this seat's credential (the operator's), run ${setOff("rig seat launch <seat> --fresh --stop --reason \"<why>\"")}, which starts a fresh occupant with a new credential.`;
   }
-  if (reason === "no-matching-socket" || reason === "inspection-timeout") {
+  if (reason === "no-matching-socket" || reason === "inspection-timeout" || isUnfinishedPeerProof(reason)) {
     return `Repeat the command; if it fails again, check that the daemon is responsive with ${setOff("rig daemon status")} and look in its log for a stall at that time.`;
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
@@ -148,7 +148,9 @@ export class PeerUidUnverifiedError extends Error {
     const redirect = afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : "";
     // workspaces-0xcq: a bounded run that ended because the daemon's end of the connection never appeared, or because the socket
     // inspection kept timing out, says so. Every other refusal keeps its wording.
-    const message = reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential"
+    const message = isUnfinishedPeerProof(reason)
+      ? `The daemon at ${origin} ${reason === "peer-proof-timeout" ? "did not finish proving its identity in time" : "lost the connection before it finished proving its identity"} (${detail}); it may be busy or restarting. The credential and request were not sent.${redirect} ${withheldNextStep(reason)}`
+      : reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential"
       ? `The peer at ${origin} did not prove that it is the daemon that issued this seat's credential (${detail}): it may be another OpenRig instance on that address, or the credential was revoked. The credential and request were not sent.${redirect} ${withheldNextStep(reason)}`
       : reason === "no-matching-socket" && timing
       ? `The daemon at ${origin} did not accept this connection within ${String(Math.round(timing.elapsedMs / 100) / 10)} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}`
@@ -366,7 +368,10 @@ function connectedFetch(
       reject(abortError());
     };
     signal?.addEventListener("abort", abort, { once: true });
-    socket.once("error", (cause) => { reject(new TypeError("fetch failed", { cause })); });
+    // While the proof runs, its own request reports a lost connection: nothing was sent yet, which this error could not say.
+    let proving = false;
+    const connectionFailed = (error: Error): void => { if (!proving) reject(error); };
+    socket.once("error", (cause) => { connectionFailed(new TypeError("fetch failed", { cause })); });
     socket.once("connect", () => {
       const finish = (verified: boolean, reason: WithheldReason, timing?: OwnershipRetryTiming, proven?: ProofConnection): void => {
         if (signal?.aborted) { abort(); return; }
@@ -421,16 +426,18 @@ function connectedFetch(
       // A request without one (no credential, or a caller's Authorization alone) keeps the owner check below: there is no seat key.
       const credential = SeatCredential.parse(headers.get(SEAT_CREDENTIAL_HEADER));
       if (!credential) { verifyOwner(trustLoopback); return; }
-      establish(url, host, socket, reject, (connected) => {
+      establish(url, host, socket, connectionFailed, (connected) => {
         const proof = proofConnection(url, connected);
-        requestPeerProof(proof, url, socket, PeerProofKey.fromCredential(credential), (verdict) => {
+        proving = true;
+        requestPeerProof(proof, url, socket, PeerProofKey.fromCredential(credential), normalizeOwnershipRetryBudgetMs(retryBudgetMs), (verdict) => {
+          proving = false;
           if (signal?.aborted) { proof.agent.destroy(); abort(); return; }
           if (verdict.kind === "proven") { finish(true, "socket-coordinates-missing", undefined, proof); return; }
           if (verdict.kind === "route-absent") { verifyOwner(PEER_PROOF_ABSENT_TRUSTS_LOOPBACK, proof); return; }
           proof.agent.destroy();
           socket.destroy();
           signal?.removeEventListener("abort", abort);
-          reject(unverifiedConnection(url.origin, verdict.kind === "unknown-credential" ? "peer-proof-unknown-credential" : "peer-proof-failed"));
+          reject(unverifiedConnection(url.origin, peerProofWithheldReason(verdict)));
         });
       });
     });
@@ -465,12 +472,19 @@ function proofConnection(url: URL, connected: Socket): ProofConnection {
   return { connected, agent };
 }
 
-/** Ask the peer, on the proof connection, to answer a fresh nonce; `socket` is the TCP socket whose ends the answer binds. */
-function requestPeerProof(proof: ProofConnection, url: URL, socket: Socket, key: PeerProofKey, done: (verdict: PeerProofVerdict) => void): void {
-  let settled = false;
-  const settle = (verdict: PeerProofVerdict): void => { if (!settled) { settled = true; done(verdict); } };
+/** A request error with no reply to judge is a lost connection; bytes that are not HTTP are a reply, and a wrong one. */
+function proofRequestFailure(error: Error & { code?: unknown }): PeerProofVerdict {
+  return typeof error.code === "string" && error.code.startsWith("HPE_") ? { kind: "failed" } : { kind: "unanswered", cause: "connection-lost" };
+}
+
+/** Ask the peer, on the proof connection, to answer a fresh nonce within `deadlineMs`; `socket` is the TCP socket whose ends the answer binds. */
+function requestPeerProof(proof: ProofConnection, url: URL, socket: Socket, key: PeerProofKey, deadlineMs: number, done: (verdict: PeerProofVerdict) => void): void {
   const { localAddress, localPort, remoteAddress, remotePort } = socket;
-  if (!localAddress || !localPort || !remoteAddress || !remotePort) { settle({ kind: "failed" }); return; }
+  if (!localAddress || !localPort || !remoteAddress || !remotePort) { done({ kind: "unanswered", cause: "connection-lost" }); return; }
+  let settled = false;
+  const settle = (verdict: PeerProofVerdict): void => { if (!settled) { settled = true; clearTimeout(deadline); done(verdict); } };
+  // A deadline, not an idle timer: a peer that sends a byte now and then cannot hold the caller past its budget.
+  const deadline = setTimeout(() => { settle({ kind: "unanswered", cause: "timeout" }); }, deadlineMs);
   const ends = { client: { address: localAddress, port: localPort }, server: { address: remoteAddress, port: remotePort } };
   const nonce = PeerProofNonce.fromBytes(randomBytes(32));
   const body = JSON.stringify(peerProofRequest(key, nonce));
@@ -486,15 +500,14 @@ function requestPeerProof(proof: ProofConnection, url: URL, socket: Socket, key:
       if (size > PEER_PROOF_BODY_LIMIT) { response.destroy(); settle({ kind: "failed" }); return; }
       chunks.push(chunk);
     });
-    response.once("error", () => { settle({ kind: "failed" }); });
+    response.once("error", (error) => { settle(proofRequestFailure(error)); });
     response.once("end", () => {
       let parsed: unknown;
       try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { parsed = null; }
       settle(peerProofVerdict(decodePeerProofHttpResponse(response.statusCode ?? 0, parsed), key, nonce, ends));
     });
   });
-  request.setTimeout(PEER_PROOF_TIMEOUT_MS, () => { request.destroy(); settle({ kind: "failed" }); });
-  request.once("error", () => { settle({ kind: "failed" }); });
+  request.once("error", (error) => { settle(proofRequestFailure(error)); });
   request.end(body);
 }
 

@@ -14,7 +14,7 @@ import { guidedRedirectPolicy, ownerVerificationBudgetForClientTimeout, redirect
 import { fetchForBudget } from "./http-fetch.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
-import type { ConnectionOwnership, WithheldReason } from "./connection-ownership.js";
+import { isUnfinishedPeerProof, type ConnectionOwnership, type WithheldReason } from "./connection-ownership.js";
 export { responseWithheldReason, verifiedHomeFetch } from "./verified-home-fetch.js";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { homeWithoutDaemonAddress, isLoopbackDaemonUrl, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
@@ -580,6 +580,8 @@ export class DaemonClient {
    *
    * Security invariants:
    * - Runs ONLY for `no-matching-socket` and `inspection-timeout` (every other reason rethrows verbatim with 0 probes).
+   * - workspaces-xzed4: a peer proof that never finished is a stall already, with nothing to probe for: it becomes the same
+   *   provably-not-sent timeout. A proof that finished and failed, or an unknown credential, is one of the other reasons.
    * - Never carries credentials (no headers) and sets `redirect: "manual"`.
    * - Any HTTP response from `/healthz` (200, 3xx, 4xx, 5xx) proves the daemon is responding, so the original
    *   `PeerUidUnverifiedError` is rethrown unchanged.
@@ -589,6 +591,15 @@ export class DaemonClient {
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<PeerUidUnverifiedError | DaemonTimeoutError | DaemonConnectionError> {
+    if (isUnfinishedPeerProof(err.reason)) {
+      const what = err.reason === "peer-proof-timeout" ? "did not finish proving its identity in time" : "lost the connection before it finished proving its identity";
+      const stalled = new DaemonTimeoutError(
+        `The OpenRig daemon at ${displayHostUrl(this.baseUrl)} ${what} (${err.reason}); credential and request were not sent.`,
+        err.code,
+      );
+      stalled.provablyNotSent = true;
+      return stalled;
+    }
     if (!isStallCompatibleOwnershipReason(err.reason)) return err;
     const probeUrl = `${this.baseUrl.replace(/\/+$/, "")}/healthz`;
     const probeTimeoutMs = Math.max(1, Math.min(STALLED_DAEMON_HEALTH_PROBE_TIMEOUT_MS, timeoutMs));

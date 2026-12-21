@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Command, InvalidArgumentError } from "commander";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, DaemonResponseError, transportErrorMayHaveArrived } from "../client.js";
+import { retryUnsentStall } from "../unsent-stall.js";
 import { asPlainRecord, daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
@@ -992,13 +993,14 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
         const receipt = writeReceipt(opts.full, {
           verb: "create", nudgeSuppressed: opts.nudge === false, idGiven: opts.id !== undefined, remoteHost: remoteHostOf(hostResolved.hostId),
         });
-        const res = await client.post<Record<string, unknown> | null | undefined>("/api/queue/create", {
+        const humanDetail = opts.humanDetailFile ? await resolveQueueBody({ bodyFile: opts.humanDetailFile }) : undefined;
+        const res = await retryUnsentStall(() => client.post<Record<string, unknown> | null | undefined>("/api/queue/create", {
           ...(managedSource === undefined ? { sourceSession: source } : {}),
           qitemId,
           destinationSession: hostResolved.destination,
           body: resolvedBody,
           humanIntent: opts.humanIntent,
-          humanDetail: opts.humanDetailFile ? await resolveQueueBody({ bodyFile: opts.humanDetailFile }) : undefined,
+          humanDetail,
           replyTo: opts.replyTo,
           humanQuestions,
           summary: opts.summary,
@@ -1013,7 +1015,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (omitted for
           // plain local writes — the local path stays byte-identical).
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
-        }).catch((error: unknown) => {
+        })).catch((error: unknown) => {
           // A pre-header disconnect can follow a committed create. Preserve the
           // typed error, but do not let the shared renderer assert nondelivery.
           if (error instanceof DaemonConnectionError && !error.provablyNotSent) {
@@ -1094,7 +1096,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       if (!requireSeatSession("destination")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/claim`, opts.adopt ? { adopt: true } : {});
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/claim`, opts.adopt ? { adopt: true } : {}));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "claim" }));
       }, { json: opts.json });
     });
@@ -1112,9 +1114,9 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       if (!requireSeatSession("destination")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/unclaim`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/unclaim`, {
           reason: opts.reason,
-        });
+        }));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "unclaim" }));
       }, { json: opts.json });
     });
@@ -1158,7 +1160,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
           state: opts.state,
           reopen: opts.reopen,
           closureReason: opts.closureReason,
@@ -1170,7 +1172,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           evidenceRef: opts.evidenceRef,
           transitionNote: opts.note,
           ...(opts.adopt ? { adopt: true } : {}),
-        });
+        }));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "update" }));
       }, { json: opts.json });
     });
@@ -1222,7 +1224,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
           state: "blocked",
           blockedOn: opts.on,
           summary: opts.summary,
@@ -1230,7 +1232,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           wakeWatchdogId: opts.wakeWatchdog,
           wakeAfterSeconds: opts.wakeAfter,
           transitionNote: opts.continuation ? `continuation: ${opts.continuation}` : (opts.note ?? `parked on ${opts.on}`),
-        });
+        }));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "block" }));
       }, { json: opts.json });
     });
@@ -1260,7 +1262,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(
+        const res = await retryUnsentStall(() => client.post(
           "/api/mission-control/action",
           {
             verb: "resolve",
@@ -1270,7 +1272,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
             notify: opts.notify,
           },
           { timeoutMs: transportWakingWriteBudgetMs() },
-        );
+        ));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
       }, { json: opts.json });
     });
@@ -1376,7 +1378,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const dedupedTags = mergedTags.filter((t) => { if (seenTags.has(t)) return false; seenTags.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/handoff`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/handoff`, {
           toSession: hostResolved.destination,
           body: resolvedBody,
           summary: opts.summary,
@@ -1390,7 +1392,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           ...(opts.steer ? { steer: true } : {}),
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
           ...(onReceiptWire !== undefined ? { onReceipt: onReceiptWire } : {}),
-        });
+        }));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
           verb: "handoff", nudgeSuppressed: opts.nudge === false, remoteHost: remoteHostOf(hostResolved.hostId),
         }));
@@ -1498,7 +1500,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const dedupedTags = mergedTags.filter((t) => { if (seenTags.has(t)) return false; seenTags.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/handoff-and-complete`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/handoff-and-complete`, {
           toSession: hostResolved.destination,
           body: resolvedBody,
           summary: opts.summary,
@@ -1512,7 +1514,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           ...(opts.steer ? { steer: true } : {}),
           ...(hostResolved.hostId !== undefined ? { hostId: hostResolved.hostId } : {}),
           ...(onReceiptWire !== undefined ? { onReceipt: onReceiptWire } : {}),
-        });
+        }));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
           verb: "handoff-and-complete", nudgeSuppressed: opts.nudge === false, remoteHost: remoteHostOf(hostResolved.hostId),
         }));
@@ -1558,10 +1560,10 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (!requireSeatSession()) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/fallback`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/${encodeURIComponent(qitemId)}/fallback`, {
           fallbackDestination: opts.destination,
           reason: opts.reason,
-        });
+        }));
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
       }, { json: opts.json });
     });
@@ -1837,14 +1839,14 @@ Examples:
       await withClient(deps, async (client) => {
         // P18: the sender is the transport-derived identity header (stamped once by DaemonClient from
         // the seat env), NOT a body claim/flag — the daemon ignores any body-supplied sender.
-        const res = await client.post("/api/queue/inbox/drop", {
+        const res = await retryUnsentStall(() => client.post("/api/queue/inbox/drop", {
           inboxId: opts.id,
           destinationSession,
           body: resolvedBody,
           tags,
           urgency: opts.urgency,
           auditPointer: opts.audit,
-        });
+        }));
         printResult(opts.json ?? false, res.data, res.status);
       }, { json: opts.json });
     });
@@ -1857,9 +1859,9 @@ Examples:
     .action(async (inboxId: string, opts: { receiver: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post(`/api/queue/inbox/${encodeURIComponent(inboxId)}/absorb`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/inbox/${encodeURIComponent(inboxId)}/absorb`, {
           receiverSession: opts.receiver,
-        });
+        }));
         printResult(opts.json ?? false, res.data, res.status);
       }, { json: opts.json });
     });
@@ -1873,10 +1875,10 @@ Examples:
     .action(async (inboxId: string, opts: { receiver: string; reason: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post(`/api/queue/inbox/${encodeURIComponent(inboxId)}/deny`, {
+        const res = await retryUnsentStall(() => client.post(`/api/queue/inbox/${encodeURIComponent(inboxId)}/deny`, {
           receiverSession: opts.receiver,
           reason: opts.reason,
-        });
+        }));
         printResult(opts.json ?? false, res.data, res.status);
       }, { json: opts.json });
     });
@@ -1935,14 +1937,14 @@ Examples:
       const deps = getDeps();
       const tags = opts.tags ? opts.tags.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
       await withClient(deps, async (client) => {
-        const res = await client.post("/api/queue/outbox/record", {
+        const res = await retryUnsentStall(() => client.post("/api/queue/outbox/record", {
           outboxId: opts.id,
           destinationSession: opts.destination,
           body: resolvedBody,
           tags,
           urgency: opts.urgency,
           auditPointer: opts.audit,
-        });
+        }));
         printResult(opts.json ?? false, res.data, res.status);
       }, { json: opts.json });
     });

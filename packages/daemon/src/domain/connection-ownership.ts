@@ -50,7 +50,14 @@ export function serverOwnedByUser(connection: ConnectedSocket, rows: readonly Ob
 
 /** Every reason a credential was withheld from, or not sent to, a request: one stable code per path (workspaces-clkz). */
 /** workspaces-9rjou: the peer failed the peer proof (domain/seat-identity/peer-proof.ts), or did not know the seat's credential. */
-export type WithheldReason = InspectionReason | "socket-coordinates-missing" | "cross-origin-redirect" | "peer-proof-failed" | "peer-proof-unknown-credential";
+/** workspaces-xzed4: peer-proof-timeout and peer-proof-connection-lost are a proof that never finished, so nothing was judged. */
+export type WithheldReason = InspectionReason | "socket-coordinates-missing" | "cross-origin-redirect" | "peer-proof-failed" | "peer-proof-unknown-credential"
+  | "peer-proof-timeout" | "peer-proof-connection-lost";
+
+/** The peer proof never finished: a stalled daemon, not a verdict on the peer. The credential stayed here, so a new attempt is safe. */
+export function isUnfinishedPeerProof(reason: WithheldReason): boolean {
+  return reason === "peer-proof-timeout" || reason === "peer-proof-connection-lost";
+}
 
 /** A credential-bearing write cannot use an opaque transport without ownership protection. */
 export function requiresCredentialProtection(method: string | undefined, hasCredential: boolean): boolean {

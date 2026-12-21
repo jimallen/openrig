@@ -175,7 +175,7 @@ describe("workspaces-d1og: an ambiguous socket-owner check is retried within the
     expect(isTransientOwnershipReason("ambiguous-socket")).toBe(true);
     const immediate: WithheldReason[] = ["uid-mismatch", "uid-unavailable", "inspection-stderr", "inspection-nonzero",
       "inspection-spawn-failed", "inspection-malformed", "inspection-unavailable", "socket-coordinates-missing", "cross-origin-redirect",
-      "peer-proof-failed", "peer-proof-unknown-credential"];
+      "peer-proof-failed", "peer-proof-unknown-credential", "peer-proof-timeout", "peer-proof-connection-lost"];
     for (const reason of immediate) expect(isTransientOwnershipReason(reason), reason).toBe(false);
   });
 });

@@ -12,6 +12,7 @@
 // Transport framing (HTTP route path, HTTP status codes, wire JSON error codes) belongs strictly in the HTTP boundary
 // (adapters/peer-proof-http.ts, routes/peer-proof.ts, adapters/verified-credential-fetch.ts).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import type { WithheldReason } from "../connection-ownership.js";
 import type { SeatCredential } from "./seat-credential.js";
 
 const PEER_PROOF_LABEL = "openrig-peer-proof/1";
@@ -130,7 +131,16 @@ export type PeerProofVerdict =
   /** The peer does not know this credential: another OpenRig instance, or a revoked credential. */
   | { readonly kind: "unknown-credential" }
   /** Any other reply: a wrong answer, a replayed or relayed answer, an unreadable body, or any unexpected rejection. */
-  | { readonly kind: "failed" };
+  | { readonly kind: "failed" }
+  /** No reply to judge: the time ran out, or the connection went first (workspaces-xzed4). It says nothing about who the peer is. */
+  | { readonly kind: "unanswered"; readonly cause: "timeout" | "connection-lost" };
+
+/** Why the credential is withheld after a proof that neither succeeded nor left the decision to the fallback. */
+export function peerProofWithheldReason(verdict: Exclude<PeerProofVerdict, { kind: "proven" | "route-absent" }>): WithheldReason {
+  if (verdict.kind === "unknown-credential") return "peer-proof-unknown-credential";
+  if (verdict.kind === "failed") return "peer-proof-failed";
+  return verdict.cause === "timeout" ? "peer-proof-timeout" : "peer-proof-connection-lost";
+}
 
 export function peerProofVerdict(response: PeerProofResponse, key: PeerProofKey, nonce: PeerProofNonce, ends: ConnectionEnds): PeerProofVerdict {
   if (response.kind === "route-absent") return { kind: "route-absent" };

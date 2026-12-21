@@ -11,6 +11,9 @@ function ownershipVerdict(connection, rows, uid) {
 function serverOwnedByUser(connection, rows, uid) {
   return ownershipVerdict(connection, rows, uid).ok;
 }
+function isUnfinishedPeerProof(reason) {
+  return reason === "peer-proof-timeout" || reason === "peer-proof-connection-lost";
+}
 function requiresCredentialProtection(method, hasCredential) {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
@@ -429,6 +432,11 @@ server=${end(ends.server)}`;
 function peerProofRequest(key, nonce) {
   return { key: key.name(), nonce: nonce.hex };
 }
+function peerProofWithheldReason(verdict) {
+  if (verdict.kind === "unknown-credential") return "peer-proof-unknown-credential";
+  if (verdict.kind === "failed") return "peer-proof-failed";
+  return verdict.cause === "timeout" ? "peer-proof-timeout" : "peer-proof-connection-lost";
+}
 function peerProofVerdict(response, key, nonce, ends) {
   if (response.kind === "route-absent") return { kind: "route-absent" };
   if (response.kind === "unknown-credential") return { kind: "unknown-credential" };
@@ -438,7 +446,6 @@ function peerProofVerdict(response, key, nonce, ends) {
 
 // packages/daemon/src/adapters/verified-credential-fetch.ts
 const PEER_PROOF_ABSENT_TRUSTS_LOOPBACK = false;
-const PEER_PROOF_TIMEOUT_MS = 1e4;
 const PEER_PROOF_BODY_LIMIT = 4 * 1024;
 const withheldResponses = /* @__PURE__ */ new WeakMap();
 function responseWithheldReason(response) {
@@ -477,7 +484,7 @@ function withheldNextStep(reason) {
   if (reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential") {
     return `Check which daemon serves that address with ${setOff("rig daemon status")}; if this seat's credential was revoked, it cannot act until its occupant is replaced: from a shell without this seat's credential (the operator's), run ${setOff('rig seat launch <seat> --fresh --stop --reason "<why>"')}, which starts a fresh occupant with a new credential.`;
   }
-  if (reason === "no-matching-socket" || reason === "inspection-timeout") {
+  if (reason === "no-matching-socket" || reason === "inspection-timeout" || isUnfinishedPeerProof(reason)) {
     return `Repeat the command; if it fails again, check that the daemon is responsive with ${setOff("rig daemon status")} and look in its log for a stall at that time.`;
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
@@ -497,7 +504,7 @@ const PeerUidUnverifiedError = class extends Error {
     const tried = timing ? `; tried ${String(timing.attempts)} attempt${timing.attempts === 1 ? "" : "s"} over ${String(timing.elapsedMs)}ms (budget ${String(timing.budgetMs)}ms)` : "";
     const detail = `${reason}${source ? `; source: ${source}` : ""}${tried}${attemptsDetail(timing)}`;
     const redirect = afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : "";
-    const message = reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential" ? `The peer at ${origin} did not prove that it is the daemon that issued this seat's credential (${detail}): it may be another OpenRig instance on that address, or the credential was revoked. The credential and request were not sent.${redirect} ${withheldNextStep(reason)}` : reason === "no-matching-socket" && timing ? `The daemon at ${origin} did not accept this connection within ${String(Math.round(timing.elapsedMs / 100) / 10)} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}` : reason === "inspection-timeout" && timing ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}` : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
+    const message = isUnfinishedPeerProof(reason) ? `The daemon at ${origin} ${reason === "peer-proof-timeout" ? "did not finish proving its identity in time" : "lost the connection before it finished proving its identity"} (${detail}); it may be busy or restarting. The credential and request were not sent.${redirect} ${withheldNextStep(reason)}` : reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential" ? `The peer at ${origin} did not prove that it is the daemon that issued this seat's credential (${detail}): it may be another OpenRig instance on that address, or the credential was revoked. The credential and request were not sent.${redirect} ${withheldNextStep(reason)}` : reason === "no-matching-socket" && timing ? `The daemon at ${origin} did not accept this connection within ${String(Math.round(timing.elapsedMs / 100) / 10)} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}` : reason === "inspection-timeout" && timing ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}` : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
     super(message);
     this.reason = reason;
     this.source = source;
@@ -692,8 +699,12 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
       reject(abortError());
     };
     signal?.addEventListener("abort", abort, { once: true });
+    let proving = false;
+    const connectionFailed = (error) => {
+      if (!proving) reject(error);
+    };
     socket.once("error", (cause) => {
-      reject(new TypeError("fetch failed", { cause }));
+      connectionFailed(new TypeError("fetch failed", { cause }));
     });
     socket.once("connect", () => {
       const finish = (verified, reason, timing, proven) => {
@@ -779,9 +790,11 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
         verifyOwner(trustLoopback);
         return;
       }
-      establish(url, host, socket, reject, (connected) => {
+      establish(url, host, socket, connectionFailed, (connected) => {
         const proof = proofConnection(url, connected);
-        requestPeerProof(proof, url, socket, PeerProofKey.fromCredential(credential), (verdict) => {
+        proving = true;
+        requestPeerProof(proof, url, socket, PeerProofKey.fromCredential(credential), normalizeOwnershipRetryBudgetMs(retryBudgetMs), (verdict) => {
+          proving = false;
           if (signal?.aborted) {
             proof.agent.destroy();
             abort();
@@ -798,7 +811,7 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
           proof.agent.destroy();
           socket.destroy();
           signal?.removeEventListener("abort", abort);
-          reject(unverifiedConnection(url.origin, verdict.kind === "unknown-credential" ? "peer-proof-unknown-credential" : "peer-proof-failed"));
+          reject(unverifiedConnection(url.origin, peerProofWithheldReason(verdict)));
         });
       });
     });
@@ -831,19 +844,26 @@ function proofConnection(url, connected) {
   };
   return { connected, agent };
 }
-function requestPeerProof(proof, url, socket, key, done) {
+function proofRequestFailure(error) {
+  return typeof error.code === "string" && error.code.startsWith("HPE_") ? { kind: "failed" } : { kind: "unanswered", cause: "connection-lost" };
+}
+function requestPeerProof(proof, url, socket, key, deadlineMs, done) {
+  const { localAddress, localPort, remoteAddress, remotePort } = socket;
+  if (!localAddress || !localPort || !remoteAddress || !remotePort) {
+    done({ kind: "unanswered", cause: "connection-lost" });
+    return;
+  }
   let settled = false;
   const settle = (verdict) => {
     if (!settled) {
       settled = true;
+      clearTimeout(deadline);
       done(verdict);
     }
   };
-  const { localAddress, localPort, remoteAddress, remotePort } = socket;
-  if (!localAddress || !localPort || !remoteAddress || !remotePort) {
-    settle({ kind: "failed" });
-    return;
-  }
+  const deadline = setTimeout(() => {
+    settle({ kind: "unanswered", cause: "timeout" });
+  }, deadlineMs);
   const ends = { client: { address: localAddress, port: localPort }, server: { address: remoteAddress, port: remotePort } };
   const nonce = PeerProofNonce.fromBytes(randomBytes(32));
   const body = JSON.stringify(peerProofRequest(key, nonce));
@@ -863,8 +883,8 @@ function requestPeerProof(proof, url, socket, key, done) {
       }
       chunks.push(chunk);
     });
-    response.once("error", () => {
-      settle({ kind: "failed" });
+    response.once("error", (error) => {
+      settle(proofRequestFailure(error));
     });
     response.once("end", () => {
       let parsed;
@@ -876,12 +896,8 @@ function requestPeerProof(proof, url, socket, key, done) {
       settle(peerProofVerdict(decodePeerProofHttpResponse(response.statusCode ?? 0, parsed), key, nonce, ends));
     });
   });
-  request.setTimeout(PEER_PROOF_TIMEOUT_MS, () => {
-    request.destroy();
-    settle({ kind: "failed" });
-  });
-  request.once("error", () => {
-    settle({ kind: "failed" });
+  request.once("error", (error) => {
+    settle(proofRequestFailure(error));
   });
   request.end(body);
 }
@@ -1025,6 +1041,7 @@ export {
   dominantReason,
   guidedRedirectPolicy,
   isTransientOwnershipReason,
+  isUnfinishedPeerProof,
   listenersFor,
   localConnectionLocality,
   localConnectionOwnership,

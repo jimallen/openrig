@@ -352,6 +352,8 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
       "cross-origin-redirect",
       "peer-proof-failed",
       "peer-proof-unknown-credential",
+      "peer-proof-timeout", // workspaces-xzed4: retried by the caller on a new connection, never inside one verification
+      "peer-proof-connection-lost",
     ];
     for (const reason of transient) expect(isTransientOwnershipReason(reason), reason).toBe(true);
     for (const reason of failImmediately) expect(isTransientOwnershipReason(reason), reason).toBe(false);

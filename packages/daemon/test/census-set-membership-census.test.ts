@@ -34,6 +34,7 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/cli/test/scope-commands.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp missionsRoot slices and proof folders" },
   "packages/cli/test/scope-slice-claims.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp mission slices folder" },
   "packages/cli/test/worktree-gc.test.ts": { class: "not-a-repo-scan", why: "recursive readdirSync snapshot of temp fixture root" },
+  "packages/cli/test/xzed4-unfinished-proof-retry.test.ts": { class: "module-local", why: "the write calls of one named file (src/commands/queue.ts)" },
   "packages/daemon/test/a3-createapp-handle-siblings.test.ts": { class: "module-local", why: "one file's throw sites (src/server.ts)" },
   "packages/daemon/test/a3-snapshot-consumers.test.ts": { class: "module-local", why: "the named call sites of one function, pinned by list" },
   "packages/daemon/test/agy-runtime-adapter.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp state and outside dirs" },

@@ -117,6 +117,7 @@ function makeUnverifiedClient(
 ): DaemonClient {
   const inspectionReason: InspectionReason =
     reason === "socket-coordinates-missing" || reason === "cross-origin-redirect" || reason === "peer-proof-failed" || reason === "peer-proof-unknown-credential"
+      || reason === "peer-proof-timeout" || reason === "peer-proof-connection-lost"
       ? "inspection-unavailable"
       : reason;
   const ownership = fakeOwnership(inspectionReason);

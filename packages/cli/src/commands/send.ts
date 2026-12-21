@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, transportErrorMayHaveArrived } from "../client.js";
+import { retryableUnsentStall, retryUnsentStall } from "../unsent-stall.js";
 import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, isUnconfirmedAcceptance, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -132,26 +133,6 @@ export function captureRechecks(target: { session?: string; to?: readonly string
   if (target.to && target.to.length > 0) return target.to.map((s) => `rig capture ${shellWord(s)}`);
   const scope = [target.rig ? `--rig ${shellWord(target.rig)}` : "", target.pod ? `--pod ${shellWord(target.pod)}` : ""].filter(Boolean).join(" ");
   return scope ? [`rig capture ${scope}`] : [];
-}
-
-// Only the owner-inspection/health timeout proves this stall occurred before
-// the send. Unknown write outcomes must never be retried, even if contradictory.
-function retryableUnsentStall(err: unknown): err is DaemonTimeoutError {
-  return err instanceof DaemonTimeoutError && err.provablyNotSent === true
-    && err.writeOutcome !== "unknown" && err.causeCode === "ERR_CREDENTIAL_OWNER_UNVERIFIED";
-}
-
-async function retryUnsentStall<T>(send: () => Promise<T>): Promise<T> {
-  const delays = [100, 250];
-  for (const delay of delays) {
-    try {
-      return await send();
-    } catch (err) {
-      if (!retryableUnsentStall(err)) throw err;
-      await new Promise<void>((resolve) => setTimeout(resolve, delay));
-    }
-  }
-  return send();
 }
 
 const NOT_SENT_STALL_EXIT = 75;
