@@ -151,6 +151,7 @@ describe("rig health — daemon-backed read-only projection", () => {
   let unavailable = false;
   let waiting = false;
   let conversation = false;
+  let vacuity = false;
   let waitingEnd = "";
 
   beforeAll(async () => {
@@ -169,6 +170,8 @@ describe("rig health — daemon-backed read-only projection", () => {
         response.end(JSON.stringify({ error: "health_projection_unavailable" }));
       } else if (healthStatus === 404) {
         response.end(JSON.stringify({ error: "not_found", path: "/api/health" }));
+      } else if (vacuity) {
+        response.end(JSON.stringify({ ...LIST, coverage: [{ source: "code-mode-vacuity", evaluatedAt: LIST.evaluatedAt, status: "notice", partial: false, reason: "Code Mode vacuity: 1 running Code Mode seat(s) burned tokens over the last 6h with 0 real Code Mode calls (openrig_code_exec / native Codex exec): dev@rig (codex, 42 tokens)" }] }));
       } else if (conversation) {
         response.end(JSON.stringify({ ...LIST, coverage: [{ source: "seat-conversation-size", evaluatedAt: LIST.evaluatedAt, status: "notice", partial: false, reason: "Conversation size: dev@rig: 42 bytes" }] }));
       } else {
@@ -273,6 +276,15 @@ describe("rig health — daemon-backed read-only projection", () => {
       expect(logs.join("\n")).toContain("Conversation size: dev@rig: 42 bytes.");
       expect(logs.join("\n")).not.toContain("WAITING: Conversation size");
     } finally { conversation = false; }
+  });
+
+  it("shows the Code Mode vacuity notice as a notice, not as a seat waiting on someone", async () => {
+    vacuity = true;
+    try {
+      const { logs } = await run(["--instance"], runningDeps(port));
+      expect(logs.join("\n")).toContain("Code Mode vacuity: 1 running Code Mode seat(s) burned tokens over the last 6h with 0 real Code Mode calls (openrig_code_exec / native Codex exec): dev@rig (codex, 42 tokens).");
+      expect(logs.join("\n")).not.toContain("WAITING: Code Mode vacuity");
+    } finally { vacuity = false; }
   });
 
   it("says a partial evaluation is partial and that omitted families are not healthy", async () => {

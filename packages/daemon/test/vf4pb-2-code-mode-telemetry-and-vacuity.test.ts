@@ -19,7 +19,9 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { graphNodeCountOf, summarizeEdgGraphs, validateGraph } from "../src/domain/edg/ports.js";
 import { InMemoryEdgGraphStore } from "../src/domain/edg/in-memory-edg-graph-store.js";
 import {
+  CodeModeExecInputError,
   InMemoryCodeModeExecStore,
+  parseCodeModeExecInvocationInput,
   parseCodexRolloutExecCells,
 } from "../src/domain/code-mode-exec/ports.js";
 import { evaluateCodeModeVacuity } from "../src/domain/code-mode-vacuity-health.js";
@@ -1058,5 +1060,144 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
   it("review-262 F3: domain/code-mode-exec/invocations.ts has zero node:* imports (HEX-001)", () => {
     const src = fs.readFileSync(new URL("../src/domain/code-mode-exec/invocations.ts", import.meta.url), "utf8");
     expect(src).not.toMatch(/from\s+["']node:/);
+  });
+});
+
+describe("workspaces-vf4pb.2 — review-262b battery pins (edges the first battery left unpinned)", () => {
+  function insertFixtureGraph(store: InMemoryEdgGraphStore, graphId: string, specJson: string): void {
+    store.insertGraph({
+      graphId,
+      graphHash: `h-${graphId}`,
+      scope: { kind: "in_seat" },
+      rigId: "openrig",
+      ownerSession: "build-impl2@openrig",
+      workflowInstanceId: null,
+      rootQitemId: null,
+      specJson,
+      status: { kind: "completed" },
+      codeMode: true,
+      createdAt: timeTextOf("2026-12-19T14:00:00.000Z"),
+      updatedAt: timeTextOf("2026-12-19T14:00:00.000Z"),
+    });
+  }
+
+  it("a 2-node graph is not a single-node wrapper, and an unmeasured graph does not dilute avg nodes per graph", () => {
+    const store = new InMemoryEdgGraphStore();
+    insertFixtureGraph(store, "g-one", buildSpec("g-one", 1).specJson);
+    insertFixtureGraph(store, "g-two", buildSpec("g-two", 2).specJson);
+    insertFixtureGraph(store, "g-unmeasured", "{not-json");
+    const report = summarizeEdgGraphs(store, { rig: null, seat: null, sinceIso: null, untilIso: null, windowHours: null });
+    expect(report.graphShape).toEqual({
+      measuredGraphs: 2,
+      unmeasuredGraphs: 1,
+      singleNodeGraphs: 1,
+      singleNodeGraphShare: 0.5,
+      avgNodesPerGraph: 1.5,
+    });
+  });
+
+  it("openrig_code_exec calls count only inside [since, until): one at until or outside the window is not counted", () => {
+    const store = new InMemoryEdgGraphStore();
+    const invocation = (createdAt: string) => ({ rigId: "openrig", ownerSession: "build-impl2@openrig", ok: true, bridgeCalls: 1, createdAt });
+    const report = summarizeEdgGraphs(
+      store,
+      { rig: null, seat: null, sinceIso: "2026-11-03T14:00:00.000Z", untilIso: "2026-11-03T15:00:00.000Z", windowHours: null },
+      [
+        invocation("2026-11-03T13:59:59.999Z"),
+        invocation("2026-11-03T14:00:00.000Z"),
+        invocation("2026-11-03T14:59:59.999Z"),
+        invocation("2026-11-03T15:00:00.000Z"),
+        invocation("2026-11-03T18:00:00.000Z"),
+      ],
+    );
+    expect(report.codeExec).toEqual({ calls: 2, errors: 0, bridgeCalls: 2 });
+  });
+
+  it("a successful openrig_code_exec record carrying an errorCode is refused, so a success never stores an error", () => {
+    const parse = (raw: unknown) => parseCodeModeExecInvocationInput(raw, {
+      nowIso: "2026-11-03T14:00:00.000Z",
+      authenticated: { ownerSession: "build-impl2@openrig", rigId: "openrig", runtime: "agy" },
+      mintId: () => "minted-id",
+    });
+    expect(() => parse({ ok: true, errorCode: "timeout" })).toThrow(CodeModeExecInputError);
+    expect(() => parse({ ok: true, errorCode: "timeout" })).toThrow("errorCode must be null when ok is true");
+    expect(parse({ ok: false, errorCode: "timeout" }).errorCode).toBe("timeout");
+    expect(parse({ ok: true, errorCode: null }).errorCode).toBeNull();
+  });
+
+  it("the reporter sends a failed call's error code, and with no seat credential it posts nothing at all", async () => {
+    const bodies: unknown[] = [];
+    const recordingFetch: typeof fetch = (_input, init) => {
+      bodies.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    };
+    const withCred = codeModeTelemetryContextFromEnv({ OPENRIG_DAEMON_URL: "http://127.0.0.1:9", [SEAT_CREDENTIAL_ENV]: "orseat1_fixture" });
+    const sent = await reportCodeModeExecInvocation(
+      { invocationId: "inv-failed", result: { ok: false, code: "timeout", error: "boom", logs: [], durationMs: 7, bridgeCalls: 1 } },
+      { context: withCred, fetchImpl: recordingFetch },
+    );
+    expect(sent).toBe(true);
+    expect(bodies).toEqual([{ invocationId: "inv-failed", toolName: "openrig_code_exec", ok: false, errorCode: "timeout", bridgeCalls: 1, durationMs: 7 }]);
+
+    const noCred = codeModeTelemetryContextFromEnv({ OPENRIG_DAEMON_URL: "http://127.0.0.1:9" });
+    const skipped = await reportCodeModeExecInvocation(
+      { result: { ok: true, value: null, logs: [], truncated: false, durationMs: 1 } },
+      { context: noCred, fetchImpl: recordingFetch },
+    );
+    expect(skipped).toBe(false);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("a telemetry report that never settles does not hold back the openrig_code_exec tool response", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vf4pb2-mcp-hang-"));
+    try {
+      let reported = 0;
+      const response = handleCodeModeMcpMessage(
+        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "openrig_code_exec", arguments: { code: "return 1;" } } },
+        tmpDir,
+        new NodeCodeModeExecutor(),
+        {
+          runtime: "agy",
+          reportTelemetry: () => {
+            reported += 1;
+            return new Promise<never>(() => undefined);
+          },
+        },
+      );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const held: Promise<"held"> = new Promise((resolve) => { timer = setTimeout(() => { resolve("held"); }, 5_000); });
+      try {
+        const outcome = await Promise.race([response, held]);
+        expect(outcome).not.toBe("held");
+        expect(outcome).not.toBeNull();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      expect(reported).toBe(1);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a rollout inside the second allowed root (the shared Codex home) is read, not refused by the first root", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vf4pb2-two-roots-"));
+    try {
+      const seatHome = path.join(tmpDir, "seat-home");
+      const codexHome = path.join(tmpDir, "codex-home");
+      fs.mkdirSync(seatHome, { recursive: true });
+      fs.mkdirSync(path.join(codexHome, "sessions"), { recursive: true });
+      const rollout = path.join(codexHome, "sessions", "rollout.jsonl");
+      fs.writeFileSync(rollout, `${JSON.stringify({
+        timestamp: "2026-11-03T12:00:00.000Z",
+        type: "response_item",
+        payload: { type: "custom_tool_call", call_id: "shared-home-call", name: "exec", input: "await tools.read_file({path:'a'});" },
+      })}\n`, "utf8");
+      const reader = new CodexRolloutExecCellsReader({
+        targets: () => [{ rigId: "openrig", ownerSession: "build-impl2@openrig", rolloutPath: rollout, allowedRoots: [seatHome, codexHome] }],
+      });
+      expect(reader.listNativeExecCells().map((c) => c.callId)).toEqual(["shared-home-call"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
