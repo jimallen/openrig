@@ -275,7 +275,9 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
         graphRoutes(new SqliteEdgGraphStore(db), {
           clock: { now: () => parseInstant("2026-12-19T15:00:00.000Z") },
           codeExecStore: new SqliteCodeModeExecStore(db),
-          resolveSeatRuntime: () => "codex",
+          resolveSeatRuntime: () => "pi",
+          // review-282b F2: both owners are openrig_code_exec (pi) seats, whose calls are all in the store.
+          resolveSessionRuntime: () => "pi",
           resolveSeatCredential: (c) =>
             c.req.header(SEAT_CREDENTIAL_HEADER) === "test-cred-impl2"
               ? { kind: "seat", seat: mintNodeId("node-impl2"), generation: "gen-node-impl2-1", sessionName: mintSessionName("build-impl2@openrig") }
@@ -821,7 +823,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
 
       const { app } = createTestApp(db, {
         appDeps: {
-          codexNativeExecReader: { readNativeExec: () => ({ cells: nativeCells, coverage: [] }) },
+          codexNativeExecReader: { readNativeExec: () => ({ cells: nativeCells, coverage: [], enumeration: "complete" }) },
         },
       });
 

@@ -8,6 +8,7 @@
  *     that seat's graphs.
  */
 import fs from "node:fs";
+import vm from "node:vm";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -30,7 +31,7 @@ import { CodeModeVacuityHealthSource, evaluateCodeModeVacuity } from "../src/dom
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { CodexRolloutExecCellsReader, codexRolloutTargetsOf } from "../src/adapters/codex-rollout-exec-cells.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
-import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
+import { SqliteCodeModeExecStore, resolveSessionRuntimeForEdg } from "../src/adapters/sqlite-code-mode-exec-store.js";
 import { graphRoutes } from "../src/routes/graphs.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 
@@ -53,7 +54,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** A reader fake that answers through both the old and the new port, so the same fixture runs against either revision. */
 function fakeReader(cells: readonly NativeCodexExecCell[], coverage: readonly CodexRolloutCoverage[]): CodexNativeExecReader & { listNativeExecCells: () => readonly NativeCodexExecCell[] } {
-  return { readNativeExec: () => ({ cells, coverage }), listNativeExecCells: () => cells };
+  return { readNativeExec: () => ({ cells, coverage, enumeration: "complete" }), listNativeExecCells: () => cells };
 }
 
 describe("review-282 F1: native Codex nested calls count only real calls", () => {
@@ -192,7 +193,7 @@ describe("review-282 F2: a partial rollout read is never a complete zero", () =>
         seats: seatRows,
         usageSamples: new SqliteUsageSamples(db),
         codeExecStore: new InMemoryCodeModeExecStore(),
-        codexNativeExec: { cells: [], coverage },
+        codexNativeExec: { cells: [], coverage, enumeration: "complete" },
         nowIso,
         windowHours: 6,
       });
@@ -240,6 +241,7 @@ describe("review-282 F2: a partial rollout read is never a complete zero", () =>
           clock: { now: () => parseInstant("2026-11-03T16:00:00.000Z") },
           codeExecStore: new SqliteCodeModeExecStore(db),
           codexNativeExecReader: fakeReader([], coverage),
+          resolveSessionRuntime: () => "codex",
         }));
         const nodes = [{ id: "s1", kind: "exec" as const, argv: ["echo", "1"] }];
         const raw = { version: 1, graph_id: "g-codex", nodes };
@@ -353,5 +355,147 @@ describe("review-282 F3: native cells carry the rig name of their seat, like gra
       db.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("review-282b F1: a slash the grammar cannot place makes the nested count unknown", () => {
+  it("a regex literal after if (...), a loop condition, a block or a contextual keyword gives unknown, never a count", () => {
+    expect(countsOf("if (true) /tools.fake() tools.other()/.test('anything');")).toEqual([null, null]);
+    expect(countsOf("while (false) /tools.a()/.test(s); await tools.b();")).toEqual([null, null]);
+    expect(countsOf("{ } /tools.a()/.test(s);")).toEqual([null, null]);
+    expect(countsOf("for (const m of /tools.a()/g.exec(s) ?? []) { log(m); }")).toEqual([null, null]);
+  });
+
+  it("division after ) with no tools. text keeps its count; a real call beside such a division is unknown, not a guess", () => {
+    expect(countsOf("const r = (a + b) / 2; const q = f(a) / 3;")).toEqual([0, false]);
+    expect(countsOf("const n = (await tools.a()).length / 2;")).toEqual([1, false]);
+    expect(countsOf("const m = (await tools.a()) / 2;")).toEqual([null, null]);
+  });
+
+  it("every count the lexer does give equals the tools calls the cell really makes when run", async () => {
+    const fixtures = [
+      'text("tools.fake() tools.other()")',
+      "// tools.a()\nawait tools.b();",
+      "/* tools.a(); tools.b(); */ await tools.c();",
+      "const x = 1 /* tools.a(); */; await tools.b();",
+      "'tools.a()'; await tools.b();",
+      "const t = `tools.a() ${await tools.b()} tools.c()`;",
+      "/tools\\.a\\(/.test(s); await tools.b();",
+      "await tools.a(); await tools.b()",
+      "await Promise.all([tools.a(), tools.b()])",
+      "const u = `${`${await tools.a()}`}`;",
+      "const r = a / b; await tools.x(); const q = c / d;",
+      "return /x/.test(await tools.y());",
+      "if (true) /tools.fake() tools.other()/.test('anything');",
+      "while (false) /tools.a()/.test(s); await tools.b();",
+      "const r = (a + b) / 2; const q = f(a) / 3;",
+      "const n = (await tools.a()).length / 2;",
+      "const m = (await tools.a()) / 2;",
+    ];
+    const numeric: string[] = [];
+    for (const body of fixtures) {
+      let calls = 0;
+      const tools = new Proxy({}, { get: () => () => { calls += 1; return Promise.resolve({ length: 4 }); } });
+      const sandbox = { tools, text: (v: string) => v, log: () => undefined, s: "anything", a: 1, b: 2, c: 3, d: 4, f: (v: number) => v };
+      const run: unknown = new vm.Script(`(async () => { ${body} })()`).runInNewContext(sandbox);
+      await run;
+      const [nested] = countsOf(body);
+      if (nested !== null) {
+        expect([body, nested]).toEqual([body, calls]);
+        numeric.push(body);
+      }
+    }
+    // Positive control: the oracle comparison is not vacuous; these cells keep a count.
+    expect(numeric.length).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe("review-282b F2: no rollout evidence for a Code Mode graph's owner is unknown, never a complete zero", () => {
+  async function summaryWith(opts: {
+    readonly owner: string;
+    readonly runtimeOf?: (owner: string) => string | null;
+    readonly reader?: CodexNativeExecReader;
+  }): Promise<Record<string, unknown>> {
+    const db = createFullTestDb();
+    try {
+      const app = new Hono();
+      app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), {
+        clock: { now: () => parseInstant("2026-11-03T16:00:00.000Z") },
+        codeExecStore: new SqliteCodeModeExecStore(db),
+        ...(opts.reader !== undefined ? { codexNativeExecReader: opts.reader } : {}),
+        ...(opts.runtimeOf !== undefined ? { resolveSessionRuntime: opts.runtimeOf } : {}),
+      }));
+      const raw = { version: 1, graph_id: "g-owner", nodes: [{ id: "s1", kind: "exec" as const, argv: ["echo", "1"] }] };
+      const checked = validateGraph(raw);
+      if (!checked.ok) throw new Error("bad fixture graph");
+      const rec = await app.request("/api/graphs/record", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          graph: { graphId: "g-owner", graphHash: checked.spec.graphHash, scope: "in_seat", rigId: null, ownerSession: opts.owner,
+            workflowInstanceId: null, rootQitemId: null, specJson: JSON.stringify(raw), status: "completed", codeMode: true,
+            createdAt: "2026-11-03T15:00:00.000Z", updatedAt: "2026-11-03T15:00:00.000Z" },
+          executions: [],
+          certificates: [],
+        }),
+      });
+      expect(rec.status).toBe(200);
+      const res = await app.request("/api/graphs/summary?window_hours=6");
+      const body: unknown = await res.json();
+      if (!isRecord(body)) throw new Error("summary is not an object");
+      return body;
+    } finally {
+      db.close();
+    }
+  }
+  const partial = { status: "partial", verifiedGraphs: 0, unverifiableGraphs: 1 };
+
+  it("a Codex owner with no coverage row (a seat that is not live, or no rollout target) reads unknown", async () => {
+    const body = await summaryWith({ owner: "codex@probe", runtimeOf: () => "codex", reader: fakeReader([], []) });
+    expect(body["codeModeShare"]).toBeNull();
+    expect(body["codeModeShareCoverage"]).toEqual(partial);
+  });
+
+  it("an owner whose runtime is not on record (the reviewer's private-daemon case) reads unknown", async () => {
+    const body = await summaryWith({ owner: "codex@probe", reader: fakeReader([], []) });
+    expect(body["codeModeShare"]).toBeNull();
+    expect(body["codeModeShareCoverage"]).toEqual(partial);
+  });
+
+  it("a Codex owner with no native reader at all reads unknown", async () => {
+    const body = await summaryWith({ owner: "codex@probe", runtimeOf: () => "codex" });
+    expect(body["codeModeShare"]).toBeNull();
+    expect(body["codeModeShareCoverage"]).toEqual(partial);
+  });
+
+  it("a pi owner whose calls are all stored keeps an honest 0; a covered Codex owner keeps an honest 0", async () => {
+    const pi = await summaryWith({ owner: "build-pi@openrig", runtimeOf: () => "pi", reader: fakeReader([], []) });
+    expect(pi["codeModeShare"]).toBe(0);
+    expect(pi["codeModeShareCoverage"]).toEqual({ status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 });
+    const covered = await summaryWith({
+      owner: "codex@probe",
+      runtimeOf: () => "codex",
+      reader: fakeReader([], [{ rigId: "probe", ownerSession: "codex@probe", status: "complete", coveredSince: timeTextOf("2026-11-03T09:00:00.000Z") }]),
+    });
+    expect(covered["codeModeShare"]).toBe(0);
+    expect(covered["codeModeShareCoverage"]).toEqual({ status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 });
+  });
+
+  it("the seat records give a graph owner's runtime, and an owner with no record gives none", () => {
+    const db = createFullTestDb();
+    try {
+      db.prepare("INSERT OR IGNORE INTO rigs (id, name, created_at, updated_at) VALUES ('01RIGKEY', 'probe', '2026-11-03T10:00:00.000Z', '2026-11-03T10:00:00.000Z')").run();
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd, code_mode, created_at) VALUES ('n-codex', '01RIGKEY', 'codex', 'codex', '/tmp', 1, '2026-11-03T10:00:00.000Z')").run();
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, code_mode) VALUES ('s-codex', 'n-codex', 'codex@probe', 'stopped', 1)").run();
+      expect(resolveSessionRuntimeForEdg(db, "codex@probe")).toBe("codex");
+      expect(resolveSessionRuntimeForEdg(db, "nobody@probe")).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("a failed rollout target enumeration reports the whole read as unreadable, not an empty complete read", () => {
+    const read = new CodexRolloutExecCellsReader({ targets: () => { throw new Error("inventory unavailable"); } }).readNativeExec();
+    expect(read).toEqual({ cells: [], coverage: [], enumeration: "unreadable" });
   });
 });

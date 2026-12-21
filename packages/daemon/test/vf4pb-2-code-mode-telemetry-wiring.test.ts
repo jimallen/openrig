@@ -68,6 +68,8 @@ describe("vf4pb.2 Code Mode telemetry wiring", () => {
     expect(propertyText(source, opts, "codeExecStore")).toBe("deps.codeModeExecStore ?? new SqliteCodeModeExecStore(rigDb)");
     expect(propertyText(source, opts, "codexNativeExecReader")).toBe("deps.codexNativeExecReader");
     expect(propertyText(source, opts, "resolveSeatRuntime")).toBe("(nodeId) => resolveNodeRuntimeForCodeExec(rigDb, nodeId)");
+    // review-282b F2: the summary learns each graph owner's runtime from the seat records.
+    expect(propertyText(source, opts, "resolveSessionRuntime")).toBe("(ownerSession) => resolveSessionRuntimeForEdg(rigDb, ownerSession)");
   });
   it("review-282 F3: the native Codex reader's targets come from codexRolloutTargetsOf over the live inventory", () => {
     const source = parse("../src/startup.ts");

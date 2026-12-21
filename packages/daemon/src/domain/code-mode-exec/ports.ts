@@ -49,15 +49,19 @@ export {
   earliestRolloutRecordTime,
   executableCodeOfScript,
   isBatchedCodexExecScript,
+  lexCodexExecScript,
   parseCodexRolloutExecCellLine,
   parseCodexRolloutExecCells,
   rolloutCoversWindow,
   type CodexNativeExecReader,
   type CodexRolloutCoverage,
   type CodexRolloutCoverageStatus,
+  type LexedCodexExecScript,
   type NativeCodexExecCell,
   type NativeCodexExecRead,
 } from "./native-codex-exec.js";
+
+export { codeModeCallEvidence, type CodeModeCallEvidence } from "./call-evidence.js";
 
 export interface CodeModeExecRequest {
   readonly code: string;

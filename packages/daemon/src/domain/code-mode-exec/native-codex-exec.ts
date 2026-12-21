@@ -33,10 +33,14 @@ export interface CodexRolloutCoverage {
   readonly coveredSince: TimeText | null;
 }
 
-/** One read of every live Codex seat's native `exec` cells, with how completely each seat's rollout was read. */
+/**
+ * One read of every live Codex seat's native `exec` cells, with how completely each seat's rollout was read. `enumeration` is
+ * `unreadable` when the live Codex seats could not be listed at all (review-282b F2): no row then means no evidence, never zero.
+ */
 export interface NativeCodexExecRead {
   readonly cells: readonly NativeCodexExecCell[];
   readonly coverage: readonly CodexRolloutCoverage[];
+  readonly enumeration: "complete" | "unreadable";
 }
 
 /** Outbound port reading native Codex `exec` cells for live Codex seats. */
@@ -45,7 +49,7 @@ export interface CodexNativeExecReader {
 }
 
 export const EMPTY_CODEX_NATIVE_EXEC_READER: CodexNativeExecReader = {
-  readNativeExec: () => ({ cells: [], coverage: [] }),
+  readNativeExec: () => ({ cells: [], coverage: [], enumeration: "complete" }),
 };
 
 /**
@@ -87,10 +91,13 @@ function toPlainRecord(value: unknown): Record<string, unknown> | null {
   return Object.fromEntries(Object.entries(value));
 }
 
-/** Keywords after which a `/` starts a regular expression literal rather than a division. */
-const REGEX_PRECEDING_KEYWORDS: ReadonlySet<string> = new Set([
-  "return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await",
+/** Reserved words: a `/` after one always starts a regular expression literal. */
+const REGEX_AFTER_RESERVED_WORDS: ReadonlySet<string> = new Set([
+  "return", "typeof", "instanceof", "in", "new", "delete", "void", "throw", "case", "do", "else",
 ]);
+
+/** Contextual words that are a keyword in one place and a name in another: a `/` after one cannot be placed without a parser. */
+const CONTEXTUAL_WORDS: ReadonlySet<string> = new Set(["of", "yield", "await", "let", "async", "static", "get", "set"]);
 
 const IDENT_START_RE = /[A-Za-z_$]/;
 const IDENT_PART_RE = /[A-Za-z0-9_$]/;
@@ -98,6 +105,8 @@ const NUMBER_PART_RE = /[0-9A-Za-z_.]/;
 const DIGIT_RE = /[0-9]/;
 const WHITESPACE_RE = /\s/;
 const BACKTICK = "`";
+/** Text that could be a call or a batch if it were code: a cell holding it next to an ambiguous `/` cannot be counted. */
+const COUNTABLE_TEXT_RE = /\btools\.|\bPromise\.all/;
 
 /** Text kept in place of a lexed-out span: spaces, newlines kept. */
 function blankOut(text: string): string {
@@ -105,17 +114,30 @@ function blankOut(text: string): string {
 }
 
 /**
- * The executable text of a JavaScript cell (review-282 F1): comments, string literals, template-literal text and regular
- * expression literals are blanked to spaces, while template `${...}` expressions stay in (lexed in turn). A small lexer, not a
- * parser: it decides `/` as division or regex from the previous significant token. Returns `null` when the text cannot be
- * lexed (an unterminated string, comment, template or regex, or unbalanced braces).
+ * What precedes a `/` (review-282b F1): after a value (a name, number, literal, `]`) it divides; after an operator, an opening
+ * bracket, a reserved word or the start it opens a regular expression literal; after `)`, `}`, `++`/`--` or a contextual word it
+ * could be either, and only a parser could tell.
  */
-export function executableCodeOfScript(script: string): string | null {
+type SlashContext = "value" | "operator" | "ambiguous";
+
+/** The lexed executable text of a cell, and whether it holds a `/` whose meaning the lexer could not decide. */
+export interface LexedCodexExecScript {
+  readonly code: string;
+  readonly ambiguousSlash: boolean;
+}
+
+/**
+ * Lex a JavaScript cell (review-282 F1, review-282b F1): comments, string literals, template-literal text and regular expression
+ * literals are blanked to spaces, while template `${...}` expressions stay in (lexed in turn). A `/` is decided as division or
+ * regex only where the grammar fixes it; an undecidable one is lexed as division and flagged `ambiguousSlash`. Returns `null`
+ * when the text cannot be lexed (an unterminated string, comment, template or regex, or unbalanced braces).
+ */
+export function lexCodexExecScript(script: string): LexedCodexExecScript | null {
   const n = script.length;
   let out = "";
   let i = 0;
-  // The previous token ends an expression (identifier, number, literal, ")" or "]"): a "/" there is a division.
-  let prevIsValue = false;
+  let prev: SlashContext = "operator";
+  let ambiguousSlash = false;
   // One entry per open "{": true when it opened a template "${" whose "}" resumes the template text.
   const braces: boolean[] = [];
 
@@ -145,7 +167,7 @@ export function executableCodeOfScript(script: string): string | null {
     const stop = templateText();
     if (stop === null) return false;
     if (stop === "expr") braces.push(true);
-    prevIsValue = stop === "end";
+    prev = stop === "end" ? "value" : "operator";
     return true;
   };
 
@@ -162,7 +184,7 @@ export function executableCodeOfScript(script: string): string | null {
       if (end === -1) return null;
       out += blankOut(script.slice(i, end + 2));
       i = end + 2;
-    } else if (c === "/" && !prevIsValue) {
+    } else if (c === "/" && prev === "operator") {
       let j = i + 1;
       let inClass = false;
       let closed = false;
@@ -182,7 +204,13 @@ export function executableCodeOfScript(script: string): string | null {
       while (j < n && IDENT_PART_RE.test(script.charAt(j))) j += 1;
       out += blankOut(script.slice(i, j));
       i = j;
-      prevIsValue = true;
+      prev = "value";
+    } else if (c === "/") {
+      // After a value this divides; after an ambiguous token it may be a regex the lexer cannot see: keep it as code and say so.
+      if (prev === "ambiguous") ambiguousSlash = true;
+      out += c;
+      i += 1;
+      prev = "operator";
     } else if (c === "'" || c === "\"") {
       let j = i + 1;
       let closed = false;
@@ -199,7 +227,7 @@ export function executableCodeOfScript(script: string): string | null {
       if (!closed) return null;
       out += blankOut(script.slice(i, j));
       i = j;
-      prevIsValue = true;
+      prev = "value";
     } else if (c === BACKTICK) {
       out += " ";
       i += 1;
@@ -208,7 +236,7 @@ export function executableCodeOfScript(script: string): string | null {
       braces.push(false);
       out += c;
       i += 1;
-      prevIsValue = false;
+      prev = "operator";
     } else if (c === "}") {
       if (braces.length === 0) return null;
       const resumesTemplate = braces.pop() === true;
@@ -218,7 +246,7 @@ export function executableCodeOfScript(script: string): string | null {
         if (!enterTemplateText()) return null;
       } else {
         out += c;
-        prevIsValue = false;
+        prev = "ambiguous";
       }
     } else if (IDENT_START_RE.test(c)) {
       let j = i + 1;
@@ -226,27 +254,48 @@ export function executableCodeOfScript(script: string): string | null {
       const word = script.slice(i, j);
       out += word;
       i = j;
-      prevIsValue = !REGEX_PRECEDING_KEYWORDS.has(word);
+      prev = REGEX_AFTER_RESERVED_WORDS.has(word) ? "operator" : CONTEXTUAL_WORDS.has(word) ? "ambiguous" : "value";
     } else if (DIGIT_RE.test(c)) {
       let j = i + 1;
       while (j < n && NUMBER_PART_RE.test(script.charAt(j))) j += 1;
       out += script.slice(i, j);
       i = j;
-      prevIsValue = true;
+      prev = "value";
+    } else if ((c === "+" || c === "-") && next === c) {
+      out += c + next;
+      i += 2;
+      prev = "ambiguous";
     } else {
       out += c;
       i += 1;
-      if (c === ")" || c === "]") prevIsValue = true;
-      else if (!WHITESPACE_RE.test(c)) prevIsValue = false;
+      if (c === "]") prev = "value";
+      else if (c === ")") prev = "ambiguous";
+      else if (!WHITESPACE_RE.test(c)) prev = "operator";
     }
   }
-  return braces.length > 0 ? null : out;
+  return braces.length > 0 ? null : { code: out, ambiguousSlash };
 }
 
-/** Count nested `tools.<fn>(` calls in a cell's executable code (see `executableCodeOfScript`); `null` when it cannot be lexed. */
+/** The executable text of a cell (see `lexCodexExecScript`), or `null` when it cannot be lexed. */
+export function executableCodeOfScript(script: string): string | null {
+  return lexCodexExecScript(script)?.code ?? null;
+}
+
+/** The executable code to count in, or `null` (unknown) when the cell cannot be lexed or holds an undecidable `/` beside countable text. */
+function countableCode(script: string): string | null {
+  const lexed = lexCodexExecScript(script);
+  if (lexed === null) return null;
+  if (lexed.ambiguousSlash && COUNTABLE_TEXT_RE.test(script)) return null;
+  return lexed.code;
+}
+
+/**
+ * Count nested `tools.<fn>(` calls in a cell's executable code; `null` (unknown) when the cell cannot be lexed, or holds a `/` the
+ * lexer cannot place beside any `tools.` or `Promise.all` text (review-282b F1).
+ */
 export function countCodexExecNestedToolCalls(script: string): number | null {
   if (script.length === 0) return 0;
-  const code = executableCodeOfScript(script);
+  const code = countableCode(script);
   if (code === null) return null;
   let count = 0;
   NESTED_TOOL_CALL_RE.lastIndex = 0;
@@ -258,12 +307,12 @@ export function countCodexExecNestedToolCalls(script: string): number | null {
 
 /**
  * Classify a native Codex `exec` cell as batched (>1 nested tool calls, or a real `Promise.all`/`Promise.allSettled` call in
- * its executable code) vs single; `null` when the cell's code cannot be lexed.
+ * its executable code) vs single; `null` when its nested calls are unknown.
  */
 export function isBatchedCodexExecScript(script: string, nestedCalls: number | null): boolean | null {
   if (nestedCalls === null) return null;
   if (nestedCalls > 1) return true;
-  const code = executableCodeOfScript(script);
+  const code = countableCode(script);
   if (code === null) return null;
   return PROMISE_BATCH_RE.test(code);
 }

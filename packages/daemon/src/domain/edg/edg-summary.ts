@@ -83,9 +83,10 @@ export interface EdgCodexRolloutCoverageFact extends EdgCodexRolloutCoverage {
 }
 
 /**
- * review-282 F2: whether `codeModeShare` could be measured for every Code Mode graph. `partial` when some Code Mode graph belongs to
- * a Codex seat with no real call found and a rollout read that does not cover the window; `codeModeShare` is then `null` (unknown),
- * never 0, and `verifiedGraphs / graphs` is only a lower bound.
+ * review-282 F2 / review-282b F2: whether `codeModeShare` could be measured for every Code Mode graph. `partial` when some Code
+ * Mode graph's owner has no real call found and not every source of its calls was read (see the code-mode-exec context's
+ * codeModeCallEvidence, supplied by the caller); `codeModeShare` is then `null` (unknown), never 0, and
+ * `verifiedGraphs / graphs` is only a lower bound.
  */
 export interface EdgCodeModeShareCoverage {
   readonly status: "complete" | "partial";
@@ -536,6 +537,7 @@ export function summarizeEdgGraphs(
   codeExecInvocations: readonly EdgCodeExecInvocationFact[] = [],
   codexNativeExecCells: readonly EdgCodexNativeExecCellFact[] = [],
   codexRolloutCoverage: readonly EdgCodexRolloutCoverageFact[] = [],
+  codeModeCallEvidenceOf: (ownerSession: string | null) => "complete" | "unknown" = () => "unknown",
 ): EdgSummaryReport {
   let graphs = 0;
   let executions = 0;
@@ -666,7 +668,8 @@ export function summarizeEdgGraphs(
       codeModeFlagGraphs += 1;
       if (bucket.codeExecCalls > 0 || bucket.codexNativeExecCells > 0) {
         verifiedCodeModeGraphs += 1;
-      } else if (bucket.ownerSession !== null && rolloutBySeat.get(bucket.ownerSession)?.windowCovered === false) {
+      } else if (codeModeCallEvidenceOf(bucket.ownerSession) === "unknown") {
+        // review-282b F2: no call found and not every source of this owner's calls was read: unknown, never a complete zero.
         unverifiableCodeModeGraphs += 1;
       }
     }

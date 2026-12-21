@@ -156,7 +156,8 @@ export class CodexRolloutExecCellsReader implements CodexNativeExecReader {
     try {
       targets = this.targets();
     } catch {
-      return { cells: [], coverage: [] };
+      // review-282b F2: the live Codex seats could not be listed: the whole read is unreadable, never an empty complete read.
+      return { cells: [], coverage: [], enumeration: "unreadable" };
     }
     for (const target of targets) {
       const seat = { rigId: target.rigId, ownerSession: target.ownerSession };
@@ -177,6 +178,6 @@ export class CodexRolloutExecCellsReader implements CodexNativeExecReader {
       coverage.push({ ...seat, status: read.status, coveredSince: earliestRolloutRecordTime(read.lines) });
       for (const cell of parseCodexRolloutExecCells(read.lines, seat)) cells.push(cell);
     }
-    return { cells, coverage };
+    return { cells, coverage, enumeration: "complete" };
   }
 }

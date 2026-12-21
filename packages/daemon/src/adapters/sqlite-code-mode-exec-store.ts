@@ -8,6 +8,7 @@ import {
 import { timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { safeSqliteInteger } from "./sqlite-safe-integer.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 
 function nullableErrorCode(row: Row, key: string): CodeModeExecErrorCode | null {
   const raw = nullableText(row, key);
@@ -19,6 +20,23 @@ function nullableErrorCode(row: Row, key: string): CodeModeExecErrorCode | null 
 export function resolveNodeRuntimeForCodeExec(db: Database.Database, nodeId: string): string | null {
   try {
     const raw = db.prepare("SELECT runtime FROM nodes WHERE id = ? LIMIT 1").get(nodeId);
+    if (typeof raw !== "object" || raw === null) return null;
+    const row: Row = Object.fromEntries(Object.entries(raw));
+    return typeof row["runtime"] === "string" && row["runtime"].trim().length > 0 ? row["runtime"].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * review-282b F2: the runtime of a graph owner's latest seat session on record (sessions -> nodes.runtime), or null when there is
+ * none or the lookup fails. A null leads to "unknown" Code Mode evidence, never to a measured zero.
+ */
+export function resolveSessionRuntimeForEdg(db: Database.Database, ownerSession: string): string | null {
+  try {
+    const match = new SqliteSessionNameLookup(db).latest(ownerSession);
+    if (!match) return null;
+    const raw = db.prepare("SELECT n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ? LIMIT 1").get(match.id);
     if (typeof raw !== "object" || raw === null) return null;
     const row: Row = Object.fromEntries(Object.entries(raw));
     return typeof row["runtime"] === "string" && row["runtime"].trim().length > 0 ? row["runtime"].trim() : null;
