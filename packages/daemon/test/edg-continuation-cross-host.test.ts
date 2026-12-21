@@ -1,3 +1,4 @@
+import { summarizeEdgGraphs } from "../src/domain/edg/ports.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
@@ -56,6 +57,8 @@ interface HarnessOpts {
   readonly hostRegistry?: () => HostRegistryLoadResult;
   readonly remoteFetchImpl?: typeof fetch;
   readonly now?: () => ReturnType<typeof instantOf>;
+  /** workspaces-pnwex: which sessions the queue accepts (default: any @openrig seat). */
+  readonly validateRig?: (session: string) => boolean;
   readonly observerConfig?: {
     readonly pollIntervalMs?: number;
     readonly requestDeadlineMs?: number;
@@ -81,7 +84,7 @@ function makeHarness(opts: HarnessOpts = {}) {
     },
   });
   const queueRepo: ComposedQueueRepository = composeQueueRepository(db, bus, { clock: systemClock, monotonicClock: nodeMonotonicClock,
-    validateRig: (session) => session.endsWith("@openrig"),
+    validateRig: opts.validateRig ?? ((session) => session.endsWith("@openrig")),
     transport,
   });
   queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
@@ -985,5 +988,29 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     await h.observer.pollOnce();
     expect(polledIds).toHaveLength(65);
     expect(new Set(polledIds).size).toBe(65);
+  });
+});
+
+describe("workspaces-pnwex: a cross-host continuation graph carries the rig of its author's seat, and none for a human author", () => {
+  it("rig usage edg --rig kernel does not count a human@kernel cross-host continuation; a cos@openrig one is the openrig rig's", async () => {
+    const remoteClient: RemoteDaemonClient = {
+      exchange: (_host, op) => op.kind === "read-far-queue-item"
+        ? Promise.resolve({ ok: true, payload: { qitemId: op.qitemId, state: "in-progress", body: "b", priority: "routine", tier: null, tags: [], chainOfRecord: [], targetRepo: null } })
+        : Promise.resolve({ ok: false, kind: "rejected", reason: "bad-request", diagnostic: "unexpected op" }),
+    };
+    const h = makeHarness({ remoteClient, remoteFetchImpl: fakeCreateFetch(), observerConfig: { minPollSpacingMs: 0 }, validateRig: (s) => s.endsWith("@openrig") || s === "human@kernel" });
+    const human = await h.queueRepo.create({ qitemId: mintQitemId("qitem-pnwex-xh-human"), sourceSession: "human@kernel", destinationSession: "human@kernel", body: "human task", summary: "human task", evidenceRef: "pr/1", nudge: false });
+    const resHuman = await h.post(`/api/queue/${human.qitemId}/handoff`, "human@kernel", { toSession: "impl@openrig", hostId: "far-a", nudge: false, onReceipt: { version: 1, nodes: [{ id: "on_done", kind: "rig_action", guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" }, action: { verb: "seat.send", to: "ops@openrig", message: "done" } }] } });
+    expect(resHuman.status).toBe(201);
+    const bodyHuman = (await resHuman.json()) as { continuation: { graphId: string } };
+    const seat = await h.queueRepo.create({ qitemId: mintQitemId("qitem-pnwex-xh-seat"), sourceSession: "cos@openrig", destinationSession: "cos@openrig", body: "seat task", nudge: false });
+    const resSeat = await h.post(`/api/queue/${seat.qitemId}/handoff`, "cos@openrig", { toSession: "impl@openrig", hostId: "far-a", nudge: false, onReceipt: { version: 1, nodes: [{ id: "on_done", kind: "rig_action", guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" }, action: { verb: "seat.send", to: "ops@openrig", message: "done" } }] } });
+    expect(resSeat.status).toBe(201);
+    const bodySeat = (await resSeat.json()) as { continuation: { graphId: string } };
+
+    const kernel = summarizeEdgGraphs(h.edgGraphStore, { rig: "kernel", seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null });
+    expect(kernel.graphs).toBe(0);
+    expect(h.edgGraphStore.getGraph(bodyHuman.continuation.graphId)?.rigId).toBeNull();
+    expect(h.edgGraphStore.getGraph(bodySeat.continuation.graphId)?.rigId).toBe("openrig");
   });
 });

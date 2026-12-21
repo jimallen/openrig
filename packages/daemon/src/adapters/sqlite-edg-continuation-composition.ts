@@ -4,6 +4,7 @@
 // over one shared SQLite connection while keeping QueueRepository and domain/edg strictly decoupled (INV-QUEUE-DECOUPLED).
 // Thin persistence & transport adapter only: all execution-ID, receipt, fallback, handoff, close, and recovery policies
 // live in domain/edg-continuation/edg-continuation-service.ts.
+import { seatOwnerRigOf } from "../domain/session-name.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { resolveSessionCodeModeForEdg } from "./sqlite-edg-graph-store.js";
@@ -102,10 +103,12 @@ function readWorkflowAcceptanceVerdict(trails: WorkflowStepTrails | undefined, q
   return undefined;
 }
 
-function extractRigFromSession(session: string | null): string | null {
-  if (!session) return null;
-  const idx = session.indexOf("@");
-  return idx > 0 && idx < session.length - 1 ? session.slice(idx + 1) : null;
+/**
+ * workspaces-pnwex: the rig a continuation graph belongs to, by the one rule every EDG stamp uses: the rig of its author's
+ * member@rig seat (seatOwnerRigOf); a human-class or virtual-domain author (human@kernel, mike@external) owns none.
+ */
+function continuationRigOf(session: string | null): string | null {
+  return session ? (seatOwnerRigOf(session) ?? null) : null;
 }
 
 class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueItem> {
@@ -189,7 +192,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         graphId: bound.graphId,
         graphHash: bound.graphHash,
         scope: { kind: "queue_continuation" },
-        rigId: extractRigFromSession(handoff.fromSession),
+        rigId: continuationRigOf(handoff.fromSession),
         ownerSession: handoff.fromSession,
         workflowInstanceId: null,
         rootQitemId: txResult.created.qitemId,
@@ -282,7 +285,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         graphId: prepared.graphId,
         graphHash: prepared.graphHash,
         scope: { kind: "queue_continuation" },
-        rigId: extractRigFromSession(input.fromSession),
+        rigId: continuationRigOf(input.fromSession),
         ownerSession: input.fromSession,
         workflowInstanceId: null,
         rootQitemId: prepared.rootTarget,

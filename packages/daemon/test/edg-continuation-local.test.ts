@@ -1,3 +1,4 @@
+import { summarizeEdgGraphs } from "../src/domain/edg/ports.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
@@ -1112,3 +1113,23 @@ describe("EDG P3d — Local Queue Handoff --on-receipt Continuations", () => {
 
 // Keep committer type referenced so TS pins the port contract cleanly.
 export type _CommitterPin = EdgContinuationCommitter;
+
+describe("workspaces-pnwex: a continuation graph carries the rig of its author's seat, and none for a human author", () => {
+  it("rig usage edg --rig kernel does not count a human@kernel continuation; a cos@openrig continuation is the openrig rig's", async () => {
+    const h = makeHarness({ autoSubscribe: false });
+    const human = await h.queueRepo.create({ qitemId: mintQitemId("qitem-pnwex-human"), sourceSession: "human@kernel", destinationSession: "human@kernel", body: "human task", summary: "human task", evidenceRef: "pr/1", nudge: false });
+    const resHuman = await h.post(`/api/queue/${human.qitemId}/handoff`, "human@kernel", { toSession: "impl@openrig", nudge: false, onReceipt: { version: 1, nodes: [{ id: "on_done", kind: "rig_action", guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" }, action: { verb: "seat.send", to: "ops@openrig", message: "done" } }] } });
+    expect(resHuman.status).toBe(201);
+    const bodyHuman = (await resHuman.json()) as { continuation: { graphId: string } };
+    const seat = await h.queueRepo.create({ qitemId: mintQitemId("qitem-pnwex-seat"), sourceSession: "cos@openrig", destinationSession: "cos@openrig", body: "seat task", nudge: false });
+    const resSeat = await h.post(`/api/queue/${seat.qitemId}/handoff`, "cos@openrig", { toSession: "impl@openrig", nudge: false, onReceipt: { version: 1, nodes: [{ id: "on_done", kind: "rig_action", guard: { op: "queue_exit_eq", qitem_id: "$root", state: "done" }, action: { verb: "seat.send", to: "ops@openrig", message: "done" } }] } });
+    expect(resSeat.status).toBe(201);
+    const bodySeat = (await resSeat.json()) as { continuation: { graphId: string } };
+
+    // The runtime effect first: no rig named after a human's domain gains a graph.
+    const kernel = summarizeEdgGraphs(h.edgGraphStore, { rig: "kernel", seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null });
+    expect(kernel.graphs).toBe(0);
+    expect(h.edgGraphStore.getGraph(bodyHuman.continuation.graphId)?.rigId).toBeNull();
+    expect(h.edgGraphStore.getGraph(bodySeat.continuation.graphId)?.rigId).toBe("openrig");
+  });
+});
