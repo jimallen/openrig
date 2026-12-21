@@ -1,14 +1,14 @@
 // The GraphRun aggregate (workspaces-q0ygw.1.2, workspaces-q0ygw.3.1): one execution history of one validated graph. Its invariants:
 //   INV-AT-MOST-ONCE       a step runs at most once per attempt (a step leaves "pending" once, and only resume returns it).
 //   INV-ELIGIBILITY        decided by the scheduler over this run's own receipts (edg-scheduler.ts).
-//   INV-FAIL-CLOSED        a guard miss, an ambiguous choice, a timeout, a refused cwd, an unavailable/failed action, or a spent wall budget halts the attempt.
+//   INV-FAIL-CLOSED        a guard miss, an ambiguous choice, a timeout, a refused cwd, an unavailable/failed action, a spent wall budget, or a failure no guard read (workspaces-2d9g9) halts the attempt.
 //   INV-RESUME-SAME-GRAPH  resume runs only the graph whose hash the run recorded (checked by the runner against the stored spec).
 //   INV-RECEIPT-OBSERVED   a receipt is made only from what the executor observed (receiptOf below).
 // The run's document form (toDocument/fromDocument) is the domain's: the GraphStore keeps it as opaque text.
 import { parseInstant, type Instant } from "../time-values.js";
 import type { SpillTarget, StepObservation } from "./ports.js";
 import {
-  BYPASSED_BOUNDARIES, GRAPH_ID_PATTERN, STEP_ID_PATTERN,
+  BYPASSED_BOUNDARIES, GRAPH_ID_PATTERN, STEP_ID_PATTERN, outcomeSucceeded,
   type BypassedBoundary, type GraphId, type GraphSpec, type StepId, type StepReceipt,
 } from "./edg-types.js";
 import type { SubstitutionCertificate } from "./edg-certificate.js";
@@ -17,7 +17,7 @@ const BYPASSED_BOUNDARY_SET: ReadonlySet<string> = new Set(BYPASSED_BOUNDARIES);
 
 export type RunStatus = "running" | "complete" | "halted";
 
-/** Why an attempt stopped before every step ran. */
+/** Why an attempt did not complete: it stopped before every step ran, or every step ran and a failure was read by no guard. */
 export type HaltReason =
   | { readonly kind: "guard_miss"; readonly step: StepId }
   | { readonly kind: "ambiguous"; readonly eligible: readonly StepId[]; readonly detail: string }
@@ -27,7 +27,9 @@ export type HaltReason =
   | { readonly kind: "unresolved_successor"; readonly step: StepId; readonly missingStep: StepId }
   | { readonly kind: "action_failed"; readonly step: StepId; readonly detail: string }
   | { readonly kind: "wall_budget" }
-  | { readonly kind: "no_eligible_step" };
+  | { readonly kind: "no_eligible_step" }
+  /** workspaces-2d9g9: every step ran, and these failed steps (in spec order) were read by no guard (guardExitReads). Resumable. */
+  | { readonly kind: "unconsumed_failure"; readonly steps: readonly StepId[] };
 
 export type StepState = "pending" | "ran" | "skipped";
 
@@ -275,6 +277,7 @@ function parseHalt(value: unknown): HaltReason {
     case "action_failed": return { kind: "action_failed", step: stepId(h["step"]), detail: str(h["detail"]) };
     case "wall_budget": return { kind: "wall_budget" };
     case "no_eligible_step": return { kind: "no_eligible_step" };
+    case "unconsumed_failure": return { kind: "unconsumed_failure", steps: list(h["steps"]).map(stepId) };
     default: throw new Malformed();
   }
 }
@@ -320,6 +323,13 @@ function parseRun(raw: unknown): GraphRun {
     if ("step" in halt && !seenSteps.has(halt.step)) throw new Malformed();
     if (halt.kind === "unresolved_successor" && !seenSteps.has(halt.missingStep)) throw new Malformed();
     if (halt.kind === "ambiguous" && (halt.eligible.length === 0 || halt.eligible.some((s) => !seenSteps.has(s)))) throw new Malformed();
+    if (halt.kind === "unconsumed_failure") {
+      const failed = (id: StepId): boolean => {
+        const s = steps.find((r) => r.stepId === id);
+        return s?.state === "ran" && s.receipt !== undefined && !outcomeSucceeded(s.receipt.outcome);
+      };
+      if (halt.steps.length === 0 || new Set(halt.steps).size !== halt.steps.length || !halt.steps.every(failed)) throw new Malformed();
+    }
   }
   return brandRun({ graphId: id, graphHash: hash, attempt, status,
     ...(doc["reportOwner"] !== undefined ? { reportOwner: doc["reportOwner"] === null ? null : str(doc["reportOwner"]) } : {}),

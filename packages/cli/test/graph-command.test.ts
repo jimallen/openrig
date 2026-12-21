@@ -198,7 +198,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
 
       const okRun = await runGraphCli(["run", "--stdin", "--json"], {
         openRigHome: dir, cwd: dir, useDefaultReporter: true,
-        stdinText: `version: 1\ngraph_id: live-seat-ok\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.stdout.write('ok\\n')"]\n`,
+        stdinText: `version: 1\ngraph_id: live-seat-ok\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", ${JSON.stringify("process.stdout.write('ok\\n')")}]\n`,
       });
       expect(okRun.exitCode).toBe(0);
       expect(okRun.stderr).toBe("");
@@ -213,7 +213,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
       responseStatus = 302;
       const redirectRun = await runGraphCli(["run", "--stdin", "--json"], {
         openRigHome: dir, cwd: dir, useDefaultReporter: true,
-        stdinText: `version: 1\ngraph_id: live-seat-302\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.stdout.write('ok\\n')"]\n`,
+        stdinText: `version: 1\ngraph_id: live-seat-302\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", ${JSON.stringify("process.stdout.write('ok\\n')")}]\n`,
       });
       expect(redirectRun.exitCode).toBe(0);
       expect(redirectRun.stderr).toContain("daemon report unavailable");

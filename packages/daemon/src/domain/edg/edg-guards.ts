@@ -114,6 +114,43 @@ export function resolveRigAction(
   }
 }
 
+/** workspaces-2d9g9: the steps whose exit a guard READS, for deciding whether a failure was consumed. always and all_deps_exit_code read
+ *  every dependency (always: the author ran the step regardless, so a failure there was accepted); exit_code and exit_code_not read the
+ *  step they name; and/or/not read the union of their operands. The output and JSON ops read a step's output, not its exit, and the queue
+ *  ops read a queue item: each reads no exit. A new op fails to compile here until it is classified. */
+export function guardExitReads(guard: EdgGuard, dependencies: readonly StepId[]): ReadonlySet<StepId> {
+  const out: Set<StepId> = new Set();
+  const walk = (g: EdgGuard): void => {
+    switch (g.op) {
+      case "always":
+      case "all_deps_exit_code":
+        for (const dep of dependencies) out.add(dep);
+        return;
+      case "exit_code":
+      case "exit_code_not":
+        out.add(g.step);
+        return;
+      case "stdout_matches":
+      case "stderr_matches":
+      case "stdout_not_matches":
+      case "json_field_eq":
+      case "json_field_in":
+      case "queue_exit_eq":
+      case "acceptance_verdict_in":
+        return;
+      case "and":
+      case "or":
+        for (const child of g.guards) walk(child);
+        return;
+      case "not":
+        walk(g.guard);
+        return;
+    }
+  };
+  walk(guard);
+  return out;
+}
+
 export function evaluateGuard(guard: EdgGuard, view: GuardView): boolean {
   switch (guard.op) {
     case "always": return true;

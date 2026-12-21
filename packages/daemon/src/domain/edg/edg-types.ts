@@ -287,6 +287,12 @@ export type StepOutcome =
   | { readonly kind: "action_completed"; readonly successorQitemId?: string }
   | { readonly kind: "action_failed"; readonly reason: string };
 
+/** A step succeeded when it exited 0, or its rig_action completed. Anything else (a non-zero exit, a signal, a timeout, a failed spawn, a
+ *  failed action) is a failure: the receipt packet shows it, and the scheduler asks whether a guard read it (workspaces-2d9g9). */
+export function outcomeSucceeded(outcome: StepOutcome): boolean {
+  return (outcome.kind === "exited" && outcome.code === 0) || outcome.kind === "action_completed";
+}
+
 /** What one attempt of one step observably did. Written only from what the executor observed (INV-RECEIPT-OBSERVED). */
 export interface StepReceipt {
   readonly stepId: StepId;

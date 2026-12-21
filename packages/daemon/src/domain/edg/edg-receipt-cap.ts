@@ -9,7 +9,7 @@
 // only while it fits, so the packet never exceeds the budget.
 import { lastBytes } from "./edg-guards.js";
 import { recordOf, type GraphRun, type HaltReason, type RunStatus, type StepRecord, type StepState } from "./edg-run.js";
-import type { GraphId, GraphSpec, StepId, StepOutcome } from "./edg-types.js";
+import { outcomeSucceeded, type GraphId, type GraphSpec, type StepId, type StepOutcome } from "./edg-types.js";
 
 const encoder = new TextEncoder();
 const bytesOf = (text: string): number => encoder.encode(text).length;
@@ -25,10 +25,6 @@ export function firstBytes(text: string, maxBytes: number): string {
     out += ch; used += n;
   }
   return out;
-}
-
-function outcomeSucceeded(outcome: StepOutcome): boolean {
-  return (outcome.kind === "exited" && outcome.code === 0) || outcome.kind === "action_completed";
 }
 
 function outcomeText(outcome: StepOutcome): string {
@@ -53,6 +49,9 @@ function haltText(reason: HaltReason): string {
     case "action_failed": return `rig_action failed at ${reason.step}: ${reason.detail}`;
     case "wall_budget": return "the wall-clock budget was spent";
     case "no_eligible_step": return "no step could run";
+    case "unconsumed_failure": return reason.steps.length === 1
+      ? `unconsumed failure at ${reason.steps.join(", ")} (no guard reads its exit)`
+      : `unconsumed failures at ${reason.steps.join(", ")} (no guard reads their exit)`;
   }
 }
 
