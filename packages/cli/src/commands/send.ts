@@ -866,7 +866,7 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
       }
     },
     async submitStaged(session, identity, waitForIdleMs) {
-      const enter = await client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs));
+      const enter = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs)));
       const body = bodyOf(enter.data);
       const hint = refusalHintLine(body);
       // 43k2.54 F1: an Enter the daemon accepted without confirming is unanswered (it may have pressed Enter), never accepted.

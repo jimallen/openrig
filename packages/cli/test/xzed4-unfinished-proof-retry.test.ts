@@ -39,8 +39,15 @@ async function listen(handler: http.RequestListener): Promise<{ url: string; por
   return { url: `http://127.0.0.1:${String(port)}`, port };
 }
 
+type Answer = (path: string, body: Record<string, unknown>) => Record<string, unknown> | "lost";
+
 /** A loopback daemon that takes one step of the plan per proof request (the last repeats) and records every write that reaches it. */
 async function daemon(...plan: ProofStep[]): Promise<FakeDaemon> {
+  return daemonAnswering(() => ({ ok: true, qitemId: "q1", sessionName: "peer@rig" }), ...plan);
+}
+
+/** The same daemon with its own answer to each write; "lost" drops the connection after the write arrived. */
+async function daemonAnswering(answer: Answer, ...plan: ProofStep[]): Promise<FakeDaemon> {
   let proofs = 0;
   const writes: FakeDaemon["writes"] = [];
   const at = await listen((req, res) => {
@@ -54,10 +61,13 @@ async function daemon(...plan: ProofStep[]): Promise<FakeDaemon> {
       if (step === "unknown") res.writeHead(403, { "content-type": "application/json" }).end('{"error":"peer-proof-unknown-key"}');
       return; // "stall": never answers
     }
-    req.resume();
+    let text = "";
+    req.on("data", (chunk: Buffer) => { text += chunk.toString("utf8"); });
     req.on("end", () => {
       if (req.method !== "GET") writes.push({ path: req.url ?? "", credential: req.headers["x-openrig-seat-credential"] });
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, qitemId: "q1", sessionName: "peer@rig" }));
+      const reply = answer(req.url ?? "", text === "" ? {} : JSON.parse(text) as Record<string, unknown>);
+      if (reply === "lost") { req.socket.destroy(); return; }
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
     });
   });
   return { ...at, proofs: () => proofs, writes };
@@ -210,5 +220,78 @@ describe("xzed4: rig send and the queue writes retry an unfinished proof", () =>
     const writes = source.match(/(?:retryUnsentStall\(\(\) => )?\bclient\s*\.\s*(?:post|put|patch|delete)\w*\s*[<(]/g) ?? [];
     expect(writes.filter((call) => !call.startsWith("retryUnsentStall"))).toEqual([]);
     expect(writes).toHaveLength(QUEUE_WRITES.length);
+  });
+});
+
+describe("xzed4 review F1: rig send --verify retries an unfinished proof of the guarded Enter, and only the Enter", () => {
+  /** A seat whose prompt holds the text until the guarded Enter arrives. `landed` lists what reached the daemon, in order. */
+  async function stagedSeat(enterReply: "answered" | "lost", ...plan: ProofStep[]): Promise<FakeDaemon & { landed: string[] }> {
+    const landed: string[] = [];
+    const d = await daemonAnswering((path, body) => {
+      if (path === "/api/transport/capture") {
+        landed.push("capture");
+        return { content: landed.includes("enter") ? "❯ " : "❯ hello there" };
+      }
+      if (body["submitOnly"] === true) {
+        landed.push("enter");
+        return enterReply === "lost" ? "lost" : { ok: true };
+      }
+      landed.push("text");
+      const delivered = { ok: true, verified: true, outcome: "delivered" };
+      return path === "/api/transport/broadcast"
+        ? { ok: true, total: 1, sent: 1, failed: 0, results: [{ sessionName: "peer@rig", ...delivered }] }
+        : { sessionName: "peer@rig", ...delivered };
+    }, ...plan);
+    return { ...d, landed };
+  }
+
+  for (const [shape, argv] of [
+    ["one seat", ["send", "peer@rig", "hello there", "--verify", "--raw"]],
+    ["fan-out", ["send", "--to", "peer@rig", "--verify", "--raw", "hello there"]],
+  ] as const) {
+    it(`${shape}: two unfinished proofs, then one Enter; the text is typed once`, async () => {
+      const d = await stagedSeat("answered", "right", "right", "drop", "reset", "right");
+      const result = await run(d, argv);
+      expect(d.landed).toEqual(["text", "capture", "enter", "capture"]);
+      expect(d.proofs()).toBe(6);
+      expect(d.writes.every((w) => w.credential === CREDENTIAL)).toBe(true);
+      expect([result.code, result.exitCode ?? 0]).toEqual([0, 0]);
+    });
+
+    it(`${shape}: a stall that outlasts the retries is three proofs and no Enter, and the text is not typed again`, async () => {
+      const d = await stagedSeat("answered", "right", "right", "drop");
+      const result = await run(d, argv);
+      expect(d.landed).toEqual(["text", "capture"]);
+      expect(d.proofs()).toBe(5);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("peer-proof-connection-lost");
+    });
+
+    for (const step of ["wrong", "unknown"] as const) {
+      it(`${shape}: an Enter whose proof is answered "${step}" is refused at once`, async () => {
+        const d = await stagedSeat("answered", "right", "right", step, "right");
+        const result = await run(d, argv);
+        expect(d.landed).toEqual(["text", "capture"]);
+        expect(d.proofs()).toBe(3);
+        expect(result.code).toBe(1);
+      });
+    }
+
+    it(`${shape}: an Enter whose reply is lost may have been pressed and is never sent again`, async () => {
+      const d = await stagedSeat("lost", "right");
+      const result = await run(d, argv);
+      expect(d.landed).toEqual(["text", "capture", "enter"]);
+      expect(d.proofs()).toBe(3);
+      expect(result.code).toBe(1);
+    });
+  }
+
+  it("census: every post in send.ts goes through the retry, except the pane read", () => {
+    const source = readFileSync(new URL("../src/commands/send.ts", import.meta.url), "utf8");
+    const posts = source.match(/(?:retryUnsentStall\(\(\) => )?\bclient\s*\.\s*(?:post|put|patch|delete)\w*\s*[<(].*/g) ?? [];
+    const direct = posts.filter((call) => !call.startsWith("retryUnsentStall"));
+    expect(posts).toHaveLength(5);
+    expect(direct).toHaveLength(1);
+    expect(direct[0]).toContain("/api/transport/capture");
   });
 });
