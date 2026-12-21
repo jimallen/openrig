@@ -334,6 +334,20 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM events").get()).toEqual(before.events);
   });
 
+  it("workspaces-3u67m: a seat named by its node id is launched exactly as the plan for the same reference says", async () => {
+    const { rigId, nodeIds } = seedPodAwareRig();
+    seedSnapshot(rigId, nodeIds);
+    const byNodeId = [mintLogicalId(requirePresent(nodeIds[0]))];
+
+    const plan = orchestrator.planNodeSubset(mintRigId(rigId), byNodeId);
+    const result = await orchestrator.launchNodeSubset(mintRigId(rigId), byNodeId);
+
+    expect(plan).toMatchObject({ ok: true, targetNodes: [{ logicalId: "dev.driver" }], unmatchedIds: [] });
+    expect(result.code).not.toBe("no_matching_nodes");
+    expect(result.launched?.map((entry) => entry.logicalId)).toEqual(["dev.driver"]);
+    expect(result.held?.map((entry) => entry.logicalId)).toEqual(["dev.guard"]);
+  });
+
   it("plans single-node subset by node id with nonTargetMode unchanged (#887)", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);

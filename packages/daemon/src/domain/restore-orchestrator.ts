@@ -726,9 +726,7 @@ export class RestoreOrchestrator {
     const selected = this.snapshotRepo.selectRestoreUsable(rigId, opts?.snapshotId);
     if (!selected.ok) return selected;
     const intendedNodes = resolveSnapshotRestoreTopology(selected.snapshot.data).intendedNodes;
-    // A reference names a seat by its logical id or by its node id: the list is read as plain text for the node-id comparison.
-    const refs: readonly string[] = logicalIds;
-    const targetNodes = intendedNodes.filter((node) => logicalIds.includes(node.logicalId) || refs.includes(node.id));
+    const { targetNodes, unmatchedIds } = subsetTargetsOf(intendedNodes, logicalIds);
     const targetIds = new Set(targetNodes.map((node) => node.logicalId));
     const targetNodeIds: ReadonlySet<string> = new Set(targetNodes.map((node) => node.id));
     if (targetIds.size === 0) {
@@ -754,7 +752,7 @@ export class RestoreOrchestrator {
         .filter((node) => targetIds.has(node.logicalId))
         // The live seat's id, as execution reports it (a seat grown back has a new one); a removed seat keeps the snapshot's.
         .map((node) => ({ nodeId: rig.nodes.find((live) => live.logicalId === node.logicalId)?.id ?? node.id, logicalId: node.logicalId })),
-      unmatchedIds: logicalIds.filter((id) => !targetIds.has(id) && !targetNodeIds.has(id)),
+      unmatchedIds,
       nonTargetEffects,
     };
   }
@@ -784,10 +782,7 @@ export class RestoreOrchestrator {
     const { snapshot, selection: snapshotSelection } = selected;
 
     const allNodes = rig.nodes;
-    const targetNodes = resolveSnapshotRestoreTopology(snapshot.data).intendedNodes
-      .filter((node) => logicalIds.includes(node.logicalId));
-    const matchedIds = new Set(targetNodes.map((n) => n.logicalId));
-    const unmatchedIds = logicalIds.filter((id) => !matchedIds.has(id));
+    const { targetNodes, unmatchedIds } = subsetTargetsOf(resolveSnapshotRestoreTopology(snapshot.data).intendedNodes, logicalIds);
     if (targetNodes.length === 0) return { ok: false, code: "no_matching_nodes", message: `No nodes match logical ids: ${logicalIds.join(", ")}` };
 
     // The targets come from the SNAPSHOT; every liveness check and lifecycle claim is about the LIVE seat, found by
@@ -2811,3 +2806,13 @@ export type RestoreOutcome =
   | { ok: false; code: "restore_in_progress"; message: string }
   | { ok: false; code: "service_boot_failed"; message: string }
   | { ok: false; code: "pre_restore_validation_failed"; message: string; result: RestoreResult };
+
+/** workspaces-3u67m: the one reading of a subset's seat references, shared by the plan (planNodeSubset) and the launch (launchNodeTargets) so a
+ *  reference the plan shows as a target is the seat the launch starts. A reference names a seat by its logical id or by its node id (#887):
+ *  the list is read as plain text for the node-id comparison. A reference that names no intended seat is unmatched. */
+function subsetTargetsOf<N extends { id: string; logicalId: LogicalId }>(intendedNodes: readonly N[], refs: readonly LogicalId[]): { targetNodes: N[]; unmatchedIds: LogicalId[] } {
+  const text: readonly string[] = refs;
+  const targetNodes = intendedNodes.filter((node) => refs.includes(node.logicalId) || text.includes(node.id));
+  const unmatchedIds = refs.filter((ref) => !targetNodes.some((node) => node.logicalId === ref || node.id === ref));
+  return { targetNodes, unmatchedIds };
+}
