@@ -13,12 +13,14 @@
 //   INV-SELF-GUARD-PROFILE   validateGuardedExecGuard accepts self-scoped receipt guards only (node === "self", no queue or all_deps guards).
 //   INV-GUARD-SCOPE          a guard names only the step's own ancestors; all_deps_exit_code needs dependencies; and/or need a guard.
 //   INV-LIMITS               every limit within its bounds; a value over a ceiling is refused, never clamped; steps <= max_nodes.
+//   INV-WALL-CEILING         max_wall_ms is bounded by the host's wall ceiling (EdgWallPolicy; default 30 min, never past 4 h), so a
+//                            step's timeout_ms, bounded by max_wall_ms, is too (workspaces-egtav).
 //   INV-REGEX-BOUND          every guard regex compiles and is at most 256 characters; it scans at most max_bytes (default 16 KiB).
 //   INV-CWD-LEXICAL          a step cwd is relative, non-empty, with no ".." segment and no NUL (WorkingDirectory port confines it for real).
 //   INV-GRAPH-HASH           the accepted spec carries sha256 of its canonical JSON.
 import { canonicalHash } from "./edg-hash.js";
 import {
-  EDG_LIMITS, EDG_QUEUE_CLOSE_STATES, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS, ENV_NAME_PATTERN, GRAPH_ID_PATTERN,
+  EDG_LIMITS, EDG_QUEUE_CLOSE_STATES, EdgWallPolicy, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS, ENV_NAME_PATTERN, GRAPH_ID_PATTERN,
   SELF_STEP_ID, STEP_ID_PATTERN, SUCCESSOR_REF_PREFIX,
   type ConflictPolicy, type ContinuationGraphSpec, type EdgGuard, type EdgQueueCloseState, type EdgQueueState, type EdgStep,
   type EdgWorkflowExitKind, type ExecStep, type GraphId, type GraphLimits, type GraphSpec, type GraphSpecBody, type GuardScalar,
@@ -121,15 +123,15 @@ function readQueueItemTarget(
   return { kind: "literal", qitemId: raw };
 }
 
-function readLimits(r: Refusals, raw: unknown): GraphLimits {
+function readLimits(r: Refusals, raw: unknown, wall: EdgWallPolicy): GraphLimits {
   const L = EDG_LIMITS;
   if (raw === undefined) {
     return { maxNodes: L.maxNodes.default, maxWallMs: L.maxWallMs.default, defaultTimeoutMs: L.defaultTimeoutMs.default, maxOutputBytes: L.maxOutputBytes.default };
   }
-  if (!isRecord(raw)) { r.add("schema", "$.limits", "limits must be an object"); return readLimits(r, undefined); }
+  if (!isRecord(raw)) { r.add("schema", "$.limits", "limits must be an object"); return readLimits(r, undefined, wall); }
   r.unknownFields(raw, LIMIT_FIELDS, "$.limits");
   const maxNodes = boundedInt(r, raw["max_nodes"], "$.limits.max_nodes", L.maxNodes.default, L.maxNodes.min, L.maxNodes.ceiling);
-  const maxWallMs = boundedInt(r, raw["max_wall_ms"], "$.limits.max_wall_ms", L.maxWallMs.default, L.maxWallMs.min, L.maxWallMs.ceiling);
+  const maxWallMs = boundedInt(r, raw["max_wall_ms"], "$.limits.max_wall_ms", L.maxWallMs.default, L.maxWallMs.min, wall.maxWallCeilingMs);
   const defaultTimeoutMs = boundedInt(r, raw["default_timeout_ms"], "$.limits.default_timeout_ms",
     Math.min(L.defaultTimeoutMs.default, maxWallMs), L.defaultTimeoutMs.min, maxWallMs);
   const maxOutputBytes = boundedInt(r, raw["max_output_bytes"], "$.limits.max_output_bytes", L.maxOutputBytes.default, L.maxOutputBytes.min, L.maxOutputBytes.ceiling);
@@ -503,7 +505,7 @@ function isHandoffProducer(step: DraftStepBody | undefined): boolean {
   return step?.kind === "rig_action" && step.action.verb === "queue.handoff";
 }
 
-function validateGraphWithMode(input: unknown, mode: "any" | "continuation"): GraphValidation {
+function validateGraphWithMode(input: unknown, mode: "any" | "continuation", wall: EdgWallPolicy): GraphValidation {
   const r = new Refusals();
   if (!isRecord(input)) return { ok: false, refusals: [{ code: "schema", at: "$", message: "a graph must be an object" }] };
   r.unknownFields(input, GRAPH_FIELDS, "$");
@@ -519,7 +521,7 @@ function validateGraphWithMode(input: unknown, mode: "any" | "continuation"): Gr
   const policyRaw = input["conflict_policy"];
   if (policyRaw !== undefined && policyRaw !== "fail_closed" && policyRaw !== "jev") r.add("conflict_policy", "$.conflict_policy", "conflict_policy must be fail_closed or jev");
   const conflictPolicy: ConflictPolicy = policyRaw === "jev" ? "jev" : "fail_closed";
-  const limits = readLimits(r, input["limits"]);
+  const limits = readLimits(r, input["limits"], wall);
 
   const nodes = input["nodes"];
   if (!Array.isArray(nodes) || nodes.length === 0) {
@@ -586,13 +588,14 @@ function validateGraphWithMode(input: unknown, mode: "any" | "continuation"): Gr
 }
 
 /** The only constructor of a GraphSpec: every invariant checked, every broken one reported. */
-export function validateGraph(input: unknown): GraphValidation {
-  return validateGraphWithMode(input, "any");
+/** wall is the host's wall ceiling (INV-WALL-CEILING); with none given, the default 30-minute ceiling. */
+export function validateGraph(input: unknown, wall: EdgWallPolicy = EdgWallPolicy.default): GraphValidation {
+  return validateGraphWithMode(input, "any", wall);
 }
 
 /** Validates a Phase 3 queue continuation graph (INV-CONTINUATION-PROFILE): rig_action steps and continuation guards only. */
 export function validateContinuationGraph(input: unknown): ContinuationGraphValidation {
-  const checked = validateGraphWithMode(input, "continuation");
+  const checked = validateGraphWithMode(input, "continuation", EdgWallPolicy.default);
   if (!checked.ok) return checked;
   return { ok: true, spec: checked.spec as ContinuationGraphSpec };  // every step verified kind === "rig_action"
 }

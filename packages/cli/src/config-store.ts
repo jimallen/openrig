@@ -174,6 +174,7 @@ export interface RiggedConfig {
       guardedExecEnabled: boolean;
       allowedCommands: string;
       preToolUseGuard: string;
+      maxWallCeilingMs: number;
     };
   };
   snapshots: {
@@ -596,6 +597,7 @@ export class ConfigStore {
           guardedExecEnabled: v("policies.edg.guarded_exec_enabled") as boolean,
           allowedCommands: v("policies.edg.allowed_commands") as string,
           preToolUseGuard: v("policies.edg.pre_tool_use_guard") as string,
+          maxWallCeilingMs: v("policies.edg.max_wall_ceiling_ms") as number,
         },
       },
       snapshots: {

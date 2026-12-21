@@ -9,6 +9,7 @@ import { ulid } from "ulid";
 import { parse as parseYaml } from "yaml";
 import {
   EdgRunner,
+  EdgWallPolicy,
   GRAPH_ID_PATTERN,
   STEP_ID_PATTERN,
   validateGraph,
@@ -93,6 +94,15 @@ type ReadWireResult =
   | { readonly ok: true; readonly wire: unknown }
   | { readonly ok: false; readonly code: "invalid_input" | "parse_error"; readonly message: string };
 
+/** workspaces-egtav: the host's wall ceiling (policies.edg.max_wall_ceiling_ms, env then OPENRIG_HOME/config.json), read as set on every
+ *  call through the same resolution rig config get shows (an invalid env value falls back to the file, an invalid file value to the
+ *  default), so the ceiling a graph is held to is the one the operator sees. An invalid setting never widens the ceiling. */
+export const EDG_MAX_WALL_CEILING_KEY = "policies.edg.max_wall_ceiling_ms";
+function edgWallPolicyOf(openRigHome: string): EdgWallPolicy {
+  const reading = EdgWallPolicy.read(new ConfigStore(join(openRigHome, "config.json")).resolveWithSource(EDG_MAX_WALL_CEILING_KEY).value);
+  return reading.ok ? reading.policy : EdgWallPolicy.default;
+}
+
 function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSelector | undefined, reporter: EdgReporter | null, stderr: (text: string) => void): EdgRunner {
   return new EdgRunner({
     executor: new EdgProcessExecutor(),
@@ -101,6 +111,7 @@ function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSel
     // workspaces-vqugr: the rig-body guard, then the operator's policies.edg.pre_tool_use_guard (read as set, so an invalid value
     // refuses every step instead of falling back to off).
     seatGuard: edgSeatGuard({ readSetting: () => new ConfigStore(join(openRigHome, "config.json")).resolveRawStrict(EDG_PRE_TOOL_USE_GUARD_KEY).raw }),
+    wallPolicy: () => edgWallPolicyOf(openRigHome),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => ulid() as GraphId },
     ...(reporter ? { reporter, reportOwner: (() => { const owner = resolveSenderSession()?.trim(); return owner !== undefined && owner.length > 0 ? owner : null; })(),
@@ -325,7 +336,7 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
         return;
       }
       // Validate before creating the runner/adapters so invalid graphs never touch OPENRIG_HOME/graphs.
-      const checked = validateGraph(input.wire);
+      const checked = validateGraph(input.wire, edgWallPolicyOf(deps.openRigHome()));
       if (!checked.ok) {
         emitRunnerResult(deps, { kind: "refused", code: "invalid_graph", refusals: checked.refusals }, json, "execute");
         return;
@@ -416,7 +427,7 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
         emitSimpleError(deps, json, GRAPH_EXIT_INVALID, input.code, input.message);
         return;
       }
-      const checked = validateGraph(input.wire);
+      const checked = validateGraph(input.wire, edgWallPolicyOf(deps.openRigHome()));
       if (!checked.ok) {
         emitRunnerResult(deps, { kind: "refused", code: "invalid_graph", refusals: checked.refusals }, json, "execute");
         return;

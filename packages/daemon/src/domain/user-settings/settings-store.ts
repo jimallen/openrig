@@ -24,6 +24,7 @@ import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
 import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "../retention/ports.js";
 import { parseSeatTasksCommand } from "../seat-tasks/ports.js";
 import { parseAgyPreToolUseGuardCommand } from "../provider/ports.js";
+import { EDG_WALL_CEILING_MS, EdgWallPolicy } from "../edg/ports.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
@@ -161,6 +162,9 @@ export const SETTINGS_VALID_KEYS = [
   // workspaces-vqugr (CoS ruling A): the PreToolUse guard argv (same form as runtime.agy.pre_tool_use_guard) every rig graph and
   // guarded_exec step is put to, beside the rig-body guard. Default "" = off; set but not runnable refuses every step.
   "policies.edg.pre_tool_use_guard",
+  // workspaces-egtav: the host's EDG wall ceiling in ms, the bound on every rig graph's max_wall_ms. Default 1800000; refused under it or
+  // over the absolute cap 14400000 (4 h). Per host only.
+  "policies.edg.max_wall_ceiling_ms",
   "snapshots.periodic.enabled",
   "snapshots.periodic.interval_seconds",
   "snapshots.periodic.retention_keep",
@@ -302,6 +306,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "policies.edg.guarded_exec_enabled": { primary: "OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED" },
   "policies.edg.allowed_commands": { primary: "OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS" },
   "policies.edg.pre_tool_use_guard": { primary: "OPENRIG_POLICIES_EDG_PRE_TOOL_USE_GUARD" },
+  "policies.edg.max_wall_ceiling_ms": { primary: "OPENRIG_POLICIES_EDG_MAX_WALL_CEILING_MS" },
   "snapshots.periodic.enabled": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_ENABLED" },
   "snapshots.periodic.interval_seconds": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_INTERVAL_SECONDS" },
   "snapshots.periodic.retention_keep": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_RETENTION_KEEP" },
@@ -415,6 +420,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "policies.edg.guarded_exec_enabled": ["policies", "edg", "guardedExecEnabled"],
   "policies.edg.allowed_commands": ["policies", "edg", "allowedCommands"],
   "policies.edg.pre_tool_use_guard": ["policies", "edg", "preToolUseGuard"],
+  "policies.edg.max_wall_ceiling_ms": ["policies", "edg", "maxWallCeilingMs"],
   "snapshots.periodic.enabled": ["snapshots", "periodic", "enabled"],
   "snapshots.periodic.interval_seconds": ["snapshots", "periodic", "intervalSeconds"],
   "snapshots.periodic.retention_keep": ["snapshots", "periodic", "retentionKeep"],
@@ -711,6 +717,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "policies.edg.guarded_exec_enabled": return false;
     case "policies.edg.allowed_commands": return "";
     case "policies.edg.pre_tool_use_guard": return "";
+    case "policies.edg.max_wall_ceiling_ms": return EDG_WALL_CEILING_MS.default;
     case "snapshots.periodic.enabled": return true;
     case "snapshots.periodic.interval_seconds": return 300;
     case "snapshots.periodic.retention_keep": return 10;
@@ -803,6 +810,12 @@ function preToolUseGuardConstraint(key: string): (raw: string) => void {
       throw new Error(`Invalid value for ${key}: ${setting.error}, got ${JSON.stringify(raw)}`);
     }
   };
+}
+
+/** workspaces-egtav: the same reading rig graph runs by (EdgWallPolicy.read), so a ceiling the store takes is one a graph is held to. */
+function edgWallCeilingConstraint(raw: string): void {
+  const reading = EdgWallPolicy.read(raw);
+  if (!reading.ok) throw new Error("Invalid value for policies.edg.max_wall_ceiling_ms: " + reading.error);
 }
 
 function wakeHumanRungConstraint(raw: string): void {
@@ -991,6 +1004,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
   "runtime.agy.pre_tool_use_guard": preToolUseGuardConstraint("runtime.agy.pre_tool_use_guard"),
   "policies.edg.pre_tool_use_guard": preToolUseGuardConstraint("policies.edg.pre_tool_use_guard"),
+  "policies.edg.max_wall_ceiling_ms": edgWallCeilingConstraint,
   "seat_tasks.command": seatTasksCommandConstraint,
   "seat_tasks.prompt_minutes": nonNegativeIntegerConstraint("seat_tasks.prompt_minutes"),
   // S01 — wake-or-escalate ladder knobs (same positive-integer contract).

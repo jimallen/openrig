@@ -2,7 +2,7 @@ import { canonicalJson } from "./edg-hash.js";
 import { isFallbackCause } from "./edg-fallback-cause.js";
 import { fallbackCauseOfStatus, type EdgGraphStore, type StoredEdgCertificate, type StoredEdgExecution } from "./edg-graph-store.js";
 import type { EdgGraphSnapshot, EdgRecordOptions, EdgRecordResult } from "./edg-snapshot.js";
-import { GRAPH_ID_PATTERN, STEP_ID_PATTERN } from "./edg-types.js";
+import { EdgWallPolicy, GRAPH_ID_PATTERN, STEP_ID_PATTERN } from "./edg-types.js";
 import { validateGraph } from "./edg-validator.js";
 
 export const GRAPH_SNAPSHOT_MAX_RECORDS: number = 1024;
@@ -24,7 +24,8 @@ export type EdgSnapshotValidation = { readonly ok: true } | { readonly ok: false
  *   - record-count caps (`GRAPH_SNAPSHOT_MAX_RECORDS`),
  *   - `GRAPH_ID_PATTERN` & 64-hex hash validity,
  *   - `fallbackCause` restricted to `aborted_fallback` and the closed `FallbackCause` set,
- *   - `validateGraph` spec validity plus `graphId` and `graphHash` equality with the validated spec,
+ *   - `validateGraph` spec validity plus `graphId` and `graphHash` equality with the validated spec; the spec is checked under the
+ *     absolute wall ceiling (workspaces-egtav): a snapshot records what a host already admitted and ran, it is not a new admission,
  *   - execution & certificate step `nodeId` membership in the validated spec and `maxOutputBytes` UTF-8 tail bounds,
  *   - 64-hex hash fields & `predReceiptHashesJson` 64-hex array integrity.
  */
@@ -50,7 +51,7 @@ export function validateEdgSnapshot(snapshot: EdgGraphSnapshot): EdgSnapshotVali
   } catch {
     return { ok: false, reason: "spec_json" };
   }
-  const checked = validateGraph(parsedSpec);
+  const checked = validateGraph(parsedSpec, EdgWallPolicy.absolute);
   if (!checked.ok) return { ok: false, reason: "spec_invalid" };
   if (checked.spec.graphId !== undefined && checked.spec.graphId !== graph.graphId) {
     return { ok: false, reason: "spec_graph_id_mismatch" };

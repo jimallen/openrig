@@ -68,6 +68,35 @@ export const EDG_LIMITS: {
   actionTags: 32,
 };
 
+/** workspaces-egtav (INV-WALL-CEILING): the bounds of the host's wall ceiling. A graph's max_wall_ms is bounded by the ceiling the host
+ *  sets (policies.edg.max_wall_ceiling_ms); unset it is "default" (EDG_LIMITS.maxWallMs.ceiling), and no host may set it past "absolute". */
+export const EDG_WALL_CEILING_MS: { readonly default: number; readonly absolute: number } = {
+  default: EDG_LIMITS.maxWallMs.ceiling,
+  absolute: 14_400_000,
+};
+
+export type EdgWallPolicyReading = { readonly ok: true; readonly policy: EdgWallPolicy } | { readonly ok: false; readonly error: string };
+
+/** workspaces-egtav: the host's wall-ceiling policy, a value object made only by read() (or its two named policies), so a ceiling in
+ *  force is always a whole number of ms within EDG_WALL_CEILING_MS. A value out of range is refused, never clamped. */
+export class EdgWallPolicy {
+  static readonly default: EdgWallPolicy = new EdgWallPolicy(EDG_WALL_CEILING_MS.default);
+  static readonly absolute: EdgWallPolicy = new EdgWallPolicy(EDG_WALL_CEILING_MS.absolute);
+  readonly maxWallCeilingMs: number;
+  private constructor(maxWallCeilingMs: number) { this.maxWallCeilingMs = maxWallCeilingMs; }
+
+  /** The policy from the setting's raw value: unset (undefined or "") is the default; a number, or a string of digits, within the bounds. */
+  static read(raw: unknown): EdgWallPolicyReading {
+    if (raw === undefined || raw === "") return { ok: true, policy: EdgWallPolicy.default };
+    const ms = typeof raw === "number" ? raw : typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+    const { default: min, absolute: max } = EDG_WALL_CEILING_MS;
+    if (!Number.isSafeInteger(ms) || ms < min || ms > max) {
+      return { ok: false, error: "the wall ceiling must be a whole number of ms within " + String(min) + ".." + String(max) + ", got " + JSON.stringify(raw) };
+    }
+    return { ok: true, policy: new EdgWallPolicy(ms) };
+  }
+}
+
 export type ConflictPolicy = "fail_closed" | "jev";
 
 export interface GraphLimits {

@@ -137,9 +137,10 @@ export type {
   BypassedBoundary, ConflictPolicy, ContinuationGraphSpec, EdgGuard, EdgQueueCloseState, EdgQueueState, EdgSeatSendUrgency,
   EdgStep, EdgWorkflowExitKind, ExecStep, GraphId, GraphLimits, GraphSpec, GraphSpecBody, GuardScalar, QueueItemTarget,
   QueueReceiptObservation, ResolvedRigAction, RigActionSpec, RigActionStep, RigActionVerb, StepId, StepOutcome, StepReceipt,
+  EdgWallPolicyReading,
 } from "./edg-types.js";
 export {
-  BYPASSED_BOUNDARIES, EDG_LIMITS, EDG_QUEUE_CLOSE_STATES, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS,
+  BYPASSED_BOUNDARIES, EDG_LIMITS, EDG_WALL_CEILING_MS, EdgWallPolicy, EDG_QUEUE_CLOSE_STATES, EDG_QUEUE_STATES, EDG_SPEC_VERSION, EDG_WORKFLOW_EXIT_KINDS,
   GRAPH_ID_PATTERN, SELF_STEP_ID, STEP_ID_PATTERN, SUCCESSOR_REF_PREFIX,
 } from "./edg-types.js";
 export {

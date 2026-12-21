@@ -148,6 +148,8 @@ describe("SettingsStore (User Settings v0)", () => {
       "policies.edg.guarded_exec_enabled",
       "policies.edg.allowed_commands",
       "policies.edg.pre_tool_use_guard",
+      // workspaces-egtav — the host's EDG wall ceiling.
+      "policies.edg.max_wall_ceiling_ms",
       "snapshots.periodic.enabled",
       "snapshots.periodic.interval_seconds",
       "snapshots.periodic.retention_keep",

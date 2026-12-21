@@ -114,6 +114,9 @@ Keys:
                          a script allowlists its interpreter and whatever the script runs
   policies.edg.pre_tool_use_guard
                          JSON argv array with an absolute executable path (e.g. bash-guard): every rig graph and guarded_exec step is put to it as a fail-closed PreToolUse guard (default unset)
+  policies.edg.max_wall_ceiling_ms
+                         the most a rig graph's max_wall_ms may be on this host, in ms (default 1800000 = 30 min; 1800000..14400000,
+                           a value over 4 h is refused; read on every graph run, validate and resume; an invalid value is dropped as for every key)
   snapshots.periodic.*   enabled, interval_seconds, retention_keep
   queue.*                pickup_stall_threshold_minutes (S04 pickup-receipt stall threshold),
                          stuck_sweep_interval_seconds, stuck_sweep_unclaimed_age_minutes (S02 standing stuck sweep),

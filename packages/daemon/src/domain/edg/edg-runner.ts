@@ -10,7 +10,7 @@ import { canonicalJson } from "./edg-hash.js";
 import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withReportIdentity, withSkipped, type GraphRun } from "./edg-run.js";
 import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
-import type { BypassedBoundary, EdgStep, GraphId, GraphSpec, QueueReceiptObservation, ResolvedRigAction, StepId, StepReceipt } from "./edg-types.js";
+import { EdgWallPolicy, type BypassedBoundary, type EdgStep, type GraphId, type GraphSpec, type QueueReceiptObservation, type ResolvedRigAction, type StepId, type StepReceipt } from "./edg-types.js";
 import { validateGraph, type EdgRefusal } from "./edg-validator.js";
 import type { Clock, ConfinedCwd, EdgReporter, GraphStore, RigActionExecutor, RunIdSource, SeatGuard, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
 
@@ -34,6 +34,8 @@ export interface EdgRunnerPorts {
   readonly queueReceiptOf?: (qitemId: string) => QueueReceiptObservation | undefined;
   /** Bypassed boundary recorded on certificates (defaults to "in_seat_turn"). */
   readonly bypassedBoundary?: BypassedBoundary;
+  /** The host's wall ceiling (workspaces-egtav, INV-WALL-CEILING), read on every run and resume; without it, the 30-minute default. */
+  readonly wallPolicy?: () => EdgWallPolicy;
 }
 
 /** One exec step the seat guard refused, with the guard's reason (workspaces-q0ygw.6). */
@@ -61,7 +63,7 @@ export class EdgRunner {
 
   /** Validate a seat's graph (its parsed wire form) and run it as a new graph. */
   async run(input: unknown): Promise<RunnerResult> {
-    const checked = validateGraph(input);
+    const checked = validateGraph(input, this.wallPolicy());
     if (!checked.ok) return { kind: "refused", code: "invalid_graph", refusals: checked.refusals };
     const spec = checked.spec;
     const guarded = await this.guardRefusal(spec);
@@ -82,7 +84,7 @@ export class EdgRunner {
     const { store } = this.ports;
     if (!store.lock(graphId)) return { kind: "refused", code: "locked", message: `graph ${graphId} is running elsewhere` };
     try {
-      const loaded = this.load(graphId);
+      const loaded = this.load(graphId, this.wallPolicy());
       if (loaded.kind === "refused") return loaded;
       const { spec, run } = loaded;
       if (!spec.steps.some((s) => s.id === from)) return { kind: "refused", code: "unknown_step", message: `"${from}" is not a step of graph ${graphId}` };
@@ -95,7 +97,7 @@ export class EdgRunner {
 
   /** The stored run and its packet, read-only (no lock: a reader never changes the run). */
   inspect(graphId: GraphId): RunnerResult {
-    const loaded = this.load(graphId);
+    const loaded = this.load(graphId, null);
     if (loaded.kind === "refused") return loaded;
     return { kind: "finished", graphId, run: loaded.run, packet: receiptPacket(loaded.spec, loaded.run) };
   }
@@ -113,7 +115,11 @@ export class EdgRunner {
     return refusals.length > 0 ? { kind: "refused", code: "guard_refused", refusals } : null;
   }
 
-  private load(graphId: GraphId): RunnerRefusal | { readonly kind: "loaded"; readonly spec: GraphSpec; readonly run: GraphRun } {
+  private wallPolicy(): EdgWallPolicy { return this.ports.wallPolicy?.() ?? EdgWallPolicy.default; }
+
+  /** The stored graph, matched to its run under the widest ceiling any host may set (a stored spec is what ran, not a new admission);
+   *  then, when wall is given (a resume), held to the ceiling in force now: over it, the graph is refused as invalid with its limit. */
+  private load(graphId: GraphId, wall: EdgWallPolicy | null): RunnerRefusal | { readonly kind: "loaded"; readonly spec: GraphSpec; readonly run: GraphRun } {
     const { store } = this.ports;
     const runText = store.read(graphId, "run");
     const specText = store.read(graphId, "spec");
@@ -122,12 +128,16 @@ export class EdgRunner {
     if (!run) return { kind: "refused", code: "unreadable_run", message: `the stored run of graph ${graphId} is not a run document this version reads` };
     let wire: unknown;
     try { wire = JSON.parse(specText) as unknown; } catch { return { kind: "refused", code: "spec_changed", message: `the stored spec of graph ${graphId} is not JSON` }; }
-    const checked = validateGraph(wire);
+    const checked = validateGraph(wire, EdgWallPolicy.absolute);
     if (!checked.ok || checked.spec.graphHash !== run.graphHash || (checked.spec.graphId !== undefined && checked.spec.graphId !== graphId)) {
       return { kind: "refused", code: "spec_changed", message: `the stored spec of graph ${graphId} no longer matches its stored run; it is not resumed` };
     }
     const match = runMatchesGraph(run, graphId, checked.spec);
     if (!match.ok) return { kind: "refused", code: "unreadable_run", message: `${match.reason}; it is not resumed` };
+    if (wall !== null) {
+      const held = validateGraph(wire, wall);
+      if (!held.ok) return { kind: "refused", code: "invalid_graph", refusals: held.refusals };
+    }
     return { kind: "loaded", spec: checked.spec, run };
   }
 
