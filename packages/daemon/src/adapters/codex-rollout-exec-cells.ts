@@ -9,6 +9,7 @@ import path from "node:path";
 import {
   earliestRolloutRecordTime,
   parseCodexRolloutExecCells,
+  type CodexExecScriptAnalyzer,
   type CodexNativeExecReader,
   type CodexRolloutCoverage,
   type NativeCodexExecCell,
@@ -16,6 +17,7 @@ import {
 } from "../domain/code-mode-exec/ports.js";
 import { seatOwnerRigOf } from "../domain/session-name.js";
 import { openWorkspaceFileC4 } from "./code-mode-executor.js";
+import { TypeScriptCodexExecScriptAnalyzer } from "./typescript-codex-exec-script-analyzer.js";
 
 /** Upper bound read from the tail of one Codex rollout file when counting native exec cells. */
 export const CODEX_EXEC_ROLLOUT_MAX_BYTES: number = 16 * 1024 * 1024;
@@ -140,13 +142,17 @@ function safeConfinedTailLines(
 export class CodexRolloutExecCellsReader implements CodexNativeExecReader {
   private readonly targets: () => readonly CodexSeatRolloutTarget[];
   private readonly maxBytes: number;
+  private readonly analyzer: CodexExecScriptAnalyzer;
 
   constructor(deps: {
     readonly targets: () => readonly CodexSeatRolloutTarget[];
     readonly maxBytes?: number | undefined;
+    /** review-282c: parses each exec cell; TypeScript's parser unless a test supplies another. */
+    readonly analyzer?: CodexExecScriptAnalyzer | undefined;
   }) {
     this.targets = deps.targets;
     this.maxBytes = deps.maxBytes ?? CODEX_EXEC_ROLLOUT_MAX_BYTES;
+    this.analyzer = deps.analyzer ?? new TypeScriptCodexExecScriptAnalyzer();
   }
 
   readNativeExec(): NativeCodexExecRead {
@@ -176,7 +182,7 @@ export class CodexRolloutExecCellsReader implements CodexNativeExecReader {
         continue;
       }
       coverage.push({ ...seat, status: read.status, coveredSince: earliestRolloutRecordTime(read.lines) });
-      for (const cell of parseCodexRolloutExecCells(read.lines, seat)) cells.push(cell);
+      for (const cell of parseCodexRolloutExecCells(read.lines, seat, this.analyzer)) cells.push(cell);
     }
     return { cells, coverage, enumeration: "complete" };
   }

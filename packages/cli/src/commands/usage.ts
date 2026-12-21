@@ -334,9 +334,15 @@ export function formatEdgSummaryLines(
   const codeExecCalls = summary.codeExec?.calls ?? 0;
   const codexNativeCells = summary.codexNativeExec?.cells ?? 0;
   if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0) {
+    // review-282c F2: an empty window whose call sources were not read says so; it never reads like a measured empty one.
+    const unread = [
+      ...(summary.codeExec === null ? [`openrig_code_exec: unknown${availabilityReason(summary.codeExecAvailability)}`] : []),
+      ...(summary.codexNativeExec === null ? [`codex_exec: unknown${availabilityReason(summary.codexNativeExecAvailability)}`] : []),
+    ];
     return [
       `EDG FACTUAL COUNTS (${scopeParts.join(", ")})`,
       "no EDG graphs recorded for this filter/window",
+      ...(unread.length > 0 ? [`code mode: ${unread.join("  ")}`] : []),
     ];
   }
 

@@ -292,7 +292,12 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   const codeExecCalls = summary.codeExec?.calls ?? 0;
   const codexNativeCells = summary.codexNativeExec?.cells ?? 0;
   if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0) {
-    return ["no EDG graphs recorded for this filter/window"];
+    // review-282c F2: the same unread-source lines as rig usage edg's empty window.
+    const unread = [
+      ...(summary.codeExec === null ? [`openrig_code_exec: unknown${edgAvailabilityReason(summary.codeExecAvailability)}`] : []),
+      ...(summary.codexNativeExec === null ? [`codex_exec: unknown${edgAvailabilityReason(summary.codexNativeExecAvailability)}`] : []),
+    ];
+    return ["no EDG graphs recorded for this filter/window", ...(unread.length > 0 ? [`code mode: ${unread.join("  ")}`] : [])];
   }
   const lines: string[] = [
     `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatEdgBoundarySplit(summary.bypassesByBoundary)})  ${formatEdgFallbacks(summary)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,

@@ -32,6 +32,7 @@ import {
   type ReportCodeModeExecInput,
 } from "../src/adapters/code-mode-telemetry-reporter.js";
 import { CodexRolloutExecCellsReader } from "../src/adapters/codex-rollout-exec-cells.js";
+import { TypeScriptCodexExecScriptAnalyzer } from "../src/adapters/typescript-codex-exec-script-analyzer.js";
 import { NodeCodeModeExecutor } from "../src/adapters/code-mode-executor.js";
 import { handleCodeModeMcpMessage } from "../src/adapters/code-mode-mcp-server.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
@@ -697,7 +698,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       }),
     ];
 
-    const cells = parseCodexRolloutExecCells(lines, { rigId: "openrig", ownerSession: "verify-sec@openrig" });
+    const cells = parseCodexRolloutExecCells(lines, { rigId: "openrig", ownerSession: "verify-sec@openrig" }, new TypeScriptCodexExecScriptAnalyzer());
     expect(cells).toEqual([
       {
         callId: "call-batched-multi",

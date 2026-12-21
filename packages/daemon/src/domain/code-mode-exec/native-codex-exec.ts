@@ -83,238 +83,35 @@ export function earliestRolloutRecordTime(lines: readonly string[]): TimeText | 
   return earliest === null ? null : timeTextOf(instantOf(new Date(earliest)));
 }
 
-const NESTED_TOOL_CALL_RE = /\btools\.[A-Za-z_][A-Za-z0-9_]*\s*\(/g;
-const PROMISE_BATCH_RE = /\bPromise\.all(?:Settled)?\s*\(/;
 
 function toPlainRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return Object.fromEntries(Object.entries(value));
 }
 
-/** Reserved words: a `/` after one always starts a regular expression literal. */
-const REGEX_AFTER_RESERVED_WORDS: ReadonlySet<string> = new Set([
-  "return", "typeof", "instanceof", "in", "new", "delete", "void", "throw", "case", "do", "else",
-]);
+/**
+ * What a cell's syntax tree says about its real Code Mode work (review-282c, Jim: "Real JS parser"): `toolCalls` is the number of
+ * calls whose callee is a member of the identifier `tools` (`tools.x(...)`, `tools["x"](...)`), `promiseBatchCalls` the number of
+ * `Promise.all(...)` / `Promise.allSettled(...)` calls. Read from the tree, never from text: strings, comments, template text and
+ * regular expression literals hold no calls.
+ */
+export interface CodexExecScriptFacts {
+  readonly toolCalls: number;
+  readonly promiseBatchCalls: number;
+}
 
-/** Contextual words that are a keyword in one place and a name in another: a `/` after one cannot be placed without a parser. */
-const CONTEXTUAL_WORDS: ReadonlySet<string> = new Set(["of", "yield", "await", "let", "async", "static", "get", "set"]);
-
-const IDENT_START_RE = /[A-Za-z_$]/;
-const IDENT_PART_RE = /[A-Za-z0-9_$]/;
-const NUMBER_PART_RE = /[0-9A-Za-z_.]/;
-const DIGIT_RE = /[0-9]/;
-const WHITESPACE_RE = /\s/;
-const BACKTICK = "`";
-/** Text that could be a call or a batch if it were code: a cell holding it next to an ambiguous `/` cannot be counted. */
-const COUNTABLE_TEXT_RE = /\btools\.|\bPromise\.all/;
-
-/** Text kept in place of a lexed-out span: spaces, newlines kept. */
-function blankOut(text: string): string {
-  return text.replace(/[^\n]/g, " ");
+/** Outbound port: parse one cell's code; `null` when it does not parse (any syntax diagnostic). */
+export interface CodexExecScriptAnalyzer {
+  analyze(script: string): CodexExecScriptFacts | null;
 }
 
 /**
- * What precedes a `/` (review-282b F1): after a value (a name, number, literal, `]`) it divides; after an operator, an opening
- * bracket, a reserved word or the start it opens a regular expression literal; after `)`, `}`, `++`/`--` or a contextual word it
- * could be either, and only a parser could tell.
+ * The counting rule: a parsed cell's nested calls are its tools calls, and it is batched when it makes more than one or a real
+ * Promise.all / allSettled call; a cell that does not parse counts once with both unknown (`null`), never a guess.
  */
-type SlashContext = "value" | "operator" | "ambiguous";
-
-/** The lexed executable text of a cell, and whether it holds a `/` whose meaning the lexer could not decide. */
-export interface LexedCodexExecScript {
-  readonly code: string;
-  readonly ambiguousSlash: boolean;
-}
-
-/**
- * Lex a JavaScript cell (review-282 F1, review-282b F1): comments, string literals, template-literal text and regular expression
- * literals are blanked to spaces, while template `${...}` expressions stay in (lexed in turn). A `/` is decided as division or
- * regex only where the grammar fixes it; an undecidable one is lexed as division and flagged `ambiguousSlash`. Returns `null`
- * when the text cannot be lexed (an unterminated string, comment, template or regex, or unbalanced braces).
- */
-export function lexCodexExecScript(script: string): LexedCodexExecScript | null {
-  const n = script.length;
-  let out = "";
-  let i = 0;
-  let prev: SlashContext = "operator";
-  let ambiguousSlash = false;
-  // One entry per open "{": true when it opened a template "${" whose "}" resumes the template text.
-  const braces: boolean[] = [];
-
-  // From just after a backtick or a template "}", blank template text; stop after the closing backtick ("end") or "${" ("expr").
-  const templateText = (): "end" | "expr" | null => {
-    while (i < n) {
-      const c = script.charAt(i);
-      if (c === "\\") {
-        out += "  ";
-        i += 2;
-      } else if (c === BACKTICK) {
-        out += " ";
-        i += 1;
-        return "end";
-      } else if (c === "$" && script.charAt(i + 1) === "{") {
-        out += "  ";
-        i += 2;
-        return "expr";
-      } else {
-        out += c === "\n" ? "\n" : " ";
-        i += 1;
-      }
-    }
-    return null;
-  };
-  const enterTemplateText = (): boolean => {
-    const stop = templateText();
-    if (stop === null) return false;
-    if (stop === "expr") braces.push(true);
-    prev = stop === "end" ? "value" : "operator";
-    return true;
-  };
-
-  while (i < n) {
-    const c = script.charAt(i);
-    const next = script.charAt(i + 1);
-    if (c === "/" && next === "/") {
-      const end = script.indexOf("\n", i);
-      const stop = end === -1 ? n : end;
-      out += blankOut(script.slice(i, stop));
-      i = stop;
-    } else if (c === "/" && next === "*") {
-      const end = script.indexOf("*/", i + 2);
-      if (end === -1) return null;
-      out += blankOut(script.slice(i, end + 2));
-      i = end + 2;
-    } else if (c === "/" && prev === "operator") {
-      let j = i + 1;
-      let inClass = false;
-      let closed = false;
-      while (j < n && !closed) {
-        const r = script.charAt(j);
-        if (r === "\n") return null;
-        if (r === "\\") {
-          j += 2;
-          continue;
-        }
-        if (r === "[") inClass = true;
-        else if (r === "]") inClass = false;
-        else if (r === "/" && !inClass) closed = true;
-        j += 1;
-      }
-      if (!closed) return null;
-      while (j < n && IDENT_PART_RE.test(script.charAt(j))) j += 1;
-      out += blankOut(script.slice(i, j));
-      i = j;
-      prev = "value";
-    } else if (c === "/") {
-      // After a value this divides; after an ambiguous token it may be a regex the lexer cannot see: keep it as code and say so.
-      if (prev === "ambiguous") ambiguousSlash = true;
-      out += c;
-      i += 1;
-      prev = "operator";
-    } else if (c === "'" || c === "\"") {
-      let j = i + 1;
-      let closed = false;
-      while (j < n && !closed) {
-        const s = script.charAt(j);
-        if (s === "\\") {
-          j += 2;
-          continue;
-        }
-        if (s === "\n") return null;
-        if (s === c) closed = true;
-        j += 1;
-      }
-      if (!closed) return null;
-      out += blankOut(script.slice(i, j));
-      i = j;
-      prev = "value";
-    } else if (c === BACKTICK) {
-      out += " ";
-      i += 1;
-      if (!enterTemplateText()) return null;
-    } else if (c === "{") {
-      braces.push(false);
-      out += c;
-      i += 1;
-      prev = "operator";
-    } else if (c === "}") {
-      if (braces.length === 0) return null;
-      const resumesTemplate = braces.pop() === true;
-      i += 1;
-      if (resumesTemplate) {
-        out += " ";
-        if (!enterTemplateText()) return null;
-      } else {
-        out += c;
-        prev = "ambiguous";
-      }
-    } else if (IDENT_START_RE.test(c)) {
-      let j = i + 1;
-      while (j < n && IDENT_PART_RE.test(script.charAt(j))) j += 1;
-      const word = script.slice(i, j);
-      out += word;
-      i = j;
-      prev = REGEX_AFTER_RESERVED_WORDS.has(word) ? "operator" : CONTEXTUAL_WORDS.has(word) ? "ambiguous" : "value";
-    } else if (DIGIT_RE.test(c)) {
-      let j = i + 1;
-      while (j < n && NUMBER_PART_RE.test(script.charAt(j))) j += 1;
-      out += script.slice(i, j);
-      i = j;
-      prev = "value";
-    } else if ((c === "+" || c === "-") && next === c) {
-      out += c + next;
-      i += 2;
-      prev = "ambiguous";
-    } else {
-      out += c;
-      i += 1;
-      if (c === "]") prev = "value";
-      else if (c === ")") prev = "ambiguous";
-      else if (!WHITESPACE_RE.test(c)) prev = "operator";
-    }
-  }
-  return braces.length > 0 ? null : { code: out, ambiguousSlash };
-}
-
-/** The executable text of a cell (see `lexCodexExecScript`), or `null` when it cannot be lexed. */
-export function executableCodeOfScript(script: string): string | null {
-  return lexCodexExecScript(script)?.code ?? null;
-}
-
-/** The executable code to count in, or `null` (unknown) when the cell cannot be lexed or holds an undecidable `/` beside countable text. */
-function countableCode(script: string): string | null {
-  const lexed = lexCodexExecScript(script);
-  if (lexed === null) return null;
-  if (lexed.ambiguousSlash && COUNTABLE_TEXT_RE.test(script)) return null;
-  return lexed.code;
-}
-
-/**
- * Count nested `tools.<fn>(` calls in a cell's executable code; `null` (unknown) when the cell cannot be lexed, or holds a `/` the
- * lexer cannot place beside any `tools.` or `Promise.all` text (review-282b F1).
- */
-export function countCodexExecNestedToolCalls(script: string): number | null {
-  if (script.length === 0) return 0;
-  const code = countableCode(script);
-  if (code === null) return null;
-  let count = 0;
-  NESTED_TOOL_CALL_RE.lastIndex = 0;
-  while (NESTED_TOOL_CALL_RE.exec(code) !== null) {
-    count += 1;
-  }
-  return count;
-}
-
-/**
- * Classify a native Codex `exec` cell as batched (>1 nested tool calls, or a real `Promise.all`/`Promise.allSettled` call in
- * its executable code) vs single; `null` when its nested calls are unknown.
- */
-export function isBatchedCodexExecScript(script: string, nestedCalls: number | null): boolean | null {
-  if (nestedCalls === null) return null;
-  if (nestedCalls > 1) return true;
-  const code = countableCode(script);
-  if (code === null) return null;
-  return PROMISE_BATCH_RE.test(code);
+export function codexExecCellCounts(facts: CodexExecScriptFacts | null): { readonly nestedCalls: number | null; readonly batched: boolean | null } {
+  if (facts === null) return { nestedCalls: null, batched: null };
+  return { nestedCalls: facts.toolCalls, batched: facts.toolCalls > 1 || facts.promiseBatchCalls > 0 };
 }
 
 function extractCodexExecScript(payload: Record<string, unknown>, kind: string): string {
@@ -343,6 +140,7 @@ function extractCodexExecScript(payload: Record<string, unknown>, kind: string):
 export function parseCodexRolloutExecCellLine(
   line: string,
   meta: { readonly rigId: string | null; readonly ownerSession: string },
+  analyzer: CodexExecScriptAnalyzer,
 ): NativeCodexExecCell | null {
   if (line.length === 0) return null;
   let parsed: unknown;
@@ -366,8 +164,9 @@ export function parseCodexRolloutExecCellLine(
   if (!Number.isFinite(ms)) return null;
 
   const script = extractCodexExecScript(payload, kind);
-  const nestedCalls = countCodexExecNestedToolCalls(script);
-  const batched = isBatchedCodexExecScript(script, nestedCalls);
+  const { nestedCalls, batched } = script.length === 0
+    ? { nestedCalls: 0, batched: false }
+    : codexExecCellCounts(analyzer.analyze(script));
   return {
     callId,
     rigId: meta.rigId,
@@ -385,11 +184,12 @@ export function parseCodexRolloutExecCellLine(
 export function parseCodexRolloutExecCells(
   lines: readonly string[],
   meta: { readonly rigId: string | null; readonly ownerSession: string },
+  analyzer: CodexExecScriptAnalyzer,
 ): NativeCodexExecCell[] {
   const seen: Set<string> = new Set();
   const cells: NativeCodexExecCell[] = [];
   for (const line of lines) {
-    const cell = parseCodexRolloutExecCellLine(line, meta);
+    const cell = parseCodexRolloutExecCellLine(line, meta, analyzer);
     if (!cell || seen.has(cell.callId)) continue;
     seen.add(cell.callId);
     cells.push(cell);

@@ -231,3 +231,20 @@ describe("workspaces-vf4pb.2 CLI formatting — truthful code_mode_share, openri
     expect(joined).toContain("rig=openrig  seat=verify-sec@openrig");
   });
 });
+
+describe("review-282c F2: an empty summary with sources nobody read still says unknown", () => {
+  it("no graphs, no store and no native reader prints the unknown lines, not just 'no EDG graphs'", () => {
+    const lines = formatEdgSummaryLines({
+      graphs: 0, executions: 0, certificates: 0, fallbackGraphs: 0, guardMissFallbacks: 0, fallbacksByCause: {}, resumes: 0,
+      bypassesByBoundary: {}, jevSelectorCalls: 0, jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
+      codeModeSessionFlagShare: null, codeModeShare: null, codeModeShareCoverage: { status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 },
+      codeExec: null, codeExecAvailability: "unavailable", codexNativeExec: null, codexNativeExecAvailability: "unreadable",
+      graphShape: { measuredGraphs: 0, unmeasuredGraphs: 0, singleNodeGraphs: 0, singleNodeGraphShare: null, avgNodesPerGraph: null },
+      window: { since: null, until: null, windowHours: 6 }, filters: { rig: null, seat: null, codeMode: null }, byCodeMode: [], byRigSeat: [],
+    });
+    const text = lines.join("\n");
+    expect(text).toContain("no EDG graphs recorded for this filter/window");
+    expect(text).toContain("openrig_code_exec: unknown (not read)");
+    expect(text).toContain("codex_exec: unknown (rollout targets unreadable)");
+  });
+});

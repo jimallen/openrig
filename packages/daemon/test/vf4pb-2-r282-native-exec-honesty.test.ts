@@ -30,19 +30,21 @@ import {
 import { CodeModeVacuityHealthSource, evaluateCodeModeVacuity } from "../src/domain/code-mode-vacuity-health.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { CodexRolloutExecCellsReader, codexRolloutTargetsOf } from "../src/adapters/codex-rollout-exec-cells.js";
+import { TypeScriptCodexExecScriptAnalyzer } from "../src/adapters/typescript-codex-exec-script-analyzer.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore, resolveSessionRuntimeForEdg } from "../src/adapters/sqlite-code-mode-exec-store.js";
 import { graphRoutes } from "../src/routes/graphs.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 
 const SEAT = { rigId: "openrig", ownerSession: "build-impl2@openrig" };
+const ANALYZER = new TypeScriptCodexExecScriptAnalyzer();
 
 function execLine(callId: string, input: string, timestamp = "2026-11-03T12:00:00.000Z"): string {
   return JSON.stringify({ timestamp, type: "response_item", payload: { type: "custom_tool_call", call_id: callId, name: "exec", input } });
 }
 
 function countsOf(input: string): [number | null, boolean | null] {
-  const cells = parseCodexRolloutExecCells([execLine("c", input)], SEAT);
+  const cells = parseCodexRolloutExecCells([execLine("c", input)], SEAT, ANALYZER);
   const cell = cells[0];
   if (!cell) throw new Error("no exec cell parsed");
   return [cell.nestedCalls, cell.batched];
@@ -88,7 +90,7 @@ describe("review-282 F1: native Codex nested calls count only real calls", () =>
       execLine("lexed-batched", "await tools.a(); await tools.b()"),
       execLine("lexed-single", "await tools.a()"),
       execLine("unlexable", 'await tools.a(); await tools.b(); "oops'),
-    ], SEAT);
+    ], SEAT, ANALYZER);
     const report = summarizeEdgGraphs(new InMemoryEdgGraphStore(), { rig: null, seat: null, sinceIso: null, untilIso: null, windowHours: null }, [], cells);
     expect(report.codexNativeExec).toEqual({ cells: 3, batchedCells: 1, singleCells: 1, nestedUnknownCells: 1, nestedCalls: 3 });
   });
@@ -358,47 +360,61 @@ describe("review-282 F3: native cells carry the rig name of their seat, like gra
   });
 });
 
-describe("review-282b F1: a slash the grammar cannot place makes the nested count unknown", () => {
-  it("a regex literal after if (...), a loop condition, a block or a contextual keyword gives unknown, never a count", () => {
-    expect(countsOf("if (true) /tools.fake() tools.other()/.test('anything');")).toEqual([null, null]);
-    expect(countsOf("while (false) /tools.a()/.test(s); await tools.b();")).toEqual([null, null]);
-    expect(countsOf("{ } /tools.a()/.test(s);")).toEqual([null, null]);
-    expect(countsOf("for (const m of /tools.a()/g.exec(s) ?? []) { log(m); }")).toEqual([null, null]);
-    expect(countsOf("for (const m of /tools.x(a|b)c/g.exec(s) ?? []) log(m);")).toEqual([null, null]);
+describe("review-282c F1 (Jim: a real JS parser): every cell gets the real call count; only a cell that does not parse is unknown", () => {
+  it("the reviewer's obj.return / tools.a() / 2 counts 1, and so does obj.case", () => {
+    expect(countsOf("const obj = { return: 12 }; const x = obj.return / tools.a() / 2;")).toEqual([1, false]);
+    expect(countsOf("const obj = { case: 12 }; const x = obj.case / tools.a() / 2;")).toEqual([1, false]);
   });
 
-  it("division after ) with no tools. text keeps its count; a real call beside such a division is unknown, not a guess", () => {
+  it("a regex literal after if (...), a loop condition, a block or a contextual word is a regex: its text is not a call", () => {
+    expect(countsOf("if (true) /tools.fake() tools.other()/.test('anything');")).toEqual([0, false]);
+    expect(countsOf("while (false) /tools.a()/.test(s); await tools.b();")).toEqual([1, false]);
+    expect(countsOf("{ } /tools.a()/.test(s);")).toEqual([0, false]);
+    expect(countsOf("for (const m of /tools.a()/g.exec(s) ?? []) { log(m); }")).toEqual([0, false]);
+    expect(countsOf("for (const m of /tools.x(a|b)c/g.exec(s) ?? []) log(m);")).toEqual([0, false]);
+  });
+
+  it("division after ), }, ++ or a name keeps every real call in the count", () => {
     expect(countsOf("const r = (a + b) / 2; const q = f(a) / 3;")).toEqual([0, false]);
     expect(countsOf("const n = (await tools.a()).length / 2;")).toEqual([1, false]);
-    expect(countsOf("const m = (await tools.a()) / 2;")).toEqual([null, null]);
-    expect(countsOf("let k = 1; const z = k++ / 2 / 1; await tools.b();")).toEqual([null, null]);
+    expect(countsOf("const m = (await tools.a()) / 2;")).toEqual([1, false]);
+    expect(countsOf("let k = 1; const z = k++ / 2 / 1; await tools.b();")).toEqual([1, false]);
     expect(countsOf("const y = arr[0] / 2; await tools.b(); const w = 4 / 2;")).toEqual([1, false]);
+    expect(countsOf("const p = { v: 8 }; const h = (() => p)().v / tools.a();")).toEqual([1, false]);
   });
 
-  it("every count the lexer does give equals the tools calls the cell really makes when run", async () => {
+  it("every fixture's count equals the tools calls the cell really makes when run in Node", async () => {
     const fixtures = [
       'text("tools.fake() tools.other()")',
       "// tools.a()\nawait tools.b();",
       "/* tools.a(); tools.b(); */ await tools.c();",
       "const x = 1 /* tools.a(); */; await tools.b();",
+      "/* tools.a()\n   tools.b() */\nawait tools.c();",
       "'tools.a()'; await tools.b();",
       "const t = `tools.a() ${await tools.b()} tools.c()`;",
       "/tools\\.a\\(/.test(s); await tools.b();",
       "await tools.a(); await tools.b()",
       "await Promise.all([tools.a(), tools.b()])",
+      "await Promise.allSettled([tools.a()])",
       "const u = `${`${await tools.a()}`}`;",
       "const r = a / b; await tools.x(); const q = c / d;",
       "return /x/.test(await tools.y());",
+      "const ok = (() => { return /tools.read(\\d+)/.test(s); })(); await tools.b();",
       "if (true) /tools.fake() tools.other()/.test('anything');",
       "while (false) /tools.a()/.test(s); await tools.b();",
+      "{ } /tools.a()/.test(s);",
+      "for (const m of /tools.a()/g.exec(s) ?? []) { log(m); }",
+      "for (const m of /tools.x(a|b)c/g.exec(s) ?? []) log(m);",
       "const r = (a + b) / 2; const q = f(a) / 3;",
       "const n = (await tools.a()).length / 2;",
       "const m = (await tools.a()) / 2;",
       "let k = 1; const z = k++ / 2 / 1; await tools.b();",
       "const y = arr[0] / 2; await tools.b(); const w = 4 / 2;",
-      "for (const m of /tools.x(a|b)c/g.exec(s) ?? []) log(m);",
+      "const obj = { return: 12 }; const x = obj.return / tools.a() / 2;",
+      "const obj = { case: 12 }; const x = obj.case / tools.a() / 2;",
+      "const p = { v: 8 }; const h = (() => p)().v / tools.a();",
+      'await tools["read_file"]({ path: "a" });',
     ];
-    const numeric: string[] = [];
     for (const body of fixtures) {
       let calls = 0;
       const tools = new Proxy({}, { get: () => () => { calls += 1; return Promise.resolve({ length: 4 }); } });
@@ -406,13 +422,15 @@ describe("review-282b F1: a slash the grammar cannot place makes the nested coun
       const run: unknown = new vm.Script(`(async () => { ${body} })()`).runInNewContext(sandbox);
       await run;
       const [nested] = countsOf(body);
-      if (nested !== null) {
-        expect([body, nested]).toEqual([body, calls]);
-        numeric.push(body);
-      }
+      expect([body, nested]).toEqual([body, calls]);
     }
-    // Positive control: the oracle comparison is not vacuous; these cells keep a count.
-    expect(numeric.length).toBeGreaterThanOrEqual(13);
+  });
+
+  it("a cell that does not parse counts once with its nested calls unknown", () => {
+    expect(countsOf('await tools.a(); "unterminated')).toEqual([null, null]);
+    expect(countsOf("await tools.a(); /* open comment")).toEqual([null, null]);
+    expect(countsOf("await tools.a(); }")).toEqual([null, null]);
+    expect(countsOf("await tools.a(); const = 1;")).toEqual([null, null]);
   });
 });
 

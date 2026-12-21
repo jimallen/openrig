@@ -124,4 +124,17 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     expect(text).not.toContain("codex_exec: cells=");
     expect(parseEdgSummaryBody({ ...unread, codexNativeExecAvailability: "partly" })).toBeNull();
   });
+  it("review-282c F2: an empty summary whose sources were not read prints the same unknown lines in the TUI as in the CLI", () => {
+    const empty = {
+      ...rich,
+      graphs: 0, executions: 0, certificates: 0,
+      codeExec: null, codeExecAvailability: "unavailable" as const,
+      codexNativeExec: null, codexNativeExecAvailability: "unavailable" as const,
+      byCodeMode: [], byRigSeat: [],
+    } satisfies FormatEdgSummaryInput;
+    const cli = formatEdgSummaryLines(empty).slice(1);
+    expect(tuiLines(empty)).toEqual(cli);
+    expect(cli.join("\n")).toContain("openrig_code_exec: unknown (not read)");
+    expect(cli.join("\n")).toContain("codex_exec: unknown (not read)");
+  });
 });
