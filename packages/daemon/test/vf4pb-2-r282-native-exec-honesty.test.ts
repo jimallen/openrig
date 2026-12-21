@@ -61,6 +61,8 @@ describe("review-282 F1: native Codex nested calls count only real calls", () =>
     expect(countsOf('text("tools.fake() tools.other()")')).toEqual([0, false]);
     expect(countsOf("// tools.a()\nawait tools.b();")).toEqual([1, false]);
     expect(countsOf("/* tools.a(); tools.b(); */ await tools.c();")).toEqual([1, false]);
+    expect(countsOf("const x = 1 /* tools.a(); */; await tools.b();")).toEqual([1, false]);
+    expect(countsOf("/* tools.a()\n   tools.b() */\nawait tools.c();")).toEqual([1, false]);
     expect(countsOf("'tools.a()'; await tools.b();")).toEqual([1, false]);
     expect(countsOf("const s = `tools.a() ${await tools.b()} tools.c()`;")).toEqual([1, false]);
     expect(countsOf("/tools\\.a\\(/.test(x); await tools.b();")).toEqual([1, false]);
