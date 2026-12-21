@@ -431,6 +431,8 @@ describe("review-282c F1 (Jim: a real JS parser): every cell gets the real call 
     expect(countsOf("await tools.a(); /* open comment")).toEqual([null, null]);
     expect(countsOf("await tools.a(); }")).toEqual([null, null]);
     expect(countsOf("await tools.a(); const = 1;")).toEqual([null, null]);
+    // The cell is JavaScript: TypeScript-only syntax does not parse.
+    expect(countsOf("let x: number = 1; await tools.a();")).toEqual([null, null]);
   });
 });
 
