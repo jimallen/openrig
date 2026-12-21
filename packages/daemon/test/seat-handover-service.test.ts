@@ -2409,8 +2409,8 @@ describe("SeatHandoverService", () => {
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
     const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
-    if (codeMode) expect(successorBinding["codeMode"]).toBe(true);
-    else expect("codeMode" in successorBinding).toBe(false);
+    // workspaces-2cmxa: a declared opt-out is pinned off on the successor.
+    expect(successorBinding["codeMode"]).toBe(codeMode);
   });
 
   // workspaces-o9o.123, finding 4 (CoS ruling): Code Mode belongs to the CONVERSATION. A fork continues the forked conversation, so it
@@ -2439,8 +2439,8 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
-    if (declaredNow) expect(successorBinding["codeMode"]).toBe(true);
-    else expect("codeMode" in successorBinding).toBe(false);
+    // workspaces-2cmxa: an opt-out is pinned off on the successor, never left to Codex's default-on native code mode.
+    expect(successorBinding["codeMode"]).toBe(declaredNow);
     expect(successorRowCodeMode(node.id)).toBe(declaredNow ? 1 : null);
   });
 

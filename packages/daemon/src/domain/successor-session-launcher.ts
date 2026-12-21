@@ -576,7 +576,7 @@ export class SuccessorSessionLauncher {
       ...(node.remoteControl ? { remoteControl: true } : {}),
       ...(node.chrome ? { chrome: true } : {}),
       ...(node.askInModal ? { askInModal: true } : {}),
-      ...(node.codeMode ? { codeMode: true } : {}),
+      ...(node.codeMode !== undefined ? { codeMode: node.codeMode } : {}),
       // 0.5.2-07 A4-profile: the successor reads the seat's SPEC-pinned codex config profile (adapter emits -p).
       codexConfigProfile: node.codexConfigProfile ?? undefined,
     };

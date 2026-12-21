@@ -271,13 +271,13 @@ describe("workspaces-vf4pb.1: default-on Code Mode and preservation across every
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
 
     expect(lastBindingFor(codexRec, "dev.cx").codeMode).toBe(true);
-    expect("codeMode" in lastBindingFor(codexRec, "dev.cxoff")).toBe(false);
+    expect(lastBindingFor(codexRec, "dev.cxoff").codeMode).toBe(false);
     expect(lastBindingFor(piRec, "dev.pi1").codeMode).toBe(true);
     expect(lastBindingFor(agyRec, "dev.ag1").codeMode).toBe(true);
     expect(lastBindingFor(claudeRec, "dev.clhome").codeMode).toBe(true);
     expect("codeMode" in lastBindingFor(claudeRec, "dev.clrc")).toBe(false);
     expect("codeMode" in lastBindingFor(claudeRec, "dev.clnohome")).toBe(false);
-    expect("codeMode" in lastBindingFor(claudeRec, "dev.cloff")).toBe(false);
+    expect(lastBindingFor(claudeRec, "dev.cloff").codeMode).toBe(false);
   });
 
   it("rig expand and add_member (rig-here add-seat / surge): undeclared codex defaults ON and explicit code_mode: false stays OFF", async () => {
@@ -298,7 +298,7 @@ describe("workspaces-vf4pb.1: default-on Code Mode and preservation across every
     });
     expect(expanded.ok, JSON.stringify(expanded)).toBe(true);
     expect(lastBindingFor(codexRec, "qa.qa1").codeMode).toBe(true);
-    expect("codeMode" in lastBindingFor(codexRec, "qa.qaoff")).toBe(false);
+    expect(lastBindingFor(codexRec, "qa.qaoff").codeMode).toBe(false);
 
     const added = await setup.podInstantiator.addMemberToPod(
       rig.id,
@@ -318,7 +318,7 @@ describe("workspaces-vf4pb.1: default-on Code Mode and preservation across every
       { admit: admitAnyTask },
     );
     expect(addedOff.ok, JSON.stringify(addedOff)).toBe(true);
-    expect("codeMode" in lastBindingFor(codexRec, "qa.qa3")).toBe(false);
+    expect(lastBindingFor(codexRec, "qa.qa3").codeMode).toBe(false);
   });
 
   it("launchBinding / recordSpecLaunchConfig does NOT wipe operator set-code-mode off when spec omits code_mode", async () => {
@@ -354,7 +354,7 @@ describe("workspaces-vf4pb.1: default-on Code Mode and preservation across every
     });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(db.prepare("SELECT code_mode FROM nodes WHERE logical_id = 'dev.impl'").get()).toEqual({ code_mode: 0 });
-    expect("codeMode" in lastBindingFor(codexRec, "dev.impl")).toBe(false);
+    expect(lastBindingFor(codexRec, "dev.impl").codeMode).toBe(false);
   });
 
   it("restore fresh relaunch (fresh-primed) defaults ON for undeclared codex and respects explicit code_mode: false", async () => {
@@ -481,7 +481,7 @@ describe("workspaces-vf4pb.1: default-on Code Mode and preservation across every
         if (!up.ok) throw new Error(up.message);
         expect(up.result.nodes[0], JSON.stringify(up.result.nodes[0])).toMatchObject({ status: "fresh-primed" });
         const binding = must(rec.launchHarness.mock.calls[0])[0];
-        if (explicitFalse) expect("codeMode" in binding).toBe(false);
+        if (explicitFalse) expect(binding.codeMode).toBe(false);
         else expect(binding.codeMode).toBe(true);
       } finally {
         rdb.close();
@@ -737,7 +737,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
         const plan = await lifecycle.restartInPlace({ seatRef: "dev-codex@r", plan: true });
         expect(seenBindings, JSON.stringify(plan)).toHaveLength(1);
         if (launchedInCodeMode) expect(must(seenBindings[0]).codeMode).toBe(true);
-        else expect("codeMode" in must(seenBindings[0])).toBe(false);
+        else expect(must(seenBindings[0]).codeMode).toBe(false);
       } finally {
         rdb.close();
       }
@@ -1167,7 +1167,8 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
           sessionName: mintSessionName(seatName),
         });
         expect(launched.ok).toBe(true);
-        expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
+        // workspaces-2cmxa: the persisted opt-out is pinned on the binding (Claude renders nothing for false).
+        expect(must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0].codeMode).toBe(false);
         expect(sessionRecords.sessionCodeModeOf(s.id)).toBe(false);
       }
     } finally {
@@ -1249,7 +1250,8 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
       });
       expect(launchOff.status, JSON.stringify(launchOff)).toBe("launched");
       expect(rdb.prepare<[string], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
-      expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
+      // workspaces-2cmxa: the persisted opt-out is pinned on the binding (Claude renders nothing for false).
+      expect(must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0].codeMode).toBe(false);
     } finally {
       rdb.close();
     }

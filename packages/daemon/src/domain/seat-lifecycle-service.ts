@@ -2,6 +2,7 @@ import {
   CODE_MODE_SUPPORTED_RUNTIMES,
   claudeCodeModeHomeRequirement,
   codeModeDriverOf,
+  resolveCodeModeLaunchPin,
   resolveEffectiveCodeMode,
   type CodeModeDriver,
 } from "./provider/ports.js";
@@ -2583,6 +2584,8 @@ export class SeatLifecycleService {
     // workspaces-vf4pb.1: in-place restart continues the live conversation, so it must carry that
     // session's recorded Code Mode instead of dropping -c mcp_servers.openrig_code_mode=... on relaunch.
     const sessionCodeMode = this.sessionRecords.sessionCodeModeOf(session.id);
+    // workspaces-2cmxa: a conversation not run in Code Mode is pinned off when the seat explicitly opts out.
+    const codeModePin = resolveCodeModeLaunchPin({ runs: sessionCodeMode, declared: node.codeMode });
     return {
       seat, sessionId: session.id, sessionName: session.sessionName,
       saved: { model: node.model ?? null, effort: savedEffort.effective, codexConfigProfile: node.codexConfigProfile ?? null, effortSource: savedEffort.source },
@@ -2592,7 +2595,7 @@ export class SeatLifecycleService {
         ...(node.model ? { model: node.model } : {}),
         ...(savedEffort.effective ? { effort: savedEffort.effective } : {}),
         ...(node.codexConfigProfile ? { codexConfigProfile: node.codexConfigProfile } : {}),
-        ...(sessionCodeMode ? { codeMode: true } : {}),
+        ...(codeModePin !== undefined ? { codeMode: codeModePin } : {}),
         launchPosture, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault,
         nonInterruptive: this.rigRepo.getRigNonInterruptive(seat.rigId),
       },

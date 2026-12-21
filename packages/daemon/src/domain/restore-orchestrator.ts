@@ -11,7 +11,7 @@ import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore/ports.js";
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
 import { effortPrecedence } from "./seat-effort.js";
-import { resolveEffectiveCodeMode, type SeatMcpSelection } from "./provider/ports.js";
+import { resolveCodeModeLaunchPin, resolveEffectiveCodeMode, type SeatMcpSelection } from "./provider/ports.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { join } from "node:path";
 import type { SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
@@ -1839,7 +1839,9 @@ export class RestoreOrchestrator {
         // workspaces-o9o.123, finding 4: the resume continues the conversation, so it runs in the mode that conversation was launched in
         // (recorded on its session row), not the seat's current declaration, which applies to a fresh launch only.
         const resumedCodeMode = resumeToken ? this.sessionRecords.conversationCodeModeOf(resumeToken, launchedSessionId) : false;
-        const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeMode, node.chrome === true);
+        // workspaces-2cmxa: a conversation not run in Code Mode is pinned off when the seat explicitly opts out.
+        const resumedCodeModePin = resolveCodeModeLaunchPin({ runs: resumedCodeMode, declared: node.codeMode });
+        const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeModePin, node.chrome === true);
         if (resumeOutcome.kind === "resumed") {
           baseStatus = "resumed";
           if (launchedSessionId && (this.claudeResume.canResume(resumeType, resumeToken) || this.codexResume.canResume(resumeType, resumeToken) || this.piResume?.canResume(resumeType, resumeToken) || this.agyResume?.canResume(resumeType, resumeToken))) {
@@ -2438,9 +2440,10 @@ export class RestoreOrchestrator {
       // the exact call shape. launchOverride keeps kernelAuthority and teamPermissionDefault exclusive, so the
       // full tail equals launchTail's precedence (the same reasoning as the Claude remote_control tail above).
       const mcp = this.seatMcpSelection.selection(nodeId);
-      const result = codeMode === true
+      // workspaces-2cmxa: a pinned mode (on, or an explicit opt-out pinned off) takes the full tail; nothing pinned keeps the shape.
+      const result = codeMode !== undefined
         ? await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model,
-          effort, nonInterruptive, kernelAuthority && !teamPermissionDefault, teamPermissionDefault, mcp, true)
+          effort, nonInterruptive, kernelAuthority && !teamPermissionDefault, teamPermissionDefault, mcp, codeMode)
         : mcp.ok && mcp.servers.length === 0
         ? await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model, ...launchTail)
         : await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model,

@@ -55,6 +55,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -426,6 +427,28 @@ describe("StartupOrchestrator", () => {
     if (declared) expect(freshBinding.codeMode).toBe(true); else expect("codeMode" in freshBinding).toBe(false);
     // The launching row records what actually ran: the fresh launch, in the declaration.
     expect((db.prepare("SELECT code_mode FROM sessions WHERE id = ?").get(seed.sessionId) as { code_mode: number | null }).code_mode).toBe(declared ? 1 : null);
+  });
+
+  // workspaces-2cmxa: a Codex seat that opts out pins Codex's native code mode off, on a fresh launch and on a resume of a
+  // conversation not recorded in Code Mode; a conversation recorded in Code Mode still resumes in it (the conversation lock).
+  it.each([
+    ["a fresh launch", undefined, false],
+    ["a resume of a conversation recorded without Code Mode", null, false],
+    ["a resume of a conversation recorded in Code Mode", 1, true],
+  ] as const)("an opted-out Codex seat: %s (recorded code_mode %s) launches with codeMode %s", async (_label, recorded, expected) => {
+    const seed = seedSession();
+    expect(new SqliteRigRepositoryRecords(db).setNodeCodeMode(seed.nodeId, false)).toBe(true);
+    const resuming = recorded !== undefined;
+    if (resuming) {
+      const earlier = sessionRegistry.registerSession(mintNodeId(seed.nodeId), mintSessionName("r01-impl"));
+      db.prepare("UPDATE sessions SET resume_token = 'conv-cx', code_mode = ? WHERE id = ?").run(recorded, earlier.id);
+    }
+    const launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>((_binding, opts) => Promise.resolve({ ok: true,
+      ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "codex_id" } : {}) }));
+    const input = makeInput(seed, { adapter: mockAdapter({ runtime: "codex", launchHarness }), ...(resuming ? { resumeToken: "conv-cx", resumeType: "codex_id" } : {}) });
+    const result = await createOrchestrator().startNode(input);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(must(launchHarness.mock.calls[0])[0].codeMode).toBe(expected);
   });
 
   it.each([[true], [false]])("finding 4: a native-id FORK through startNode runs in the forked conversation's recorded mode (%s), not the declaration", async (conversationInCodeMode) => {

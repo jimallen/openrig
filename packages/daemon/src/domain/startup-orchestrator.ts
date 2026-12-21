@@ -1,5 +1,5 @@
 import { seatWriteAllowsEvent } from "./seat/ports.js";
-import { applyCodeModeToLaunch, resolveEffectiveCodeMode, supportsCodeMode } from "./provider/ports.js";
+import { applyCodeModeToLaunch, resolveCodeModeLaunchPin, resolveEffectiveCodeMode, supportsCodeMode } from "./provider/ports.js";
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -559,7 +559,11 @@ export class StartupOrchestrator {
                   claudeConfigDir: rigRepo.getNodeClaudeConfigDir(input.nodeId),
                   rigName: rigRepo.getRig(input.rigId)?.rig.name,
                 });
-          const launchResult = await input.adapter.launchHarness(applyCodeModeToLaunch(input.binding, codeMode), {
+          // workspaces-2cmxa: an explicit opt-out is pinned off, never left to a runtime's default-on code mode.
+          const codeModePin = runtimeSupportsCodeMode
+            ? resolveCodeModeLaunchPin({ runs: codeMode, declared: rigRepo.getNodeCodeModeDeclaration(input.nodeId) })
+            : undefined;
+          const launchResult = await input.adapter.launchHarness(applyCodeModeToLaunch(input.binding, codeModePin), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
             resumeToken: launchResumeToken,
             ...(launchResumeToken && input.adapter.runtime === "claude-code" ? { readinessTimeoutMs: resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings, this.readinessWarning) } : {}),

@@ -39,6 +39,21 @@ export function resolveEffectiveCodeMode(input: EffectiveCodeModeInput): boolean
 }
 
 /**
+ * The Code Mode a launch pins (workspaces-2cmxa). "runs" is the mode the launch runs in: the recorded mode of the conversation
+ * it continues, else the seat's effective mode. A launch that runs Code Mode pins it on. One that does not pins it OFF only when
+ * the seat explicitly opts out (declared === false), because a runtime can run its own code mode by default (Codex 0.178.0 runs
+ * code_mode_host unless told otherwise); otherwise it pins nothing, exactly as before.
+ * Returns true (pin on), false (pin off) or undefined (pin nothing).
+ */
+export function resolveCodeModeLaunchPin(input: {
+  readonly runs: boolean;
+  readonly declared: boolean | null | undefined;
+}): boolean | undefined {
+  if (input.runs) return true;
+  return input.declared === false ? false : undefined;
+}
+
+/**
  * Canonical tri-state `nodes.code_mode` transition when syncing a seat from its rig spec
  * (`recordSpecLaunchConfig` and `rig seat apply-spec`):
  * - Explicit `code_mode: true` or `code_mode: false` in the spec writes `true` (1) or `false` (0).

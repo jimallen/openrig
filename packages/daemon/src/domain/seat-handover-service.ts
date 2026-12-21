@@ -11,7 +11,7 @@ import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, ty
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { claudeConfigDirLaunchRefusal, resolveEffectiveCodeMode } from "./provider/ports.js";
+import { claudeConfigDirLaunchRefusal, resolveCodeModeLaunchPin, resolveEffectiveCodeMode } from "./provider/ports.js";
 import type { RigRepository } from "./rig-repository.js";
 import { startableSeatRefusal } from "./archived-rig.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
@@ -726,13 +726,15 @@ export class SeatHandoverService {
               claudeConfigDir: node.claudeConfigDir,
               rigName: statusResult.status.rig_name,
             });
+        // workspaces-2cmxa: an explicit opt-out is pinned off on the successor, never left to a runtime's default-on code mode.
+        const successorCodeModePin = resolveCodeModeLaunchPin({ runs: successorCodeMode, declared: node.codeMode });
         const launch = await this.successorLauncher.createSuccessor({
           // Seam B: the successor is the SAME seat continuing — persisted policy posture carries.
           // 0.5.2-07 model fidelity: carry the seat's SPEC-pinned model so the successor launch reads the
           // spec (else the running topology drifts from the founder-designed one at every handover).
           // A4-profile: likewise carry the codex config profile (adapter emits -p) — the restore path
           // already threads it; handover must too, or a profile-pinned codex seat reverts at handover.
-          node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: this.facts.effort(node.id)?.effective ?? undefined, ...(node.remoteControl ? { remoteControl: true } : {}), ...(node.chrome ? { chrome: true } : {}), ...(node.askInModal ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claudeConfigDir ? { claudeConfigDir: node.claudeConfigDir } : {}), codexConfigProfile: node.codexConfigProfile ?? undefined },
+          node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: this.facts.effort(node.id)?.effective ?? undefined, ...(node.remoteControl ? { remoteControl: true } : {}), ...(node.chrome ? { chrome: true } : {}), ...(node.askInModal ? { askInModal: true } : {}), ...(successorCodeModePin !== undefined ? { codeMode: successorCodeModePin } : {}), ...(node.claudeConfigDir ? { claudeConfigDir: node.claudeConfigDir } : {}), codexConfigProfile: node.codexConfigProfile ?? undefined },
           departingSessionName: latestSession.sessionName,
           ...(beforeTermination ? { beforeTermination } : {}),
           beforeReplacement: () => { this.eventBus.emit({ type: "seat.handover_started", rigId: statusResult.status.rig_id, nodeId: node.id, logicalId: statusResult.status.logical_id, sessionName: latestSession.sessionName }); },

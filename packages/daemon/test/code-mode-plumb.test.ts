@@ -16,7 +16,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi, type Mock } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll, onTestFinished, vi, type Mock } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
@@ -301,8 +301,8 @@ describe("code_mode: plumbed across the node-creation paths and onto the launch 
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : 0);
     const binding = launchedWith("dev.cos");
-    if (after) expect(binding.codeMode).toBe(true);
-    else expect("codeMode" in binding).toBe(false);
+    // workspaces-2cmxa: the explicit opt-out is pinned on the binding (Claude renders nothing for false; Codex renders --disable).
+    expect(binding.codeMode).toBe(after);
   });
 
   it("bootstrap instantiate-from-YAML (`rig up <spec>`): its own inline addNode persists it and the launch carries it", async () => {
@@ -421,6 +421,56 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     // The restored session row records the conversation's mode, so the NEXT resume of it decides the same way.
     const newest = db.prepare("SELECT code_mode FROM sessions WHERE node_id = ? ORDER BY rowid DESC LIMIT 1").get(node.id) as { code_mode: number | null };
     expect(newest.code_mode).toBe(launchedInCodeMode ? 1 : null);
+  });
+
+  // workspaces-2cmxa: a Codex seat that opts out restores its conversation with Codex's native code mode pinned off, unless the
+  // conversation was recorded in Code Mode (the conversation lock); an undeclared seat pins nothing, as before.
+  it.each([
+    ["opted out, conversation recorded without Code Mode -> pinned off", false, false, false],
+    ["opted out, conversation recorded in Code Mode -> still on", false, true, true],
+    ["undeclared, conversation recorded without Code Mode -> nothing pinned", undefined, false, undefined],
+  ] as const)("legacy Codex restore: %s", async (_label, declared, launchedInCodeMode, expected) => {
+    const db = createFullTestDb(); dbs.push(db);
+    // A real home, so the Codex seat's own CODEX_HOME can be made (a Codex seat never launches on the shared home).
+    const home = mkdtempSync(join(tmpdir(), "cx-restore-home-"));
+    onTestFinished(() => { rmSync(home, { recursive: true, force: true }); });
+    const host = fixedHostEnvironment({ homeDir: home, openrigHome: join(home, ".openrig") });
+    const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const rig = rigRepo.createRig("legacy-cx-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "codex", cwd: WORKSPACE, ...(declared === false ? { codeMode: false } : {}) });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("impl@legacy-cx-rig"));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    forceStartupStatus(sessionRegistry, session.id, "ready", new Date().toISOString());
+    db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'cx-tok-1', code_mode = ? WHERE id = ?").run(launchedInCodeMode ? 1 : null, session.id);
+    const snapshot = snapshotCapture.captureSnapshot(rig.id, "manual");
+    const partialTmux: Partial<TmuxAdapter> = {
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })), listSessions: vi.fn(() => Promise.resolve([])),
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)), sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])), getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    };
+    const tmux = partialTmux as TmuxAdapter;
+    const calls: unknown[][] = [];
+    class NoClaudeResume extends ClaudeResumeAdapter {
+      override canResume(): boolean { return false; }
+    }
+    class RecordingCodexResume extends CodexResumeAdapter {
+      override canResume(): boolean { return true; }
+      override resume(...args: Parameters<CodexResumeAdapter["resume"]>): ReturnType<CodexResumeAdapter["resume"]> { calls.push(args); return Promise.resolve({ ok: true }); }
+    }
+    const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
+    const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host, db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore,
+      nodeLauncher, tmuxAdapter: tmux, claudeResume: new NoClaudeResume(tmux), codexResume: new RecordingCodexResume(tmux) })).orchestrator;
+    const restored = await restore.restore(snapshot.id);
+    expect(restored.ok, JSON.stringify(restored)).toBe(true);
+    expect(calls, JSON.stringify(restored)).toHaveLength(1);
+    // resume(sessionName, resumeType, resumeToken, cwd, profile, posture, model, effort, nonInterruptive, kernelAuthority,
+    // teamPermissionDefault, mcpServers, codeMode): codeMode is the thirteenth argument.
+    expect(must(calls[0])[12]).toBe(expected);
   });
 
   it.each([

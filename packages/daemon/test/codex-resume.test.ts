@@ -403,4 +403,11 @@ describe("legacy Codex restore of a Code Mode seat (workspaces-vf4pb.4)", () => 
     await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", null, undefined, null, null, false, false, false, undefined, true);
     expect(must(sendText.mock.calls[0])[1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' --enable code_mode_host resume 'uuid-123'");
   });
+
+  it("an opted-out seat resumes with Codex's native code mode pinned off (workspaces-2cmxa)", async () => {
+    const sendText = vi.fn<(...args: unknown[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+    const adapter = new CodexResumeAdapter(mockTmux({ sendText }), { settleMs: 0 });
+    await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", null, undefined, null, null, false, false, false, undefined, false);
+    expect(must(sendText.mock.calls[0])[1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' --disable code_mode_host resume 'uuid-123'");
+  });
 });

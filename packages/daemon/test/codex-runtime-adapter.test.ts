@@ -2135,6 +2135,28 @@ describe("Code Mode on a Codex seat is Codex's native code mode", () => {
       expect(built.core).not.toContain("openrig_code_mode");
     }
   });
+  // workspaces-2cmxa: Codex runs its native code mode by default (code_mode_host is on in Codex 0.178.0), so a seat that opts out
+  // must say so: an explicit false pins the feature off on every launch that builds this command.
+  const DISABLE = " --disable code_mode_host";
+  it("a seat that opts out (codeMode false) launches with --disable code_mode_host and never --enable", async () => {
+    const tmux = mockTmux();
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    await adapter.launchHarness({ ...makeBinding(), codeMode: false }, { name: seat });
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
+    expect(command).toContain(DISABLE);
+    expect(command).not.toContain(NATIVE);
+  });
+  it("a keep-conversation restart of an opted-out conversation pins it off too", async () => {
+    const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs() });
+    const built = await adapter.buildResumeCommand({ ...makeBinding(), codeMode: false }, {
+      name: seat, resumeToken: "sess-456", running: { networkOverride: false, daemonOptOut: true, addDirs: [] },
+    });
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.core).toContain(DISABLE);
+      expect(built.core).not.toContain(NATIVE);
+    }
+  });
   it("a seat without code_mode launches with neither", async () => {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });

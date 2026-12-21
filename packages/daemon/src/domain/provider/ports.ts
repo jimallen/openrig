@@ -62,6 +62,7 @@ export {
   type CodeModeDriver,
 } from "./code-mode.js";
 export {
+  resolveCodeModeLaunchPin,
   resolveEffectiveCodeMode,
   resolveSpecCodeModeDeclaration,
   type EffectiveCodeModeInput,
