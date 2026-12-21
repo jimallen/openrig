@@ -74,6 +74,7 @@ describe("review-282 F1: native Codex nested calls count only real calls", () =>
     expect(countsOf("const t = `${`${await tools.a()}`}`;")).toEqual([1, false]);
     expect(countsOf("const r = a / b; await tools.x(); const s = c / d;")).toEqual([1, false]);
     expect(countsOf("return /x/.test(await tools.y());")).toEqual([1, false]);
+    expect(countsOf("const ok = (() => { return /tools.read(\\d+)/.test(log); })(); await tools.b();")).toEqual([1, false]);
   });
 
   it("a cell whose code cannot be lexed counts once with its nested calls unknown, never a guess", () => {
@@ -279,6 +280,10 @@ describe("review-282 F2: a partial rollout read is never a complete zero", () =>
       expect(partial["codeModeShare"]).toBeNull();
       expect(partial["codeModeShareCoverage"]).toEqual({ status: "partial", verifiedGraphs: 0, unverifiableGraphs: 1 });
     }
+
+    const earlyTail = await summaryFor(seatCoverage("truncated", "2026-11-03T09:00:00.000Z"));
+    expect(earlyTail["codeModeShare"]).toBe(0);
+    expect(earlyTail["codeModeShareCoverage"]).toEqual({ status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 });
 
     const complete = await summaryFor(seatCoverage("complete", "2026-11-03T14:00:00.000Z"));
     expect(complete["codeModeShare"]).toBe(0);
