@@ -410,6 +410,43 @@ describe.each([
     expect(must(h.reader.seat(dev4)).binding).toBeNull();
   });
 
+  // review-285 F1: a thrown storage fault at ANY write inside the rollback propagates and leaves the seat exactly as it was (a modelled
+  // refusal is still reported, not thrown). Each case throws at one write position, on both the SQLite writer and the fake.
+  it.each([
+    ["the supersede", "supersedeCurrent", 1, false],
+    ["the first row restore", "restoreSessionRow", 1, false],
+    ["the second row restore", "restoreSessionRow", 2, false],
+    ["the binding replace", "replaceBinding", 1, false],
+    ["the binding clear after a refused binding", "clearBinding", 1, true],
+  ] as const)("workspaces-bfhvm: a fault at %s throws and leaves the seat exactly as before", (_label, method, nth, refusedBinding) => {
+    const prior1 = sess(1, "superseded", { sessionName: OLD_NAME });
+    const prior2 = sess(2, "superseded", { sessionName: ALT_NAME });
+    const launched = sess(3, "running", { sessionName: NAME });
+    h.seed(seatOf(DEV, [prior1, prior2, launched], bindingOf({ tmuxPane: "%9" })));
+    const before = must(h.reader.seat(DEV));
+    let calls = 0;
+    const inject = <A extends unknown[], R>(original: (...args: A) => R) => (...args: A): R => {
+      calls += 1;
+      if (calls === nth) throw new Error("injected storage fault");
+      return original(...args);
+    };
+    const w = h.writer;
+    if (method === "supersedeCurrent") vi.spyOn(w, "supersedeCurrent").mockImplementation(inject(w.supersedeCurrent.bind(w)));
+    else if (method === "restoreSessionRow") vi.spyOn(w, "restoreSessionRow").mockImplementation(inject(w.restoreSessionRow.bind(w)));
+    else if (method === "replaceBinding") vi.spyOn(w, "replaceBinding").mockImplementation(inject(w.replaceBinding.bind(w)));
+    else vi.spyOn(w, "clearBinding").mockImplementation(inject(w.clearBinding.bind(w)));
+    const priorBinding: SeatBindingExact = refusedBinding
+      ? { attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: null, tmuxPane: "%5", terminalAddress: null, externalSessionName: null }
+      : { attachmentKind: "tmux", tmuxSession: OLD_NAME, tmuxWindow: null, tmuxPane: "%2", terminalAddress: null, externalSessionName: null };
+    expect(() => h.writer.rollbackLaunchAttempt(DEV, {
+      supersedeCurrent: true,
+      priorSessions: [{ sessionId: prior1.sessionId, status: "running" }, { sessionId: prior2.sessionId, status: "superseded" }],
+      priorBinding,
+    })).toThrow("injected storage fault");
+    expect(calls, "the injected position was reached").toBeGreaterThanOrEqual(nth);
+    expect(h.reader.seat(DEV)).toEqual(before);
+  });
+
   it("workspaces-bfhvm: a fault in the binding step rolls the supersede and the row restores back too, so the seat is never left on the superseded launch", () => {
     const prior = sess(1, "superseded", { sessionName: OLD_NAME });
     const launched = sess(2, "running", { sessionName: NAME });

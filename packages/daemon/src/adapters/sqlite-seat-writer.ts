@@ -299,13 +299,11 @@ export class SqliteSeatWriter implements SeatWriter {
         if (superseded.kind === "refused") return { kind: "refused", reason: superseded.reason };
       }
       const sessionRefusals: string[] = [];
+      // review-285 F1: a modelled refusal is reported and the rest still lands; a thrown storage fault is NOT caught here, so it leaves
+      // the transaction and rolls the whole rollback back (the seat stays exactly as it was).
       for (const prior of rollback.priorSessions) {
-        try {
-          const restored = this.restoreSessionRow(id, prior.sessionId, prior.status);
-          if (restored.kind === "refused") sessionRefusals.push("session " + prior.sessionId + ": " + restored.reason);
-        } catch (err) {
-          sessionRefusals.push("session " + prior.sessionId + ": " + (err instanceof Error ? err.message : String(err)));
-        }
+        const restored = this.restoreSessionRow(id, prior.sessionId, prior.status);
+        if (restored.kind === "refused") sessionRefusals.push("session " + prior.sessionId + ": " + restored.reason);
       }
       let bindingRefusal: string | null = null;
       if (rollback.priorBinding !== undefined) {
