@@ -364,6 +364,7 @@ describe("review-282b F1: a slash the grammar cannot place makes the nested coun
     expect(countsOf("while (false) /tools.a()/.test(s); await tools.b();")).toEqual([null, null]);
     expect(countsOf("{ } /tools.a()/.test(s);")).toEqual([null, null]);
     expect(countsOf("for (const m of /tools.a()/g.exec(s) ?? []) { log(m); }")).toEqual([null, null]);
+    expect(countsOf("for (const m of /tools.x(a|b)c/g.exec(s) ?? []) log(m);")).toEqual([null, null]);
   });
 
   it("division after ) with no tools. text keeps its count; a real call beside such a division is unknown, not a guess", () => {
@@ -395,6 +396,7 @@ describe("review-282b F1: a slash the grammar cannot place makes the nested coun
       "const m = (await tools.a()) / 2;",
       "let k = 1; const z = k++ / 2 / 1; await tools.b();",
       "const y = arr[0] / 2; await tools.b(); const w = 4 / 2;",
+      "for (const m of /tools.x(a|b)c/g.exec(s) ?? []) log(m);",
     ];
     const numeric: string[] = [];
     for (const body of fixtures) {
