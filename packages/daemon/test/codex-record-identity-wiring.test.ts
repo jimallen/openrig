@@ -30,6 +30,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
+import { PROCESS_TABLE_MAX_BYTES } from "./helpers/process-table.js";
 
 const THREAD = "019b0000-0000-7000-8000-0000f412wire";
 const MODEL = "gpt-f412-wired";
@@ -49,7 +50,7 @@ const savedEnv: Map<string, string | undefined> = new Map();
 async function codexChildOf(parent: number): Promise<number> {
   const bound = waitBound(100 * 50);
   for (let i = 0; i < bound.attempts(100); i++) {
-    const out = execFileSync("ps", ["-Ao", "pid=,ppid=,command="], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" });
+    const out = execFileSync("ps", ["-Ao", "pid=,ppid=,command="], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL", maxBuffer: PROCESS_TABLE_MAX_BYTES });
     for (const raw of out.split("\n")) {
       const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(raw);
       if (!match) continue;

@@ -1510,7 +1510,7 @@ export function readActiveProcessPathsFromHost() {
   }
   const paths = [];
   // macOS fallback: read argv via ps AND open file descriptors via lsof -Fn.
-  const psRes = spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 10_000 });
+  const psRes = spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 10_000, maxBuffer: 128 * 1024 * 1024 });
   if (psRes.error || psRes.status !== 0) return null;
   for (const line of psRes.stdout.split("\n")) {
     const trimmed = line.trim();

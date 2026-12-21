@@ -391,7 +391,7 @@ describe("a directory whose cleanup failed keeps its guard armed (workspaces-2l5
 describe("a row that fails before its own last lines still leaves nothing behind (workspaces-cvt)", () => {
   it("the after-row cleanup stops a hanging fake and its descendant found only by their arguments, with the start log and the identity records gone", async () => {
     const fake = fakeRuntime("hangy", "hang", "ok");
-    const named = () => execFileSync("ps", ["-A", "-o", "pid=,args="]).toString().split("\n").filter((l) => l.includes(`${fake.dir}/`));
+    const named = () => execFileSync("ps", ["-A", "-o", "pid=,args="], { maxBuffer: PS_LISTING_MAX_BYTES }).toString().split("\n").filter((l) => l.includes(`${fake.dir}/`));
     // The fake hangs in its own process group, as boundedProbeExec starts one; the row then stops early, as a failing row does.
     const probe = spawn(path.join(fake.dir, "hangy"), ["--version"], { detached: true, stdio: "ignore" });
     const started = waitBound(10_000);

@@ -13,6 +13,7 @@ import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapter
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
+import { PROCESS_TABLE_MAX_BYTES } from "./helpers/process-table.js";
 
 const codexBin = (process.env["PATH"] ?? "").split(path.delimiter).map((d) => path.join(d, "codex")).find((p) => {
   try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; }
@@ -39,7 +40,7 @@ function appServers(sock: string): number[] {
       } catch { return []; }
     });
   }
-  const out = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8" });
+  const out = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8", maxBuffer: PROCESS_TABLE_MAX_BYTES });
   return out.split("\n").flatMap((line) => {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (m?.[1] === undefined || m[2] === undefined) return [];
