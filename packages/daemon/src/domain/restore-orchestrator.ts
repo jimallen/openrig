@@ -1650,7 +1650,8 @@ export class RestoreOrchestrator {
     } catch { /* best-effort — the row + projection rollback below is the source of truth */ }
     // workspaces-bfhvm: supersede the launched session, put the prior rows and binding back, all in ONE seat write, so a fault between
     // them can never leave the seat bound to the superseded launch (SEAT-INV-2). The launched row is exempt from the binding check (the
-    // regrown seat's prior binding shares its session name), as replaceBinding documents; a prior binding still refused is cleared.
+    // regrown seat's prior binding shares its session name), as replaceBinding documents; a prior binding still refused is cleared
+    // in the same write and the rollback fails loudly (below), as before.
     const outcome = this.seatWriter.rollbackLaunchAttempt(seatId(rigId, logicalId), {
       supersedeCurrent: launchedSessionId !== undefined,
       priorSessions: priorState ? priorState.sessions.map((s) => ({ sessionId: s.id, status: s.status })) : [],
@@ -1666,6 +1667,10 @@ export class RestoreOrchestrator {
     try { this.rigRepo.recordNodeContinuityOutcome(nodeId, null); } catch { /* best-effort */ }
     if (outcome.kind === "done" && outcome.sessionRefusals.length > 0) {
       throw new Error("could not restore prior session status (" + outcome.sessionRefusals.join("; ") + ")");
+    }
+    // As before: a prior binding SEAT-INV-2 refuses was cleared in the same write, and the rollback fails loudly naming it.
+    if (outcome.kind === "done" && outcome.bindingRefusal !== null) {
+      throw new Error("could not restore prior binding for " + logicalId + ": " + outcome.bindingRefusal);
     }
   }
 
