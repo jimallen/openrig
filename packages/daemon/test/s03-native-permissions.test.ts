@@ -285,7 +285,27 @@ describe("the native permission store is handed in on the handle the domain used
     expect(server).toContain("const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));");
     expect(server).toMatch(/c\.set\("nativePermissions"[^)]*, nativePermissions\);/);
     const routes = src("routes/seat.ts");
-    expect(server).toContain("composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations })");
+    const serverSource = ts.createSourceFile("server.ts", server, ts.ScriptTarget.Latest, true);
+    const statusCompositions: ts.CallExpression[] = [];
+    const findStatusCompositions = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeSeatStatusService") {
+        statusCompositions.push(node);
+      }
+      ts.forEachChild(node, findStatusCompositions);
+    };
+    findStatusCompositions(serverSource);
+    expect(statusCompositions, "exactly one seatStatusService composition in createApp").toHaveLength(1);
+    const statusCall = must(statusCompositions[0]);
+    expect(statusCall.arguments[0]?.getText(serverSource)).toBe("deps.composedRigRepo");
+    const statusArg = statusCall.arguments[1];
+    expect(statusArg !== undefined && ts.isObjectLiteralExpression(statusArg)).toBe(true);
+    const statusProps = statusArg !== undefined && ts.isObjectLiteralExpression(statusArg)
+      ? statusArg.properties.map((prop) => prop.getText(serverSource))
+      : [];
+    expect(statusProps).toContain("eventLog: deps.eventBus.eventLog");
+    expect(statusProps).toContain("inventory: deps.seatInventory");
+    expect(statusProps).toContain("nativePermissions");
+    expect(statusProps).toContain("launchObservations");
     expect(server).toMatch(/c\.set\("seatStatusService", seatStatusService\)/);
     expect(routes.match(/seatStatusService\(c\)/g)).toHaveLength(3);
     expect(routes).toMatch(/c\.get\("seatStatusService"\)/);
