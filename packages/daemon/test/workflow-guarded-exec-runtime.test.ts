@@ -25,6 +25,8 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
+import { summarizeEdgGraphs } from "../src/domain/edg/ports.js";
+import { seatOwnerRigOf } from "../src/domain/session-name.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
@@ -1577,5 +1579,38 @@ exit 0
     expect(hDag.runtime.instanceStore.getByIdOrThrow(instD.instance.instanceId).currentStepId).toBe("review");
     expect(dagStageSpy.mock.calls.filter((call) => call[2] === DAEMON_EDG_ACTOR)).toHaveLength(0);
     expect(dagDeliverSpy.mock.calls.filter((call) => call[1] === DAEMON_EDG_ACTOR)).toHaveLength(0);
+  });
+});
+
+describe("workspaces-pnwex: a workflow EDG graph carries its rig's name, like every seat graph", () => {
+  it("rig usage edg --rig <name> counts a workflow guarded_exec graph for a rig whose id is not its name, in the same bucket as that rig's seat graphs", async () => {
+    const tmp = mkTempDir("edg-pnwex-bin-");
+    const gateScript = writeExecutableScript(path.join(tmp, "gate-ok"), "#!/bin/sh\necho ok\nexit 0\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml({ argv: [gateScript], maxHops: 6 }));
+    const h = setupHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[gateScript]] },
+    });
+    // Precondition the defect needs: the rig's table id is not its name.
+    expect(String(h.rig.id)).not.toBe("openrig");
+
+    const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: "pnwex rig name", createdBySession: "cos@openrig", targetRig: "openrig" });
+    await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig", resultNote: "ready" });
+    await h.executor.waitForIdle();
+
+    const workflowGraphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
+    expect(workflowGraphs).toHaveLength(1);
+    // The runtime effect first: the summary for --rig <name> counts the graph.
+    const byName = summarizeEdgGraphs(h.edgGraphStore, { rig: "openrig", seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null });
+    expect(byName.graphs).toBe(1);
+    expect(must(workflowGraphs[0]).rigId).toBe("openrig");
+    // The same rig identity a seat graph of this rig gets on record (the rig of member@rig).
+    expect(must(workflowGraphs[0]).rigId).toBe(seatOwnerRigOf("impl@openrig"));
+    expect(byName.byRigSeat.map((b) => b.rigId)).toEqual(["openrig"]);
+    const byTableId = summarizeEdgGraphs(h.edgGraphStore, { rig: String(h.rig.id), seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null });
+    expect(byTableId.graphs).toBe(0);
   });
 });

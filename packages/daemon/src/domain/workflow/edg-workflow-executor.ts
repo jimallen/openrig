@@ -44,11 +44,17 @@ import {
   type GuardedExecutableResolver,
   type WorkflowSpecProvenanceReader,
 } from "./workflow-guarded-exec-policy.js";
+import type { RigReferenceResolution } from "../rig-ref.js";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { WorkflowSpecCache, WorkflowSpecFiles } from "./workflow-spec-cache.js";
 import type { WorkflowExitKind, WorkflowGuardedExecSpec } from "./workflow-types.js";
 
 /** Post-commit dispatch descriptor emitted by WorkflowProjector Txn 1 when entering a `guarded_exec` step. */
+/** workspaces-pnwex: the name of the rig a reference resolved to, or null when it did not resolve to exactly one live rig. */
+function rigNameOf(resolution: RigReferenceResolution): string | null {
+  return resolution.kind === "found" ? resolution.rig.name : null;
+}
+
 export interface GuardedExecDispatchRequest {
   readonly instanceId: string;
   readonly packetId: QitemId;
@@ -164,6 +170,7 @@ export function buildDeniedGuardedExecSnapshot(input: {
   readonly instanceId: string;
   readonly packetId: QitemId;
   readonly stepId: string;
+  /** The rig's name (workspaces-pnwex), as every EDG graph carries it; null when the step is not bound to a rig. */
   readonly rigId: string | null;
   readonly argv: readonly string[];
   readonly denialCode: string;
@@ -232,6 +239,7 @@ export function buildGuardedExecSnapshot(input: {
   readonly instanceId: string;
   readonly packetId: QitemId;
   readonly stepId: string;
+  /** The rig's name (workspaces-pnwex), as every EDG graph carries it; null when the step is not bound to a rig. */
   readonly rigId: string | null;
   readonly resolvedArgv: readonly string[];
   readonly allowedEnvKeys: readonly string[];
@@ -503,12 +511,15 @@ export class EdgWorkflowExecutor {
     let specRow: ReturnType<WorkflowSpecCache["getByNameVersion"]>;
     let step: NonNullable<ReturnType<WorkflowSpecCache["getByNameVersion"]>>["spec"]["steps"][number] | undefined;
     let ge: WorkflowGuardedExecSpec | undefined;
-    let rigId: ReturnType<WorkflowRigDirectory["boundRigId"]> = null;
+    let graphRig: string | null = null;
     try {
       specRow = this.opts.specCache.getByNameVersion(req.workflowName, req.workflowVersion);
       step = specRow?.spec.steps.find((s) => s.id === req.stepId);
       ge = step?.executor === "guarded_exec" ? step.guarded_exec : undefined;
-      rigId = req.rigName ? this.opts.rigDirectory.boundRigId(req.rigName) : null;
+      // workspaces-pnwex: a workflow graph carries its rig's NAME, the identity every seat graph and Code Mode record carries (the
+      // rig of member@rig). boundRigId stays the binding check; the bound id is resolved to that rig's name.
+      const boundRig = req.rigName ? this.opts.rigDirectory.boundRigId(req.rigName) : null;
+      graphRig = boundRig === null ? null : rigNameOf(this.opts.rigDirectory.resolveRig(boundRig));
     } catch (err) {
       if (this.isStopped()) return;
       this.opts.onError?.(err, req);
@@ -532,7 +543,7 @@ export class EdgWorkflowExecutor {
           instanceId: req.instanceId,
           packetId: req.packetId,
           stepId: req.stepId,
-          rigId,
+          rigId: graphRig,
           argv: ge?.argv ?? [],
           denialCode: "guarded_exec_runtime_error",
           denialReason: detail,
@@ -556,7 +567,7 @@ export class EdgWorkflowExecutor {
           instanceId: req.instanceId,
           packetId: req.packetId,
           stepId: req.stepId,
-          rigId,
+          rigId: graphRig,
           argv: [],
           denialCode: "spec_missing",
           denialReason,
@@ -581,7 +592,7 @@ export class EdgWorkflowExecutor {
           instanceId: req.instanceId,
           packetId: req.packetId,
           stepId: step.id,
-          rigId,
+          rigId: graphRig,
           argv: ge.argv,
           denialCode: code,
           denialReason: reason,
@@ -720,7 +731,7 @@ export class EdgWorkflowExecutor {
         instanceId: req.instanceId,
         packetId: req.packetId,
         stepId: step.id,
-        rigId,
+        rigId: graphRig,
         resolvedArgv,
         allowedEnvKeys: policy.allowedEnvKeys,
         timeoutMs,
