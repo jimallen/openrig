@@ -1214,7 +1214,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
       expect(mat.ok, JSON.stringify(mat)).toBe(true);
       if (!mat.ok) return;
       const nodeId = must(rdb.prepare<[], { id: string }>("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get()).id;
-      expect(rdb.prepare<[], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
+      expect(rdb.prepare<[string], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
 
       // Spec refresh with remote_control: true and omitted code_mode -> must preserve code_mode = 0 (never erase to NULL).
       const rcOnSpec = RigSpecSchema.normalize(rawSpec([rawMember("cos", "claude-code", { remote_control: true, claude_config_dir: SEAT_HOME_DIR })], "rc-optout-rig"));
@@ -1229,7 +1229,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
         nodeId: mintNodeId(nodeId),
       });
       expect(launchOn.status, JSON.stringify(launchOn)).toBe("launched");
-      expect(rdb.prepare<[], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: 1 });
+      expect(rdb.prepare<[string], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: 1 });
 
       // Stop the seat before the next relaunch from spec removing remote_control (still omitting code_mode).
       rdb.prepare("DELETE FROM bindings WHERE node_id = ?").run(nodeId);
@@ -1246,7 +1246,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
         nodeId: mintNodeId(nodeId),
       });
       expect(launchOff.status, JSON.stringify(launchOff)).toBe("launched");
-      expect(rdb.prepare<[], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
+      expect(rdb.prepare<[string], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
       expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
     } finally {
       rdb.close();
