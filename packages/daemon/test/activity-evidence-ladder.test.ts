@@ -18,6 +18,7 @@ import type {
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { occupantGeneration } from "../src/domain/occupant-generation.js";
 
 // OPR.0.5.5.19 A3 — the ranked evidence ladder on the ONE oracle. Every pin here drives
 // SeatActivityService through its S19 surfaces with an injected clock; no tmux, no
@@ -259,7 +260,7 @@ describe("S19 A3 — seat-keyed state through an occupant swap", () => {
     expect(must(h.svc.getSeatState(mintNodeId(SEAT))).activity).toBe("working");
 
     h.clock.now += 1_000;
-    h.svc.declareOccupantSwap(mintNodeId(SEAT), "gen-successor-1");
+    h.svc.declareOccupantSwap(mintNodeId(SEAT), occupantGeneration("gen-successor-1"));
 
     const s = must(h.svc.getSeatState(mintNodeId(SEAT)));
     expect(s.lastSwap).toEqual({ generation: "gen-successor-1", at: new Date(h.clock.now).toISOString() });

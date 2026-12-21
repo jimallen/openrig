@@ -18,7 +18,11 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
-import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
+import { describe, it, expect, expectTypeOf, beforeEach, afterEach, vi, type Mock } from "vitest";
+import type { OccupantGeneration } from "../src/domain/occupant-generation.js";
+import type { OccupantTenure } from "../src/domain/session-registry.js";
+import type { SeatActivityService } from "../src/domain/seat-activity-service.js";
+import type { SeatLifecycleDeps } from "../src/domain/seat-lifecycle-service.js";
 import type Database from "better-sqlite3";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1465,6 +1469,30 @@ describe("SeatHandoverService", () => {
     expect(typeof generation).toBe("string");
     expect(generation.length).toBeGreaterThan(0);
     expect(generation).not.toBe(retiringGen); // the SWAP identity is the successor tenure, not the retiree
+    // workspaces-wlhqq: it is the successor tenure's generation exactly, never the successor's session row id (which never equals a generation,
+    // so the inequality above could not catch it).
+    const successorTenure = must(new SqliteSessionRecords(db).currentTenureOf(node.id));
+    expect(generation).toBe(successorTenure.generationUuid);
+  });
+
+  it("workspaces-wlhqq: a discovered successor (no generation reserved before the commit) is declared by the tenure generation the commit registered", async () => {
+    const { node } = seedSeat();
+    const discovered = seedDiscovery();
+
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "wlhqq-discovered", source: "discovered:" + discovered.id });
+
+    expect(result.ok).toBe(true);
+    expect(declareOccupantSwap).toHaveBeenCalledTimes(1);
+    const successorTenure = must(new SqliteSessionRecords(db).currentTenureOf(node.id));
+    expect(declareOccupantSwap).toHaveBeenCalledWith(node.id, successorTenure.generationUuid);
+  });
+
+  it("workspaces-wlhqq: the swap's generation is an OccupantGeneration at the oracle and both callers' ports, so a session row id (a string) cannot be declared", () => {
+    expectTypeOf<Parameters<SeatActivityService["declareOccupantSwap"]>[1]>().toEqualTypeOf<OccupantGeneration>();
+    expectTypeOf<Parameters<NonNullable<SeatHandoverDeps["activityOracle"]>["declareOccupantSwap"]>[1]>().toEqualTypeOf<OccupantGeneration>();
+    expectTypeOf<Parameters<NonNullable<SeatLifecycleDeps["activityOracle"]>["declareOccupantSwap"]>[1]>().toEqualTypeOf<OccupantGeneration>();
+    expectTypeOf<OccupantTenure["generationUuid"]>().toEqualTypeOf<OccupantGeneration>();
+    expectTypeOf<string>().not.toExtend<OccupantGeneration>();
   });
 
   it("S19: a handover that fails before commit never declares a swap (no phantom swap events)", async () => {

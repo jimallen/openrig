@@ -17,6 +17,7 @@ export type StatusTransitionResult = { ok: true; noop?: true } | { ok: false; re
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { OccupantGeneration } from "./occupant-generation.js";
 import type { ResumeProof } from "./resume-proof.js";
 import type { ResumeTokenRefusal, ResumeTokenWrite } from "./resume-token-policy.js";
 
@@ -54,7 +55,7 @@ export interface OccupantTenure {
   id: string;
   nodeId: NodeId;
   generationOrdinal: number;
-  generationUuid: string;
+  generationUuid: OccupantGeneration;
   kind: OccupantKind;
   nativeSessionIdAtBoot: string | null;
   /** workspaces-pocg.15: the stored boot time, minted by the adapter's row mapping; every reader takes its `text`, as the base read the string. */

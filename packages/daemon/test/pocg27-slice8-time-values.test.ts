@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { InvalidTimeValueError, parseInstant } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { occupantGeneration } from "../src/domain/occupant-generation.js";
 const opened: Database.Database[] = [];
 afterEach(() => {
   for (const db of opened.splice(0)) if (db.open) db.close();
@@ -166,7 +167,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
       clock: { now: () => c1InstantOf((() => new Date(clockMs))()) },
     });
     seatActivity.declareRungInventory({ seatNodeId: node.id, sessionName: name }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
-    seatActivity.declareOccupantSwap(node.id, "gen-2");
+    seatActivity.declareOccupantSwap(node.id, occupantGeneration("gen-2"));
 
     const arb = seatActivity.getSeatState(node.id);
     expect(arb?.lastSwap).toEqual({ generation: "gen-2", at: parseInstant("2026-10-14T04:45:12.345Z") });
@@ -184,6 +185,6 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
 
     // Invalid clock refuses loudly via InvalidTimeValueError
     clockMs = Number.NaN;
-    expect(() => { seatActivity.declareOccupantSwap(node.id, "gen-3"); }).toThrow(InvalidTimeValueError);
+    expect(() => { seatActivity.declareOccupantSwap(node.id, occupantGeneration("gen-3")); }).toThrow(InvalidTimeValueError);
   });
 });

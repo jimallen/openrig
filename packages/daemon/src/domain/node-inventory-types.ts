@@ -4,6 +4,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant } from "./time-values.js";
+import type { OccupantGeneration } from "./occupant-generation.js";
 import type { SessionName } from "./session-name.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { NodeLifecycleState, NodeOriented, NodeRecoveryGuidance, NodeRestoreOutcome } from "./lifecycle-state-types.js";
@@ -129,7 +130,7 @@ export interface NodeInventoryEntry {
     needsInputSignal?: boolean | null | undefined;
     decidedBy: string | null;
     seq: number;
-    lastSwap: { generation: string; at: Instant } | null;
+    lastSwap: { generation: OccupantGeneration; at: Instant } | null;
   } | null | undefined;
   /**
    * ARCH RULING 3a947fb1 (FR-7 additive) — the seat's RAW `lastActivityAt`

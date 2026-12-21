@@ -124,7 +124,7 @@ export interface SeatLifecycleDeps {
   startupOrchestrator?: StartupOrchestrator | undefined;
   runtimeAdapters?: Record<string, RuntimeAdapter> | undefined;
   occupantInvalidator?: OccupantInvalidator | undefined;
-  activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: string): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null } | undefined;
+  activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: OccupantGeneration): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null } | undefined;
   /** workspaces-siv6.5: optional activity-hook reader forwarded into CodexInPlaceRestart. */
   activityStore?: import("./agent-activity-store.js").SeatActivityReadPort | undefined;
   /** Test seams for the in-place restart's OS reads and stop timing; production uses the defaults. */
@@ -457,6 +457,7 @@ import type { RigId } from "./rig-id.js";
 import type { PaneListReads, PaneObservation, SeatDelivery, SessionControl, SessionLifecycle, SessionPresence } from "./seat-terminal.js";
 import { isInactiveSessionStatus, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
+import type { OccupantGeneration } from "./occupant-generation.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & PaneObservation & PaneListReads & SessionLifecycle & SessionControl;

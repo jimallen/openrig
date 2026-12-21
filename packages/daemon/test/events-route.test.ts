@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { occupantGeneration } from "../src/domain/occupant-generation.js";
 
 /**
  * Read SSE lines from a streaming response until we have enough or timeout.
@@ -170,7 +171,7 @@ describe("SSE events route", () => {
       rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
     });
     const res = await app.request("/api/events?since=latest");
-    setTimeout(() => { svc.declareOccupantSwap(mintNodeId("node-2ml"), "gen-2ml"); }, 10);
+    setTimeout(() => { svc.declareOccupantSwap(mintNodeId("node-2ml"), occupantGeneration("gen-2ml")); }, 10);
     const events = await readSSEEvents(res, 2);
     const pushed = JSON.parse(must(events[1]).data) as Record<string, unknown>;
     expect(JSON.parse(must(events[0]).data)).toMatchObject({ type: "stream.ready" });

@@ -42,6 +42,7 @@ import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplac
 import type { SettingsReader } from "./user-settings/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { OccupantGeneration } from "./occupant-generation.js";
 import type { SessionName } from "./session-name.js";
 import type { HandoverCredentialUnwind, SeatCredentials } from "./seat-identity/ports.js";
 
@@ -266,7 +267,7 @@ interface SeatHandoverServiceDeps {
    * starts unpromoted (never inheriting the retiree's rung authority). Optional: absent
    * → skipped, never blocks a handover.
    */
-  activityOracle?: { declareOccupantSwap: (seatNodeId: NodeId, generation: string) => void } | undefined;
+  activityOracle?: { declareOccupantSwap: (seatNodeId: NodeId, generation: OccupantGeneration) => void } | undefined;
   /**
    * OPR.0.5.5.5 — resolves the seat's durable rebuild-priming chain (authored
    * recap chain, LEARNED, restore-packet record) in trust-precedence order for
@@ -1623,9 +1624,14 @@ export class SeatHandoverService {
     // oracle sees the swap as its own event, keyed by the durable node id, identified
     // by the successor tenure (never the retiree's). In-memory, post-commit, optional.
     // workspaces-21u5 F2: outside the commit's try, so an oracle that throws leaves the committed handover committed, with a warning.
+    // workspaces-wlhqq: the successor tenure is the one the commit just registered; its generation, never the successor's session row id.
     const postCommitWarnings: string[] = [];
     try {
-      this.activityOracle?.declareOccupantSwap(input.node.id, committed.newSessionId);
+      if (this.activityOracle) {
+        const successorGeneration = this.sessionRecords.currentTenureOf(input.node.id)?.generationUuid;
+        if (!successorGeneration) throw new Error("the committed successor has no occupant generation");
+        this.activityOracle.declareOccupantSwap(input.node.id, successorGeneration);
+      }
     } catch (err) {
       const message = `the activity oracle was not told of the new occupant: ${err instanceof Error ? err.message : String(err)}. The handover is committed.`;
       console.error(`[openrig] handover of ${input.seatRef}: ${message}`);

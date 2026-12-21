@@ -8,6 +8,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { must } from "./helpers/must.js";
+import { occupantGeneration } from "../src/domain/occupant-generation.js";
 
 // OPR.0.5.5.19 AM-R18 — the push substrate: the oracle EMITS arbitrated state changes
 // onto the event bus. Change-notification only — the payload carries identity + seq,
@@ -64,7 +65,7 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
     const svc = makeSvc(emit, clock);
     svc.reportEvidence({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working" });
     emit.mockClear();
-    svc.declareOccupantSwap(mintNodeId(SEAT), "gen-next");
+    svc.declareOccupantSwap(mintNodeId(SEAT), occupantGeneration("gen-next"));
     expect(emit.mock.calls.some((c) => (c[0] as { type: string }).type === "seat.activity_changed")).toBe(true);
   });
 });

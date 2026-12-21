@@ -12,6 +12,7 @@ import type Database from "better-sqlite3";
 import { mintSessionRowId } from "../domain/session-row-id.js";
 import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
+import { occupantGeneration } from "../domain/occupant-generation.js";
 import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
 import type { ClaimedSession, FallbackSession, LatestRestoreSession, MintTenureOptions, RegisterClaimedOptions, RegisterSessionOptions, RestoreSession, ResumeTokenHolderRow, SessionOwnershipCandidates, SessionRecords, SessionResumeFacts } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
@@ -106,7 +107,7 @@ function rowToTenure(row: OccupantTenureRow): OccupantTenure {
     id: row.id,
     nodeId: row.node_id,
     generationOrdinal: safeSqliteInteger(row.generation_ordinal, "generation_ordinal"),
-    generationUuid: row.generation_uuid,
+    generationUuid: occupantGeneration(row.generation_uuid),
     kind: row.kind as OccupantKind,
     nativeSessionIdAtBoot: row.native_session_id_at_boot,
     bootAt: storedTimeOf(row.boot_at),

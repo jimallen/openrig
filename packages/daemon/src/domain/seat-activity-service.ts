@@ -15,6 +15,7 @@ import type {
 import { EVIDENCE_RUNG_RANK, runtimeRungInventory } from "./activity-taxonomy.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
+import type { OccupantGeneration } from "./occupant-generation.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
 import { instantOf } from "./time-values.js";
@@ -390,7 +391,7 @@ export class SeatActivityService {
    *  Evidence, debounce, contradiction and promotion state are cleared; every known
    *  rung's trust drops to `absent` until the successor's adapter RE-DECLARES its
    *  inventory (AM-1 corollary: a successor never inherits rung authority). */
-  declareOccupantSwap(seatNodeId: NodeId, generation: string): void {
+  declareOccupantSwap(seatNodeId: NodeId, generation: OccupantGeneration): void {
     const seat = this.ladder.get(seatNodeId);
     if (!seat) return;
     seat.sources.clear();
