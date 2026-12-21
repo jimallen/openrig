@@ -16,6 +16,30 @@ export interface EdgSelectorTokenCounts {
   readonly unmeasuredCalls: number;
 }
 
+/** workspaces-vf4pb.2: real openrig_code_exec calls, separate from the session flag (absent from an older daemon). */
+export interface EdgCodeExecCounts {
+  readonly calls: number;
+  readonly errors: number;
+  readonly bridgeCalls: number;
+}
+
+/** workspaces-vf4pb.2: native Codex Code Mode exec cells (absent from an older daemon). */
+export interface EdgCodexNativeExecCounts {
+  readonly cells: number;
+  readonly batchedCells: number;
+  readonly singleCells: number;
+  readonly nestedCalls: number;
+}
+
+/** workspaces-vf4pb.2: graph shape, single-node wrappers against multi-node graphs (absent from an older daemon). */
+export interface EdgGraphShapeSummary {
+  readonly measuredGraphs: number;
+  readonly unmeasuredGraphs: number;
+  readonly singleNodeGraphs: number;
+  readonly singleNodeGraphShare: number | null;
+  readonly avgNodesPerGraph: number | null;
+}
+
 export interface EdgSummaryBucket {
   readonly rigId: string | null;
   readonly ownerSession: string | null;
@@ -30,6 +54,9 @@ export interface EdgSummaryBucket {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+  readonly codeExec?: EdgCodeExecCounts;
+  readonly codexNativeExec?: EdgCodexNativeExecCounts;
+  readonly graphShape?: EdgGraphShapeSummary;
 }
 
 export interface EdgCodeModeSummaryBucket {
@@ -45,6 +72,7 @@ export interface EdgCodeModeSummaryBucket {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+  readonly graphShape?: EdgGraphShapeSummary;
 }
 
 export interface EdgSummaryBody {
@@ -59,6 +87,12 @@ export interface EdgSummaryBody {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+  /** workspaces-vf4pb.2: honest share (graphs whose seat made a real Code Mode call) and the session-flag share; absent from an older daemon. */
+  readonly codeModeShare?: number | null;
+  readonly codeModeSessionFlagShare?: number | null;
+  readonly codeExec?: EdgCodeExecCounts;
+  readonly codexNativeExec?: EdgCodexNativeExecCounts;
+  readonly graphShape?: EdgGraphShapeSummary;
   readonly window: {
     readonly since: string | null;
     readonly until: string | null;
@@ -127,6 +161,57 @@ interface ParsedCounts {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
+}
+
+/** A ratio or average the daemon may serve as null (nothing measured); undefined means malformed. */
+function asNullableNumber(v: unknown): number | null | undefined {
+  if (v === null) return null;
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+function asCodeExecCounts(v: unknown): EdgCodeExecCounts | null {
+  if (!isPlainObj(v)) return null;
+  const calls = asCount(v["calls"]);
+  const errors = asCount(v["errors"]);
+  const bridgeCalls = asCount(v["bridgeCalls"]);
+  if (calls === null || errors === null || bridgeCalls === null) return null;
+  return { calls, errors, bridgeCalls };
+}
+
+function asCodexNativeExecCounts(v: unknown): EdgCodexNativeExecCounts | null {
+  if (!isPlainObj(v)) return null;
+  const cells = asCount(v["cells"]);
+  const batchedCells = asCount(v["batchedCells"]);
+  const singleCells = asCount(v["singleCells"]);
+  const nestedCalls = asCount(v["nestedCalls"]);
+  if (cells === null || batchedCells === null || singleCells === null || nestedCalls === null) return null;
+  return { cells, batchedCells, singleCells, nestedCalls };
+}
+
+function asGraphShape(v: unknown): EdgGraphShapeSummary | null {
+  if (!isPlainObj(v)) return null;
+  const measuredGraphs = asCount(v["measuredGraphs"]);
+  const unmeasuredGraphs = asCount(v["unmeasuredGraphs"]);
+  const singleNodeGraphs = asCount(v["singleNodeGraphs"]);
+  const singleNodeGraphShare = asNullableNumber(v["singleNodeGraphShare"]);
+  const avgNodesPerGraph = asNullableNumber(v["avgNodesPerGraph"]);
+  if (measuredGraphs === null || unmeasuredGraphs === null || singleNodeGraphs === null || singleNodeGraphShare === undefined || avgNodesPerGraph === undefined) return null;
+  return { measuredGraphs, unmeasuredGraphs, singleNodeGraphs, singleNodeGraphShare, avgNodesPerGraph };
+}
+
+/** workspaces-vf4pb.2: an optional field an older daemon omits; present but malformed refuses the whole payload, like any other field. */
+type Optional<T> = { readonly ok: true; readonly value: T | undefined } | { readonly ok: false };
+
+function optionalField<T>(v: unknown, parse: (raw: unknown) => T | null): Optional<T> {
+  if (v === undefined) return { ok: true, value: undefined };
+  const value = parse(v);
+  return value === null ? { ok: false } : { ok: true, value };
+}
+
+function optionalShare(v: unknown): Optional<number | null> {
+  if (v === undefined) return { ok: true, value: undefined };
+  const value = asNullableNumber(v);
+  return value === undefined ? { ok: false } : { ok: true, value };
 }
 
 function parseCounts(v: unknown): ParsedCounts | null {
@@ -204,8 +289,9 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     if (!isPlainObj(entry)) return null;
     const cm = asCodeMode(entry["codeMode"]);
     const counts = parseCounts(entry);
-    if (cm === null || !counts) return null;
-    byCodeMode.push({ codeMode: cm, ...counts });
+    const shape = optionalField(entry["graphShape"], asGraphShape);
+    if (cm === null || !counts || !shape.ok) return null;
+    byCodeMode.push({ codeMode: cm, ...counts, ...(shape.value !== undefined ? { graphShape: shape.value } : {}) });
   }
 
   const byRigSeat: EdgSummaryBucket[] = [];
@@ -215,12 +301,34 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     const ownerSession = entry["ownerSession"];
     if ((rigId !== null && typeof rigId !== "string") || (ownerSession !== null && typeof ownerSession !== "string")) return null;
     const counts = parseCounts(entry);
-    if (!counts) return null;
-    byRigSeat.push({ rigId, ownerSession, ...counts });
+    const exec = optionalField(entry["codeExec"], asCodeExecCounts);
+    const native = optionalField(entry["codexNativeExec"], asCodexNativeExecCounts);
+    const shape = optionalField(entry["graphShape"], asGraphShape);
+    if (!counts || !exec.ok || !native.ok || !shape.ok) return null;
+    byRigSeat.push({
+      rigId,
+      ownerSession,
+      ...counts,
+      ...(exec.value !== undefined ? { codeExec: exec.value } : {}),
+      ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
+      ...(shape.value !== undefined ? { graphShape: shape.value } : {}),
+    });
   }
+
+  const share = optionalShare(raw["codeModeShare"]);
+  const flagShare = optionalShare(raw["codeModeSessionFlagShare"]);
+  const exec = optionalField(raw["codeExec"], asCodeExecCounts);
+  const native = optionalField(raw["codexNativeExec"], asCodexNativeExecCounts);
+  const shape = optionalField(raw["graphShape"], asGraphShape);
+  if (!share.ok || !flagShare.ok || !exec.ok || !native.ok || !shape.ok) return null;
 
   return {
     ...totals,
+    ...(share.value !== undefined ? { codeModeShare: share.value } : {}),
+    ...(flagShare.value !== undefined ? { codeModeSessionFlagShare: flagShare.value } : {}),
+    ...(exec.value !== undefined ? { codeExec: exec.value } : {}),
+    ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
+    ...(shape.value !== undefined ? { graphShape: shape.value } : {}),
     window: { since, until, windowHours },
     filters: { rig, seat, codeMode },
     byCodeMode,

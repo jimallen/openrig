@@ -2,7 +2,10 @@ import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type {
   CostBody,
   CostRead,
+  EdgCodeExecCounts,
   EdgCodeModeSummaryBucket,
+  EdgCodexNativeExecCounts,
+  EdgGraphShapeSummary,
   EdgSummaryBody,
   EdgSummaryBucket,
   EdgSummaryStatus,
@@ -178,7 +181,35 @@ function formatEdgFallbacks(counts: Pick<EdgSummaryBucket, "fallbackGraphs" | "g
   return `fallbacks=${String(counts.fallbackGraphs)} (${split === "" ? "none" : split})  guard_miss_fallbacks=${String(counts.guardMissFallbacks)}`;
 }
 
+// workspaces-vf4pb.2: the same graph-shape and Code Mode text as `rig usage edg` (formatGraphShape, formatCodeExecCounts and
+// formatCodexNativeExecCounts in CLI usage.ts); a field an older daemon omits prints nothing, as there.
+function formatEdgPercent(ratio: number | null | undefined): string {
+  if (ratio === undefined || ratio === null || !Number.isFinite(ratio)) return "n/a";
+  return `${(ratio * 100).toFixed(1)}%`;
+}
+
+function formatEdgGraphShape(shape: EdgGraphShapeSummary | undefined): string | null {
+  if (!shape) return null;
+  if (shape.measuredGraphs === 0) {
+    return shape.unmeasuredGraphs > 0 ? `shape=unmeasured(${String(shape.unmeasuredGraphs)})` : null;
+  }
+  const avg = shape.avgNodesPerGraph === null ? "n/a" : shape.avgNodesPerGraph.toFixed(2);
+  const unmeasuredSuffix = shape.unmeasuredGraphs > 0 ? ` unmeasured=${String(shape.unmeasuredGraphs)}` : "";
+  return `single_node=${String(shape.singleNodeGraphs)}/${String(shape.measuredGraphs)} (${formatEdgPercent(shape.singleNodeGraphShare)})  avg_nodes=${avg}${unmeasuredSuffix}`;
+}
+
+function formatEdgCodeExec(codeExec: EdgCodeExecCounts | undefined): string | null {
+  if (!codeExec) return null;
+  return `openrig_code_exec: calls=${String(codeExec.calls)}  errors=${String(codeExec.errors)}  bridge_calls=${String(codeExec.bridgeCalls)}`;
+}
+
+function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | undefined): string | null {
+  if (!nativeExec) return null;
+  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)})`;
+}
+
 function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
+  const shapeText = formatEdgGraphShape(bucket.graphShape);
   return [
     `  code_mode=${bucket.codeMode}`,
     `graphs=${String(bucket.graphs)}`,
@@ -187,12 +218,16 @@ function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
     formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+    ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
 
 function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
   const rig = bucket.rigId ?? "(unassigned)";
   const seat = bucket.ownerSession ?? "(unassigned)";
+  const execText = formatEdgCodeExec(bucket.codeExec);
+  const nativeText = formatEdgCodexNativeExec(bucket.codexNativeExec);
+  const shapeText = formatEdgGraphShape(bucket.graphShape);
   return [
     `  rig=${rig}`,
     `seat=${seat}`,
@@ -202,6 +237,9 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     formatEdgFallbacks(bucket),
     `resumes=${String(bucket.resumes)}`,
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+    ...(execText ? [execText] : []),
+    ...(nativeText ? [nativeText] : []),
+    ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
 
@@ -222,12 +260,26 @@ function edgScopeLabel(summary: EdgSummaryBody): string {
 
 /** Factual EDG summary lines matching `rig usage edg` (`formatEdgSummaryLines` in CLI usage.ts). */
 export function edgSummaryLines(summary: EdgSummaryBody): string[] {
-  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0) {
+  const codeExecCalls = summary.codeExec?.calls ?? 0;
+  const codexNativeCells = summary.codexNativeExec?.cells ?? 0;
+  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0) {
     return ["no EDG graphs recorded for this filter/window"];
   }
   const lines: string[] = [
     `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatEdgBoundarySplit(summary.bypassesByBoundary)})  ${formatEdgFallbacks(summary)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
   ];
+  const shapeLine = formatEdgGraphShape(summary.graphShape);
+  if (shapeLine) lines.push(`graph shape: ${shapeLine}`);
+  const codeExecLine = formatEdgCodeExec(summary.codeExec);
+  const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec);
+  if (codeExecLine || codexNativeLine || summary.codeModeShare !== undefined || summary.codeModeSessionFlagShare !== undefined) {
+    const cmParts: string[] = [];
+    if (summary.codeModeShare !== undefined) cmParts.push(`code_mode_share=${formatEdgPercent(summary.codeModeShare)}`);
+    if (summary.codeModeSessionFlagShare !== undefined) cmParts.push(`session_flag_share=${formatEdgPercent(summary.codeModeSessionFlagShare)}`);
+    if (codeExecLine) cmParts.push(codeExecLine);
+    if (codexNativeLine) cmParts.push(codexNativeLine);
+    lines.push(`code mode: ${cmParts.join("  ")}`);
+  }
   const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");
   if (summary.byCodeMode.length > 0 && (summary.filters.codeMode !== null || hasRecordedCodeMode)) {
     lines.push("by code mode:");
