@@ -49,12 +49,12 @@ import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { WorkflowSpecCache, WorkflowSpecFiles } from "./workflow-spec-cache.js";
 import type { WorkflowExitKind, WorkflowGuardedExecSpec } from "./workflow-types.js";
 
-/** Post-commit dispatch descriptor emitted by WorkflowProjector Txn 1 when entering a `guarded_exec` step. */
 /** workspaces-pnwex: the name of the rig a reference resolved to, or null when it did not resolve to exactly one live rig. */
 function rigNameOf(resolution: RigReferenceResolution): string | null {
   return resolution.kind === "found" ? resolution.rig.name : null;
 }
 
+/** Post-commit dispatch descriptor emitted by WorkflowProjector Txn 1 when entering a `guarded_exec` step. */
 export interface GuardedExecDispatchRequest {
   readonly instanceId: string;
   readonly packetId: QitemId;

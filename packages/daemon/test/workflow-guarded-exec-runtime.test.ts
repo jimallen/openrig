@@ -41,7 +41,10 @@ import {
   DAEMON_EDG_ACTOR,
   EdgWorkflowExecutor,
   runWorkflowBootSweep,
+  type EdgWorkflowExecutorOpts,
+  type GuardedExecStepCompletion,
 } from "../src/domain/workflow/ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { disarmAllWorkflowKeepalives, findArmedKeepaliveJob } from "../src/domain/workflow/workflow-keepalive-arming.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -1612,5 +1615,68 @@ describe("workspaces-pnwex: a workflow EDG graph carries its rig's name, like ev
     expect(byName.byRigSeat.map((b) => b.rigId)).toEqual(["openrig"]);
     const byTableId = summarizeEdgGraphs(h.edgGraphStore, { rig: String(h.rig.id), seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null });
     expect(byTableId.graphs).toBe(0);
+  });
+});
+
+describe("workspaces-pnwex: a denied workflow guarded_exec graph also carries its rig's name", () => {
+  it("a step whose command is not allowed records a denied graph counted by rig usage edg --rig <name>", async () => {
+    const tmp = mkTempDir("edg-pnwex-deny-");
+    const gateScript = writeExecutableScript(path.join(tmp, "gate-ok"), "#!/bin/sh\nexit 0\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml({ argv: [gateScript], maxHops: 6 }));
+    const h = setupHarness({ openrigHome: ws.openrigHome, builtinDir: ws.builtinDir, specsRoot: ws.specsRoot, workspaceRoot: ws.repoDir, allowedCommands: { openrig: [[gateScript]] } });
+    const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: "pnwex denied", createdBySession: "cos@openrig", targetRig: "openrig" });
+    // Revoke the command after instantiation, so the step is denied at exec time.
+    h.settingsStore.set("policies.edg.allowed_commands", JSON.stringify({ openrig: [] }));
+    await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig", resultNote: "ready" });
+    await h.executor.waitForIdle();
+    const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
+    expect(graphs).toHaveLength(1);
+    expect(summarizeEdgGraphs(h.edgGraphStore, { rig: "openrig", seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null }).graphs).toBe(1);
+    expect(must(graphs[0]).rigId).toBe("openrig");
+  });
+
+  it("a rig with no workspace root records a denied graph counted by rig usage edg --rig <name>", async () => {
+    const tmp = mkTempDir("edg-pnwex-nows-");
+    const gateScript = writeExecutableScript(path.join(tmp, "gate-ok"), "#!/bin/sh\nexit 0\n");
+    const ws = setupTrackedWorkspace(bounceSpecYaml({ argv: [gateScript], maxHops: 6 }));
+    const h = setupHarness({ openrigHome: ws.openrigHome, builtinDir: ws.builtinDir, specsRoot: ws.specsRoot, workspaceRoot: null, allowedCommands: { openrig: [[gateScript]] } });
+    const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: "pnwex no workspace", createdBySession: "cos@openrig", targetRig: "openrig" });
+    await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig", resultNote: "ready" });
+    await h.executor.waitForIdle();
+    const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
+    expect(graphs).toHaveLength(1);
+    expect(summarizeEdgGraphs(h.edgGraphStore, { rig: "openrig", seat: null, codeMode: null, sinceIso: null, untilIso: null, windowHours: null }).graphs).toBe(1);
+    expect(must(graphs[0]).rigId).toBe("openrig");
+  });
+  it("a step whose spec is gone at exec time records a denied (spec_missing) graph with the rig's name", async () => {
+    const db = createDb();
+    openedDbs.push(db);
+    migrate(db, ALL_MIGRATIONS);
+    const rig = composeRigRepository(db).repository.createRig("openrig");
+    expect(String(rig.id)).not.toBe("openrig");
+    const completions: GuardedExecStepCompletion[] = [];
+    const executor = new EdgWorkflowExecutor({
+      clock: clockFrom(() => instantOf(new Date())),
+      seatGuard: new RigBodySeatGuard(),
+      specCache: stubOf<EdgWorkflowExecutorOpts["specCache"]>({ getByNameVersion: () => null }),
+      specFiles: nodeLifecycleFiles,
+      provenanceReader: stubOf<EdgWorkflowExecutorOpts["provenanceReader"]>({}),
+      policyReader: stubOf<EdgWorkflowExecutorOpts["policyReader"]>({}),
+      executableResolver: stubOf<EdgWorkflowExecutorOpts["executableResolver"]>({}),
+      rigDirectory: new SqliteWorkflowRigDirectory(db),
+      workingDirectoryFactory: (rootDir) => new NodeEdgWorkingDirectory(rootDir),
+      processExecutor: stubOf<EdgWorkflowExecutorOpts["processExecutor"]>({ shutdown: () => Promise.resolve() }),
+      spillPaths: stubOf<EdgWorkflowExecutorOpts["spillPaths"]>({}),
+      completeStep: (completion) => {
+        completions.push(completion);
+        return Promise.resolve();
+      },
+    });
+    executorsToStop.push(executor);
+    executor.enqueue({ instanceId: "wf-inst-pnwex", packetId: mintQitemId("qitem-pnwex-gone"), stepId: "gate", workflowName: "gone", workflowVersion: "1", rigName: "openrig" });
+    await executor.waitForIdle();
+    expect(completions).toHaveLength(1);
+    expect(must(completions[0]).closureEvidence).toMatchObject({ guarded_exec_denied: { code: "spec_missing" } });
+    expect(must(completions[0]).edgSnapshot?.graph.rigId).toBe("openrig");
   });
 });
