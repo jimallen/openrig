@@ -79,6 +79,32 @@ describe("workspaces-8ul: the resume line carries the seat's own Claude home", (
     db.close();
   });
 
+  // workspaces-vf4pb.1 (CoS ruling 3): the resumed-conversation lock. The resume line follows the conversation's recorded Code Mode
+  // (sessions.code_mode), never the seat's declaration: each case below declares the opposite of what was recorded.
+  it("recorded ON: a conversation launched in Code Mode resumes with it, though the seat never declared it", () => {
+    const { db, list, guidance } = seat({ home: "/home/u/.claude-seat" });
+    db.prepare("UPDATE sessions SET code_mode = 1").run();
+    expect(list().resumeCommand).toBe(`CLAUDE_CONFIG_DIR='/home/u/.claude-seat' ${CM} claude --resume 'conv-1'`);
+    expect(guidance().commands[0]).toBe(`CLAUDE_CONFIG_DIR='/home/u/.claude-seat' ${CM} claude --resume 'conv-1' --name='dev-impl@r'`);
+    db.close();
+  });
+
+  it("recorded OFF: a conversation launched without Code Mode resumes exactly as at base, though the seat declares it", () => {
+    const { db, list, guidance } = seat({ home: "/home/u/.claude-seat", codeMode: true });
+    db.prepare("UPDATE sessions SET code_mode = 0").run();
+    expect(list().resumeCommand).toBe("CLAUDE_CONFIG_DIR='/home/u/.claude-seat' claude --resume 'conv-1'");
+    expect(guidance().commands[0]).toBe("CLAUDE_CONFIG_DIR='/home/u/.claude-seat' claude --resume 'conv-1' --name='dev-impl@r'");
+    db.close();
+  });
+
+  it("NO RECORD: a conversation with no recorded mode resumes exactly as at base, though the seat declares it", () => {
+    const { db, list, guidance } = seat({ home: "/home/u/.claude-seat", codeMode: true });
+    db.prepare("UPDATE sessions SET code_mode = NULL").run();
+    expect(list().resumeCommand).toBe("CLAUDE_CONFIG_DIR='/home/u/.claude-seat' claude --resume 'conv-1'");
+    expect(guidance().commands[0]).toBe("CLAUDE_CONFIG_DIR='/home/u/.claude-seat' claude --resume 'conv-1' --name='dev-impl@r'");
+    db.close();
+  });
+
   it("a codex seat's resume line never carries CLAUDE_CONFIG_DIR", () => {
     const { db, list } = seat({ runtime: "codex" });
     expect(list().resumeCommand).not.toContain("CLAUDE_CONFIG_DIR");

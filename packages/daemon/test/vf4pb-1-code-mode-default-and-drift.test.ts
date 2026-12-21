@@ -657,6 +657,8 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
         });
         const sessionName = mintSessionName("dev-codex@r");
         const session = sessionRegistry.registerSession(node.id, sessionName);
+        // The launch records the mode it ran with (startup-orchestrator recordCodeMode); registration alone keeps the declaration.
+        sessionRecords.recordCodeMode(session.id, launchedInCodeMode);
         forceSessionStatus(sessionRegistry, session.id, "running");
         seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName, tmuxPane: "%0" });
         const token = "019a0000-0000-7000-8000-000000000099";

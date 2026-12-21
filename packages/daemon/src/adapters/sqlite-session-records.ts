@@ -28,7 +28,6 @@ import { UNPROVEN_RESUME_STATUS, decideResumeAttempt, decideResumeTokenWrite, eq
 import { findResumeTokenHoldersElsewhere, isForkClaimingHeldToken, unprovenMarkSessionOf, type ResumeIdentityQuery, type ResumeIdentityRecordFacts, type ResumeLaunchPlan, type ResumeUnprovenMark, type TenureFact } from "../domain/resume-identity.js";
 import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
-import { resolveEffectiveCodeMode } from "../domain/provider/ports.js";
 
 import type { PreviewStoredSession } from "../domain/session-records.js";
 
@@ -506,39 +505,12 @@ export class SqliteSessionRecords implements SessionRecords {
     this.db.prepare("UPDATE sessions SET claude_config_dir = (SELECT claude_config_dir FROM nodes WHERE id = ?) WHERE id = ?").run(seat, sessionId);
   }
 
+  // The seat's declaration as it stands (1, 0 or NULL), as at base: a placeholder until the launch records the mode it actually
+  // ran with (startup-orchestrator recordCodeMode). A registration that no launch follows keeps the declaration, so a mismatch is
+  // reported as drift rather than hidden behind a guessed default (workspaces-vf4pb.1).
   private recordLaunchedCodeMode(sessionId: string, seat: NodeId): void {
     if (!this.bothTablesHave("code_mode")) return;
-    const nodeCols = new Set(
-      this.db.prepare<[], { name: string }>("PRAGMA table_info(nodes)").all().map((c) => c.name),
-    );
-    const rcSql = nodeCols.has("remote_control") ? "n.remote_control" : "NULL";
-    const homeSql = nodeCols.has("claude_config_dir") ? "n.claude_config_dir" : "NULL";
-    const row = this.db
-      .prepare<
-        [NodeId],
-        {
-          runtime: string | null;
-          code_mode: number | null;
-          remote_control: number | null;
-          claude_config_dir: string | null;
-          rig_name: string | null;
-        }
-      >(
-        `SELECT n.runtime, n.code_mode, ${rcSql} AS remote_control, ${homeSql} AS claude_config_dir, r.name AS rig_name
-         FROM nodes n LEFT JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?`,
-      )
-      .get(seat);
-    const declared = row?.code_mode === 1 ? true : row?.code_mode === 0 ? false : undefined;
-    const effective = row
-      ? resolveEffectiveCodeMode({
-          runtime: row.runtime,
-          declared,
-          remoteControl: row.remote_control === 1,
-          claudeConfigDir: row.claude_config_dir,
-          rigName: row.rig_name,
-        })
-      : false;
-    this.db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(effective ? 1 : null, sessionId);
+    this.db.prepare("UPDATE sessions SET code_mode = (SELECT code_mode FROM nodes WHERE id = ?) WHERE id = ?").run(seat, sessionId);
   }
 
   /** A registration must not die because the additive tenure ledger write failed (a database that has not run the tenure migration): the failure is logged once per process and registration proceeds. */

@@ -70,10 +70,28 @@ it("the public inventory list and detail remain byte-identical to the base fixtu
     expect(detail?.personaRelease).toEqual({ state: "unknown", reason: "persona release assessment unavailable" });
     expect(list.map((seat) => seat.conversationSize)).toEqual(list.map(() => ({ state: "unknown", reason: "not measured" })));
     expect(detail?.conversationSize).toEqual({ state: "unknown", reason: "not measured" });
+    // workspaces-vf4pb.1: dev.one is a running codex seat with no declaration (default-on) whose session recorded no Code Mode: drifted.
+    // dev.two has no running session: not applicable. The no-drift value is pinned in its own test below.
+    const drifted = { state: "drifted", declared: true, launched: false, declarationSource: "default", reason: "Code Mode drift: seat expects Code Mode ON (default), but live session launched WITHOUT Code Mode" };
+    expect(list.map((seat) => seat.codeModeDrift)).toEqual([drifted, { state: "not_applicable", reason: "seat is not running" }]);
+    expect(detail?.codeModeDrift).toEqual(drifted);
     // The added fields have their own assertions; all pre-existing bytes remain pinned.
-    const stripPersona = (seat: object) => Object.fromEntries(Object.entries(seat).filter(([key]) => key !== "personaRelease" && key !== "conversationSize"));
+    const stripPersona = (seat: object) => Object.fromEntries(Object.entries(seat).filter(([key]) => key !== "personaRelease" && key !== "conversationSize" && key !== "codeModeDrift"));
     const actual = JSON.stringify({ list: list.map(stripPersona), detail: detail ? stripPersona(detail) : detail });
     expect(actual).toBe(readFileSync("test/fixtures/seat-inventory-0kpl-base.json", "utf8").trimEnd());
+  } finally { db.close(); }
+});
+
+it("workspaces-vf4pb.1: a running seat whose session launched in its declared Code Mode reads aligned in the list and the detail", () => {
+  const { db, inventory } = fixture();
+  try {
+    db.prepare("UPDATE sessions SET code_mode = 1 WHERE id = 's1'").run();
+    const aligned = { state: "aligned", declared: true, launched: true, declarationSource: "default" };
+    expect(must(inventory.ofRig(rigId("rig-1"))[0]).codeModeDrift).toEqual(aligned);
+    expect(inventory.detail(rigId("rig-1"), logicalId("dev.one"))?.codeModeDrift).toEqual(aligned);
+    db.prepare("UPDATE nodes SET code_mode = 0 WHERE id = 'n1'").run();
+    db.prepare("UPDATE sessions SET code_mode = NULL WHERE id = 's1'").run();
+    expect(must(inventory.ofRig(rigId("rig-1"))[0]).codeModeDrift).toEqual({ state: "aligned", declared: false, launched: false, declarationSource: "explicit" });
   } finally { db.close(); }
 });
 

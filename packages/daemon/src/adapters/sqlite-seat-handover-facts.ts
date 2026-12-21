@@ -59,7 +59,8 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
     const hasAskInModal = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'ask_in_modal'").get() !== undefined;
     row.ask_in_modal = hasAskInModal
       ? (this.db.prepare("SELECT ask_in_modal AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
-    // The seat's code_mode declaration (migration 133, workspaces-o9o.123); a database without the column reads as undeclared.
+    // The seat's code_mode declaration (migration 133, workspaces-o9o.123). A database without the column predates Code Mode and reads
+    // as off, as at base; with the column, NULL is undeclared (the default-on policy decides) and 1 / 0 are explicit (workspaces-vf4pb.1).
     const hasCodeMode = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'code_mode'").get() !== undefined;
     row.code_mode = hasCodeMode
       ? (this.db.prepare("SELECT code_mode AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
@@ -67,7 +68,7 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
     row.chrome = hasChrome ? (this.db.prepare("SELECT chrome AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
     return { id: row.id, runtime: row.runtime, cwd: row.cwd, model: row.model,
       codexConfigProfile: row.codex_config_profile, remoteControl: row.remote_control === 1, ...(row.chrome === 1 ? { chrome: true } : {}),
-      askInModal: row.ask_in_modal === 1, ...(row.code_mode === 1 ? { codeMode: true } : row.code_mode === 0 ? { codeMode: false } : {}), claudeConfigDir: row.claude_config_dir };
+      askInModal: row.ask_in_modal === 1, ...(!hasCodeMode ? { codeMode: false } : row.code_mode === 1 ? { codeMode: true } : row.code_mode === 0 ? { codeMode: false } : {}), claudeConfigDir: row.claude_config_dir };
   }
 
   launchOverride(nodeId: NodeId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }
