@@ -559,9 +559,9 @@ export class StartupOrchestrator {
                   claudeConfigDir: rigRepo.getNodeClaudeConfigDir(input.nodeId),
                   rigName: rigRepo.getRig(input.rigId)?.rig.name,
                 });
-          // workspaces-2cmxa: an explicit opt-out is pinned off, never left to a runtime's default-on code mode.
+          // workspaces-2cmxa / review-284 F1: the launch pins what it runs; a Codex launch not running Code Mode is pinned off.
           const codeModePin = runtimeSupportsCodeMode
-            ? resolveCodeModeLaunchPin({ runs: codeMode, declared: rigRepo.getNodeCodeModeDeclaration(input.nodeId) })
+            ? resolveCodeModeLaunchPin({ runtime: input.adapter.runtime, runs: codeMode })
             : undefined;
           const launchResult = await input.adapter.launchHarness(applyCodeModeToLaunch(input.binding, codeModePin), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",

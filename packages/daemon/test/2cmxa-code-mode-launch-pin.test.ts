@@ -3,18 +3,22 @@
 import { describe, expect, it } from "vitest";
 import { applyCodeModeToLaunch, renderCodexNativeCodeModeArg, resolveCodeModeLaunchPin } from "../src/domain/provider/ports.js";
 
+// review-284 F1 ruling: for Codex, whose native code mode is on by default, the record must match what runs, so every Codex launch
+// that does not run Code Mode is pinned off whatever the seat declares; Claude, Pi and Agy stay byte-identical to base.
 describe("resolveCodeModeLaunchPin", () => {
   it.each([
-    [true, true, true],
-    [true, false, true],
-    [true, null, true],
-    [true, undefined, true],
-    [false, false, false],
-    [false, true, undefined],
-    [false, null, undefined],
-    [false, undefined, undefined],
-  ] as const)("runs=%s declared=%s pins %s", (runs, declared, expected) => {
-    expect(resolveCodeModeLaunchPin({ runs, declared })).toBe(expected);
+    ["codex", true, true],
+    ["codex", false, false],
+    ["claude-code", true, true],
+    ["claude-code", false, undefined],
+    ["pi", true, true],
+    ["pi", false, undefined],
+    ["agy", true, true],
+    ["agy", false, undefined],
+    ["terminal", false, undefined],
+    [null, false, undefined],
+  ] as const)("runtime=%s runs=%s pins %s", (runtime, runs, expected) => {
+    expect(resolveCodeModeLaunchPin({ runtime, runs })).toBe(expected);
   });
 });
 

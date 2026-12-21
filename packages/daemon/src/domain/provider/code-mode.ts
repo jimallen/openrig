@@ -35,8 +35,8 @@ export function supportsCodeMode(runtime: string | null | undefined): boolean {
 
 /**
  * Apply the resolved effective Code Mode boolean to a launch binding.
- * Keeps an explicit false (a pinned opt-out, workspaces-2cmxa) and removes codeMode only when nothing is pinned, so those launches
- * remain byte-identical.
+ * Keeps an explicit false (a launch pinned off, workspaces-2cmxa) and removes codeMode only when nothing is pinned, so those
+ * launches remain byte-identical.
  */
 export function applyCodeModeToLaunch<T extends { codeMode?: boolean | undefined }>(binding: T, codeMode: boolean | undefined): T {
   // workspaces-2cmxa: true pins Code Mode on, false pins it off (an explicit opt-out), undefined pins nothing.
@@ -54,9 +54,9 @@ export const CODEX_NATIVE_CODE_MODE_FEATURE = "code_mode_host";
 /**
  * Render a Codex seat's native code mode pin: ' --enable code_mode_host' for a Code Mode launch (Codex's own code mode; no openrig
  * MCP server is attached, since inside Codex's exec tool an MCP tool is deferred and was never called, workspaces-vf4pb.4);
- * ' --disable code_mode_host' for an explicit opt-out (workspaces-2cmxa: Codex 0.178.0 runs code_mode_host by default, so pinning
- * nothing would leave an opted-out seat in Code Mode; the flag was verified with 'codex --help' and
- * 'codex --disable code_mode_host features list'); and '' when nothing is pinned, so those launches stay byte-identical.
+ * ' --disable code_mode_host' for a launch pinned off (workspaces-2cmxa, review-284 F1: Codex 0.178.0 runs code_mode_host by
+ * default, so a launch that does not run Code Mode must say so; the flag was verified with 'codex --help' and
+ * 'codex --disable code_mode_host features list'); and '' when nothing is pinned.
  */
 export function renderCodexNativeCodeModeArg(codeMode: boolean | undefined): string {
   if (codeMode === true) return " --enable " + CODEX_NATIVE_CODE_MODE_FEATURE;

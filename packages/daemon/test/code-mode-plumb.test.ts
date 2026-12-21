@@ -301,8 +301,9 @@ describe("code_mode: plumbed across the node-creation paths and onto the launch 
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : 0);
     const binding = launchedWith("dev.cos");
-    // workspaces-2cmxa: the explicit opt-out is pinned on the binding (Claude renders nothing for false; Codex renders --disable).
-    expect(binding.codeMode).toBe(after);
+    // workspaces-2cmxa / review-284 ruling: Claude stays byte-identical to base, so an opt-out pins nothing on its binding.
+    if (after) expect(binding.codeMode).toBe(true);
+    else expect("codeMode" in binding).toBe(false);
   });
 
   it("bootstrap instantiate-from-YAML (`rig up <spec>`): its own inline addNode persists it and the launch carries it", async () => {
@@ -425,10 +426,14 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
 
   // workspaces-2cmxa: a Codex seat that opts out restores its conversation with Codex's native code mode pinned off, unless the
   // conversation was recorded in Code Mode (the conversation lock); an undeclared seat pins nothing, as before.
+  // review-284 F1 ruling: the conversation's recorded mode decides, whatever the seat declares now, and off is pinned off for Codex.
   it.each([
     ["opted out, conversation recorded without Code Mode -> pinned off", false, false, false],
+    ["declared on, conversation recorded without Code Mode -> pinned off", true, false, false],
+    ["undeclared, conversation recorded without Code Mode -> pinned off", undefined, false, false],
     ["opted out, conversation recorded in Code Mode -> still on", false, true, true],
-    ["undeclared, conversation recorded without Code Mode -> nothing pinned", undefined, false, undefined],
+    ["declared on, conversation recorded in Code Mode -> on", true, true, true],
+    ["undeclared, conversation recorded in Code Mode -> on", undefined, true, true],
   ] as const)("legacy Codex restore: %s", async (_label, declared, launchedInCodeMode, expected) => {
     const db = createFullTestDb(); dbs.push(db);
     // A real home, so the Codex seat's own CODEX_HOME can be made (a Codex seat never launches on the shared home).
@@ -442,7 +447,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const rig = rigRepo.createRig("legacy-cx-rig");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "codex", cwd: WORKSPACE, ...(declared === false ? { codeMode: false } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "codex", cwd: WORKSPACE, ...(declared !== undefined ? { codeMode: declared } : {}) });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("impl@legacy-cx-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", new Date().toISOString());

@@ -2146,6 +2146,15 @@ describe("Code Mode on a Codex seat is Codex's native code mode", () => {
     expect(command).toContain(DISABLE);
     expect(command).not.toContain(NATIVE);
   });
+  it("a resume launch of a conversation recorded off pins it off (review-284 F1)", async () => {
+    const tmux = mockTmux();
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    await adapter.launchHarness({ ...makeBinding(), codeMode: false }, { name: seat, resumeToken: "sess-789" });
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
+    expect(command).toContain("resume");
+    expect(command).toContain(DISABLE);
+    expect(command).not.toContain(NATIVE);
+  });
   it("a keep-conversation restart of an opted-out conversation pins it off too", async () => {
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs() });
     const built = await adapter.buildResumeCommand({ ...makeBinding(), codeMode: false }, {

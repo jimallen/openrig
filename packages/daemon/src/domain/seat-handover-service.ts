@@ -726,8 +726,8 @@ export class SeatHandoverService {
               claudeConfigDir: node.claudeConfigDir,
               rigName: statusResult.status.rig_name,
             });
-        // workspaces-2cmxa: an explicit opt-out is pinned off on the successor, never left to a runtime's default-on code mode.
-        const successorCodeModePin = resolveCodeModeLaunchPin({ runs: successorCodeMode, declared: node.codeMode });
+        // workspaces-2cmxa / review-284 F1: the successor pins what it runs; a Codex successor not running Code Mode is pinned off.
+        const successorCodeModePin = resolveCodeModeLaunchPin({ runtime: node.runtime, runs: successorCodeMode });
         const launch = await this.successorLauncher.createSuccessor({
           // Seam B: the successor is the SAME seat continuing — persisted policy posture carries.
           // 0.5.2-07 model fidelity: carry the seat's SPEC-pinned model so the successor launch reads the

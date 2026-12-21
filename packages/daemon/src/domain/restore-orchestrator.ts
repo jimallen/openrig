@@ -1839,8 +1839,8 @@ export class RestoreOrchestrator {
         // workspaces-o9o.123, finding 4: the resume continues the conversation, so it runs in the mode that conversation was launched in
         // (recorded on its session row), not the seat's current declaration, which applies to a fresh launch only.
         const resumedCodeMode = resumeToken ? this.sessionRecords.conversationCodeModeOf(resumeToken, launchedSessionId) : false;
-        // workspaces-2cmxa: a conversation not run in Code Mode is pinned off when the seat explicitly opts out.
-        const resumedCodeModePin = resolveCodeModeLaunchPin({ runs: resumedCodeMode, declared: node.codeMode });
+        // workspaces-2cmxa / review-284 F1: a Codex conversation recorded off is pinned off, whatever the seat declares now.
+        const resumedCodeModePin = resolveCodeModeLaunchPin({ runtime: node.runtime, runs: resumedCodeMode });
         const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeModePin, node.chrome === true);
         if (resumeOutcome.kind === "resumed") {
           baseStatus = "resumed";

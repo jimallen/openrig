@@ -12,7 +12,7 @@
 //        (never writes `.claude.json` outside a seat's own Claude home).
 //   4. All other supported runtimes (`codex`, `pi`, `agy`) -> true by default unless explicitly opted out (`declared === false`).
 
-import { supportsCodeMode } from "./code-mode.js";
+import { codeModeDriverOf, supportsCodeMode } from "./code-mode.js";
 
 export interface EffectiveCodeModeInput {
   readonly runtime: string | null | undefined;
@@ -39,18 +39,18 @@ export function resolveEffectiveCodeMode(input: EffectiveCodeModeInput): boolean
 }
 
 /**
- * The Code Mode a launch pins (workspaces-2cmxa). "runs" is the mode the launch runs in: the recorded mode of the conversation
- * it continues, else the seat's effective mode. A launch that runs Code Mode pins it on. One that does not pins it OFF only when
- * the seat explicitly opts out (declared === false), because a runtime can run its own code mode by default (Codex 0.178.0 runs
- * code_mode_host unless told otherwise); otherwise it pins nothing, exactly as before.
+ * The Code Mode a launch pins (workspaces-2cmxa; review-284 F1 ruling). "runs" is the mode the launch runs in: the recorded mode
+ * of the conversation it continues, else the seat's effective mode. A launch that runs Code Mode pins it on. One that does not
+ * is pinned OFF for Codex, whose native code mode (code_mode_host) is on by default in Codex 0.178.0, so the record matches what
+ * runs whatever the seat declares; every other runtime pins nothing and stays byte-identical to base.
  * Returns true (pin on), false (pin off) or undefined (pin nothing).
  */
 export function resolveCodeModeLaunchPin(input: {
+  readonly runtime: string | null | undefined;
   readonly runs: boolean;
-  readonly declared: boolean | null | undefined;
 }): boolean | undefined {
   if (input.runs) return true;
-  return input.declared === false ? false : undefined;
+  return codeModeDriverOf(input.runtime) === "native_codex" ? false : undefined;
 }
 
 /**

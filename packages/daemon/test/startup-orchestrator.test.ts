@@ -429,15 +429,22 @@ describe("StartupOrchestrator", () => {
     expect((db.prepare("SELECT code_mode FROM sessions WHERE id = ?").get(seed.sessionId) as { code_mode: number | null }).code_mode).toBe(declared ? 1 : null);
   });
 
-  // workspaces-2cmxa: a Codex seat that opts out pins Codex's native code mode off, on a fresh launch and on a resume of a
-  // conversation not recorded in Code Mode; a conversation recorded in Code Mode still resumes in it (the conversation lock).
+  // workspaces-2cmxa, review-284 F1 ruling: a Codex launch pins exactly what it runs. A fresh launch runs the seat's effective
+  // mode (default-on unless opted out); a resume runs the conversation's recorded mode whatever the seat declares now. Not running
+  // Code Mode is pinned off, because Codex's native code mode is on by default. Every cell of declared x (fresh | recorded on | off).
   it.each([
-    ["a fresh launch", undefined, false],
-    ["a resume of a conversation recorded without Code Mode", null, false],
-    ["a resume of a conversation recorded in Code Mode", 1, true],
-  ] as const)("an opted-out Codex seat: %s (recorded code_mode %s) launches with codeMode %s", async (_label, recorded, expected) => {
+    ["a fresh launch", true, undefined, true],
+    ["a fresh launch", false, undefined, false],
+    ["a fresh launch", null, undefined, true],
+    ["a resume of a conversation recorded in Code Mode", true, 1, true],
+    ["a resume of a conversation recorded in Code Mode", false, 1, true],
+    ["a resume of a conversation recorded in Code Mode", null, 1, true],
+    ["a resume of a conversation recorded without Code Mode", true, null, false],
+    ["a resume of a conversation recorded without Code Mode", false, null, false],
+    ["a resume of a conversation recorded without Code Mode", null, null, false],
+  ] as const)("a Codex seat: %s (declared %s, recorded code_mode %s) launches with codeMode %s", async (_label, declared, recorded, expected) => {
     const seed = seedSession();
-    expect(new SqliteRigRepositoryRecords(db).setNodeCodeMode(seed.nodeId, false)).toBe(true);
+    expect(new SqliteRigRepositoryRecords(db).setNodeCodeMode(seed.nodeId, declared)).toBe(true);
     const resuming = recorded !== undefined;
     if (resuming) {
       const earlier = sessionRegistry.registerSession(mintNodeId(seed.nodeId), mintSessionName("r01-impl"));

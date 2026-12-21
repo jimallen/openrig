@@ -2419,29 +2419,30 @@ describe("SeatHandoverService", () => {
   const successorRowCodeMode = (nodeId: string): number | null =>
     (db.prepare("SELECT code_mode FROM sessions WHERE node_id = ? ORDER BY rowid DESC LIMIT 1").get(nodeId) as { code_mode: number | null }).code_mode;
 
-  it.each([[true], [false]])("finding 4: a FORK successor runs in the forked conversation's mode (launched %s), not the seat's flipped declaration", async (launchedInCodeMode) => {
+  // review-284 F1: a Codex fork of a conversation launched off is pinned off, whether the seat now declares on or nothing.
+  it.each([[true, false], [false, true], [false, null]] as const)("finding 4: a FORK successor runs in the forked conversation's mode (launched %s), not the seat's changed declaration (%s)", async (launchedInCodeMode, declaredNow) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: launchedInCodeMode });
     updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape");
-    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, !launchedInCodeMode); // what rig seat apply-spec does when the spec flips code_mode
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, declaredNow); // what rig seat apply-spec does when the spec changes code_mode
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
     const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
-    if (launchedInCodeMode) expect(successorBinding["codeMode"]).toBe(true);
-    else expect("codeMode" in successorBinding).toBe(false);
+    expect(successorBinding["codeMode"]).toBe(launchedInCodeMode);
     expect(successorRowCodeMode(node.id)).toBe(launchedInCodeMode ? 1 : null);
   });
 
-  it.each([[true], [false]])("finding 4: a FRESH successor takes the seat's current declaration (%s), whatever the old conversation ran in", async (declaredNow) => {
-    const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: !declaredNow });
+  // A fresh Codex successor runs the seat's effective mode: on when declared or undeclared (default-on), pinned off when opted out.
+  it.each([[true, true], [false, false], [null, true]] as const)("finding 4: a FRESH successor takes the seat's current declaration (%s -> %s), whatever the old conversation ran in", async (declaredNow, runs) => {
+    const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: !runs });
     updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape");
     new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, declaredNow);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     // workspaces-2cmxa: an opt-out is pinned off on the successor, never left to Codex's default-on native code mode.
-    expect(successorBinding["codeMode"]).toBe(declaredNow);
-    expect(successorRowCodeMode(node.id)).toBe(declaredNow ? 1 : null);
+    expect(successorBinding["codeMode"]).toBe(runs);
+    expect(successorRowCodeMode(node.id)).toBe(runs ? 1 : null);
   });
 
   it.each([[true], [false]])("an ask_in_modal seat's handover launches the successor with the declaration (%s): the REAL lookupNode, createSuccessor, launchHarness path", async (askInModal) => {

@@ -277,7 +277,7 @@ describe("workspaces-vf4pb.1: default-on Code Mode and preservation across every
     expect(lastBindingFor(claudeRec, "dev.clhome").codeMode).toBe(true);
     expect("codeMode" in lastBindingFor(claudeRec, "dev.clrc")).toBe(false);
     expect("codeMode" in lastBindingFor(claudeRec, "dev.clnohome")).toBe(false);
-    expect(lastBindingFor(claudeRec, "dev.cloff").codeMode).toBe(false);
+    expect("codeMode" in lastBindingFor(claudeRec, "dev.cloff")).toBe(false);
   });
 
   it("rig expand and add_member (rig-here add-seat / surge): undeclared codex defaults ON and explicit code_mode: false stays OFF", async () => {
@@ -641,7 +641,8 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
   });
 
   it("SeatLifecycleService.restartInPlace carries sessions.code_mode onto buildResumeCommand binding (never drops Code Mode on keep-conversation restart)", async () => {
-    for (const launchedInCodeMode of [true, false]) {
+    // review-284 F1: the keep-conversation restart pins the recorded mode whatever the seat declares; off is pinned off for Codex.
+    for (const [launchedInCodeMode, declared] of [[true, undefined], [false, false], [false, undefined], [false, true]] as const) {
       const rdb = createFullTestDb();
       try {
         const composed = composeRigRepository(rdb);
@@ -653,7 +654,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), {
           runtime: "codex",
           cwd: WORKSPACE,
-          ...(launchedInCodeMode ? {} : { codeMode: false }),
+          ...(declared !== undefined ? { codeMode: declared } : {}),
         });
         const sessionName = mintSessionName("dev-codex@r");
         const session = sessionRegistry.registerSession(node.id, sessionName);
@@ -736,8 +737,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
 
         const plan = await lifecycle.restartInPlace({ seatRef: "dev-codex@r", plan: true });
         expect(seenBindings, JSON.stringify(plan)).toHaveLength(1);
-        if (launchedInCodeMode) expect(must(seenBindings[0]).codeMode).toBe(true);
-        else expect(must(seenBindings[0]).codeMode).toBe(false);
+        expect(must(seenBindings[0]).codeMode, `recorded ${String(launchedInCodeMode)}, declared ${String(declared)}`).toBe(launchedInCodeMode);
       } finally {
         rdb.close();
       }
@@ -1015,7 +1015,8 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
       });
       expect(res.ok).toBe(false);
       expect(res.startupStatus).toBe("attention_required");
-      expect("codeMode" in must(launchHarness.mock.calls[0])[0]).toBe(false);
+      // review-284 F1 ruling: a Codex conversation recorded off resumes pinned off (--disable), so the record matches what runs.
+      expect(must(launchHarness.mock.calls[0])[0].codeMode).toBe(false);
       expect(setup.sessionRecords.sessionCodeModeOf(resuming.id)).toBe(false);
 
       forceSessionStatus(setup.sessionRegistry, resuming.id, "running");
@@ -1167,8 +1168,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
           sessionName: mintSessionName(seatName),
         });
         expect(launched.ok).toBe(true);
-        // workspaces-2cmxa: the persisted opt-out is pinned on the binding (Claude renders nothing for false).
-        expect(must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0].codeMode).toBe(false);
+        expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
         expect(sessionRecords.sessionCodeModeOf(s.id)).toBe(false);
       }
     } finally {
@@ -1250,8 +1250,7 @@ describe("workspaces-vf4pb.1: pure policy & drift matrix + fresh relaunch + in-p
       });
       expect(launchOff.status, JSON.stringify(launchOff)).toBe("launched");
       expect(rdb.prepare<[string], { code_mode: number | null; remote_control: number | null }>("SELECT code_mode, remote_control FROM nodes WHERE id = ?").get(nodeId)).toEqual({ code_mode: 0, remote_control: null });
-      // workspaces-2cmxa: the persisted opt-out is pinned on the binding (Claude renders nothing for false).
-      expect(must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0].codeMode).toBe(false);
+      expect("codeMode" in must(claudeRec.launchHarness.mock.calls[claudeRec.launchHarness.mock.calls.length - 1])[0]).toBe(false);
     } finally {
       rdb.close();
     }
