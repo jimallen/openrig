@@ -16,7 +16,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias, submitAlias } from "./helpers/sender-alias.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach, afterAll, onTestFinished, vi, type Mock } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi, type Mock } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
@@ -432,8 +432,8 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
   ] as const)("legacy Codex restore: %s", async (_label, declared, launchedInCodeMode, expected) => {
     const db = createFullTestDb(); dbs.push(db);
     // A real home, so the Codex seat's own CODEX_HOME can be made (a Codex seat never launches on the shared home).
-    const home = mkdtempSync(join(tmpdir(), "cx-restore-home-"));
-    onTestFinished(() => { rmSync(home, { recursive: true, force: true }); });
+    // Made under SEAT_DIR, which this file's afterAll removes.
+    const home = mkdtempSync(join(SEAT_DIR, "cx-restore-home-"));
     const host = fixedHostEnvironment({ homeDir: home, openrigHome: join(home, ".openrig") });
     const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
