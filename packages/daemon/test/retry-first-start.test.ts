@@ -255,6 +255,29 @@ describe("explicit first-start retry after projection failure", () => {
     });
   });
 
+  // code_mode is tri-state (workspaces-vf4pb.1): true, an explicit opt-out false, or undeclared (the default-on policy decides).
+  // A retry that turns an opt-out into undeclared (or the reverse) would silently start or stop the seat's Code Mode, so it is refused.
+  describe("code_mode (tri-state)", () => {
+    it.each([
+      ["drops an explicit opt-out to undeclared", { ...member }, { code_mode: false }],
+      ["adds an explicit opt-out to an undeclared seat", { ...member, code_mode: false }, {}],
+    ])("refuses a retry member that %s, without projection or launch", async (_label, retryMember, seatOverrides) => {
+      const f = await failedAdd(seatOverrides);
+      const changes = f.db.prepare("SELECT total_changes() AS n").get();
+      const res = await f.request(retryMember);
+      expect({ status: res.status, body: await jsonBody(res) }).toMatchObject({ status: 409, body: { message: (expect.stringContaining("disagrees wi") as string) } });
+      expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+    });
+
+    it("control: a retry with the same explicit opt-out relaunches", async () => {
+      const f = await failedAdd({ code_mode: false });
+      const res = await f.request();
+      expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
+      expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // claude_config_dir: a retry relaunches from the member, so one naming another home (or none) would move the seat to another
   // login; refused like remote_control. The same home, in any spelling that normalises to it, relaunches.
   describe("claude_config_dir", () => {

@@ -370,6 +370,25 @@ describe("createDaemon startup composition", () => {
     } finally { daemon.db.close(); }
   });
 
+  // workspaces-vf4pb.1 (M8): the Code Mode drift source must be wired into the REAL composition, not only test-app.ts. A running
+  // codex seat with no declaration (default-on) whose session recorded no Code Mode is drift; its aligned sibling is not.
+  it("the composed health reports Code Mode drift for a running seat whose session launched without its default-on Code Mode", async () => {
+    const daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
+    try {
+      const rig = daemon.deps.rigRepo.createRig("drift-test");
+      const drifted = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.drifted"), { runtime: "codex" });
+      const aligned = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.aligned"), { runtime: "codex" });
+      const insert = daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, code_mode) VALUES (?, ?, ?, 'running', 'ready', ?)");
+      insert.run("s-drifted", drifted.id, "dev-drifted@drift-test", null);
+      insert.run("s-aligned", aligned.id, "dev-aligned@drift-test", 1);
+      const response = await daemon.app.request("/api/health?limit=50");
+      expect(response.status).toBe(200);
+      const body = await response.json() as { records?: { detector?: string; scope?: { seatId?: string } }[] };
+      const drift = (body.records ?? []).filter(record => record.detector === "seat.code-mode-drift");
+      expect(drift.map(record => record.scope?.seatId)).toEqual([drifted.id]);
+    } finally { daemon.db.close(); }
+  });
+
   it("composes the Pi conversation size into inventory and health", async () => {
     const fixtureHome = process.env["OPENRIG_HOME"];
     const realTmp = fs.realpathSync(os.tmpdir());
