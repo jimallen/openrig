@@ -180,5 +180,5 @@ export {
 } from "./edg-snapshot-record.js";
 export {
   EDG_CODE_MODE_ORDER, EdgSummaryFilterError, edgCodeModeKindOf, graphNodeCountOf, listEdgGraphs, parseEdgSummaryFilter, parseEdgSummaryQueryEntries, summarizeEdgGraphs,
-  type EdgCodeExecCounts, type EdgCodeExecInvocationFact, type EdgCodexNativeExecCellFact, type EdgCodexNativeExecCounts, type EdgCodeModeKind, type EdgGraphListEntry, type EdgGraphListing, type EdgCodeModeSummaryBucket, type EdgGraphShapeSummary, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
+  type EdgCallCountAvailability, type EdgCodeExecAvailability, type EdgCodeExecCounts, type EdgCodeExecInvocationFact, type EdgCodexNativeExecAvailability, type EdgCodexNativeExecCellFact, type EdgCodexNativeExecCounts, type EdgCodeModeKind, type EdgGraphListEntry, type EdgGraphListing, type EdgCodeModeSummaryBucket, type EdgGraphShapeSummary, type EdgSelectorTokenCounts, type EdgSummaryBucket, type EdgSummaryFilter, type EdgSummaryReport, type RawEdgSummaryQuery,
 } from "./edg-summary.js";

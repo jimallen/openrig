@@ -68,6 +68,18 @@ export interface EdgCodexNativeExecCellFact {
   readonly createdAt: string;
 }
 
+/** review-282b census (b): `unavailable` when no openrig_code_exec store was supplied. */
+export type EdgCodeExecAvailability = "complete" | "unavailable";
+
+/** review-282b census (a): `unavailable` when no native reader was supplied; `unreadable` when the live Codex seats could not be listed. */
+export type EdgCodexNativeExecAvailability = "complete" | "unavailable" | "unreadable";
+
+/** What the caller could read for the summary's call counts. */
+export interface EdgCallCountAvailability {
+  readonly codeExec: EdgCodeExecAvailability;
+  readonly codexNativeExec: EdgCodexNativeExecAvailability;
+}
+
 /** review-282 F2: how a live Codex seat's rollout read covers the summary window. */
 export type EdgCodexRolloutStatus = "complete" | "truncated" | "unreadable" | "missing";
 
@@ -133,10 +145,10 @@ export interface EdgSummaryBucket {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
-  /** workspaces-vf4pb.2: real `openrig_code_exec` invocations for this rig/seat in the window. */
-  readonly codeExec: EdgCodeExecCounts;
-  /** workspaces-vf4pb.2: native Codex Code Mode `exec` cells for this rig/seat in the window. */
-  readonly codexNativeExec: EdgCodexNativeExecCounts;
+  /** workspaces-vf4pb.2: real `openrig_code_exec` invocations for this rig/seat in the window; `null` when the store was not read. */
+  readonly codeExec: EdgCodeExecCounts | null;
+  /** workspaces-vf4pb.2: native Codex Code Mode `exec` cells for this rig/seat in the window; `null` when no rollouts were read. */
+  readonly codexNativeExec: EdgCodexNativeExecCounts | null;
   /** review-282 F2: this seat's Codex rollout coverage; `null` when the seat's rollout was not read (not a live Codex seat). */
   readonly codexRolloutCoverage: EdgCodexRolloutCoverage | null;
   /** workspaces-vf4pb.2: graph shape for this rig/seat in the window. */
@@ -182,10 +194,14 @@ export interface EdgSummaryReport {
   readonly codeModeShare: number | null;
   /** review-282 F2: whether codeModeShare was measurable for every Code Mode graph (see EdgCodeModeShareCoverage). */
   readonly codeModeShareCoverage: EdgCodeModeShareCoverage;
-  /** workspaces-vf4pb.2: real `openrig_code_exec` invocation counts, separate from `sessions.code_mode`. */
-  readonly codeExec: EdgCodeExecCounts;
-  /** workspaces-vf4pb.2: native Codex Code Mode `exec` cell counts, separate from `sessions.code_mode`. */
-  readonly codexNativeExec: EdgCodexNativeExecCounts;
+  /** workspaces-vf4pb.2: real `openrig_code_exec` invocation counts, separate from `sessions.code_mode`; `null` when unavailable. */
+  readonly codeExec: EdgCodeExecCounts | null;
+  /** review-282b census (b): whether the openrig_code_exec store was read; when not, codeExec is `null`, never 0. */
+  readonly codeExecAvailability: EdgCodeExecAvailability;
+  /** workspaces-vf4pb.2: native Codex Code Mode `exec` cell counts, separate from `sessions.code_mode`; `null` when unavailable. */
+  readonly codexNativeExec: EdgCodexNativeExecCounts | null;
+  /** review-282b census (a): whether live Codex rollouts were read; when not, codexNativeExec is `null`, never 0. */
+  readonly codexNativeExecAvailability: EdgCodexNativeExecAvailability;
   /** workspaces-vf4pb.2: graph shape summary across selected graphs. */
   readonly graphShape: EdgGraphShapeSummary;
   readonly window: {
@@ -538,7 +554,10 @@ export function summarizeEdgGraphs(
   codexNativeExecCells: readonly EdgCodexNativeExecCellFact[] = [],
   codexRolloutCoverage: readonly EdgCodexRolloutCoverageFact[] = [],
   codeModeCallEvidenceOf: (ownerSession: string | null) => "complete" | "unknown" = () => "unknown",
+  availability: EdgCallCountAvailability = { codeExec: "complete", codexNativeExec: "complete" },
 ): EdgSummaryReport {
+  const codeExecRead = availability.codeExec === "complete";
+  const codexNativeRead = availability.codexNativeExec === "complete";
   let graphs = 0;
   let executions = 0;
   let certificates = 0;
@@ -770,18 +789,18 @@ export function summarizeEdgGraphs(
       bypassesByBoundary: Object.fromEntries(b.boundaries),
       jevSelectorCalls: b.jevSelectorCalls,
       jevSelectorTokens: { measured: b.jevMeasuredTokens, unmeasuredCalls: b.jevUnmeasuredCalls },
-      codeExec: {
+      codeExec: codeExecRead ? {
         calls: b.codeExecCalls,
         errors: b.codeExecErrors,
         bridgeCalls: b.codeExecBridgeCalls,
-      },
-      codexNativeExec: {
+      } : null,
+      codexNativeExec: codexNativeRead ? {
         cells: b.codexNativeExecCells,
         batchedCells: b.codexNativeExecBatchedCells,
         singleCells: b.codexNativeExecSingleCells,
         nestedUnknownCells: b.codexNativeExecNestedUnknownCells,
         nestedCalls: b.codexNativeExecNestedCalls,
-      },
+      } : null,
       codexRolloutCoverage: b.ownerSession !== null ? (rolloutBySeat.get(b.ownerSession) ?? null) : null,
       graphShape: finishShape(b.shape),
     }));
@@ -812,18 +831,20 @@ export function summarizeEdgGraphs(
     codeModeSessionFlagShare,
     codeModeShare,
     codeModeShareCoverage,
-    codeExec: {
+    codeExec: codeExecRead ? {
       calls: codeExecCalls,
       errors: codeExecErrors,
       bridgeCalls: codeExecBridgeCalls,
-    },
-    codexNativeExec: {
+    } : null,
+    codeExecAvailability: availability.codeExec,
+    codexNativeExec: codexNativeRead ? {
       cells: codexNativeCells,
       batchedCells: codexNativeBatchedCells,
       singleCells: codexNativeSingleCells,
       nestedUnknownCells: codexNativeNestedUnknownCells,
       nestedCalls: codexNativeNestedCalls,
-    },
+    } : null,
+    codexNativeExecAvailability: availability.codexNativeExec,
     graphShape: finishShape(totalShape),
     window: {
       since: filter.sinceIso,

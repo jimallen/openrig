@@ -153,7 +153,12 @@ export function graphRoutes(
         nativeRead,
         sinceIso: filter.sinceIso,
       });
-      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeRead?.cells ?? [], rolloutCoverage, evidenceOf));
+      // review-282b census (a)+(b): a count nobody could read is reported unavailable (null), never 0.
+      const availability = {
+        codeExec: codeExecStore ? "complete" as const : "unavailable" as const,
+        codexNativeExec: nativeRead === null ? "unavailable" as const : nativeRead.enumeration === "complete" ? "complete" as const : "unreadable" as const,
+      };
+      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeRead?.cells ?? [], rolloutCoverage, evidenceOf, availability));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   // workspaces-q082e: read-only listing of the graphs the summary counts (same query keys, same window rule), so a census of

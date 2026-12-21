@@ -104,4 +104,24 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     expect(parseEdgSummaryBody({ ...partial, byRigSeat: [{ ...partial.byRigSeat[0], codexRolloutCoverage: { status: "truncated", windowCovered: "no" } }] })).toBeNull();
     expect(parseEdgSummaryBody({ ...partial, codexNativeExec: { ...partial.codexNativeExec, nestedUnknownCells: -1 } })).toBeNull();
   });
+  it("review-282b census: counts the daemon could not read print unknown with the reason, the same in the TUI as in the CLI", () => {
+    const seat = rich.byRigSeat[0];
+    if (seat === undefined) throw new Error("fixture has no seat bucket");
+    const unread = {
+      ...rich,
+      codeExec: null,
+      codeExecAvailability: "unavailable" as const,
+      codexNativeExec: null,
+      codexNativeExecAvailability: "unreadable" as const,
+      byRigSeat: [{ ...seat, codeExec: null, codexNativeExec: null }],
+    } satisfies FormatEdgSummaryInput;
+    const cli = formatEdgSummaryLines(unread).slice(1);
+    expect(tuiLines(unread)).toEqual(cli);
+    const text = cli.join("\n");
+    expect(text).toContain("openrig_code_exec: unknown (not read)");
+    expect(text).toContain("codex_exec: unknown (rollout targets unreadable)");
+    expect(text).not.toContain("openrig_code_exec: calls=");
+    expect(text).not.toContain("codex_exec: cells=");
+    expect(parseEdgSummaryBody({ ...unread, codexNativeExecAvailability: "partly" })).toBeNull();
+  });
 });

@@ -69,8 +69,8 @@ export interface EdgSummaryBucket {
   readonly bypassesByBoundary: Readonly<Record<string, number>>;
   readonly jevSelectorCalls: number;
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
-  readonly codeExec?: EdgCodeExecCounts;
-  readonly codexNativeExec?: EdgCodexNativeExecCounts;
+  readonly codeExec?: EdgCodeExecCounts | null;
+  readonly codexNativeExec?: EdgCodexNativeExecCounts | null;
   readonly codexRolloutCoverage?: EdgCodexRolloutCoverage | null;
   readonly graphShape?: EdgGraphShapeSummary;
 }
@@ -107,8 +107,12 @@ export interface EdgSummaryBody {
   readonly codeModeShare?: number | null;
   readonly codeModeSessionFlagShare?: number | null;
   readonly codeModeShareCoverage?: EdgCodeModeShareCoverage;
-  readonly codeExec?: EdgCodeExecCounts;
-  readonly codexNativeExec?: EdgCodexNativeExecCounts;
+  readonly codeExec?: EdgCodeExecCounts | null;
+  /** review-282b census (b): unavailable when the daemon read no invocation store (codeExec is then null). */
+  readonly codeExecAvailability?: "complete" | "unavailable";
+  readonly codexNativeExec?: EdgCodexNativeExecCounts | null;
+  /** review-282b census (a): unavailable / unreadable when no Codex rollouts were read (codexNativeExec is then null). */
+  readonly codexNativeExecAvailability?: "complete" | "unavailable" | "unreadable";
   readonly graphShape?: EdgGraphShapeSummary;
   readonly window: {
     readonly since: string | null;
@@ -224,6 +228,19 @@ function asShareCoverage(v: unknown): EdgCodeModeShareCoverage | null {
   const unverifiableGraphs = asCount(v["unverifiableGraphs"]);
   if ((status !== "complete" && status !== "partial") || verifiedGraphs === null || unverifiableGraphs === null) return null;
   return { status, verifiedGraphs, unverifiableGraphs };
+}
+
+/** A count object that may be null (not read) or absent (older daemon); present but malformed refuses the payload. */
+function optionalNullableField<T>(v: unknown, parse: (raw: unknown) => T | null): Optional<T | null> {
+  if (v === null) return { ok: true, value: null };
+  return optionalField(v, parse);
+}
+
+/** An optional closed-set text field. */
+function optionalEnum<T extends string>(v: unknown, allowed: readonly T[]): Optional<T> {
+  if (v === undefined) return { ok: true, value: undefined };
+  const found = allowed.find((candidate) => candidate === v);
+  return found === undefined ? { ok: false } : { ok: true, value: found };
 }
 
 /** A bucket's rollout coverage: absent from an older daemon, null when the seat was not read, else an object. */
@@ -347,8 +364,8 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     const ownerSession = entry["ownerSession"];
     if ((rigId !== null && typeof rigId !== "string") || (ownerSession !== null && typeof ownerSession !== "string")) return null;
     const counts = parseCounts(entry);
-    const exec = optionalField(entry["codeExec"], asCodeExecCounts);
-    const native = optionalField(entry["codexNativeExec"], asCodexNativeExecCounts);
+    const exec = optionalNullableField(entry["codeExec"], asCodeExecCounts);
+    const native = optionalNullableField(entry["codexNativeExec"], asCodexNativeExecCounts);
     const rollout = optionalRolloutCoverage(entry["codexRolloutCoverage"]);
     const shape = optionalField(entry["graphShape"], asGraphShape);
     if (!counts || !exec.ok || !native.ok || !rollout.ok || !shape.ok) return null;
@@ -366,10 +383,12 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
   const share = optionalShare(raw["codeModeShare"]);
   const flagShare = optionalShare(raw["codeModeSessionFlagShare"]);
   const shareCoverage = optionalField(raw["codeModeShareCoverage"], asShareCoverage);
-  const exec = optionalField(raw["codeExec"], asCodeExecCounts);
-  const native = optionalField(raw["codexNativeExec"], asCodexNativeExecCounts);
+  const exec = optionalNullableField(raw["codeExec"], asCodeExecCounts);
+  const native = optionalNullableField(raw["codexNativeExec"], asCodexNativeExecCounts);
+  const execAvailability = optionalEnum(raw["codeExecAvailability"], ["complete", "unavailable"] as const);
+  const nativeAvailability = optionalEnum(raw["codexNativeExecAvailability"], ["complete", "unavailable", "unreadable"] as const);
   const shape = optionalField(raw["graphShape"], asGraphShape);
-  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !shape.ok) return null;
+  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !execAvailability.ok || !nativeAvailability.ok || !shape.ok) return null;
 
   return {
     ...totals,
@@ -378,6 +397,8 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     ...(shareCoverage.value !== undefined ? { codeModeShareCoverage: shareCoverage.value } : {}),
     ...(exec.value !== undefined ? { codeExec: exec.value } : {}),
     ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
+    ...(execAvailability.value !== undefined ? { codeExecAvailability: execAvailability.value } : {}),
+    ...(nativeAvailability.value !== undefined ? { codexNativeExecAvailability: nativeAvailability.value } : {}),
     ...(shape.value !== undefined ? { graphShape: shape.value } : {}),
     window: { since, until, windowHours },
     filters: { rig, seat, codeMode },

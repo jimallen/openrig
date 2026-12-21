@@ -206,10 +206,19 @@ function formatGraphShape(
   return `single_node=${String(shape.singleNodeGraphs)}/${String(shape.measuredGraphs)} (${formatPercent(shape.singleNodeGraphShare)})  avg_nodes=${avg}${unmeasuredSuffix}`;
 }
 
+/** review-282b census (a)+(b): why a count is unknown, on the totals line. */
+function availabilityReason(availability: string | undefined): string {
+  if (availability === "unreadable") return " (rollout targets unreadable)";
+  if (availability === "unavailable") return " (not read)";
+  return "";
+}
+
 function formatCodeExecCounts(
-  codeExec: { readonly calls: number; readonly errors: number; readonly bridgeCalls: number } | undefined,
+  codeExec: { readonly calls: number; readonly errors: number; readonly bridgeCalls: number } | null | undefined,
+  reason = "",
 ): string | null {
-  if (!codeExec) return null;
+  if (codeExec === undefined) return null;
+  if (codeExec === null) return `openrig_code_exec: unknown${reason}`;
   return `openrig_code_exec: calls=${String(codeExec.calls)}  errors=${String(codeExec.errors)}  bridge_calls=${String(codeExec.bridgeCalls)}`;
 }
 
@@ -220,9 +229,11 @@ function formatCodexNativeExecCounts(
     readonly singleCells: number;
     readonly nestedUnknownCells?: number;
     readonly nestedCalls: number;
-  } | undefined,
+  } | null | undefined,
+  reason = "",
 ): string | null {
-  if (!nativeExec) return null;
+  if (nativeExec === undefined) return null;
+  if (nativeExec === null) return `codex_exec: unknown${reason}`;
   // review-282 F1: a cell whose code could not be lexed counts once with its nested calls unknown, never guessed.
   const unknown = nativeExec.nestedUnknownCells ?? 0;
   const unknownText = unknown > 0 ? `, nested_unknown=${String(unknown)}` : "";
@@ -294,9 +305,9 @@ function formatEdgBucketLine(bucket: FormatEdgBucketInput): string {
 
 export type FormatEdgSummaryInput = Omit<
   EdgSummaryReport,
-  "codeModeShare" | "codeModeShareCoverage" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape" | "byCodeMode" | "byRigSeat"
+  "codeModeShare" | "codeModeShareCoverage" | "codeModeSessionFlagShare" | "codeExec" | "codeExecAvailability" | "codexNativeExec" | "codexNativeExecAvailability" | "graphShape" | "byCodeMode" | "byRigSeat"
 > &
-  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeShareCoverage" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape">> & {
+  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeShareCoverage" | "codeModeSessionFlagShare" | "codeExec" | "codeExecAvailability" | "codexNativeExec" | "codexNativeExecAvailability" | "graphShape">> & {
     readonly byCodeMode: readonly FormatEdgCodeModeBucketInput[];
     readonly byRigSeat: readonly FormatEdgBucketInput[];
   };
@@ -337,8 +348,8 @@ export function formatEdgSummaryLines(
   if (shapeLine) {
     lines.push(`graph shape: ${shapeLine}`);
   }
-  const codeExecLine = formatCodeExecCounts(summary.codeExec);
-  const codexNativeLine = formatCodexNativeExecCounts(summary.codexNativeExec);
+  const codeExecLine = formatCodeExecCounts(summary.codeExec, availabilityReason(summary.codeExecAvailability));
+  const codexNativeLine = formatCodexNativeExecCounts(summary.codexNativeExec, availabilityReason(summary.codexNativeExecAvailability));
   const shareKnown = summary.codeModeShare !== undefined || summary.codeModeShareCoverage !== undefined;
   if (codeExecLine || codexNativeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];

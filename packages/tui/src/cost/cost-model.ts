@@ -200,13 +200,22 @@ function formatEdgGraphShape(shape: EdgGraphShapeSummary | undefined): string | 
   return `single_node=${String(shape.singleNodeGraphs)}/${String(shape.measuredGraphs)} (${formatEdgPercent(shape.singleNodeGraphShare)})  avg_nodes=${avg}${unmeasuredSuffix}`;
 }
 
-function formatEdgCodeExec(codeExec: EdgCodeExecCounts | undefined): string | null {
-  if (!codeExec) return null;
+// review-282b census (a)+(b): the same unknown text as rig usage edg (availabilityReason in CLI usage.ts).
+function edgAvailabilityReason(availability: string | undefined): string {
+  if (availability === "unreadable") return " (rollout targets unreadable)";
+  if (availability === "unavailable") return " (not read)";
+  return "";
+}
+
+function formatEdgCodeExec(codeExec: EdgCodeExecCounts | null | undefined, reason = ""): string | null {
+  if (codeExec === undefined) return null;
+  if (codeExec === null) return `openrig_code_exec: unknown${reason}`;
   return `openrig_code_exec: calls=${String(codeExec.calls)}  errors=${String(codeExec.errors)}  bridge_calls=${String(codeExec.bridgeCalls)}`;
 }
 
-function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | undefined): string | null {
-  if (!nativeExec) return null;
+function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | null | undefined, reason = ""): string | null {
+  if (nativeExec === undefined) return null;
+  if (nativeExec === null) return `codex_exec: unknown${reason}`;
   const unknown = nativeExec.nestedUnknownCells ?? 0;
   const unknownText = unknown > 0 ? `, nested_unknown=${String(unknown)}` : "";
   return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)}${unknownText})`;
@@ -290,8 +299,8 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   ];
   const shapeLine = formatEdgGraphShape(summary.graphShape);
   if (shapeLine) lines.push(`graph shape: ${shapeLine}`);
-  const codeExecLine = formatEdgCodeExec(summary.codeExec);
-  const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec);
+  const codeExecLine = formatEdgCodeExec(summary.codeExec, edgAvailabilityReason(summary.codeExecAvailability));
+  const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec, edgAvailabilityReason(summary.codexNativeExecAvailability));
   const shareKnown = summary.codeModeShare !== undefined || summary.codeModeShareCoverage !== undefined;
   if (codeExecLine || codexNativeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];

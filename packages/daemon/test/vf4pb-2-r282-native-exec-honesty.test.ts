@@ -499,3 +499,42 @@ describe("review-282b F2: no rollout evidence for a Code Mode graph's owner is u
     expect(read).toEqual({ cells: [], coverage: [], enumeration: "unreadable" });
   });
 });
+
+describe("review-282b census (a)+(b): counts nobody could read are unknown, never 0", () => {
+  async function summaryOf(opts: { readonly store: boolean; readonly reader?: CodexNativeExecReader }): Promise<Record<string, unknown>> {
+    const db = createFullTestDb();
+    try {
+      const app = new Hono();
+      app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), {
+        clock: { now: () => parseInstant("2026-11-03T16:00:00.000Z") },
+        ...(opts.store ? { codeExecStore: new SqliteCodeModeExecStore(db) } : {}),
+        ...(opts.reader !== undefined ? { codexNativeExecReader: opts.reader } : {}),
+        resolveSessionRuntime: () => "codex",
+      }));
+      const res = await app.request("/api/graphs/summary?window_hours=6");
+      const body: unknown = await res.json();
+      if (!isRecord(body)) throw new Error("summary is not an object");
+      return body;
+    } finally {
+      db.close();
+    }
+  }
+
+  it("with no invocation store, openrig_code_exec counts are null and the summary says the store is unavailable", async () => {
+    const body = await summaryOf({ store: false, reader: fakeReader([], []) });
+    expect(body["codeExec"]).toBeNull();
+    expect(body["codeExecAvailability"]).toBe("unavailable");
+    expect(body["codexNativeExecAvailability"]).toBe("complete");
+  });
+
+  it("with no native reader, or a target list that could not be read, native Codex counts are null with the reason", async () => {
+    const noReader = await summaryOf({ store: true });
+    expect(noReader["codexNativeExec"]).toBeNull();
+    expect(noReader["codexNativeExecAvailability"]).toBe("unavailable");
+    expect(noReader["codeExecAvailability"]).toBe("complete");
+    expect(noReader["codeExec"]).toEqual({ calls: 0, errors: 0, bridgeCalls: 0 });
+    const unreadable = await summaryOf({ store: true, reader: { readNativeExec: () => ({ cells: [], coverage: [], enumeration: "unreadable" }) } });
+    expect(unreadable["codexNativeExec"]).toBeNull();
+    expect(unreadable["codexNativeExecAvailability"]).toBe("unreadable");
+  });
+});
