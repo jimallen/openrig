@@ -12,11 +12,18 @@ function isMemberOfIdentifier(callee: ts.Expression, name: string): boolean {
     && callee.expression.text === name;
 }
 
+/** The member name of `x.name` or `x["name"]` (string literal), or null for any other callee shape. */
+function memberName(callee: ts.PropertyAccessExpression | ts.ElementAccessExpression): string | null {
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : null;
+}
+
+/** Promise.all / Promise.allSettled, in dot or string-literal element form (review-282d N1). */
 function isPromiseBatch(callee: ts.Expression): boolean {
-  return ts.isPropertyAccessExpression(callee)
-    && ts.isIdentifier(callee.expression)
-    && callee.expression.text === "Promise"
-    && (callee.name.text === "all" || callee.name.text === "allSettled");
+  if (!(ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee))) return false;
+  if (!ts.isIdentifier(callee.expression) || callee.expression.text !== "Promise") return false;
+  const name = memberName(callee);
+  return name === "all" || name === "allSettled";
 }
 
 export class TypeScriptCodexExecScriptAnalyzer implements CodexExecScriptAnalyzer {

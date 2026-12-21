@@ -383,6 +383,12 @@ describe("review-282c F1 (Jim: a real JS parser): every cell gets the real call 
     expect(countsOf("const p = { v: 8 }; const h = (() => p)().v / tools.a();")).toEqual([1, false]);
   });
 
+  it("review-282d N1: Promise[\"all\"] and Promise[\"allSettled\"] batch like the dot form", () => {
+    expect(countsOf('await Promise["all"]([tools.a()]);')).toEqual([1, true]);
+    expect(countsOf('await Promise["allSettled"]([tools.a()]);')).toEqual([1, true]);
+    expect(countsOf('await Promise["resolve"](tools.a());')).toEqual([1, false]);
+  });
+
   it("every fixture's count equals the tools calls the cell really makes when run in Node", async () => {
     const fixtures = [
       'text("tools.fake() tools.other()")',
@@ -414,6 +420,9 @@ describe("review-282c F1 (Jim: a real JS parser): every cell gets the real call 
       "const obj = { case: 12 }; const x = obj.case / tools.a() / 2;",
       "const p = { v: 8 }; const h = (() => p)().v / tools.a();",
       'await tools["read_file"]({ path: "a" });',
+      'await Promise["all"]([tools.a()]);',
+      'await Promise["allSettled"]([tools.a()]);',
+      'await Promise["resolve"](tools.a());',
     ];
     for (const body of fixtures) {
       let calls = 0;
