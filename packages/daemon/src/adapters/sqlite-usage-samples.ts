@@ -8,13 +8,10 @@ import { assertValidContextSample, assertValidProviderWindowSample, StoredUsageN
 import type { ClaudeWindowSample } from "../domain/provider/claude-usage-windows.js";
 import { storedTimeOf, type Instant, type TimeText } from "../domain/time-values.js";
 
-/** Whether migration 062's usage_samples table exists (minimal test fixtures may omit it). */
+/** Whether migration 062's usage_samples table exists (minimal test fixtures may omit it). A closed or broken database throws here,
+ *  so the telemetry surface answers "unavailable" (503) rather than reading as empty (workspaces-vf4pb.2, review-262b follow-up). */
 function hasUsageSamplesTable(db: Database): boolean {
-  try {
-    return db.prepare("PRAGMA table_info(usage_samples)").all().length > 0;
-  } catch {
-    return false;
-  }
+  return db.prepare("PRAGMA table_info(usage_samples)").all().length > 0;
 }
 
 /** Whether migration 105's cost columns exist (a database built from 062 alone has none). */

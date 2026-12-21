@@ -1200,4 +1200,21 @@ describe("workspaces-vf4pb.2 — review-262b battery pins (edges the first batte
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+  it("a usage database without usage_samples reads as empty, while a closed one throws so telemetry answers 503, not empty", () => {
+    const bare = createDb();
+    try {
+      const samples = new SqliteUsageSamples(bare);
+      expect(samples.series({})).toEqual([]);
+      expect(samples.completeSeries({})).toEqual([]);
+      expect(samples.seatsWithSamples()).toEqual([]);
+    } finally {
+      bare.close();
+    }
+    const closed = createDb();
+    migrate(closed, ALL_MIGRATIONS);
+    const closedSamples = new SqliteUsageSamples(closed);
+    closed.close();
+    expect(() => closedSamples.series({})).toThrow();
+    expect(() => closedSamples.seatsWithSamples()).toThrow();
+  });
 });
