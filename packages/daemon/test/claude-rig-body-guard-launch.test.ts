@@ -284,9 +284,10 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
     expect(allowed.ms).toBeLessThan(2_000);
   }, 60_000);
 
-  // workspaces-dee3v: the streaming > 16 KB path flushes every ~64 decoded bytes with a 16-char carry tail.
-  // Sweep boundary offsets across the 64-byte flush and 16-byte tail carry so split kills are refused and split non-kills run.
-  it("dee3v: streaming chunk-boundary sweep refuses split kills and allows split non-kills across flush boundaries", () => {
+  // workspaces-dee3v: the > 16 KB path gathers decoded fields and runs the per-field kill check once per ~64 characters, and only on
+  // characters that hold "kill". Sweep offsets across that 64-character step and the 16-character tail, so split kills are refused and
+  // split non-kills run wherever the step falls.
+  it("dee3v: chunk-boundary sweep refuses split kills and allows split non-kills wherever the 64-character step falls", () => {
     const basePad = `echo ${"x".repeat(17_000)}\\n`;
     const offsets = [0, 1, 7, 15, 16, 31, 47, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71];
     for (const offset of offsets) {
@@ -300,12 +301,29 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
     // A kill right at EOF (no trailing delimiter before end of command) and a kill preceded by > 16 quotes must still be caught.
     expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}; kill`) }).status).toBe(2);
     expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}; p${"''".repeat(12)}kill 1`) }).status).toBe(2);
-    // Mid-word flush right after > 64 bytes of decoded text:
-    // - `kill\\-port` flushes right after `kill` before `-port` arrives -> must NOT false-positive on mid-stream boundary.
-    // - `killa\\ll 1` flushes right after `killa` -> 16-char carry tail preserves `; killa` so `ll 1` completes `killall` (refused).
-    expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}${"a".repeat(70)}; npm run kill\\\\-port; echo done`) }).status).toBe(0);
+    // `killa\\ll 1` split after `killa` by a 64-character step: the 16-character tail keeps `; killa`, so `ll 1` completes `killall`.
     expect(hook("", { ...DOWN, raw: rawEvent(`${basePad}${"a".repeat(70)}; killa\\\\ll 1; echo done`) }).status).toBe(2);
   }, 60_000);
+
+  // workspaces-dee3v (verify-sec review-269 F1): this unit makes the > 16 KB check faster and must not change one decision. That check
+  // reads each decoded field joined to the last 16 decoded characters, so a kill word that ends where a field ends is a kill: JSON
+  // kill\\-port (the shell's kill\-port) is refused over 16 KB, while the short path, which reads the whole text, lets it run as
+  // kill-port. A seat whose guard is down sending a long command with npm run kill\-port is refused, as it was before this unit; changing
+  // that is a guard-policy decision, not this unit's. And a word that starts 16 decoded characters before a field (skill here) is read
+  // with a space in front of it, so it is a kill too.
+  it("dee3v: over 16 KB the decision is the old per-field one: kill\\-port is refused at every offset, the short path lets it run", () => {
+    const pad = `echo ${"x".repeat(17_000)}`;
+    for (let offset = 0; offset < 64; offset++) {
+      const prefix = `${pad}${"a".repeat(offset)}`;
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; npm run kill\\\\-port; echo done`) }).status, `kill\\-port offset=${String(offset)}`).toBe(2);
+      expect(hook("", { ...DOWN, raw: rawEvent(`${prefix}; npm run kill\\\\-port`) }).status, `kill\\-port at the end, offset=${String(offset)}`).toBe(2);
+    }
+    expect(hook("", { ...DOWN, raw: rawEvent("npm run kill\\\\-port; echo done") }).status).toBe(0);
+    // skill with "kill" exactly 16 decoded characters before the next field (the JSON \n): refused; one character either side runs.
+    expect(hook("", { ...DOWN, raw: rawEvent(`${pad} aaa skill 12345678901\\nls`) }).status).toBe(2);
+    expect(hook("", { ...DOWN, raw: rawEvent(`${pad} aaa skill 1234567890\\nls`) }).status).toBe(0);
+    expect(hook("", { ...DOWN, raw: rawEvent(`${pad} aaa skill 123456789012\\nls`) }).status).toBe(0);
+  }, 120_000);
 
   it("o9o.173 control: with the guard running, a kill by pid runs and a broad kill gets the guard's own deny", () => {
     expect(hook("kill 12345")).toMatchObject(ALLOWED);
